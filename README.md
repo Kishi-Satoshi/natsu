@@ -578,12 +578,16 @@ Node.js 22.12 以上と、`npm install` の後の `node node_modules/electron/in
    枝に `release/try-natsu-v0.1.0` を選び、`publish` を外して動かします（この枝では入力に依らず公開しません。試しの段が、ソースの札と枝を
    作って消せることと latest を読めることを確かめます）。配る側（と `SOURCE_TOO` の版はこのリポジトリ）に、exe を添付した下書きができます。
    下書きの `natsu-update.json` とインストーラーで実機を確かめます（下の「入れ直しが要る版の知らせ」）。
-6. **1回目（公開）:** 通した commit のまま `git push origin HEAD:refs/heads/release/natsu-v0.1.0`。
+6. **`main` を push する時（AQ190-19）:** `SOURCE_TOO` に無い版（0.19.1 から）は、0.19.0 より前と同じく、
+   `release/natsu-v<版>` を push する前に `git push origin HEAD:main` します（配る側の latest はもうあるので、`main` の push で出し直すヘルプのリンクは切れません）。
+   `SOURCE_TOO` の版（2回に分けて出す版。0.19.0 を含む）は、1回目の後・2回目の前に push します（8）。0.19.0 は配る側の latest がまだ無く、
+   先に push するとヘルプのリンクが配る側の公開まで切れるため、`main` を後にしました。
+7. **1回目（公開）:** 通した commit のまま `git push origin HEAD:refs/heads/release/natsu-v0.1.0`。
    流れは CI の後、`publish` の仕事の前で、環境 `dist` の承認を待ちます。持ち主が実行の画面の［Review deployments］で `dist` を選び、
    ［Approve and deploy］を押します（作り手は承認しません）。流れは下書きにある資産をバイトのまま使い（作り直した zip と exe は捨てる）、
    照らし → ソースの札 `natsu-v<版>`（注に配る側の資産の SHA-256）→ 配る側を公開 → 配る側の latest の確かめ、の順に進みます。
    `SOURCE_TOO` に無い版は、ここで一時ブランチを消してヘルプを出し直し、終わります。
-7. **2回目（`SOURCE_TOO` の版だけ）:** 1回目はこのリポジトリを下書きのまま止め、要約に「配る側だけ公開しました」と出します。
+8. **2回目（`SOURCE_TOO` の版だけ）:** 1回目はこのリポジトリを下書きのまま止め、要約に「配る側だけ公開しました」と出します。
    実機で配る側の版を確かめ、`main` を push した後（ヘルプのリンクが指す配る側の latest がもうあるため）、
    4 と同じく待ちの実行が無いことを見てから `gh workflow run release.yml --ref release/natsu-v0.1.0 -f source_publish=true`
    （だめなら Run workflow で枝 `release/natsu-v0.1.0` を選び、`source_publish` にチェック）。承認の一押しもまた要ります。
@@ -598,8 +602,11 @@ Node.js 22.12 以上と、`npm install` の後の `node node_modules/electron/in
 札は `natsu-v<版>` の形にします（古い `v<版>` では動きません）。
 形が違うときと、`natsu-v` を外した版が `package.json` のバージョンと食い違うときは、ワークフローが止まります。
 
-途中で止まったときは、どちらも **draft** のままで、`releases/latest` には前の版が出続けます（新しい版が見えないだけで、壊れはしません）。
-Actions の要約の赤い見出しを見て、同じ commit で Run workflow をやり直します（公開済みの配る側は読むだけで、資産は変わりません）。
+配る側の公開より前に止まったときは、どちらも **draft** のままで、`releases/latest` には前の版が出続けます（新しい版が見えないだけで、壊れはしません）。
+配る側の公開より後に止まったときは、配る側は公開済みで、配る側を見るアプリには新しい版が見えています
+（latest の確かめ・2回目の今のリポジトリの公開・一時ブランチの片付けで止まったとき。`SOURCE_TOO` の版のこのリポジトリは、2回目で公開するまで下書きのまま）。
+どちらかは Actions の要約の赤い見出しに出ます（配る側を読めなかったときは、そう出るので、両方の Releases ページで確かめます）。
+原因を直して、同じ commit で Run workflow をやり直します（公開済みの配る側は読むだけで、資産は変わりません）。
 手で公開はしません（公開は `release/<札>` の枝の流れで行います）。
 
 - **ソースの札を消すとき**（別の commit で出し直すなど。持ち主の言葉の後だけ）: `gh api -X DELETE repos/<このリポジトリ>/git/refs/tags/natsu-v<版>` か、

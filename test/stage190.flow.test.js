@@ -71,7 +71,7 @@ function artifacts(w, o) {
   return out;
 }
 
-/** publish の仕事を1回走らせる。o: { ref, event, publish, source_publish, built, token, ver, sha, electron } */
+/** publish の仕事を1回走らせる。o: { ref, event, publish, source_publish, built, token, ver, sha, electron, beforeStep（段の名前 → state を変える） } */
 function publish(w, o = {}) {
   const ver = o.ver || '0.19.0';
   const tag = `natsu-v${ver}`;
@@ -90,6 +90,7 @@ function publish(w, o = {}) {
     needs: { release: { outputs: { tag, cleanup: ref === `release/${tag}` ? ref : '', dist_repo: DIST } }, installer: { outputs: { built: built ? 'true' : 'false' } } },
     secrets: { DIST_TOKEN: o.token || 'dist-token' },
     artifacts: artifacts(w, { ver, built, electron: o.electron }),
+    beforeStep: o.beforeStep,
   });
   r.writes = w.read().log.slice(before);
   r.text = r.log.map((l) => `--- ${l.name} (${l.code})\n${l.out}`).join('\n');
@@ -337,7 +338,7 @@ test('DS-2 latest は github.token で（F278）: 鍵の無い要求が IP の�
 
 // ================================================================ DS-3 whisper-vulkan.yml の置く仕事（決めたこと 8・CR13・F282）
 const VKY = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'whisper-vulkan.yml'), 'utf8');
-/** 置く仕事を1回走らせる。o: { short, ref } */
+/** 置く仕事を1回走らせる。o: { short, ref, token, beforeStep } */
 function place(w, o = {}) {
   const short = o.short || 'abc1234';
   const ref = o.ref || `release/whisper-vulkan-${short}`;
@@ -351,8 +352,9 @@ function place(w, o = {}) {
   const r = runJob({
     yml: VKY, job: 'publish', dir: path.join(w.dir, `vkrun-${w.runs}`), state: w.state,
     github: { repository: SRC, sha: SHA, ref: `refs/heads/${ref}`, ref_name: ref, event_name: 'workflow_dispatch', run_id: 777, run_attempt: 1, token: 'src-token' },
-    inputs: { whisper_ref: 'v1.9.5', whisper_commit: 'x' }, needs: { build: { outputs: { short } } }, secrets: { DIST_TOKEN: 'dist-token' },
+    inputs: { whisper_ref: 'v1.9.5', whisper_commit: 'x' }, needs: { build: { outputs: { short } } }, secrets: { DIST_TOKEN: o.token || 'dist-token' },
     artifacts: { 'whisper-vulkan': at },
+    beforeStep: o.beforeStep,
   });
   r.writes = w.read().log.slice(before);
   r.text = r.log.map((l) => `--- ${l.name} (${l.code})\n${l.out}`).join('\n');
@@ -386,4 +388,199 @@ test('DS-3 下書きを経て公開（F282）: 同じ札の先行版がもうあ
   const c = place(w, { short: 'abc1234', ref: 'release/whisper-vulkan-1234567' });
   assert.ok(!c.ok && /照らし直/.test(c.failedStep), c.text);
   assert.deepStrictEqual(c.writes, []);
+});
+
+// ================================================================ 台の確かめ（0.19.0 の実装の後の点検 M6。計画の「別のモデルの点検（実装の後、2026-11-30）」・CR36）
+const { spawnSync } = require('node:child_process');
+const FAKE = path.join(__dirname, 'helpers', 'fake-gh.js');
+/** 偽の gh を1回だけ呼ぶ */
+function fakeGh(state, token, args) {
+  const r = spawnSync(process.execPath, [FAKE, ...args], { env: { ...process.env, FAKE_GH_STATE: state, GH_TOKEN: token }, encoding: 'utf8' });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
+test('台 M6 偽の gh: gh api の失敗は、本物と同じく stdout に JSON の本文を出し（--jq を当てない）、stderr に「gh: … (HTTP n)」を出して 1 で終わる。-i なら頭に状態の行と見出しを付ける', T, () => {
+  const w = world();
+  const a = fakeGh(w.state, 'src-token', ['api', `repos/${DIST}/releases/latest`, '--jq', '.tag_name']);
+  assert.strictEqual(a.code, 1);
+  assert.deepStrictEqual(JSON.parse(a.out), { message: 'Not Found', documentation_url: 'https://docs.github.com/rest', status: '404' });
+  assert.match(a.err, /^gh: Not Found \(HTTP 404\)$/m);
+  const b = fakeGh(w.state, 'expired-token', ['api', '-i', `repos/${DIST}`]);
+  assert.strictEqual(b.code, 1);
+  assert.match(b.out, /^HTTP\/2\.0 401 Unauthorized\n/);
+  assert.ok(b.out.includes('"message":"Bad credentials"'), b.out);
+  assert.match(b.err, /HTTP 401/);
+  const c = fakeGh(w.state, '', ['api', `repos/${DIST}/releases/latest`]);
+  assert.strictEqual(c.code, 1);
+  assert.ok(c.out.includes('"status":"403"') && /HTTP 403/.test(c.err), `${c.out}${c.err}`);
+  // gh release の失敗は本文を出さない（本物の gh release view の「無い」は「release not found」）
+  const d = fakeGh(w.state, 'dist-token', ['release', 'view', 'natsu-v9.9.9', '--repo', DIST, '--json', 'isDraft']);
+  assert.strictEqual(d.code, 1);
+  assert.strictEqual(d.out, '');
+  assert.match(d.err, /release not found/);
+});
+
+test('台 M6 偽の gh: --latest=false の公開は latest にならず、付けなければ先行版でない公開は latest になる（GitHub の既定）。先行版と下書きは --latest でも latest にならない', T, () => {
+  const w = world();
+  const f = path.join(w.dir, 'a.txt'); fs.writeFileSync(f, 'a');
+  const latest = () => w.read().repos[DIST].latest;
+  assert.strictEqual(fakeGh(w.state, 'dist-token', ['release', 'create', 'natsu-v0.1.0', f, '--repo', DIST, '--latest=false']).code, 0);
+  assert.strictEqual(latest(), null, '--latest=false でも latest になった');
+  assert.strictEqual(fakeGh(w.state, 'dist-token', ['release', 'create', 'natsu-v0.1.1', f, '--repo', DIST]).code, 0);
+  assert.strictEqual(latest(), 'natsu-v0.1.1', '--latest を付けない公開が latest にならない');
+  assert.strictEqual(fakeGh(w.state, 'dist-token', ['release', 'create', 'pre-1', f, '--repo', DIST, '--prerelease', '--latest']).code, 0);
+  assert.strictEqual(latest(), 'natsu-v0.1.1', '先行版が latest になった');
+  assert.strictEqual(fakeGh(w.state, 'dist-token', ['release', 'edit', 'pre-1', '--repo', DIST, '--latest']).code, 0);
+  assert.strictEqual(latest(), 'natsu-v0.1.1', '先行版を --latest で latest にできた');
+  assert.strictEqual(fakeGh(w.state, 'dist-token', ['release', 'create', 'natsu-v0.1.2', f, '--repo', DIST, '--draft']).code, 0);
+  assert.strictEqual(fakeGh(w.state, 'dist-token', ['release', 'edit', 'natsu-v0.1.2', '--repo', DIST, '--draft=false', '--latest=false']).code, 0);
+  assert.strictEqual(latest(), 'natsu-v0.1.1', '下書きを --latest=false で公開したら latest になった');
+  assert.strictEqual(fakeGh(w.state, 'dist-token', ['release', 'create', 'natsu-v0.1.3', f, '--repo', DIST, '--draft']).code, 0);
+  assert.strictEqual(fakeGh(w.state, 'dist-token', ['release', 'edit', 'natsu-v0.1.3', '--repo', DIST, '--draft=false']).code, 0);
+  assert.strictEqual(latest(), 'natsu-v0.1.3', '下書きを --latest なしで公開しても latest にならない');
+});
+
+test('台 M6 wf-sim: 段は本物と同じ殻で走る（shell が無ければ bash -e、shell: bash なら bash --noprofile --norc -eo pipefail）', T, () => {
+  const yml = ['name: t', 'jobs:', '  j:', '    runs-on: ubuntu-latest', '    steps:',
+    '      - name: 殻の指定なし', '        id: a', '        run: |', '          false | true', '          echo "ok=1" >> "$GITHUB_OUTPUT"',
+    '      - name: shell が bash', '        id: b', '        shell: bash', '        run: |', '          false | true', '          echo "ok=1" >> "$GITHUB_OUTPUT"',
+    ''].join('\n');
+  const w = world();
+  const r = runJob({ yml, job: 'j', dir: path.join(w.dir, 'shell'), state: w.state, github: { repository: SRC, sha: SHA, ref: 'refs/heads/x', ref_name: 'x', event_name: 'push', run_id: 1, run_attempt: 1 } });
+  assert.deepStrictEqual(r.log.map((l) => [l.name, l.code]), [['殻の指定なし', 0], ['shell が bash', 1]], JSON.stringify(r.log));
+});
+
+// ================================================================ 実装の後の点検（2026-11-30。計画の「別のモデルの点検（実装の後、2026-11-30）」）
+/** 1回目まで進めた形（下書きの通し → 1回目。配る側は公開済み・ソースの札あり・今のリポジトリは下書き） */
+function firstDone() { const w = rehearsed(); const r = publish(w); assert.ok(r.ok, r.text); return w; }
+const srcWrites = (r) => r.writes.filter((x) => x.repo === SRC);
+
+test('DS-2 公開済みならソースの札を先に（M2・決めたこと 16 の (1)・AQ190-20）: 配る側が公開済みで、ソースの札が別の commit・注が違う・無いなら、release/<札> でも試しの枝でも、今のリポジトリに何も書かずに止まる', T, () => {
+  const cases = [
+    ['札が別の commit', (w) => w, { sha: SHA2 }],
+    ['注の SHA-256 が違う', (w) => w.write((s) => { const m = tagMsg(s, 'natsu-v0.19.0'); m.message = m.message.replace(/[0-9a-f]{64}/, '9'.repeat(64)); }), {}],
+    ['札が無い', (w) => w.write((s) => { delete s.repos[SRC].refs['tags/natsu-v0.19.0']; }), {}],
+  ];
+  for (const [what, spoil, extra] of cases) {
+    for (const ref of ['release/natsu-v0.19.0', 'release/try-natsu-v0.19.0']) {
+      const w = firstDone();
+      // 今のリポジトリの下書きが無い形（書きにいく道がいちばん長い）
+      w.write((s) => { s.repos[SRC].releases = s.repos[SRC].releases.filter((x) => x.tag_name !== 'natsu-v0.19.0'); });
+      spoil(w);
+      const r = publish(w, { ref, built: false, ...(ref.includes('try') ? { publish: false } : {}), ...extra });
+      assert.ok(!r.ok && /^配る側が公開済みなら、ソースの札を先に照らす/.test(r.failedStep), `${what} ${ref}: ${r.failedStep}\n${r.text}`);
+      assert.deepStrictEqual(srcWrites(r), [], `${what} ${ref}: 今のリポジトリに書いた`);
+      assert.deepStrictEqual(r.writes, [], `${what} ${ref}: どこかに書いた`);
+    }
+  }
+  // 合っていれば、そのまま進む（読むだけ）
+  const w = firstDone();
+  const ok = publish(w, { built: false });
+  assert.ok(ok.ok, ok.text);
+  assert.ok(ok.ran.some((n) => /^配る側が公開済みなら/.test(n)));
+});
+
+test('DS-2 同じバイト（M1）: 2か所の読みが失敗しても空どうしを「同じ」にせず、5つの資産の SHA-256 がそろわなければ、ソースの札も公開もしない', T, () => {
+  // (1) 2か所の releases の一覧が、この段で一度ずつ失敗する
+  const a = rehearsed();
+  const ra = publish(a, { beforeStep: (n) => { if (/^2か所の資産が同じバイト/.test(n)) a.write((s) => { s.listFails = { [DIST]: 1, [SRC]: 1 }; }); } });
+  assert.ok(!ra.ok && /^2か所の資産が同じバイト/.test(ra.failedStep), `${ra.failedStep}\n${ra.text}`);
+  assert.ok(!ra.writes.some((x) => x.op === 'edit' || x.op === 'tag-object'), JSON.stringify(ra.writes));
+  // (2) digest が空で、この段から落とせない（どちらも SHA-256 の無い同じ行になる）
+  const b = world();
+  b.write((s) => { s.noDigest = true; });
+  assert.ok(publish(b, { ref: 'release/try-natsu-v0.19.0', publish: false }).ok);
+  const rb = publish(b, { beforeStep: (n) => { if (/^2か所の資産が同じバイト/.test(n)) b.write((s) => { s.downloadFails = 100; }); } });
+  assert.ok(!rb.ok && /^2か所の資産が同じバイト/.test(rb.failedStep), `${rb.failedStep}\n${rb.text}`);
+  assert.ok(!rb.writes.some((x) => x.op === 'edit' || x.op === 'tag-object'), JSON.stringify(rb.writes));
+  assert.strictEqual(b.read().repos[DIST].latest, null);
+});
+
+test('DS-2 失敗の要約（I2）: 配る側の公開の前に止まれば「公開されていません（draft のまま）」、公開の後に止まれば「配る側は公開済み」、配る側を読めなければ両方の Releases ページを見るよう書く', T, () => {
+  const mismatch = (w) => w.write((s) => {
+    const c = rel(s, SRC, 'natsu-v0.19.0');
+    const f = path.join(w.dir, 'seed-other-exe'); fs.writeFileSync(f, 'other exe');
+    c.assets = c.assets.map((x) => (/-setup\.exe$/.test(x.name) ? { ...x, size: 9, digest: `sha256:${sha256('other exe')}`, blob: f } : x));
+  });
+  // (1) 公開の前（同じバイトの照らしで止まる）
+  const a = rehearsed(); mismatch(a);
+  const ra = publish(a);
+  assert.ok(!ra.ok && ra.ran.some((n) => /^失敗を要約に出す/.test(n)), ra.text);
+  assert.ok(ra.summary.includes('## ❌ 公開されていません（draft のまま）') && !ra.summary.includes('は公開済み'), ra.summary);
+  // (2) 公開の後（外から見える latest がその札にならない）
+  const b = rehearsed();
+  const rb = publish(b, { beforeStep: (n) => { if (/^外から見える配る側の latest/.test(n)) b.write((s) => { s.latestFails = 100; }); } });
+  assert.ok(!rb.ok && /^外から見える配る側の latest/.test(rb.failedStep), rb.text);
+  assert.strictEqual(rel(b.read(), DIST, 'natsu-v0.19.0').draft, false);
+  assert.ok(rb.summary.includes('## ❌ 途中で止まりました（配る側の `natsu-v0.19.0` は公開済み）') && !rb.summary.includes('公開されていません'), rb.summary);
+  assert.ok(rb.text.includes('::error::natsu-v0.19.0 の流れが途中で止まりました（配る側は公開済み'), rb.text);
+  // (3) 配る側を読めない
+  const c = rehearsed(); mismatch(c);
+  const rc = publish(c, { beforeStep: (n) => { if (/^失敗を要約に出す/.test(n)) c.write((s) => { s.listFails = { [DIST]: 100 }; }); } });
+  assert.ok(!rc.ok, rc.text);
+  assert.ok(rc.summary.includes('公開済みかを読めませんでした') && rc.summary.includes('両方の Releases ページ') && !rc.summary.includes('公開されていません（draft のまま）'), rc.summary);
+});
+
+test('DS-2 動かせる枝（M3）: release の仕事の「バージョンとタグを決める」は、枝が release/<札> か release/try-<札> のときだけ通る（ほかの release/* の枝からは、配る側の下書きを作る前に止まる）', T, () => {
+  const VER = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  const tag = `natsu-v${VER}`;
+  const w = world();
+  const seed = (ws) => {
+    fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(ws, 'package.json'));
+    fs.mkdirSync(path.join(ws, 'src'));
+    for (const f of ['updater.js', 'jsonfile.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(ws, 'src', f));
+  };
+  let n = 0;
+  const ver = (ref, event, inputTag) => runJob({
+    yml: YML, job: 'release', only: /^バージョンとタグを決める$/, seed, dir: path.join(w.dir, `ver-${++n}`), state: w.state,
+    github: { repository: SRC, sha: SHA, ref: `refs/heads/${ref}`, ref_name: ref, event_name: event, run_id: 1, run_attempt: 1, token: 'src-token' },
+    inputs: event === 'push' ? {} : { tag: inputTag || '', notes: '', publish: false, source_publish: false },
+  });
+  const p = ver(`release/${tag}`, 'push');
+  assert.ok(p.ok, p.log.map((l) => l.out).join('\n'));
+  assert.deepStrictEqual([p.outputs.tag, p.outputs.cleanup, p.outputs.dist_repo], [tag, `release/${tag}`, DIST]);
+  for (const t of [tag, '']) {
+    const q = ver(`release/try-${tag}`, 'workflow_dispatch', t);
+    assert.ok(q.ok, q.log.map((l) => l.out).join('\n'));
+    assert.deepStrictEqual([q.outputs.tag, q.outputs.cleanup], [tag, '']);
+  }
+  assert.ok(ver(`release/${tag}`, 'workflow_dispatch', tag).ok);
+  for (const ref of ['release/foo', 'release/whisper-vulkan-abc1234', `release/try-${tag}-x`, `release/x-${tag}`, `release/try/${tag}`]) {
+    const r = ver(ref, 'workflow_dispatch', tag);
+    assert.ok(!r.ok, `${ref} で通った`);
+    assert.ok(r.log[0].out.includes(`release/${tag} か release/try-${tag} の枝で動かす`), r.log[0].out);
+  }
+  assert.ok(!ver('lane/190', 'workflow_dispatch', tag).ok);
+});
+
+test('DS-3 先行版があるかの読み（M4）: 鍵が期限切れ（401）なら鍵の作り直しを知らせ、「無い」のほかの読めない答えなら、どちらも作らずに止まる', T, () => {
+  const w = world();
+  const a = place(w, { token: 'expired-token' });
+  assert.ok(!a.ok && /^先行版/.test(a.failedStep) && a.text.includes('鍵の期限が切れたか、取り消されています。持ち主の手順 4 で作り直してください'), a.text);
+  assert.deepStrictEqual(a.writes, []);
+  w.write((s) => { s.viewFails = 1; });
+  const b = place(w);
+  assert.ok(!b.ok && /^先行版/.test(b.failedStep) && b.text.includes('があるかを読めません'), b.text);
+  assert.deepStrictEqual(b.writes, []);
+  // 「無い」（release not found）なら作る
+  const c = place(w);
+  assert.ok(c.ok, c.text);
+});
+
+test('DS-3 latest の前後（M5）: 置く間に NaTsu の版（natsu-v）が公開されて latest が進んでも通り、先行版が latest になれば止まる', T, () => {
+  const w = world({ distLatest: { version: '0.19.0', electron: '>=45.5.0' } });
+  const a = place(w, { beforeStep: (n) => {
+    if (!/latest が変わっていない/.test(n)) return;
+    w.write((s) => {
+      s.repos[DIST].releases.push({ tag_name: 'natsu-v0.19.1', draft: false, prerelease: false, name: 'natsu-v0.19.1', target_commitish: 'main', body: '', assets: [] });
+      s.repos[DIST].latest = 'natsu-v0.19.1';
+    });
+  } });
+  assert.ok(a.ok, a.text);
+  assert.ok(a.summary.includes('natsu-v0.19.1'), a.summary);
+  const b = place(w, { short: 'abc1235', beforeStep: (n) => {
+    if (!/latest が変わっていない/.test(n)) return;
+    w.write((s) => { const e = rel(s, DIST, 'whisper-vulkan-abc1235'); e.prerelease = false; s.repos[DIST].latest = 'whisper-vulkan-abc1235'; });
+  } });
+  assert.ok(!b.ok && /latest が変わっていない/.test(b.failedStep), b.text);
 });

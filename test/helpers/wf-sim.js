@@ -1,11 +1,14 @@
 'use strict';
 // GitHub Actions の1つの仕事を、手元の bash で段ごとに走らせる小さな台（0.19.0 DS-2・DS-3 の流れの場面のテスト）。
 // YAML は test/helpers/yml.js と同じく文字のまま切る（依存を足さない）。持つのは、流れが使う形だけ:
-//   仕事の env・outputs、段の name・id・if・env・run・working-directory・uses（download-artifact だけ）・with
+//   仕事の env・outputs、段の name・id・if・env・run・shell・working-directory・uses（download-artifact だけ）・with
 //   式（${{ }} と if）: 文字・数・true/false/null・名前の道（inputs.x・needs.a.outputs.b・github.ref_name・env.X・steps.a.outputs.b・secrets.X）・
 //   format()・success()・failure()・always()・!・==・!=・&&・||・括弧
-// 段の if に状態の関数が無ければ、本物と同じく success() && (if) として読む。run は bash -e で走らせ、GITHUB_OUTPUT・GITHUB_ENV・
-// GITHUB_STEP_SUMMARY を読む。gh は test/helpers/fake-gh.js を PATH の頭に置き、sleep は待たない。
+// 段の if に状態の関数が無ければ、本物と同じく success() && (if) として読む。run は本物と同じ殻で走らせ（shell が無ければ bash -e、
+// shell: bash なら bash --noprofile --norc -eo pipefail。GitHub の文書の workflow syntax の shell の表。0.19.0 の実装の後の点検 M6・CR36）、
+// GITHUB_OUTPUT・GITHUB_ENV・GITHUB_STEP_SUMMARY を読む。gh は test/helpers/fake-gh.js を PATH の頭に置き、sleep は待たない。
+// 場面のために: o.only（段の名前の正規表現。当たる段だけを走らせる）・o.seed(ws)（取り出しの代わりに作業の場へ物を置く）・
+// o.beforeStep(名前)（その段を走らせる直前に呼ぶ。偽の gh の state を途中で変える）。
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -175,10 +178,13 @@ function runJob(o) {
   const added = {};
   const ran = []; const log = [];
   let failedStep = null;
+  if (o.seed) o.seed(ws);
   for (const [k, st] of job.steps.entries()) {
     const name = st.name || st.uses || `段 ${k + 1}`;
+    if (o.only && !o.only.test(name)) continue;
     const cond = st.if ? (/\b(success|failure|always|cancelled)\(/.test(st.if) ? st.if : `success() && (${st.if})`) : 'success()';
     if (!truthy(evaluate(cond, ctx))) continue;
+    if (o.beforeStep) o.beforeStep(name);
     ran.push(name);
     const stepEnv = {};
     for (const [ek, ev] of Object.entries(st.env)) stepEnv[ek] = fill(ev, ctx);
@@ -202,7 +208,11 @@ function runJob(o) {
       for (const [ek, ev] of Object.entries(ctx.env)) env[ek] = ev;
       Object.assign(env, added, stepEnv);
       const cwd = st['working-directory'] ? path.join(ws, fill(st['working-directory'], ctx)) : ws;
-      const r = spawnSync('bash', ['-e', script], { cwd, env, encoding: 'utf8', timeout: 60000 });
+      let shell;
+      if (!st.shell) shell = ['-e'];
+      else if (st.shell === 'bash') shell = ['--noprofile', '--norc', '-eo', 'pipefail'];
+      else throw new Error(`この台は shell: ${st.shell} を走らせない`);
+      const r = spawnSync('bash', [...shell, script], { cwd, env, encoding: 'utf8', timeout: 60000 });
       code = r.status === null ? 1 : r.status;
       out = `${r.stdout || ''}${r.stderr || ''}`;
       const outputs = {};

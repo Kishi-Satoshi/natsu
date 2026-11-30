@@ -6,7 +6,8 @@
 #    置く仕事が動くのは release/whisper-vulkan-<頭7桁> の枝の上だけ（配る側の鍵 DIST_TOKEN は環境 dist にあり、release/* の枝だけが読める。
 #    その枝を push するのは、持ち主のはっきりした言葉の後だけ）。ほかの枝で押すと、作って artifact に残すだけ。
 #  - アプリ・ci.yml・release.yml には触らない。NaTsu の自動更新は releases/latest と natsu-v<版> の札だけを読むので、
-#    ここで置く whisper-vulkan-<commit の頭7桁> の先行版は利用者の更新に混ざらない（最後に latest が変わっていないことも確かめる）。
+#    ここで置く whisper-vulkan-<commit の頭7桁> の先行版は利用者の更新に混ざらない（最後に latest が先行版になっていないことも確かめる。
+#    置く間に NaTsu の版が公開されて latest が natsu-v の札に進むのは通す）。
 #  - 作り方は llama.cpp の Windows の Vulkan 版のリリース（windows-2025・Vulkan SDK 1.4.357.0）と、
 #    whisper.cpp v1.9.5 の Windows のリリースの旗（BUILD_SHARED_LIBS・GGML_BACKEND_DL・GGML_CPU_ALL_VARIANTS）を合わせたもの。
 #    違いは3つ: Vulkan SDK の入れ物を SHA-256 で照らしてから入れる・C/C++ の実行の部品を静的につなぐ
@@ -278,11 +279,18 @@ jobs:
         run: |
           set -euo pipefail
           TITLE="$TAG（文字起こしの測り用。NaTsu の版ではない）"
-          if DRAFT="$(gh release view "$TAG" --repo "$DIST_REPO" --json isDraft --jq .isDraft 2>/dev/null)"; then
+          if DRAFT="$(gh release view "$TAG" --repo "$DIST_REPO" --json isDraft --jq .isDraft 2>"$RUNNER_TEMP/view.err")"; then
             if [ "$DRAFT" = "true" ]; then
               echo "::error::配る側に $TAG の下書きがもうある。持ち主が配る側の画面で下書きを消してから、動かし直す"; exit 1
             fi
             echo "::error::配る側の $TAG は公開済み。0.15.1 から NaTsu が取り込む資産なので置き換えない（作り直すなら札を変える）"; exit 1
+          elif ! grep -q 'release not found' "$RUNNER_TEMP/view.err"; then
+            # 「無い」（release not found）のほかの答え（鍵の期限切れ・一時の失敗）を「無い」と読んで作りにいかない（M4。release.yml の latest_of と同じ見分け方）
+            cat "$RUNNER_TEMP/view.err" >&2
+            if grep -q 'HTTP 401' "$RUNNER_TEMP/view.err"; then
+              echo "::error::鍵の期限が切れたか、取り消されています。持ち主の手順 4 で作り直してください"; exit 1
+            fi
+            echo "::error::配る側に $TAG があるかを読めません（作らずに止める。少し待って動かし直す）"; exit 1
           fi
           gh release create "$TAG" "$ZIP" "$ZIP.sha256" --repo "$DIST_REPO" --target main --draft --prerelease --latest=false --title "$TITLE" --notes-file notes.md
           # 下書きの zip が受け取った物と同じバイトかを、公開の前に照らす（公開した後は直せない）
@@ -305,6 +313,8 @@ jobs:
             grep -Eq 'HTTP (403|429|5[0-9][0-9])' "$RUNNER_TEMP/latest.err" && [ "$i" -lt 6 ] || { cat "$RUNNER_TEMP/latest.err"; echo "::error::配る側の latest が読めません"; exit 1; }
             sleep 10
           done
-          [ "$AFTER" = "$BEFORE" ] || { echo "::error::latest が $BEFORE から $AFTER に変わった"; exit 1; }
+          # 決まりは「先行版を latest にしない」だけ。置く間に NaTsu の版（natsu-v の札）が公開されて latest が進むのは通す
+          # （release.yml は別の組で同時に走りうる: M5）。先行版の札やほかの札に変わったときだけ止める
+          [ "$AFTER" = "$BEFORE" ] || [[ "$AFTER" =~ ^natsu-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::latest が $BEFORE から $AFTER に変わった"; exit 1; }
           URL="$GITHUB_SERVER_URL/$DIST_REPO/releases/download/$TAG/$ZIP"
-          { echo "## 置いた先行版"; echo; echo "- $URL"; echo "- SHA-256: \`$(cut -d' ' -f1 "out/$ZIP.sha256")\`"; echo "- latest は $BEFORE のまま"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "## 置いた先行版"; echo; echo "- $URL"; echo "- SHA-256: \`$(cut -d' ' -f1 "out/$ZIP.sha256")\`"; echo "- latest は $AFTER（置く前は $BEFORE。先行版は latest にしていない）"; } >> "$GITHUB_STEP_SUMMARY"

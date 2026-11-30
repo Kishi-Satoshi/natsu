@@ -415,7 +415,11 @@ test('DS-3 下書きを経て公開（F282・CR13）: 先行版は --draft --pre
   assert.ok(create > 0 && check > create && edit > check, `${create},${check},${edit}`);
   const stop = pub.slice(0, create);
   assert.ok(stop.includes('gh release view "$TAG" --repo "$DIST_REPO" --json isDraft --jq .isDraft'), '同じ札があるかを、作る前に見ない');
-  assert.strictEqual((stop.match(/; exit 1/g) || []).length, 2, '下書き・公開済みのどちらでも止める');
+  // 実装の後の点検 M4（計画の「意図して変えるテスト」）で意図して変えた: 止める道は2つ（下書き・公開済み）から4つ（と、「無い」のほかの読めない答え: 401 と一時の失敗）に。
+  // 「無い」と読むのは gh release view の「release not found」のときだけ
+  assert.strictEqual((stop.match(/; exit 1/g) || []).length, 4, '下書き・公開済み・鍵の期限切れ（401）・ほかの読めない答えのどれでも止める');
+  assert.ok(stop.includes(`elif ! grep -q 'release not found' "$RUNNER_TEMP/view.err"; then`) && stop.includes(`grep -q 'HTTP 401' "$RUNNER_TEMP/view.err"`), '「無い」のほかの答えを「無い」と読む');
+  assert.ok(!stop.includes('2>/dev/null'), 'gh release view の答えを捨てている');
   assert.ok(!/gh release upload/.test(pub), '公開済みの先行版に資産を足す道がある');
 });
 
@@ -467,4 +471,25 @@ test('DS-4 リリースの手順（AQ190-12・AQ190-15・CR10・CR20）: release
     'gh api -X DELETE repos/', '/git/refs/tags/natsu-v', 'release/try-natsu-v', 'publish` を外', 'DIST_TOKEN', 'release/whisper-vulkan-',
     '[設定] → [更新] に表示されます。', '[設定] → [更新] → [更新を確認] で検出します。']) assert.ok(s.includes(w), `README のリリースの手順に「${w}」が無い`);
   for (const ng of ['git tag -a natsu-v', 'git push origin natsu-v', 'git push origin --delete natsu-v']) assert.ok(!s.includes(ng), `README のリリースの手順に「${ng}」が残っている`);
+});
+
+// 実装の後の点検（2026-11-30）: I1（AQ190-19）と I2
+test('DS-4 main を push する時（AQ190-19）: README のリリースの手順が、SOURCE_TOO に無い版（0.19.1 から）は release/natsu-v<版> の push の前に main、SOURCE_TOO の版（2回に分けて出す版。0.19.0 を含む）は1回目の後・2回目の前に main と書く', () => {
+  const s = sectionOf(readText('README.md'), '### リリース手順');
+  const step = s.split('\n').find((l) => /^\d+\. \*\*`main` を push する時（AQ190-19）:\*\*/.test(l));
+  assert.ok(step, 'リリースの手順に「`main` を push する時」の項が無い');
+  const i = s.indexOf(step);
+  const next = s.slice(i + 1).search(/\n\d+\. /);
+  const body = next < 0 ? s.slice(i) : s.slice(i, i + 1 + next);
+  for (const w of ['`SOURCE_TOO` に無い版（0.19.1 から）は', '`release/natsu-v<版>` を push する前に `git push origin HEAD:main`',
+    '`SOURCE_TOO` の版（2回に分けて出す版。0.19.0 を含む）は、1回目の後・2回目の前に']) assert.ok(body.includes(w), `「${w}」が無い: ${body}`);
+  // 1回目の項より前に置く（読む人が push する前に目に入る）
+  assert.ok(i < s.indexOf('**1回目（公開）:**'), '「main を push する時」が1回目の後にある');
+});
+
+test('DS-4 止まったとき（I2）: README は、配る側の公開の前に止まれば両方とも draft、後なら配る側は公開済み、どちらかは要約の見出し（読めなければ両方の Releases ページ）と書く', () => {
+  const s = sectionOf(readText('README.md'), '### リリース手順');
+  assert.ok(!s.includes('途中で止まったときは、どちらも **draft** のままで'), '止まったら必ず両方とも draft、という古い字が残っている');
+  for (const w of ['配る側の公開より前に止まったときは、どちらも **draft** のままで', '配る側の公開より後に止まったときは、配る側は公開済みで',
+    'Actions の要約の赤い見出し', '両方の Releases ページ']) assert.ok(s.includes(w), `「${w}」が無い`);
 });

@@ -146,9 +146,13 @@ test('whisper-vulkan.yml: 置くのは配る側の whisper-vulkan-<頭7桁> の�
   for (const l of rel) assert.ok(l.includes('--prerelease --latest=false') && l.includes('--repo "$DIST_REPO"'), l);
   assert.ok(rel[0].includes('--target main --draft') && rel[1].includes('--draft=false'), '下書きを経ずに公開する');
   const after = runOf(stepNamed(st, /latest が変わっていない/));
-  assert.ok(after.includes('[ "$AFTER" = "$BEFORE" ] || {'), 'latest が変わっていないことを確かめない');
+  // 実装の後の点検 M5（計画の「意図して変えるテスト」）で意図して変えた: 置く間に NaTsu の版が公開されて latest が natsu-v の札に進むのは通す（別の組の
+  // release.yml が同時に走りうる）。決まりは「先行版を latest にしない」だけ
+  const KEEP = '[ "$AFTER" = "$BEFORE" ] || [[ "$AFTER" =~ ^natsu-v[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || {';
+  assert.ok(after.includes(KEEP), 'latest が先行版になっていないことを確かめない');
   assert.ok(pub.includes('--json isPrerelease --jq .isPrerelease)" = "true" ]'), '先行版になったことを確かめない');
-  const code = y.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  // M5 で意図して変えた: natsu-v の字は、latest の後の確かめ（KEEP の行。読んで比べるだけ）のほかに無い
+  const code = y.split('\n').filter((l) => !/^\s*#/.test(l) && !l.includes(KEEP)).join('\n');
   assert.ok(!/natsu-v|--latest(?!=false)|make_latest/.test(code), 'アプリの札や latest に触る');
   assert.ok(!/release\.yml|ci\.yml/.test(code), 'ほかのワークフローを呼ぶ');
   // release.yml・ci.yml の側も、このワークフローを知らない（アプリのリリースと CI は変わらない）

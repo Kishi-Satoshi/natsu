@@ -36,8 +36,9 @@
 # 公開の順序（#33）:
 #   publish の仕事は、まず配る側に「draft」を作り（書けることの確かめ）、資産を照らしてから公開する。
 #   draft の間は releases/latest に出ないので、アプリの更新確認には前の版が
-#   出続ける（新しい版が見えない）。途中で失敗したら draft のまま残るので、
-#   Actions の要約（赤い見出し）を見て再実行するか、Releases で draft を確かめること。
+#   出続ける（新しい版が見えない）。配る側の公開より前に失敗したら draft のまま残り、後に失敗したら配る側は公開済み。
+#   どちらかは Actions の要約（赤い見出し。配る側を読んで書き分ける）に出るので、それを見て再実行するか、Releases で確かめること。
+#   動かせる枝は release/<札> と release/try-<札> だけ。配る側が公開済みなら、今のリポジトリに書く前にソースの札を照らす（AQ190-20）。
 #   公開の順: ソースの札 → 配る側を公開 → 配る側の latest を外から確かめる → （SOURCE_TOO の版は2回目で）今のリポジトリを公開。
 #   配る物は最初に添付した1組だけ（公開済みの配る側は読むだけ・下書きの資産は上げ直さない・今のリポジトリへは配る側から写す）。
 name: release
@@ -129,6 +130,11 @@ jobs:
           CLEANUP=''
           if [ "$GITHUB_REF_NAME" = "release/$TAG" ]; then
             CLEANUP="$GITHUB_REF_NAME"
+          fi
+          # 動かせる枝は release/<札> と、下書きの通しの release/try-<札> だけ（ほかの release/* の枝から、この版の配る側の下書きを作らせない: M3）
+          if [ "$GITHUB_REF_NAME" != "release/$TAG" ] && [ "$GITHUB_REF_NAME" != "release/try-$TAG" ]; then
+            echo "::error::枝 $GITHUB_REF_NAME では動かせません（release/$TAG か release/try-$TAG の枝で動かす）"
+            exit 1
           fi
           # タグの形は natsu-v<x.y.z> だけ。違う形のまま出すと、アプリの更新確認が読めない
           if ! [[ "$TAG" =~ ^natsu-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -454,6 +460,12 @@ jobs:
           }
           # 札の注の「名前 大きさ SHA-256」の行だけ
           tag_sums() { grep -E '^[^ ]+ [0-9]+ [0-9a-f]{64}$' <<<"$1" || true; }
+          # sums_of の答えの「名前 大きさ SHA-256」の行の数。ほかの行（SHA-256 の無い行。落とせなかった資産）が混じれば bad（M1）
+          nsums() {
+            local n
+            n="$(grep -cE '^[^ ]+ [0-9]+ [0-9a-f]{64}$' <<<"$1" || true)"
+            if [ "$(grep -c . <<<"$1" || true)" = "$n" ]; then echo "$n"; else echo bad; fi
+          }
           # 公開の段の中でも、publish が入っていて枝が release/<札> かを照らす（段の if と二重に: CR2）
           on_release_ref() {
             if [ "$PUBLISH" != "true" ] || [ "$GITHUB_REF_NAME" != "release/$TAG" ]; then
@@ -524,6 +536,36 @@ jobs:
             exit 1
           fi
           echo "2回目の前提がそろいました（配る側は公開済み・ソースの札はこの commit で、注の SHA-256 が配る側と同じ）"
+
+      # 配る側が公開済みなら、今のリポジトリのどの書き込み（試しの段の札と枝・今のリポジトリの下書き）よりも前に、ソースの札を照らす
+      # （決めたこと 16 の (1)・AQ190-20・M2）。札がこの commit を指し、注の SHA-256 が配る側の資産と同じでなければ、何も書かずに止める。
+      # 試しの枝でも同じ。配る側がまだ公開されていない（無い・下書き）なら、札は公開の直前に作って照らす（ソースの札を作る段）
+      - name: 配る側が公開済みなら、ソースの札を先に照らす（今のリポジトリのどの書き込みよりも前）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIST_TOKEN: ${{ secrets.DIST_TOKEN }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          D="$(rel_of dgh "$DIST_REPO")"
+          if [ -z "$D" ] || [ "$(jq -r .draft <<<"$D")" != "false" ]; then
+            echo "配る側の $TAG はまだ公開されていません（ソースの札は、公開の直前に作って照らす）"
+            exit 0
+          fi
+          T="$(source_tag)"
+          if [ -z "$T" ]; then
+            echo "::error::配る側が、ソースの札なしで公開されています（CR20 の (3)）。今のリポジトリには何も書きません"
+            exit 1
+          fi
+          if [ "$(sed -n '1p' <<<"$T")" != "$GITHUB_SHA" ]; then
+            echo "::error::配る側の $TAG は公開済みで、ソースの札 $TAG は別の commit（$(sed -n '1p' <<<"$T")）を指しています。今のリポジトリには何も書きません（CR20）"
+            exit 1
+          fi
+          SUMS="$(sums_of dgh "$DIST_REPO" "$D")"
+          if [ "$(nsums "$SUMS")" != 5 ] || [ "$(tag_sums "$T")" != "$SUMS" ]; then
+            echo "::error::配る側の $TAG は公開済みで、ソースの札 $TAG の注の SHA-256 が配る側の資産と違います。今のリポジトリには何も書きません（CR20）"
+            exit 1
+          fi
+          echo "配る側の $TAG は公開済みで、ソースの札はこの commit を指し、注の SHA-256 が配る側の資産と同じです（読むだけで進む）"
 
       # 試しの段（CR18）: 下書きの通しの枝 release/try-<札> だけで走る。本番の段のうち、公開をせずに同じ権限・同じ commit で試せる
       # ソースの札づくり・API での枝の削除・latest の読みを試す。latest は版に依らない形で見る（読んだ札は要約に書き、目で見る）
@@ -748,9 +790,17 @@ jobs:
           if ! source_too; then
             exit 0
           fi
-          A="$(sums_of dgh "$DIST_REPO" "$(rel_of dgh "$DIST_REPO")")"
-          B="$(sums_of gh "$GITHUB_REPOSITORY" "$(rel_of gh "$GITHUB_REPOSITORY")")"
+          # 読みは入れ子にしない（入れ子の $(rel_of …) の失敗は隠れ、2か所とも空で「同じ」になる: M1）
+          DR="$(rel_of dgh "$DIST_REPO")" || { echo "::error::配る側の $TAG が読めません。公開しません（下書きのまま）"; exit 1; }
+          SR="$(rel_of gh "$GITHUB_REPOSITORY")" || { echo "::error::今のリポジトリの $TAG が読めません。公開しません（下書きのまま）"; exit 1; }
+          A="$(sums_of dgh "$DIST_REPO" "$DR")"
+          B="$(sums_of gh "$GITHUB_REPOSITORY" "$SR")"
           echo "--- 配る側 ---"; echo "$A"; echo "--- 今のリポジトリ ---"; echo "$B"
+          # どちらも配る5つの「名前 大きさ SHA-256」がそろっていること（読みや落としの失敗で、空や SHA-256 の無い行のまま「同じ」にしない: M1）
+          if [ "$(nsums "$A")" != 5 ] || [ "$(nsums "$B")" != 5 ]; then
+            echo "::error::2か所の資産の SHA-256 が5つそろいません（読めないか、落とせない）。公開しません（下書きのまま）"
+            exit 1
+          fi
           if [ "$A" != "$B" ]; then
             echo "::error::2か所の資産のバイトが違います。公開しません（下書きのまま）"
             exit 1
@@ -900,20 +950,59 @@ jobs:
         if: steps.last.outputs.last == 'true'
         run: echo "finished=true" >> "$GITHUB_OUTPUT"
 
-      # ここまでのどこかで失敗したら、release は draft のまま残っている。
-      # draft は releases/latest に出ないので、配布先には前の版が見え続ける。
-      # 見落とすと「更新が来ない」だけの静かな故障になるので、要約に赤く出す。
-      - name: 失敗を要約に出す（draft のまま）
+      # ここまでのどこかで失敗したら、要約に赤く出す。配る側の公開より前に止まれば、release は draft のまま残っていて、
+      # draft は releases/latest に出ないので、配布先には前の版が見え続ける（見落とすと「更新が来ない」だけの静かな故障になる）。
+      # 配る側の公開より後（latest の確かめ・2回目の今のリポジトリの公開・一時ブランチの片付け）や、公開済みの配る側のやり直しで
+      # 止まったときは、配る側は公開済み。どちらかは、配る側の札のリリースを1回だけ読んで書き分ける（読めなくてもこの段は止めない: I2）
+      - name: 失敗を要約に出す（配る側が公開済みかを読んで書き分ける）
         if: failure()
+        env:
+          DIST_TOKEN: ${{ secrets.DIST_TOKEN }}
         run: |
-          echo "::error::$TAG は公開されていません（draft のまま）。publish の仕事を再実行するか、Releases の draft を確かめてください"
-          {
-            echo "## ❌ 公開されていません（draft のまま）"
-            echo ""
-            echo "- リリース \`$TAG\` は draft のまま残っています。\`releases/latest\` には出ないので、配布先には前の版が見え続けます。"
-            echo "- このワークフローを再実行するか、Releases ページ（配る側と今のリポジトリ）で draft を確かめてください。"
-            echo "- 一時ブランチ \`release/natsu-v*\` を使った場合、そのブランチは消していません。"
-          } >> "$GITHUB_STEP_SUMMARY"
+          STATE=unknown
+          if D="$( (source "$RUNNER_TEMP/lib.sh" && rel_of dgh "$DIST_REPO") 2>/dev/null )"; then
+            if [ -z "$D" ]; then
+              STATE=draft
+            else
+              case "$(jq -r .draft <<<"$D" 2>/dev/null || true)" in
+                false) STATE=published ;;
+                true) STATE=draft ;;
+              esac
+            fi
+          fi
+          case "$STATE" in
+            published)
+              echo "::error::$TAG の流れが途中で止まりました（配る側は公開済み）。要約の赤い行を見て直し、同じ commit で再実行してください"
+              {
+                echo "## ❌ 途中で止まりました（配る側の \`$TAG\` は公開済み）"
+                echo ""
+                echo "- 配る側の \`$TAG\` は公開済みで、配る側の \`releases/latest\` に出ます（配る側を見るアプリには新しい版が見えます）。"
+                echo "- \`SOURCE_TOO\` の版で、今のリポジトリの \`$TAG\` がまだ下書きなら、今のリポジトリを見るアプリ（0.18 までの版）には前の版が見え続けます。"
+                echo "- 原因を直して、同じ commit でこのワークフローを再実行してください（公開済みの配る側は読むだけで、資産は変わりません）。"
+                echo "- 一時ブランチ \`release/natsu-v*\` は、消していないことがあります。"
+              } >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            draft)
+              echo "::error::$TAG は公開されていません（draft のまま）。publish の仕事を再実行するか、Releases の draft を確かめてください"
+              {
+                echo "## ❌ 公開されていません（draft のまま）"
+                echo ""
+                echo "- リリース \`$TAG\` は draft のまま残っています（配る側にまだ無いこともあります）。\`releases/latest\` には出ないので、配布先には前の版が見え続けます。"
+                echo "- このワークフローを再実行するか、Releases ページ（配る側と今のリポジトリ）で draft を確かめてください。"
+                echo "- 一時ブランチ \`release/natsu-v*\` を使った場合、そのブランチは消していません。"
+              } >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "::error::$TAG の流れが止まりました。配る側の $TAG が公開済みかを読めませんでした。配る側と今のリポジトリの Releases ページで確かめてください"
+              {
+                echo "## ❌ 止まりました（配る側の \`$TAG\` が公開済みかを読めませんでした）"
+                echo ""
+                echo "- 配る側と今のリポジトリの、両方の Releases ページで \`$TAG\` が公開済みか下書きかを確かめてください。"
+                echo "- 原因を直して、同じ commit でこのワークフローを再実行してください（公開済みの配る側は読むだけで、資産は変わりません）。"
+                echo "- 一時ブランチ \`release/natsu-v*\` は、消していないことがあります。"
+              } >> "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac
 
   # help-relnotes（計画 docs/plans/2026-10-23-help-relnotes.md の決めたこと F・Q2 の A・Ruling R-RN3）:
   # 公開できたら、ヘルプセンターのリリースノートに新しい版を載せるため help-deploy を起こす（main の最新から作る）。

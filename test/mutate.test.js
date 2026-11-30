@@ -2046,8 +2046,11 @@ const IDS_190 = [
   'ds-vk-repo', 'ds-vk-branch', 'ds-vk-latest', 'ds-vk-token-step', 'ds-vk-draft-first',
   // 0.19.0 Task EL-2（版の固定）と EL-1（45 の壊れる変更。el-preload は表の順のため EL-2 の commit で足した: CR31）
   'el-pin', 'el-engines', 'el-preload',
+  // 0.19.0 実装の後の点検（2026-11-30。計画の「別のモデルの点検（実装の後、2026-11-30）」）。表の el- の行の後に足した（CR22 の「表の頭からの続き」のまま）
+  'ds-wf-tag-first', 'ds-wf-same-empty', 'ds-wf-same-count', 'ds-wf-fail-state', 'ds-wf-ref-tag', 'ds-vk-view-err', 'ds-vk-latest-natsu',
 ];
-const IDS_190_ROWS = 46;   // 計画の「変異の表」の ds-・el- の行の数（ds- 43・el- 3）
+// 実装の後の点検（2026-11-30）で意図して変えた: 表に ds- の 7 行（ds-wf- 5・ds-vk- 2）を el- の行の後に足したので 46 → 53
+const IDS_190_ROWS = 53;   // 計画の「変異の表」の ds-・el- の行の数（ds- 50・el- 3）
 // 頭 ds- は第2a1回（IDS_2A1）の ds-short-like ほか 8 つと重なる（M14）。表の行は 0.19.0 の id の形（ds-repo・ds-engine-url・ds-ps1-repo・ds-open-releases・ds-wf-・ds-vk-・el-）だけを読む
 const ROW_190 = /^\| (ds-(?:repo|engine-url|ps1-repo|open-releases|wf-[a-z0-9-]+|vk-[a-z0-9-]+)|el-[a-z0-9-]+) \|/gm;
 function planRows190() {

@@ -7,6 +7,11 @@
 //   gh api [-i] [-X 方法] [--paginate] [-f k=v]... [--jq 式] <道>
 //   gh release create|edit|upload|download|view <札> --repo <リポジトリ> …
 // 呼ばれた書き込みは state.log に積む（テストが「何も書かなかった」を見る）。--jq は本物の jq -r に渡す。
+// 失敗の形は本物に寄せる（0.19.0 の実装の後の点検 M6・CR36）: gh api の失敗は stdout に JSON の本文（--jq を当てない）、stderr に
+//   「gh: <言葉> (HTTP n)」（-i なら本文の前に状態の行と見出し）。gh release の失敗は本文を出さず、stderr に「release not found」か
+//   「HTTP n: <言葉> (<URL>)」。
+// 場面のための失敗: latestFails（releases/latest を 503 にする回数）・listFails（{ リポジトリ: 回数 }。releases の一覧を 502 に）・
+//   downloadFails（gh release download を 502 にする回数）・viewFails（gh release view を 502 にする回数）・anonLimited（鍵の無い要求は 403）。
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -17,15 +22,28 @@ const st = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 const save = () => fs.writeFileSync(STATE, JSON.stringify(st, null, 1));
 const tok = process.env.GH_TOKEN || '';
 const who = st.tokens[tok] || { write: [] };
-// 鍵の無い要求は、作業機の IP ごとの上限（1 時間 60 回）に当たっている場面にできる（anonLimited。latest の確かめは github.token で読む: CR8）
-if (!tok && st.anonLimited) { process.stderr.write('gh: API rate limit exceeded (HTTP 403)\n'); process.exit(1); }
+const [cmd, sub, ...rest] = process.argv.slice(2);
+// 今の呼び出しの形（die の出し方を決める）: gh api か gh release か、-i か、URL に出すリポジトリ
+const call = { api: cmd === 'api', include: cmd === 'api' && [sub, ...rest].includes('-i'), repo: '' };
 
 function die(code, msg) {
-  const words = { 401: 'Bad credentials', 403: 'Forbidden', 404: 'Not Found', 422: 'Validation Failed' }[code] || 'Error';
-  process.stderr.write(`gh: ${msg || words} (HTTP ${code})\n`);
+  const words = { 401: 'Bad credentials', 403: 'Forbidden', 404: 'Not Found', 422: 'Validation Failed', 502: 'Bad Gateway', 503: 'Service Unavailable' }[code] || 'Error';
+  const statusWords = { 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 422: 'Unprocessable Entity', 502: 'Bad Gateway', 503: 'Service Unavailable' }[code] || 'Error';
+  if (call.api) {
+    // 本物の gh api は、失敗でも答えの本文を stdout に出す（--jq は当てない）
+    if (call.include) process.stdout.write(`HTTP/2.0 ${code} ${statusWords}\nContent-Type: application/json; charset=utf-8\n\n`);
+    process.stdout.write(`${JSON.stringify({ message: msg || words, documentation_url: 'https://docs.github.com/rest', status: String(code) })}\n`);
+    process.stderr.write(`gh: ${msg || words} (HTTP ${code})\n`);
+  } else if (code === 404 && msg) {
+    process.stderr.write(`${msg}\n`);
+  } else {
+    process.stderr.write(`HTTP ${code}: ${msg || words} (https://api.github.com/repos/${call.repo})\n`);
+  }
   save();
   process.exit(1);
 }
+// 鍵の無い要求は、作業機の IP ごとの上限（1 時間 60 回）に当たっている場面にできる（anonLimited。latest の確かめは github.token で読む: CR8）
+if (!tok && st.anonLimited) die(403, 'API rate limit exceeded');
 function repoOf(name) { const r = st.repos[name]; if (!r) die(404); return r; }
 const canWrite = (name) => !who.expired && who.write.includes(name);
 function visible(name) { const r = repoOf(name); return r.releases.filter((x) => !x.draft || canWrite(name)); }
@@ -89,7 +107,10 @@ function api(args) {
     }
     return jsonOut({ full_name: repo }, include ? null : jq);
   }
-  if (method === 'GET' && rest === 'releases') return jsonOut(visible(repo).slice().reverse().map(publicRel), jq);
+  if (method === 'GET' && rest === 'releases') {
+    if (st.listFails && st.listFails[repo] > 0) { st.listFails[repo]--; die(502); }
+    return jsonOut(visible(repo).slice().reverse().map(publicRel), jq);
+  }
   if (method === 'GET' && rest === 'releases/latest') {
     if ((st.latestFails || 0) > 0) { st.latestFails--; die(503, 'Service Unavailable'); }
     const l = latestOf(repo); if (!l) die(404); return jsonOut(publicRel(l), jq);
@@ -150,18 +171,23 @@ function release(sub, args) {
     else o.files.push(a);
   }
   if (!o.repo) die(400, '--repo が無い');
+  call.repo = o.repo;
   if (who.expired) die(401);
   const r = repoOf(o.repo);
   if (sub === 'create') {
     needWrite(o.repo);
     if (r.releases.some((x) => x.tag_name === o.tag)) die(422, 'already_exists');
-    const rel = { tag_name: o.tag, draft: o.draft === true, prerelease: o.prerelease === true, name: o.title || o.tag, target_commitish: o.target || 'main', body: o.notes || '', assets: [] };
+    // 本物の gh も、資産を付けるときは下書きで作って資産を上げてから公開する（Immutable releases でも作れる）
+    const rel = { tag_name: o.tag, draft: true, prerelease: o.prerelease === true, name: o.title || o.tag, target_commitish: o.target || 'main', body: o.notes || '', assets: [] };
     r.releases.push(rel);
-    log({ op: 'create', repo: o.repo, tag: o.tag, draft: rel.draft, target: rel.target_commitish, title: rel.name, prerelease: rel.prerelease, latest: o.latest });
+    log({ op: 'create', repo: o.repo, tag: o.tag, draft: o.draft === true, target: rel.target_commitish, title: rel.name, prerelease: rel.prerelease, latest: o.latest });
     for (const f of o.files) addAsset(o.repo, rel, f, false);
+    rel.draft = o.draft === true;
+    // latest: --latest=false なら変えない。付けなければ、先行版でない公開は latest になる（GitHub の make_latest の既定）。先行版と下書きは latest にならない
     if (!rel.draft) { setTagRef(o.repo, o.tag, rel.target_commitish); if (o.latest !== false && !rel.prerelease) r.latest = o.tag; }
     return;
   }
+  if (sub === 'view' && (st.viewFails || 0) > 0) { st.viewFails--; die(502); }
   const rel = findRel(o.repo, o.tag);
   if (!rel) die(404, 'release not found');
   if (sub === 'edit') {
@@ -172,11 +198,12 @@ function release(sub, args) {
     log({ op: 'edit', repo: o.repo, tag: o.tag, draft: o.draft, latest: o.latest, title: o.title });
     if (o.draft === true) { if (r.immutable && !rel.draft) die(422, 'immutable'); rel.draft = true; }
     if (o.draft === false && rel.draft) { rel.draft = false; setTagRef(o.repo, o.tag, rel.target_commitish); if (o.latest !== false && !rel.prerelease) r.latest = o.tag; }
-    if (o.latest === true && !rel.draft) r.latest = o.tag;
+    if (o.latest === true && !rel.draft && !rel.prerelease) r.latest = o.tag;
     return;
   }
   if (sub === 'upload') { needWrite(o.repo); for (const f of o.files) addAsset(o.repo, rel, f, o.clobber); return; }
   if (sub === 'download') {
+    if ((st.downloadFails || 0) > 0) { st.downloadFails--; die(502); }
     const re = new RegExp(`^${(o.pattern || '*').replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
     const hits = rel.assets.filter((a) => re.test(a.name));
     if (!hits.length) die(404, 'no assets to download');
@@ -197,7 +224,6 @@ function release(sub, args) {
   return die(400, `unknown release ${sub}`);
 }
 
-const [cmd, sub, ...rest] = process.argv.slice(2);
 try {
   if (cmd === 'api') api([sub, ...rest]);
   else if (cmd === 'release') release(sub, rest);
