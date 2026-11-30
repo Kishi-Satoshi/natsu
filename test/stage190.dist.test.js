@@ -418,3 +418,53 @@ test('DS-3 下書きを経て公開（F282・CR13）: 先行版は --draft --pre
   assert.strictEqual((stop.match(/; exit 1/g) || []).length, 2, '下書き・公開済みのどちらでも止める');
   assert.ok(!/gh release upload/.test(pub), '公開済みの先行版に資産を足す道がある');
 });
+
+// ---------------------------------------------------------------- DS-4 字（決めたこと 13・AQ190-9・AQ190-12・AQ190-15・CR10・CR12・CR20）
+const readText = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const LATEST = () => `https://github.com/${updater.REPO}/releases/latest`;
+// 見出し（## か ###）から、同じか上の段の次の見出しまで
+const sectionOf = (t, head) => {
+  const i = t.indexOf(`\n${head}`);
+  if (i < 0) return '';
+  const lv = head.match(/^#+/)[0].length;
+  const rest = t.slice(i + head.length + 1);
+  const m = new RegExp(`\\n#{1,${lv}} `).exec(rest);
+  return t.slice(i + 1, m ? i + head.length + 1 + m.index : t.length);
+};
+
+test('DS-4 リンク: ヘルプ・INSTALL・README・試験利用のお願いのインストーラーの取り先は配る側の最新版のページ（REPO から作る住所）で、今の（ソースの）リポジトリのリリースのページを指さない', () => {
+  for (const f of ['help/articles/start/install-update.md', 'help/articles/start/getting-started.md', 'INSTALL.md', 'README.md', 'docs/guides/tester-guide.md']) {
+    const t = readText(f);
+    assert.ok(t.includes(LATEST()), `${f} に配る側の最新版のページ（${LATEST()}）が無い`);
+    assert.ok(!t.includes(`github.com/${SOURCE}/releases`), `${f} が今のリポジトリのリリースのページを指している`);
+  }
+});
+
+test('DS-4 README のいちばん上（CR12）: 題のすぐ下の1行が「0.19.0 から、インストーラーと更新は natsu-releases から配ります」と配る側へのリンク', () => {
+  const lines = readText('README.md').split('\n');
+  assert.strictEqual(lines[0], '# NaTsu');
+  assert.strictEqual(lines[1], '');
+  assert.ok(lines[2].startsWith('0.19.0 から、インストーラーと更新は') && lines[2].includes(`[natsu-releases](${LATEST()})`) && lines[2].includes('から配ります'), lines[2]);
+});
+
+test('DS-4 入れ直しの節（AQ190-9）: ヘルプ「インストールと更新」と README に、0.19.0 の入れ直しの訳・残るもの・0.18 までの版に先の更新が届かないこと・新しい配る場所がある', () => {
+  const help = readText('help/articles/start/install-update.md');
+  const hs = sectionOf(help, '## 0.19.0 の入れ直し（0.18 までの版から） {#reinstall-019}');
+  const rs = sectionOf(readText('README.md'), '### 0.19.0 の入れ直し（0.18 までの版から）');
+  for (const [n, s] of [['ヘルプ', hs], ['README', rs]]) {
+    assert.ok(s, `${n} に 0.19.0 の入れ直しの節が無い`);
+    for (const w of ['インストーラーで一度入れ直して', 'アプリの土台', '［ダウンロード］', 'NaTsu-0.19.0-setup.exe', '議事録・設定・取り込んだエンジンとモデルはそのまま残り',
+      '取り込み直しは要りません', 'これから先の更新は届きません', 'natsu-releases', '会社の接続先の許可']) assert.ok(s.includes(w), `${n} の 0.19.0 の入れ直しの節に「${w}」が無い`);
+  }
+  assert.ok(/^updated: 2026-11-(29|30)$|^updated: 2026-12-\d\d$/m.test(help), 'ヘルプの updated を直していない');
+});
+
+test('DS-4 リリースの手順（AQ190-12・AQ190-15・CR10・CR20）: release/natsu-v<版> の枝の push で起こし（タグで起こさない）、承認の一押し・2回の公開（source_publish）・待ちの実行を先に止める・札は gh api か持ち主の画面で消す・下書きの通し・鍵とエンジンの枝を書く', () => {
+  const s = sectionOf(readText('README.md'), '### リリース手順');
+  assert.ok(s, 'README に「### リリース手順」が無い');
+  for (const w of ['git push origin HEAD:refs/heads/release/natsu-v', 'タグの push では起こしません', '環境 `dist`', '［Approve and deploy］', 'source_publish',
+    'gh workflow run release.yml --ref release/natsu-v', 'SOURCE_TOO', '承認を待つ実行', '［Cancel workflow］', '［Reject］',
+    'gh api -X DELETE repos/', '/git/refs/tags/natsu-v', 'release/try-natsu-v', 'publish` を外', 'DIST_TOKEN', 'release/whisper-vulkan-',
+    '[設定] → [更新] に表示されます。', '[設定] → [更新] → [更新を確認] で検出します。']) assert.ok(s.includes(w), `README のリリースの手順に「${w}」が無い`);
+  for (const ng of ['git tag -a natsu-v', 'git push origin natsu-v', 'git push origin --delete natsu-v']) assert.ok(!s.includes(ng), `README のリリースの手順に「${ng}」が残っている`);
+});

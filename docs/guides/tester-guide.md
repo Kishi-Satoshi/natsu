@@ -15,7 +15,7 @@ NaTsu は、会議を録音して文字起こしし、要約まで作る Windows
 
 ## 手順1. インストールする
 
-1. https://github.com/Kishi-Satoshi/natsu/releases/latest を開きます。
+1. https://github.com/Kishi-Satoshi/natsu-releases/releases/latest を開きます。
 2. 「Assets」の中の `NaTsu-0.9.0-setup.exe` だけをダウンロードし、ダブルクリックします。
    - 管理者の権限は聞かれません。
    - 「Windows によって PC が保護されました」と出たら、［詳細情報］→［実行］で進めてください（署名を付けていないため出ます）。

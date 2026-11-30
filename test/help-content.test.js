@@ -1034,7 +1034,9 @@ test('ND-4・F155・WQ4: 案内の記事 dictation/dictation は Win+H の案内
 });
 test('ND-4: 案内の頭の文（README の1行目・package.json の説明・ヘルプのホームの頭の文）に「音声入力」が無い。INSTALL の近道に Ctrl+Shift+Space が無い', { timeout: 5000 }, () => {
   const readme = read('README.md').replace(/\r\n?/g, '\n').split('\n');
-  const first = readme.find((l, i) => i > 0 && l.trim() && !l.startsWith('#'));
+  // 0.19.0 DS-4（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・CR12）で意図して変えた: 題のすぐ下に配る場所の1行（「0.19.0 から、インストーラーと更新は…」）が
+  // 入ったので、頭の文はその次の行（意図は同じ: 案内の頭の文に「音声入力」が無い）
+  const first = readme.find((l, i) => i > 0 && l.trim() && !l.startsWith('#') && !l.startsWith('0.19.0 から、インストーラーと更新は'));
   assert.ok(first.startsWith('議事録ツール。'), first);
   assert.ok(!JSON.parse(read('package.json')).description.includes('音声入力'));
   assert.ok(JSON.parse(read('package.json')).description.startsWith('NaTsu — 議事録ツール（'));

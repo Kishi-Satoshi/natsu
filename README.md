@@ -1,5 +1,7 @@
 # NaTsu
 
+0.19.0 から、インストーラーと更新は [natsu-releases](https://github.com/Kishi-Satoshi/natsu-releases/releases/latest) から配ります（配るためだけの公開のリポジトリ。このリポジトリはソースです）。
+
 議事録ツール。インターネットにつながっているときは、文字起こしをクラウド（会社の文字起こしの中継を通して OpenAI。
 ［設定］の「アカウント」で会社のメールアドレスでログインした PC だけ）で、要約をご自分の Claude Code で行います。
 ローカル AI の準備（PC の中の文字起こしのエンジン。約 0.6GB の取り込み）は任意です。取り込んだ PC では、つながっていないときも
@@ -493,7 +495,8 @@ data/                  議事録の保存先
 文字起こしのエンジン（約 0.6GB）は、インストールした後にアプリが取り込む
 （任意。［設定］→［ローカル AI］の［ローカル AI を使う（約 0.6GB を取り込む）］）。setup-local-engine.ps1 は手で入れる人のために残している。
 
-https://github.com/Kishi-Satoshi/natsu/releases/latest
+https://github.com/Kishi-Satoshi/natsu-releases/releases/latest
+（0.19.0 から。0.18 までのインストーラーは、このリポジトリのリリースのページに残っています）
 
 **ブラウザでのダウンロードが途中で止まる場合**（社内回線は大容量ダウンロードを
 切ることがあります）は、同じリリースに添付してある `get-installer.ps1` を使ってください。
@@ -560,32 +563,50 @@ Node.js 22.12 以上と、`npm install` の後の `node node_modules/electron/in
 
 ### リリース手順
 
+0.19.0 から、配る物（zip・`natsu-update.json`・`get-installer.ps1`・`setup-local-engine.ps1`・`NaTsu-<版>-setup.exe`）は、
+配るためだけの公開のリポジトリ `natsu-releases`（`src/updater.js` の `REPO`）に出します。このリポジトリ（ソース）へも出すのは、
+`release.yml` の `SOURCE_TOO` の版（アプリの土台を入れ替える版。0.18 までのアプリが入れ直しの知らせを見るため）だけです。
+`main` と `release/*` への push は、持ち主のはっきりした言葉があるときだけ行います。
+
 1. `package.json` の `version` を上げる
-2. `CHANGELOG.md` に `## natsu-v0.1.0 （2026-10-17）` の節（版の後ろに半角の空白、全角の括弧の中に公開する日。空白が無いとリリース本文が取れません）を足して変更点を書く
-3. コミットしてタグを push する
+2. `CHANGELOG.md` に `## natsu-v0.1.0 （2026-10-17）` の節（版の後ろに半角の空白、全角の括弧の中に日。空白が無いとリリース本文が取れません）を足して変更点を書く
+3. コミットする
+4. **始める前に:** Actions の release の一覧で、承認を待つ実行（「Waiting」）と待ちの列の実行（「Queued」）が無いことを見ます。
+   あれば、持ち主が［Review deployments］→［Reject］で断るか、実行を開いて［Cancel workflow］で止めます
+   （`concurrency` の組 `release` で待てるのは1つだけで、承認を待つ実行は最長 30 日、組を持ったままになるため）。
+5. **下書きの通し（公開しない）:** `git push origin HEAD:refs/heads/release/try-natsu-v0.1.0` → Actions の **Run workflow** で、
+   枝に `release/try-natsu-v0.1.0` を選び、`publish` を外して動かします（この枝では入力に依らず公開しません。試しの段が、ソースの札と枝を
+   作って消せることと latest を読めることを確かめます）。配る側（と `SOURCE_TOO` の版はこのリポジトリ）に、exe を添付した下書きができます。
+   下書きの `natsu-update.json` とインストーラーで実機を確かめます（下の「入れ直しが要る版の知らせ」）。
+6. **1回目（公開）:** 通した commit のまま `git push origin HEAD:refs/heads/release/natsu-v0.1.0`。
+   流れは CI の後、`publish` の仕事の前で、環境 `dist` の承認を待ちます。持ち主が実行の画面の［Review deployments］で `dist` を選び、
+   ［Approve and deploy］を押します（作り手は承認しません）。流れは下書きにある資産をバイトのまま使い（作り直した zip と exe は捨てる）、
+   照らし → ソースの札 `natsu-v<版>`（注に配る側の資産の SHA-256）→ 配る側を公開 → 配る側の latest の確かめ、の順に進みます。
+   `SOURCE_TOO` に無い版は、ここで一時ブランチを消してヘルプを出し直し、終わります。
+7. **2回目（`SOURCE_TOO` の版だけ）:** 1回目はこのリポジトリを下書きのまま止め、要約に「配る側だけ公開しました」と出します。
+   実機で配る側の版を確かめ、`main` を push した後（ヘルプのリンクが指す配る側の latest がもうあるため）、
+   4 と同じく待ちの実行が無いことを見てから `gh workflow run release.yml --ref release/natsu-v0.1.0 -f source_publish=true`
+   （だめなら Run workflow で枝 `release/natsu-v0.1.0` を選び、`source_publish` にチェック）。承認の一押しもまた要ります。
+   流れは配る側を読むだけで、このリポジトリの下書きが配る側と同じバイトかを照らして公開し、一時ブランチを消し、ヘルプを出し直します。
 
-```bash
-git tag -a natsu-v0.1.0 -m "リリース"
-git push origin natsu-v0.1.0
-```
-
-`.github/workflows/release.yml` がテストを回し、zipを作り、Releaseを公開します。
+タグの push では起こしません（このリポジトリの作業環境のプロキシはタグの push を通さず、環境 `dist` も `release/*` の枝にだけ鍵を渡すため）。
+起こし方は `release/natsu-v<版>` の枝の push と、`release/*` の枝の上の **Run workflow** の2つです。
+`.github/workflows/release.yml` がテストを回し、zip と exe を作り、2か所に出します。
 その commit で Linux と Windows の CI（`.github/workflows/ci.yml`）が両方緑のときだけ出ます。
 `CHANGELOG.md` の該当節がそのままリリース本文になり、アプリの
-[設定] → [更新] に表示されます。
-タグは `natsu-v<版>` の形にします（古い `v<版>` のタグでは動きません）。
+[設定] → [更新] に表示されます。このリポジトリへ出す本文だけ、いちばん上に配る側への1行が付きます。
+札は `natsu-v<版>` の形にします（古い `v<版>` では動きません）。
 形が違うときと、`natsu-v` を外した版が `package.json` のバージョンと食い違うときは、ワークフローが止まります。
 
-Release はまず **draft** として作られ（zip と ps1 を添付）、Windows ランナーで
-`NaTsu-<版>-setup.exe` を添付できてから公開（latest）になります。
-exe の添付に失敗すると draft のまま残り、Actions の要約に赤い見出し
-「公開されていません（draft のまま）」が出ます。draft の間は `releases/latest` に
-出ないので、各PCの更新確認には前の版が出続けます（新しい版が見えないだけで、壊れはしません）。
-そのときはワークフローを再実行するか、Releases ページで draft を確かめてください。
+途中で止まったときは、どちらも **draft** のままで、`releases/latest` には前の版が出続けます（新しい版が見えないだけで、壊れはしません）。
+Actions の要約の赤い見出しを見て、同じ commit で Run workflow をやり直します（公開済みの配る側は読むだけで、資産は変わりません）。
+手で公開はしません（公開は `release/<札>` の枝の流れで行います）。
 
-タグを push できない環境（プロキシが `refs/tags` を拒否する等）では、
-Actions 画面の **Run workflow**、または `release/natsu-v0.1.0` という名前の
-ブランチを push しても同じ結果になります（そのブランチは公開後に自動で消えます）。
+- **ソースの札を消すとき**（別の commit で出し直すなど。持ち主の言葉の後だけ）: `gh api -X DELETE repos/<このリポジトリ>/git/refs/tags/natsu-v<版>` か、
+  持ち主の画面（［Tags］→ 札 →［Delete］）で消します（プロキシが `refs/tags` を拒否するので、`git push` で札を消しません）。
+- **鍵:** 配る側に書く鍵 `DIST_TOKEN`（配る側だけに効く細かい権限の鍵。Contents: Read and write）は、環境 `dist`（`release/*` の枝だけ・承認つき）にだけ置きます。
+  期限（1 年）の前に持ち主が作り直して入れ替えます。期限が近いと、リリースの要約に知らせが出ます。切れていると、下書きを作る前に止まります。
+- **文字起こしのエンジンを作り直すとき:** `whisper-vulkan.yml` を `release/whisper-vulkan-<頭7桁>` の枝の上の **Run workflow** で動かしたときだけ、配る側に先行版を置きます（下書きを経て公開し、latest にはしません。ほかの枝では作って artifact に残すだけ）。
 
 各PCの NaTsu が起動時、または [設定] → [更新] → [更新を確認] で検出します。
 
@@ -613,14 +634,26 @@ Electron を上げる版を出すときは `devDependencies.electron` と `engin
   起動時の知らせ・トレイの［更新を確認］の3か所で、上の「入れ直してください」の文と［ダウンロード］を出します
   （［更新して再起動］は出しません）。［ダウンロード］でリリースのページが開きます。
   当てるときは、落とした zip を `natsu-update.json` の SHA-256 で照らします。
-- **公開する前の確かめ:** Actions の［Run workflow］で `publish` を外すと、exe を添付した下書きのまま止まります。
+- **公開する前の確かめ:** 上の「リリース手順」の 5（下書きの通し）で、exe を添付した下書きのまま止まります。
   下書きの `natsu-update.json` を落として置き、`setx NATSU_UPDATE_FEED "%LOCALAPPDATA%\natsu-test\natsu-update.json"`
   （置いた場所）を実行して NaTsu を起動し直すと、その版の知らせが出ます（テスト用の取得先では当てはしません）。
   `NATSU_UPDATE_FEED` には `owner/repo` の形（テスト用のリポジトリの公開したリリース）も入れられます。
   確かめたら［システムのプロパティ］→［環境変数］で `NATSU_UPDATE_FEED` を消して起動し直します
   （`setx` に空の値を渡しても消えないことがあるため。消えたかは新しい窓で `echo %NATSU_UPDATE_FEED%` を見る）。
-- 下書きを作った後に commit を足したら、下書きを `gh release delete <タグ> -y` で消してから出し直してください。
-  別の commit を指す下書きが残っていると、`release` ジョブが赤で止まります（exe が作り直されず、古い commit にタグが付くのを防ぐため）。
+- 下書きを作った後に commit を足したら、下書きを消してから出し直してください（このリポジトリの下書きは `gh release delete <札> -y`、
+  配る側の下書きは持ち主の画面で消します）。別の commit の下書きが残っていると、`publish` の仕事が赤で止まります
+  （exe が作り直されず、古い commit に札が付くのを防ぐため。配る側は下書きの題に commit を書いて照らします）。
+
+### 0.19.0 の入れ直し（0.18 までの版から）
+
+0.19.0 は、アプリの土台（Electron 45）を新しくした版です。［更新して再起動］では当てられないので、インストーラーで一度入れ直してもらいます。
+0.18 までのアプリは、このリポジトリの latest に 0.19.0 を見て「入れ直してください」の文と［ダウンロード］を出し、［ダウンロード］でこのリポジトリの
+0.19.0 のページ（本文のいちばん上に配る側への1行）が開きます。そこで `NaTsu-0.19.0-setup.exe` を落として実行してもらいます。
+
+- 議事録・設定・取り込んだエンジンとモデルはそのまま残り、取り込み直しは要りません（`%APPDATA%\natsu` と `%LOCALAPPDATA%\natsu\engine` はインストール先と別）。
+- 入れた 0.19.0 からは、更新の確かめ・［ダウンロード］・エンジンの取り込みを、配る側（natsu-releases）に向けます。会社の接続先の許可（`github.com`・`api.github.com`・`release-assets.githubusercontent.com`）は今までと同じです。
+- 0.18 までの版のまま使い続けることもできますが、これから先の更新は届きません（0.19.1 からは配る側だけに出し、このリポジトリへはアプリの土台を入れ替える版だけを出します）。
+- 利用者向けの同じ説明は、ヘルプの「インストールと更新」の「0.19.0 の入れ直し」にあります。
 
 ## デグレを止める仕組み
 

@@ -19,9 +19,9 @@
 
 ## 手順1. インストーラーを取得する
 
-ブラウザで次のページを開きます。
+ブラウザで次のページを開きます（0.19.0 から、インストーラーと更新は配るためだけの場所 natsu-releases から配ります）。
 
-https://github.com/Kishi-Satoshi/natsu/releases/latest
+https://github.com/Kishi-Satoshi/natsu-releases/releases/latest
 
 「Assets」の中から、**インストーラーだけ** をダウンロードしてください。
 
@@ -186,7 +186,7 @@ Claude デスクトップを使っている人は、Claude に NaTsu の議事�
 
 入れ直し・アンインストールの前に、Claude デスクトップを終了してください（タスクトレイのアイコンからも。Claude デスクトップが NaTsu を動かしたままだと、インストーラーが「NaTsu が起動しています」「NaTsu が終了できません」と止まります）。
 
-1. 手順1のページ（https://github.com/Kishi-Satoshi/natsu/releases/latest）から `NaTsu-<版>-setup.exe` を落とします。
+1. ［ダウンロード］で開くページか、手順1のページ（https://github.com/Kishi-Satoshi/natsu-releases/releases/latest）から `NaTsu-<版>-setup.exe` を落とします。
    途中で止まるときは、手順1の `get-installer.ps1` を使います。
 2. 落とした `NaTsu-<版>-setup.exe` をダブルクリックします。NaTsu が開いていたら、インストーラーが閉じてから入れます。
    同じ場所（`%LOCALAPPDATA%\Programs\NaTsu\`）に入り、ショートカットもそのまま使えます。
@@ -243,6 +243,10 @@ NaTsu には入っていません。0.15.1 から［ローカル AI を使う］
 - 入れるもの: https://aka.ms/vc14/vc_redist.x64.exe
 - 版は **14.51 以上**（エンジンを作った版）。入れるには管理者の権限が要るので、情報システムの担当がまとめて入れてください。
 - 手で入れたエンジンで入っていない・古いときは、NaTsu が記録（`engine.log`）に1行残します（止めはしません）。
+- **0.19.0 の入れ直し（0.18 までの版から）:** 0.19.0 もアプリの土台を新しくした版なので、インストーラーで一度入れ直してください（上の 1〜3 と同じ）。
+  議事録・設定・取り込んだエンジンとモデルはそのまま残り、取り込み直しは要りません。0.19.0 からは、インストーラーと更新を配るためだけの場所
+  （https://github.com/Kishi-Satoshi/natsu-releases/releases/latest）から配り、入れた後はアプリが自動でそちらを見ます（会社の接続先の許可は今までと同じです）。
+  0.18 までの版のまま使い続けることもできますが、これから先の更新は届きません。
 
 ---
 

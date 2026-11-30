@@ -1,7 +1,7 @@
 ---
 title: NaTsu のはじめかた
 description: 初めて使う人が、インストール・ログイン・要約の準備・相手の声を録る設定を順に進め、会議を記録して議事録を作るまでの手順
-updated: 2026-11-07
+updated: 2026-11-30
 sources: INSTALL.md, README.md, src/renderer/app.html, src/renderer/overlay.html, src/main.js, src/settings.js, tools/help-appshots.js, docs/plans/2026-10-24-130.md
 related: start/overview, record/start-stop, trouble/banners
 ---
@@ -18,7 +18,7 @@ NaTsu は、会議を録音して文字起こしし、要約まで作る Windows
 
 ## 手順1. インストールする {#install}
 
-1. 配布のページ（[最新のリリース](https://github.com/Kishi-Satoshi/natsu/releases/latest)）を開きます。
+1. 配布のページ（[最新のリリース](https://github.com/Kishi-Satoshi/natsu-releases/releases/latest)）を開きます。
 2. 「Assets」の中の `NaTsu-<版>-setup.exe` だけを落として、ダブルクリックします。
    - 「Windows によって PC が保護されました」と出たら、**詳細情報** → **実行** で進めます（署名を付けていないため出ます）。
    - ダウンロードが途中で止まるときは、同じページの `get-installer.ps1` を落として実行します。
