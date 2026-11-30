@@ -1,7 +1,10 @@
 # 文字起こしの比べ（docs/plans/2026-10-27-stt-bench.md の段1）のために、whisper.cpp を Vulkan（GPU）付きで作り、
-# このリポジトリのリリースに「先行版（prerelease）・latest にしない」で置く（持ち主の答え GQ1〜GQ3。2026-10-27）。
+# 配る側のリポジトリ（src/updater.js の REPO。natsu-releases）のリリースに「先行版（prerelease）・latest にしない」で置く
+# （持ち主の答え GQ1〜GQ3。2026-10-27。0.19.0 から配る側へ: 計画 docs/plans/2026-11-28-190.md の決めたこと 8・AQ190-5・AQ190-8）。
 #
 #  - 手で押すときだけ動く（Actions → whisper-vulkan → Run workflow）。push・pull_request・schedule では動かない。
+#    置く仕事が動くのは release/whisper-vulkan-<頭7桁> の枝の上だけ（配る側の鍵 DIST_TOKEN は環境 dist にあり、release/* の枝だけが読める。
+#    その枝を push するのは、持ち主のはっきりした言葉の後だけ）。ほかの枝で押すと、作って artifact に残すだけ。
 #  - アプリ・ci.yml・release.yml には触らない。NaTsu の自動更新は releases/latest と natsu-v<版> の札だけを読むので、
 #    ここで置く whisper-vulkan-<commit の頭7桁> の先行版は利用者の更新に混ざらない（最後に latest が変わっていないことも確かめる）。
 #  - 作り方は llama.cpp の Windows の Vulkan 版のリリース（windows-2025・Vulkan SDK 1.4.357.0）と、
@@ -11,7 +14,7 @@
 #    whisper.cpp の commit を照らす。
 #  - 作業機には GPU が無いので、煙テストは exe と DLL が読めること（--help）だけ。文字起こし（推論）は試さない。
 #    GPU で本当に動くかは、持ち主の PC で bench-stt.ps1 が確かめる。
-#  - 権限: 作る仕事は何も持たない。リリースに置く仕事（main のときだけ）だけが contents: write を持つ。
+#  - 権限: どちらの仕事も github.token に何も持たせない（permissions: {}）。置く仕事だけが環境 dist の鍵を、置く段の env にだけ持つ。
 #  - 他人の action は commit の SHA で固定する（右の注は、その SHA の版）。
 name: whisper-vulkan
 on:
@@ -218,16 +221,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # 置く仕事（決めたこと 8・CR13）: 取り出しも npm も無い小さな仕事。鍵は置く段の env にだけ渡す（仕事の env に置かない）。
+  # 先行版は下書きで作り、資産を照らしてから公開する（配る側は Immutable releases。公開した後は資産を足せず、置き換えられない）。
+  # 同じ札がもうあれば、下書きでも公開済みでも足さずに止める。latest の前後の確かめは github.token で読む（配る側には権限が無いので、外の人と同じ物）
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main'   # 先行版は main の commit にだけ札を付ける
+    if: startsWith(github.ref, 'refs/heads/release/whisper-vulkan-')   # 置くのは release/whisper-vulkan-<頭7桁> の枝の上だけ（AQ190-8）
     runs-on: ubuntu-latest
+    environment: dist
     timeout-minutes: 15
-    permissions:
-      contents: write   # 先行版のリリースを作る・無い資産を足す（この仕事だけ）
+    permissions: {}
     env:
       SHORT: ${{ needs.build.outputs.short }}
-      GH_TOKEN: ${{ github.token }}
+      DIST_REPO: Kishi-Satoshi/natsu-releases   # 配る側（src/updater.js の REPO と同じ。test/whisper-vulkan.test.js が照らす）
     steps:
       - name: 作ったものを受け取る
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -235,35 +241,70 @@ jobs:
           name: whisper-vulkan
           path: out
 
-      - name: 受け取った zip の SHA-256 を照らし直す
+      - name: 受け取った zip の SHA-256 を照らし直す（枝の名前と札も照らす）
         working-directory: out
         run: |
           set -euo pipefail
           [[ "$SHORT" =~ ^[0-9a-f]{7}$ ]] || { echo "::error::commit の頭7桁の形が違う"; exit 1; }
           ZIP="whisper-vulkan-bin-x64-${SHORT}.zip"
           sha256sum -c "${ZIP}.sha256"
+          # 枝の名前と札は同じ（release/whisper-vulkan-<頭7桁> の枝で、その頭7桁の物だけを置く）
+          [ "$GITHUB_REF_NAME" = "release/whisper-vulkan-$SHORT" ] || { echo "::error::枝 $GITHUB_REF_NAME が札 whisper-vulkan-$SHORT と合わない（release/whisper-vulkan-$SHORT の枝で動かす）"; exit 1; }
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
           echo "TAG=whisper-vulkan-$SHORT" >> "$GITHUB_ENV"
 
-      # 0.15.1 から NaTsu が取り込む資産なので置き換えない（計画 docs/plans/2026-11-04-151.md の決めたこと 43・GV-3）。作り直すと zip の中の
-      # 時刻で SHA-256 が変わり、取り込む人の全員がピンの SHA-256 の違いで止まる。同じ札に同じ名前の資産があれば止める（作り直すなら札を変える）
-      - name: 先行版（prerelease・latest にしない）として作るか、無い資産だけを足す（配っている資産は置き換えない）
-        working-directory: out
+      - name: 配る側の latest を読む（github.token）
+        id: before
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BEFORE="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          # 公開した版が無い（404）なら none。上限の答え（403・429）と 5xx は 10 秒おきに 6 回まで読み直す（release.yml の latest_of と同じ: CR8）
+          for i in 1 2 3 4 5 6; do
+            if L="$(gh api "repos/$DIST_REPO/releases/latest" --jq .tag_name 2>"$RUNNER_TEMP/latest.err")"; then break; fi
+            if grep -q 'HTTP 404' "$RUNNER_TEMP/latest.err"; then L=none; break; fi
+            grep -Eq 'HTTP (403|429|5[0-9][0-9])' "$RUNNER_TEMP/latest.err" && [ "$i" -lt 6 ] || { cat "$RUNNER_TEMP/latest.err"; echo "::error::配る側の latest が読めません"; exit 1; }
+            sleep 10
+          done
+          echo "tag=$L" >> "$GITHUB_OUTPUT"
+          echo "配る側の latest: $L"
+
+      # 0.15.1 から NaTsu が取り込む資産なので置き換えない（計画 docs/plans/2026-11-04-151.md の決めたこと 43・GV-3）。作り直すと zip の中の
+      # 時刻で SHA-256 が変わり、取り込む人の全員がピンの SHA-256 の違いで止まる。同じ札があれば止める（作り直すなら札を変える）
+      - name: 先行版（prerelease・latest にしない）を下書きで作り、照らしてから公開する（配っている資産は置き換えない）
+        working-directory: out
+        env:
+          GH_TOKEN: ${{ secrets.DIST_TOKEN }}
+        run: |
+          set -euo pipefail
           TITLE="$TAG（文字起こしの測り用。NaTsu の版ではない）"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qxF "$ZIP"; then
-              echo "::error::$TAG には $ZIP がもうある。0.15.1 から NaTsu が取り込む資産なので置き換えない（作り直すなら札を変える）"; exit 1
+          if DRAFT="$(gh release view "$TAG" --repo "$DIST_REPO" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [ "$DRAFT" = "true" ]; then
+              echo "::error::配る側に $TAG の下書きがもうある。持ち主が配る側の画面で下書きを消してから、動かし直す"; exit 1
             fi
-            gh release upload "$TAG" "$ZIP" "$ZIP.sha256" --repo "$GITHUB_REPOSITORY"
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "$TITLE" --notes-file notes.md
-          else
-            gh release create "$TAG" "$ZIP" "$ZIP.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "$TITLE" --notes-file notes.md
+            echo "::error::配る側の $TAG は公開済み。0.15.1 から NaTsu が取り込む資産なので置き換えない（作り直すなら札を変える）"; exit 1
           fi
-          [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" = "true" ] || { echo "::error::$TAG が先行版になっていない"; exit 1; }
-          AFTER="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          gh release create "$TAG" "$ZIP" "$ZIP.sha256" --repo "$DIST_REPO" --target main --draft --prerelease --latest=false --title "$TITLE" --notes-file notes.md
+          # 下書きの zip が受け取った物と同じバイトかを、公開の前に照らす（公開した後は直せない）
+          mkdir -p "$RUNNER_TEMP/check"
+          gh release download "$TAG" --repo "$DIST_REPO" --pattern "$ZIP" --dir "$RUNNER_TEMP/check"
+          [ "$(sha256sum "$RUNNER_TEMP/check/$ZIP" | cut -d' ' -f1)" = "$(cut -d' ' -f1 "$ZIP.sha256")" ] || { echo "::error::配る側の下書きの $ZIP が、作った物と違う（公開しない）"; exit 1; }
+          gh release edit "$TAG" --repo "$DIST_REPO" --draft=false --prerelease --latest=false
+          [ "$(gh release view "$TAG" --repo "$DIST_REPO" --json isPrerelease --jq .isPrerelease)" = "true" ] || { echo "::error::$TAG が先行版になっていない"; exit 1; }
+
+      - name: 配る側の latest が変わっていないことを確かめる（github.token）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ steps.before.outputs.tag }}
+        run: |
+          set -euo pipefail
+          AFTER=''
+          for i in 1 2 3 4 5 6; do
+            if AFTER="$(gh api "repos/$DIST_REPO/releases/latest" --jq .tag_name 2>"$RUNNER_TEMP/latest.err")"; then break; fi
+            if grep -q 'HTTP 404' "$RUNNER_TEMP/latest.err"; then AFTER=none; break; fi
+            grep -Eq 'HTTP (403|429|5[0-9][0-9])' "$RUNNER_TEMP/latest.err" && [ "$i" -lt 6 ] || { cat "$RUNNER_TEMP/latest.err"; echo "::error::配る側の latest が読めません"; exit 1; }
+            sleep 10
+          done
           [ "$AFTER" = "$BEFORE" ] || { echo "::error::latest が $BEFORE から $AFTER に変わった"; exit 1; }
-          URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$ZIP"
-          { echo "## 置いた先行版"; echo; echo "- $URL"; echo "- SHA-256: \`$(cut -d' ' -f1 "$ZIP.sha256")\`"; echo "- latest は $BEFORE のまま"; } >> "$GITHUB_STEP_SUMMARY"
+          URL="$GITHUB_SERVER_URL/$DIST_REPO/releases/download/$TAG/$ZIP"
+          { echo "## 置いた先行版"; echo; echo "- $URL"; echo "- SHA-256: \`$(cut -d' ' -f1 "out/$ZIP.sha256")\`"; echo "- latest は $BEFORE のまま"; } >> "$GITHUB_STEP_SUMMARY"

@@ -3,6 +3,7 @@
  * （計画 docs/plans/2026-11-28-190.md の決めたこと 3〜5・14〜18・F268〜F286・CR2〜CR21。CR24）。
  * 本物の GitHub では下書きの通しまで動かせないので、publish の仕事の段（run）をそのまま bash で走らせ、gh だけを
  * test/helpers/fake-gh.js（2つのリポジトリのリリース・札・枝を JSON に持つ）に替える（test/helpers/wf-sim.js）。
+ * DS-3（決めたこと 8・F282）: whisper-vulkan.yml の置く仕事も同じ台で走らせる。
  * 鍵: 'src-token' は github.token（今のリポジトリに書ける）、'dist-token' は環境 dist の DIST_TOKEN（配る側に書ける）。
  * bash・jq・sha256sum を使うので、Windows ではファイルの頭で抜ける（test.skip にしない。ci.yml は飛ばしたテストを Linux で 0 件しか許さない。
  * Windows の CI でも ubuntu の test の仕事が走る）。
@@ -332,4 +333,57 @@ test('DS-2 latest は github.token で（F278）: 鍵の無い要求が IP の�
   const r = publish(w);
   assert.ok(r.ok, r.text);
   assert.strictEqual(w.read().repos[DIST].latest, 'natsu-v0.19.0');
+});
+
+// ================================================================ DS-3 whisper-vulkan.yml の置く仕事（決めたこと 8・CR13・F282）
+const VKY = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'whisper-vulkan.yml'), 'utf8');
+/** 置く仕事を1回走らせる。o: { short, ref } */
+function place(w, o = {}) {
+  const short = o.short || 'abc1234';
+  const ref = o.ref || `release/whisper-vulkan-${short}`;
+  const at = path.join(w.dir, `vk-${++w.runs}`); fs.mkdirSync(at, { recursive: true });
+  const zip = `whisper-vulkan-bin-x64-${short}.zip`;
+  const bytes = Buffer.from(`engine ${crypto.randomBytes(8).toString('hex')}`);
+  fs.writeFileSync(path.join(at, zip), bytes);
+  fs.writeFileSync(path.join(at, `${zip}.sha256`), `${sha256(bytes)}  ${zip}\n`);
+  fs.writeFileSync(path.join(at, 'notes.md'), 'エンジン\n');
+  const before = w.read().log.length;
+  const r = runJob({
+    yml: VKY, job: 'publish', dir: path.join(w.dir, `vkrun-${w.runs}`), state: w.state,
+    github: { repository: SRC, sha: SHA, ref: `refs/heads/${ref}`, ref_name: ref, event_name: 'workflow_dispatch', run_id: 777, run_attempt: 1, token: 'src-token' },
+    inputs: { whisper_ref: 'v1.9.5', whisper_commit: 'x' }, needs: { build: { outputs: { short } } }, secrets: { DIST_TOKEN: 'dist-token' },
+    artifacts: { 'whisper-vulkan': at },
+  });
+  r.writes = w.read().log.slice(before);
+  r.text = r.log.map((l) => `--- ${l.name} (${l.code})\n${l.out}`).join('\n');
+  r.sha = sha256(bytes);
+  return r;
+}
+
+test('DS-3 下書きを経て公開（F282）: 配る側に下書き（--target main・先行版・latest にしない）で作り、zip を照らしてから先行版として公開する。latest は変わらず、今のリポジトリには何も書かない', T, () => {
+  const w = world({ distLatest: { version: '0.19.0', electron: '>=45.5.0' } });
+  const r = place(w);
+  assert.ok(r.ok, r.text);
+  assert.deepStrictEqual(r.writes.map((x) => `${x.op} ${x.repo === DIST ? 'dist' : 'src'} ${x.draft}`), ['create dist true', 'upload dist undefined', 'upload dist undefined', 'edit dist false']);
+  const s = w.read();
+  const e = rel(s, DIST, 'whisper-vulkan-abc1234');
+  assert.ok(e && e.draft === false && e.prerelease === true && e.target_commitish === 'main', JSON.stringify(e));
+  assert.deepStrictEqual(e.assets.map((a) => a.name).sort(), ['whisper-vulkan-bin-x64-abc1234.zip', 'whisper-vulkan-bin-x64-abc1234.zip.sha256']);
+  assert.strictEqual(e.assets.find((a) => a.name.endsWith('.zip')).digest, `sha256:${r.sha}`);
+  assert.strictEqual(s.repos[DIST].latest, 'natsu-v0.19.0');
+  assert.ok(r.summary.includes(`https://github.com/${DIST}/releases/download/whisper-vulkan-abc1234/whisper-vulkan-bin-x64-abc1234.zip`), r.summary);
+});
+
+test('DS-3 下書きを経て公開（F282）: 同じ札の先行版がもうあれば（公開済みでも下書きでも）資産を足さずに止まる。枝の名前と札が違えば止まる', T, () => {
+  const w = world();
+  const a = place(w, { short: 'd1be6fd' });
+  assert.ok(!a.ok && /^先行版/.test(a.failedStep) && a.text.includes('公開済み'), a.text);
+  assert.deepStrictEqual(a.writes, []);
+  w.write((s) => { s.repos[DIST].releases.push({ tag_name: 'whisper-vulkan-abc1234', draft: true, prerelease: true, name: 'x', target_commitish: 'main', body: '', assets: [] }); });
+  const b = place(w);
+  assert.ok(!b.ok && /^先行版/.test(b.failedStep) && b.text.includes('下書き'), b.text);
+  assert.deepStrictEqual(b.writes, []);
+  const c = place(w, { short: 'abc1234', ref: 'release/whisper-vulkan-1234567' });
+  assert.ok(!c.ok && /照らし直/.test(c.failedStep), c.text);
+  assert.deepStrictEqual(c.writes, []);
 });

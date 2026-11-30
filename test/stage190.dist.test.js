@@ -2,6 +2,8 @@
  * stage190.dist.test.js — 0.19.0 配る物だけを置く公開のリポジトリへの切り替え（計画 docs/plans/2026-11-28-190.md の DS-1〜DS-3。D102）
  * DS-1（決めたこと 2・7・F266・F272）: アプリの確かめ先・［ダウンロード］・get-installer.ps1・エンジンのピンを、配る側のリポジトリ
  *       （natsu-releases）に向ける。エンジンは URL の持ち主の所だけを替え、大きさ・SHA-256・置き場所・id は前のまま。
+ * DS-2（決めたこと 3〜5・14〜18・F267〜F286）: release.yml の形（流れの動きは test/stage190.flow.test.js）。
+ * DS-3（決めたこと 8・F275・F282）: whisper-vulkan.yml の置く仕事の形（動きは test/stage190.flow.test.js）。
  * 題名や名前は作った物。実在の人名・社名は使わない。
  */
 'use strict';
@@ -372,4 +374,47 @@ test('DS-2 release.yml の書き方: タブが無い・引用符の無い値に�
   assert.deepStrictEqual(bad, []);
   for (const m of y.matchAll(/^\s*- name: (.+)$/gm)) assert.ok(Buffer.byteLength(m[1], 'utf8') <= 200, m[1]);
   for (const s of stepsOf(jobsOf(y).publish)) assert.ok(!/\$\{\{/.test(runOf(s)), `「${nameOf(s)}」の run の中に式`);
+});
+
+// ================================================================ DS-3 whisper-vulkan.yml（決めたこと 8・CR13）
+test('DS-3 配る側へ置く: 置く仕事の置き先 DIST_REPO は src/updater.js の REPO と同じで、gh の書き込みはどれも --repo "$DIST_REPO"（今のリポジトリへは置かない）', () => {
+  const pub = jobsOf(VK()).publish;
+  assert.match(pub, new RegExp(`^      DIST_REPO: ${updater.REPO.replace(/[.]/g, '\\.')}(?:\\s+#.*)?$`, 'm'));
+  const lines = codeOf(pub).replace(/\\\n[ \t]*/g, ' ').split('\n').filter((l) => /gh release (create|edit|upload|download|view)|gh api/.test(l));
+  assert.ok(lines.length >= 5, lines.join('\n'));
+  for (const l of lines) assert.ok(/--repo "\$DIST_REPO"|repos\/\$DIST_REPO\//.test(l) && !/GITHUB_REPOSITORY/.test(l), `配る側でない: ${l.trim()}`);
+});
+
+test('DS-3 置く枝: 置く仕事は release/whisper-vulkan-<頭7桁> の枝の上だけ（main の commit でだけ置く形はやめた: AQ190-8）。枝の名前と札が同じことも照らす', () => {
+  const pub = jobsOf(VK()).publish;
+  assert.match(pub, /^    if: startsWith\(github\.ref, 'refs\/heads\/release\/whisper-vulkan-'\)(?:\s+#.*)?$/m);
+  assert.ok(!/refs\/heads\/main/.test(codeOf(VK())), 'main の commit でだけ置く形が残っている');
+  const chk = runOf(stepNamed(pub, /照らし直/));
+  assert.ok(chk.includes('[ "$GITHUB_REF_NAME" = "release/whisper-vulkan-$SHORT" ] || {'), chk);
+});
+
+test('DS-3 鍵は置く段だけ（F275・CR13）: 置く仕事は環境 dist・permissions: {}。secrets.DIST_TOKEN は置く段の env の GH_TOKEN だけにあり、仕事の env・作る仕事・latest を読む段には無い', () => {
+  const y = VK();
+  const j = jobsOf(y);
+  assert.match(j.publish, /^    environment: dist$/m);
+  assert.match(j.publish, /^    permissions: \{\}$/m);
+  assert.ok(!/environment:|secrets\./.test(codeOf(j.build)), '作る仕事が鍵を読む');
+  const lines = y.split('\n').filter((l) => /secrets\./.test(l) && !/^\s*#/.test(l));
+  assert.deepStrictEqual(lines, ['          GH_TOKEN: ${{ secrets.DIST_TOKEN }}']);
+  const jobEnv = /^    env:\n((?:      [^\n]*\n)+)/m.exec(j.publish);
+  assert.ok(jobEnv && !/GH_TOKEN|secrets|DIST_TOKEN/.test(jobEnv[1]), '仕事の env に鍵がある');
+  assert.ok(/secrets\.DIST_TOKEN/.test(stepNamed(j.publish, /^先行版/)), '置く段に鍵が無い');
+  for (const re of [/latest を読む/, /latest が変わっていない/]) assert.match(stepNamed(j.publish, re), /^\s*GH_TOKEN: \$\{\{ github\.token \}\}$/m);
+});
+
+test('DS-3 下書きを経て公開（F282・CR13）: 先行版は --draft --prerelease --latest=false で作り、下書きの zip を照らしてから --draft=false で公開する。同じ札がもうあれば（下書きでも公開済みでも）資産を足さずに止める', () => {
+  const pub = runOf(stepNamed(jobsOf(VK()).publish, /^先行版/));
+  const create = pub.indexOf('gh release create "$TAG" "$ZIP" "$ZIP.sha256" --repo "$DIST_REPO" --target main --draft --prerelease --latest=false');
+  const check = pub.indexOf('gh release download "$TAG" --repo "$DIST_REPO" --pattern "$ZIP"');
+  const edit = pub.indexOf('gh release edit "$TAG" --repo "$DIST_REPO" --draft=false --prerelease --latest=false');
+  assert.ok(create > 0 && check > create && edit > check, `${create},${check},${edit}`);
+  const stop = pub.slice(0, create);
+  assert.ok(stop.includes('gh release view "$TAG" --repo "$DIST_REPO" --json isDraft --jq .isDraft'), '同じ札があるかを、作る前に見ない');
+  assert.strictEqual((stop.match(/; exit 1/g) || []).length, 2, '下書き・公開済みのどちらでも止める');
+  assert.ok(!/gh release upload/.test(pub), '公開済みの先行版に資産を足す道がある');
 });

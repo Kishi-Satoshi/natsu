@@ -3,9 +3,11 @@
  * （.github/workflows/whisper-vulkan.yml。計画 docs/plans/2026-10-27-stt-bench.md の「1-1」。持ち主の答え GQ1〜GQ3）の形を固定する。
  *
  *  - 手で押すときだけ動く（push・pull_request・schedule・workflow_call で動かない）
- *  - 権限は置く仕事だけが contents: write。他人の action は commit の SHA で固定する
+ *  - 権限はどちらの仕事も空。置く仕事だけが環境 dist の鍵を置く段に持つ。他人の action は commit の SHA で固定する
  *  - whisper.cpp の commit と Vulkan SDK の SHA-256 を照らしてから使う
- *  - 置くのは先行版（prerelease）で latest にしない。アプリの札（natsu-v）と release.yml には触らない
+ *  - 置くのは配る側のリポジトリ（src/updater.js の REPO）の先行版（prerelease）で latest にしない。アプリの札（natsu-v）と release.yml には触らない
+ *    （0.19.0 DS-3（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・決めたこと 8）で意図して変えた: 置く先を今のリポジトリから配る側に、
+ *    置く枝を main から release/whisper-vulkan-<頭7桁> に、権限を contents: write から環境 dist の鍵に）
  *
  * GitHub Actions は手元で回せないので、YAML を文字列として読む（test/helpers/yml.js）。
  */
@@ -36,17 +38,21 @@ test('whisper-vulkan.yml: 手で押すときだけ動き、入力は whisper.cpp
   assert.ok(read('src/engine-manifest.js').includes('whisper.cpp v1.9.5（commit d1be6fde11ac6e0407606b4e42fe72d34add8037）'), 'アプリのピンが変わった（既定の入力を見直す）');
 });
 
-test('whisper-vulkan.yml: 権限は頭と作る仕事が空、置く仕事（main のときだけ）だけが contents: write', () => {
+// 0.19.0 DS-3（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・決めたこと 8・AQ190-8・CR13）で意図して変えた: 置く仕事は main でなく
+// release/whisper-vulkan-<頭7桁> の枝で動き、権限は空（permissions: {}）で、配る側の鍵 secrets.DIST_TOKEN を環境 dist から置く段の env にだけ読む
+test('whisper-vulkan.yml: 権限は頭とどちらの仕事も空。置く仕事（release/whisper-vulkan-<頭7桁> の枝のときだけ）は環境 dist で、秘密は置く段の DIST_TOKEN だけ', () => {
   const y = read(WF);
   assert.match(y, /^permissions: \{\}$/m);
   const jobs = jobsOf(y);
   assert.deepStrictEqual(Object.keys(jobs), ['build', 'publish']);
   assert.match(jobs.build, /^    permissions: \{\}$/m);
-  assert.match(jobs.publish, /^    permissions:\n      contents: write(?:\s+#.*)?\n    env:/m);
+  assert.match(jobs.publish, /^    permissions: \{\}\n    env:/m);
+  assert.match(jobs.publish, /^    environment: dist$/m);
   assert.match(jobs.publish, /^    needs: build$/m);
-  assert.match(jobs.publish, /^    if: github\.ref == 'refs\/heads\/main'(?:\s+#.*)?$/m);
-  assert.strictEqual((y.match(/^\s+[a-z-]+: write\b/gm) || []).length, 1, 'write の権限が置く仕事のほかにもある');
-  assert.ok(!/secrets\./.test(y), '秘密を読む');
+  assert.match(jobs.publish, /^    if: startsWith\(github\.ref, 'refs\/heads\/release\/whisper-vulkan-'\)(?:\s+#.*)?$/m);
+  assert.strictEqual((y.match(/^\s+[a-z-]+: write\b/gm) || []).length, 0, 'write の権限がある');
+  assert.deepStrictEqual([...y.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]), ['DIST_TOKEN'], '置く段の鍵のほかに秘密を読む');
+  assert.ok(!/GH_TOKEN: \$\{\{ secrets[^\n]*\n\s+(?:SHORT|DIST_REPO):/.test(y) && !/^      GH_TOKEN:/m.test(jobs.publish), '仕事の env に鍵がある');
   assert.match(y, /^concurrency:\n  group: whisper-vulkan\n  cancel-in-progress: false$/m);
 });
 
@@ -126,20 +132,24 @@ test('whisper-vulkan.yml: GGML_VULKAN と静的な実行の部品で whisper-cli
   assert.ok(order.every((v, k) => v >= 0 && (k === 0 || v > order[k - 1])), names.join(' / '));
 });
 
-test('whisper-vulkan.yml: 置くのは whisper-vulkan-<頭7桁> の先行版（prerelease・latest にしない）。latest が変わらないことを確かめ、アプリの札と release.yml に触らない', () => {
+// 0.19.0 DS-3（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・決めたこと 8・CR13・F282）で意図して変えた: 置く先は配る側（--repo "$DIST_REPO"・
+// --target main）で、下書き（--draft）で作ってから --draft=false で公開する（Immutable releases）。latest の前後の確かめは github.token で読む別の段に分けた
+test('whisper-vulkan.yml: 置くのは配る側の whisper-vulkan-<頭7桁> の先行版（prerelease・latest にしない）。下書きで作って公開し、latest が変わらないことを確かめ、アプリの札と release.yml に触らない', () => {
   const y = read(WF);
   const st = stepsOf(jobsOf(y).publish);
-  const verify = runOf(stepNamed(st, /照らし直す/));
+  const verify = runOf(stepNamed(st, /照らし直/));
   assert.ok(verify.includes('sha256sum -c "${ZIP}.sha256"'));
   assert.ok(verify.includes('echo "TAG=whisper-vulkan-$SHORT" >> "$GITHUB_ENV"'));
   const pub = runOf(stepNamed(st, /^先行版/));
   const rel = pub.split('\n').filter((l) => /gh release (create|edit)/.test(l));
   assert.strictEqual(rel.length, 2, rel.join('\n'));
-  for (const l of rel) assert.ok(l.includes('--prerelease --latest=false'), l);
-  assert.ok(pub.includes('[ "$AFTER" = "$BEFORE" ] || {'), 'latest が変わっていないことを確かめない');
+  for (const l of rel) assert.ok(l.includes('--prerelease --latest=false') && l.includes('--repo "$DIST_REPO"'), l);
+  assert.ok(rel[0].includes('--target main --draft') && rel[1].includes('--draft=false'), '下書きを経ずに公開する');
+  const after = runOf(stepNamed(st, /latest が変わっていない/));
+  assert.ok(after.includes('[ "$AFTER" = "$BEFORE" ] || {'), 'latest が変わっていないことを確かめない');
   assert.ok(pub.includes('--json isPrerelease --jq .isPrerelease)" = "true" ]'), '先行版になったことを確かめない');
   const code = y.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
-  assert.ok(!/natsu-v|--latest(?!=false)|make_latest|--draft=false/.test(code), 'アプリの札や latest に触る');
+  assert.ok(!/natsu-v|--latest(?!=false)|make_latest/.test(code), 'アプリの札や latest に触る');
   assert.ok(!/release\.yml|ci\.yml/.test(code), 'ほかのワークフローを呼ぶ');
   // release.yml・ci.yml の側も、このワークフローを知らない（アプリのリリースと CI は変わらない）
   for (const f of ['.github/workflows/release.yml', '.github/workflows/ci.yml']) assert.ok(!/whisper-vulkan/.test(read(f)), f);
@@ -160,17 +170,18 @@ test('whisper-vulkan.yml の YAML の書き方（引用符の無い値に「: �
 
 // 0.15.1 GV-3（計画 docs/plans/2026-11-04-151.md の Task GV-3・決めたこと 43・F171・VR7）: 0.15.1 から NaTsu の［ローカル AI を使う］がこの資産を取り込むので、
 // 押し直しで同じ札の資産を置き換えない（作り直すと zip の中の時刻で SHA-256 が変わり、全員の取り込みが止まる）。前の決まりはそのまま
-test('GV-3・F171: ワークフローは配っている資産を置き換えない（--clobber が無い・同じ札に同じ名前の資産があれば ::error:: で止める・注釈）', () => {
+// 0.19.0 DS-3（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・CR13）で意図して変えた: 同じ札があれば、資産があるかを見る前に、下書きでも
+// 公開済みでも止める（公開済みの先行版に無い資産を足す道 gh release upload をやめた）
+test('GV-3・F171: ワークフローは配っている資産を置き換えない（--clobber が無い・同じ札があれば作る前に ::error:: で止める・注釈）', () => {
   const y = read(WF);
   const st = stepsOf(jobsOf(y).publish);
   const step = stepNamed(st, /^先行版/);
   const pub = runOf(step);
   assert.ok(!/--clobber/.test(y), '--clobber で置き換える');
-  const up = pub.split('\n').filter((l) => /gh release upload/.test(l));
-  assert.strictEqual(up.length, 1, up.join('\n'));
-  const stop = pub.indexOf('grep -qxF "$ZIP"');
-  assert.ok(stop > 0 && stop < pub.indexOf('gh release upload'), '資産があるかを、置く前に見ない');
-  assert.match(pub.slice(stop, pub.indexOf('gh release upload')), /echo "::error::[^"]*置き換えない[^"]*"; exit 1/);
+  assert.ok(!/gh release upload/.test(pub), '公開済みの先行版に資産を足す');
+  const stop = pub.indexOf('gh release view "$TAG" --repo "$DIST_REPO" --json isDraft');
+  assert.ok(stop > 0 && stop < pub.indexOf('gh release create'), '同じ札があるかを、置く前に見ない');
+  assert.match(pub.slice(stop, pub.indexOf('gh release create')), /echo "::error::[^"]*置き換えない[^"]*"; exit 1/);
   assert.ok(y.includes('0.15.1 から NaTsu が取り込む資産なので置き換えない'), '注釈が無い');
   assert.ok(!/資産を置き換える/.test(y), '段の名前・注釈に「資産を置き換える」が残っている');
 });

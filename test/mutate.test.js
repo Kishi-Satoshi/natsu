@@ -2042,6 +2042,8 @@ const IDS_190 = [
   'ds-wf-two-phase', 'ds-wf-electron-source', 'ds-wf-redeploy-gate', 'ds-wf-needs-direct',
   'ds-wf-finished-early', 'ds-wf-phase2-pre', 'ds-wf-exe-optional', 'ds-wf-rehearsal',
   'ds-wf-dist-body-same', 'ds-wf-electron-404',
+  // 0.19.0 Task DS-3（whisper-vulkan.yml を配る側へ）
+  'ds-vk-repo', 'ds-vk-branch', 'ds-vk-latest', 'ds-vk-token-step', 'ds-vk-draft-first',
 ];
 const IDS_190_ROWS = 46;   // 計画の「変異の表」の ds-・el- の行の数（ds- 43・el- 3）
 // 頭 ds- は第2a1回（IDS_2A1）の ds-short-like ほか 8 つと重なる（M14）。表の行は 0.19.0 の id の形（ds-repo・ds-engine-url・ds-ps1-repo・ds-open-releases・ds-wf-・ds-vk-・el-）だけを読む
