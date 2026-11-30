@@ -2032,6 +2032,16 @@ test('G3・0.18.2: 0.18.2 の変異が一覧にそろい、IDS_182 は計画の�
 const IDS_190 = [
   // 0.19.0 Task DS-1（配る側の名前とエンジンのピン）
   'ds-repo', 'ds-engine-url', 'ds-ps1-repo', 'ds-open-releases',
+  // 0.19.0 Task DS-2（release.yml の2か所へ出す形）
+  'ds-wf-env', 'ds-wf-token-job', 'ds-wf-token-first', 'ds-wf-dist-target',
+  'ds-wf-dist-guard', 'ds-wf-source-too', 'ds-wf-same-bytes', 'ds-wf-info-zip',
+  'ds-wf-order', 'ds-wf-public-latest', 'ds-wf-tag-trigger', 'ds-wf-publish-ref',
+  'ds-wf-token-build', 'ds-wf-publish-npm', 'ds-wf-pin', 'ds-wf-concurrency',
+  'ds-wf-source-tag', 'ds-wf-tag-other', 'ds-wf-dist-readonly', 'ds-wf-draft-keep',
+  'ds-wf-exe-keep', 'ds-wf-source-from-dist', 'ds-wf-latest-token', 'ds-wf-source-note',
+  'ds-wf-two-phase', 'ds-wf-electron-source', 'ds-wf-redeploy-gate', 'ds-wf-needs-direct',
+  'ds-wf-finished-early', 'ds-wf-phase2-pre', 'ds-wf-exe-optional', 'ds-wf-rehearsal',
+  'ds-wf-dist-body-same', 'ds-wf-electron-404',
 ];
 const IDS_190_ROWS = 46;   // 計画の「変異の表」の ds-・el- の行の数（ds- 43・el- 3）
 // 頭 ds- は第2a1回（IDS_2A1）の ds-short-like ほか 8 つと重なる（M14）。表の行は 0.19.0 の id の形（ds-repo・ds-engine-url・ds-ps1-repo・ds-open-releases・ds-wf-・ds-vk-・el-）だけを読む

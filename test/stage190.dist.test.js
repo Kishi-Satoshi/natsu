@@ -122,3 +122,254 @@ test('DS-1・F272 エンジンの URL だけを配る側に替えても、前の
     candidates: I.managedCandidates(home, MANIFEST, pc.inst, pc.statFn), manual: { whisper: false }, installed: pc.inst });
   assert.deepStrictEqual([s.state, s.updateBytes, s.whisperReady], ['ready', 0, true]);
 });
+
+// ================================================================ DS-2 release.yml（決めたこと 3〜5・14〜18・CR2〜CR21）
+// GitHub Actions は手元で回せないので、YAML を文字のまま切って形を見る（test/helpers/yml.js）。流れの動きは test/stage190.flow.test.js が
+// 偽の gh で段ごとに走らせて見る（CR24）
+const { jobsOf, stepsOf, nameOf } = require('./helpers/yml');
+const REL = () => fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
+const VK = () => fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'whisper-vulkan.yml'), 'utf8');
+const codeOf = (t) => t.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+const ifOf = (s) => (s.match(/^\s*if:\s*(.+)$/m) || [])[1] || '';
+const runOf = (s) => { const i = s.search(/^\s*run:/m); return i >= 0 ? s.slice(i) : ''; };
+const permsOf = (job) => { const m = /^    permissions:\n((?:      [^\n]*\n)+)/m.exec(job); return m ? m[1].split('\n').filter(Boolean).map((l) => l.replace(/\s+#.*$/, '').trim()) : null; };
+const needsOf = (job) => { const m = /^    needs:\s*(.+)$/m.exec(job); return m ? m[1].replace(/[[\]]/g, '').split(',').map((x) => x.trim()).filter(Boolean) : []; };
+const stepNamed = (job, re) => { const s = stepsOf(job).find((x) => re.test(nameOf(x))); assert.ok(s, `段が無い: ${re}`); return s; };
+const indexNamed = (job, re) => { const i = stepsOf(job).findIndex((x) => re.test(nameOf(x))); assert.ok(i >= 0, `段が無い: ${re}`); return i; };
+
+test('DS-2 起こし方と札: release/* の枝の上だけで動き、配る側の名前は src/updater.js の REPO から読んで出力 dist_repo で渡し、今のリポジトリと同じなら止める。一時ブランチは release/<札> の枝のときだけ', () => {
+  const j = jobsOf(REL()).release;
+  const ver = runOf(stepNamed(j, /^バージョンとタグを決める$/));
+  assert.ok(ver.includes(`DIST_REPO="$(node -p "require('./src/updater').REPO")"`), ver);
+  assert.ok(ver.includes('if [ "${GITHUB_REF#refs/heads/release/}" = "$GITHUB_REF" ]; then'), 'release/* の枝でないときに止めない');
+  assert.ok(ver.includes('[ "$DIST_REPO" = "$GITHUB_REPOSITORY" ]'), '配る側が今のリポジトリと同じでも止めない');
+  assert.ok(ver.includes('if [ "$GITHUB_REF_NAME" = "release/$TAG" ]; then\n            CLEANUP="$GITHUB_REF_NAME"'), '一時ブランチの決め方');
+  assert.ok(!/refs\/tags/.test(ver), 'タグの ref を受ける道が残っている');
+  assert.match(j, /^      dist_repo: \$\{\{ steps\.ver\.outputs\.dist_repo \}\}/m);
+  assert.ok(ver.includes('echo "dist_repo=$DIST_REPO" >> "$GITHUB_OUTPUT"'));
+});
+
+test('DS-2 鍵を読む仕事: 環境 dist は publish の仕事だけ。仕事は ci・release・installer・publish・help-redeploy で、publish は contents: write、release と installer は contents: read', () => {
+  const j = jobsOf(REL());
+  assert.deepStrictEqual(Object.keys(j), ['ci', 'release', 'installer', 'publish', 'help-redeploy']);
+  assert.match(j.publish, /^    environment: dist$/m);
+  for (const [n, body] of Object.entries(j)) if (n !== 'publish') assert.ok(!/^\s*environment:/m.test(codeOf(body)), `${n} に環境がある`);
+  assert.deepStrictEqual(permsOf(j.publish), ['contents: write']);
+  assert.deepStrictEqual(permsOf(j.release), ['contents: read']);
+  assert.deepStrictEqual(permsOf(j.installer), ['contents: read']);
+});
+
+test('DS-2 鍵は publish の仕事だけ（F275）: secrets.DIST_TOKEN を読むのは publish の仕事の段だけ。release・installer・help-redeploy・ci とワークフローの頭は秘密を読まない', () => {
+  const y = REL();
+  const j = jobsOf(y);
+  for (const [n, body] of Object.entries(j)) if (n !== 'publish') assert.ok(!/secrets\./.test(codeOf(body)), `${n} が秘密を読む`);
+  assert.ok(!/secrets\./.test(codeOf(y.slice(0, y.indexOf('\njobs:\n')))), 'ワークフローの頭が秘密を読む');
+  assert.ok(/secrets\.DIST_TOKEN/.test(j.publish));
+});
+
+test('DS-2 鍵は gh の段だけ（F267）: DIST_TOKEN は publish の段の env の「DIST_TOKEN: ${{ secrets.DIST_TOKEN }}」だけにあり、その段は鍵で配る側を読む・書く（dgh）。仕事の env・GH_TOKEN には置かない', () => {
+  const y = REL();
+  const lines = y.split('\n').filter((l) => /secrets\./.test(l) && !/^\s*#/.test(l));
+  assert.ok(lines.length > 0);
+  for (const l of lines) assert.strictEqual(l, '          DIST_TOKEN: ${{ secrets.DIST_TOKEN }}', `段の env の外か、ほかの秘密: ${l.trim()}`);
+  const pub = jobsOf(y).publish;
+  const jobEnv = /^    env:\n((?:      [^\n]*\n)+)/m.exec(pub);
+  assert.ok(jobEnv && !/secrets|DIST_TOKEN/.test(jobEnv[1]), '仕事の env に鍵がある');
+  for (const s of stepsOf(pub)) if (/secrets\.DIST_TOKEN/.test(s)) assert.match(runOf(s), /\bdgh\b/, `「${nameOf(s)}」は鍵を読むのに配る側に gh を呼ばない`);
+  assert.ok(!/GH_TOKEN: \$\{\{ secrets/.test(y), 'GH_TOKEN に鍵を置いている');
+  // dgh は、呼ぶ段の env の DIST_TOKEN を使う（段で使う関数）
+  assert.ok(runOf(stepNamed(pub, /^段で使う関数を置く$/)).includes('dgh() { GH_TOKEN="$DIST_TOKEN" gh "$@"; }'));
+});
+
+test('DS-2 publish の仕事は他人のコードを走らせない（F275）: 取り出し・setup-node・npm・node・npx の段が無く、uses は download-artifact だけ', () => {
+  const pub = codeOf(jobsOf(REL()).publish);
+  assert.ok(!/actions\/checkout|actions\/setup-node|\bnpm\b|\bnpx\b|\bnode\b/.test(pub), 'publish の仕事が取り出しや npm・node を走らせる');
+  const uses = [...pub.matchAll(/^\s*(?:- )?uses:\s*(\S+)/gm)].map((m) => m[1].replace(/@.*/, ''));
+  assert.deepStrictEqual([...new Set(uses)], ['actions/download-artifact']);
+});
+
+test('DS-2 action は SHA で固定（F275）: release.yml の action は全部 commit の SHA（40 桁）で、右の注に版。whisper-vulkan.yml と同じ upload・download の SHA', () => {
+  const y = REL();
+  const uses = [...y.matchAll(/^\s*(?:- )?uses:\s*(\S+)(.*)$/gm)].map((m) => [m[1], m[2]]).filter(([u]) => !u.startsWith('./'));
+  assert.ok(uses.length >= 8, uses.join('\n'));
+  for (const [u, rest] of uses) {
+    assert.match(u, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/, `${u} が SHA で固定されていない`);
+    assert.match(rest, /^ # v\d+\.\d+\.\d+$/, `${u} の版の注が無い`);
+  }
+  const vk = VK();
+  for (const a of ['upload-artifact', 'download-artifact']) {
+    const want = new RegExp(`actions/${a}@([0-9a-f]{40})`).exec(vk)[1];
+    for (const [u] of uses.filter(([x]) => x.startsWith(`actions/${a}@`))) assert.strictEqual(u, `actions/${a}@${want}`);
+  }
+});
+
+test('DS-2 同時に走らない（F279）: release.yml の頭に concurrency（組 release・走っている物は消さない）', () => {
+  assert.match(REL(), /^concurrency:\n  group: release\n  cancel-in-progress: false$/m);
+});
+
+test('DS-2 needs は直の依存（F283）: release.yml と whisper-vulkan.yml のどの仕事も、仕事の字のどこか（if・env・with・run・outputs）で読む needs.<仕事>. を自分の needs に直に挙げる。publish は [release, installer]、help-redeploy は publish', () => {
+  for (const y of [REL(), VK()]) {
+    for (const [n, body] of Object.entries(jobsOf(y))) {
+      const used = [...new Set([...codeOf(body).matchAll(/needs\.([\w-]+)\./g)].map((m) => m[1]))];
+      const direct = needsOf(body);
+      assert.deepStrictEqual(used.filter((u) => !direct.includes(u)), [], `${n} が直に挙げない仕事の出力を読む`);
+    }
+  }
+  const j = jobsOf(REL());
+  assert.deepStrictEqual(needsOf(j.publish), ['release', 'installer']);
+  assert.deepStrictEqual(needsOf(j['help-redeploy']), ['publish']);
+  assert.deepStrictEqual(needsOf(j.installer), ['release']);
+});
+
+test('DS-2 help-redeploy の門は publish の出力（F283・CR16）: help-redeploy は finished が true のときだけ。finished=true を出す段は1つで、その実行の最後（last）のときだけ', () => {
+  const j = jobsOf(REL());
+  assert.match(j['help-redeploy'], /^    if: success\(\) && needs\.publish\.outputs\.finished == 'true'$/m);
+  assert.match(j.publish, /^      finished: \$\{\{ steps\.finish\.outputs\.finished \}\}/m);
+  const fin = stepNamed(j.publish, /^終わりを知らせる$/);
+  assert.match(fin, /^\s*id: finish$/m);
+  assert.strictEqual(ifOf(fin), "steps.last.outputs.last == 'true'");
+  assert.strictEqual((codeOf(REL()).match(/finished=true/g) || []).length, 1);
+  const last = stepNamed(j.publish, /^この実行で終わりかを決める$/);
+  assert.ok(runOf(last).includes('if source_too && [ "$SOURCE_PUBLISH" != "true" ]; then\n            echo "last=false"'), runOf(last));
+  // 一時ブランチの片付けも最後のときだけ、API で
+  const del = stepNamed(j.publish, /^一時ブランチを片付ける$/);
+  assert.strictEqual(ifOf(del), "steps.last.outputs.last == 'true' && env.CLEANUP != ''");
+  assert.ok(runOf(del).includes('gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$CLEANUP"'));
+  assert.ok(!/git push/.test(codeOf(REL())), 'git push が残っている');
+});
+
+test('DS-2 公開は release/<札> の枝だけ（F274・CR2）: 公開してよいかの段は publish が入っていて枝が release/<札> のときだけ。公開の段はどれもその答えで走り、段の中でも枝を照らす', () => {
+  const pub = jobsOf(REL()).publish;
+  const go = stepNamed(pub, /^公開してよいかを決める/);
+  assert.strictEqual(ifOf(go), "env.PUBLISH == 'true' && github.ref_name == format('release/{0}', needs.release.outputs.tag)");
+  assert.match(go, /^\s*id: go$/m);
+  assert.ok(runOf(go).includes('on_release_ref'));
+  const lib = runOf(stepNamed(pub, /^段で使う関数を置く$/));
+  assert.ok(lib.includes('if [ "$PUBLISH" != "true" ] || [ "$GITHUB_REF_NAME" != "release/$TAG" ]; then'), '段の中の照らし（on_release_ref）');
+  for (const re of [/^ソースの札を作る/, /^配る側を公開する$/, /^外から見える配る側の latest/, /^今のリポジトリを公開する/, /^この実行で終わりかを決める$/]) {
+    const s = stepNamed(pub, re);
+    assert.ok(ifOf(s).startsWith("steps.go.outputs.go == 'true'"), `${nameOf(s)} の if`);
+    assert.ok(runOf(s).includes('on_release_ref'), `${nameOf(s)} が段の中で枝を照らさない`);
+  }
+  assert.strictEqual(ifOf(stepNamed(pub, /^下書きのまま止める/)), "steps.go.outputs.go != 'true'");
+  assert.match(REL(), /^  PUBLISH: |^      PUBLISH: \$\{\{ \(github\.event_name != 'workflow_dispatch' \|\| inputs\.publish\) && 'true' \|\| 'false' \}\}$/m);
+});
+
+test('DS-2 配る側を先に（公開の順）: 鍵の確かめ → 試しの段 → 見張り → 配る側の下書き → 照らし → 今のリポジトリの下書き → 同じバイト → 公開してよいか → ソースの札 → 配る側の公開 → latest → 今のリポジトリの公開 → 終わり → 片付け → finished', () => {
+  const pub = jobsOf(REL()).publish;
+  const order = [/^配る側の鍵を確かめる/, /^2回目の前提を照らす/, /^試しの段/, /^入れ直しの版の見張り/, /^配る側に下書きを作る/, /^配る側の資産を落とし/,
+    /^今のリポジトリの下書きを/, /^2か所の資産が同じバイト/, /^公開してよいかを決める/, /^ソースの札を作る/, /^配る側を公開する$/, /^外から見える配る側の latest/,
+    /^今のリポジトリを公開する/, /^この実行で終わりかを決める$/, /^一時ブランチを片付ける$/, /^終わりを知らせる$/].map((re) => indexNamed(pub, re));
+  assert.ok(order.every((v, k) => k === 0 || v > order[k - 1]), order.join(','));
+});
+
+test('DS-2 書けることの確かめは今のリポジトリより前（F273・CR9）: 鍵の確かめは 401 を「期限切れ・取り消し」として止め、期限の見出しを 30 日前から要約に出す。配る側の下書きの段は今のリポジトリに書かない', () => {
+  const pub = jobsOf(REL()).publish;
+  const key = runOf(stepNamed(pub, /^配る側の鍵を確かめる/));
+  assert.ok(key.includes('dgh api -i "repos/$DIST_REPO"'));
+  assert.ok(key.includes('鍵の期限が切れたか、取り消されています。持ち主の手順 4 で作り直してください'));
+  assert.ok(/github-authentication-token-expiration/i.test(key) && key.includes('-le 30') && key.includes('配る側の鍵の期限が近い'));
+  const dist = runOf(stepNamed(pub, /^配る側に下書きを作る/));
+  assert.ok(!/GITHUB_REPOSITORY"? |rel_of gh /.test(dist.replace(/\$GITHUB_REPOSITORY" \]/g, '')), '配る側の下書きの段が今のリポジトリを触る');
+  assert.ok(!/(^|[^d])gh release (create|upload|edit)/m.test(dist), '配る側の下書きの段で github.token の gh が書く');
+});
+
+test('DS-2 配る側の札は main・下書きで作る: gh release create は publish の仕事の2か所だけ（配る側は --target main・今のリポジトリは --target "$GITHUB_SHA"）。どちらも --draft で --latest が無い。release・installer に gh release は無い', () => {
+  const j = jobsOf(REL());
+  for (const n of ['release', 'installer']) assert.ok(!/gh release /.test(codeOf(j[n])), `${n} に gh release がある`);
+  const joined = codeOf(j.publish).replace(/\\\n[ \t]*/g, ' ');
+  const creates = joined.match(/d?gh release create[^\n]*/g) || [];
+  assert.strictEqual(creates.length, 2, creates.join('\n'));
+  const [d, s] = creates;
+  assert.ok(d.startsWith('dgh release create "$TAG" --repo "$DIST_REPO"') && d.includes('--target main') && /--draft(\s|$)/.test(d) && !/--latest/.test(d), d);
+  assert.ok(d.includes('--title "$TAG（下書き: $GITHUB_SHA）"') && d.includes('--notes-file out/notes.md'), d);
+  assert.ok(s.startsWith('gh release create "$TAG" --repo "$GITHUB_REPOSITORY"') && s.includes('--target "$GITHUB_SHA"') && /--draft(\s|$)/.test(s) && !/--latest/.test(s), s);
+  assert.ok(s.includes('--notes-file "$RUNNER_TEMP/source-notes.md"'), s);
+  // 公開済みを下書きに戻す道・上げ直し（--clobber）は無い（F277）
+  assert.ok(!/--draft(\s|$)/.test(joined.replace(/d?gh release create[^\n]*/g, '')), '公開済みを下書きに戻す道がある');
+  assert.ok(!/--clobber/.test(codeOf(REL()).replace(/--pattern natsu-update\.json --dir "\$RUNNER_TEMP\/latest" --clobber/, '')), '資産を上げ直す（--clobber）');
+});
+
+test('DS-2 別の commit の下書き: 配る側の下書きの題が「<札>（下書き: <commit>）」でなければ止め、今のリポジトリの下書きは targetCommitish で照らす', () => {
+  const pub = jobsOf(REL()).publish;
+  const dist = runOf(stepNamed(pub, /^配る側に下書きを作る/));
+  assert.ok(dist.includes('if [ "$TITLE" != "$TAG（下書き: $GITHUB_SHA）" ]; then'), dist);
+  const src = runOf(stepNamed(pub, /^今のリポジトリの下書きを/));
+  assert.ok(src.includes(`if [ "$(jq -r .draft <<<"$S")" = "true" ] && [ "$(jq -r .target_commitish <<<"$S")" != "$GITHUB_SHA" ]; then`), src);
+  assert.match(src, /::error::下書き \$TAG は別の commit/);
+});
+
+test('DS-2 今のリポジトリへ出す版: SOURCE_TOO はワークフローの頭の env で 0.19.0 だけ（AQ190-7・AQ190-13）。今のリポジトリの下書き・同じバイトの照らしは SOURCE_TOO の版だけ', () => {
+  const y = REL();
+  assert.match(y, /^env:\n(?:  #[^\n]*\n)*  SOURCE_TOO: '0\.19\.0'$/m);
+  const lib = runOf(stepNamed(jobsOf(y).publish, /^段で使う関数を置く$/));
+  assert.ok(lib.includes('source_too() { case " $SOURCE_TOO " in *" $VER "*) return 0 ;; *) return 1 ;; esac; }'));
+  for (const re of [/^今のリポジトリの下書きを/, /^2か所の資産が同じバイト/]) assert.match(runOf(stepNamed(jobsOf(y).publish, re)), /if ! source_too; then/);
+});
+
+test('DS-2 外から見える latest: 配る側を公開した後、github.token で配る側の releases/latest がその札になるまで読む。latest の読みは鍵でなく github.token の gh で、上限（403・429）と 5xx を 10 秒おきに 6 回まで読み直す', () => {
+  const pub = jobsOf(REL()).publish;
+  const s = stepNamed(pub, /^外から見える配る側の latest/);
+  assert.match(s, /^\s*GH_TOKEN: \$\{\{ github\.token \}\}$/m);
+  assert.ok(!/DIST_TOKEN/.test(s));
+  assert.ok(runOf(s).includes('latest_of "$DIST_REPO" "$TAG"'));
+  const lib = runOf(stepNamed(pub, /^段で使う関数を置く$/));
+  assert.ok(lib.includes('if out="$(gh api "repos/$1/releases/latest" --jq .tag_name'), 'latest を github.token の gh で読まない');
+  assert.ok(lib.includes("grep -Eq 'HTTP (403|429|5[0-9][0-9])'") && lib.includes('for i in 1 2 3 4 5 6; do') && lib.includes('sleep 10'));
+});
+
+test('DS-2 2回目の早い確かめ（CR17・M13）: release の仕事の、テストの前に、source_publish のときだけ github.token で読むだけの確かめ（SOURCE_TOO・publish・配る側が公開済み）', () => {
+  const j = jobsOf(REL()).release;
+  const i = indexNamed(j, /^2回目の前提を早めに確かめる/);
+  assert.ok(i < indexNamed(j, /^テスト$/));
+  const s = stepsOf(j)[i];
+  assert.strictEqual(ifOf(s), 'inputs.source_publish');
+  assert.match(s, /^\s*GH_TOKEN: \$\{\{ github\.token \}\}$/m);
+  const r = runOf(s);
+  assert.ok(r.includes('*" $VER "*) ;;') && r.includes('if [ "$PUBLISH" != "true" ]; then') && r.includes('gh api "repos/$DIST_REPO/releases/tags/$TAG" --jq .draft'), r);
+  assert.ok(!/gh release (create|edit|upload)|-X DELETE|git\/refs/.test(r), '早い確かめが書く');
+});
+
+test('DS-2 試しの段（F285・CR18）: 試しの枝 release/try-<札> だけで走り、github.token で rehearsal-<実行の番号>-<試みの番号> の札と枝を作って消し、latest を版に依らない形で読む。片付けは always()', () => {
+  const pub = jobsOf(REL()).publish;
+  const s = stepNamed(pub, /^試しの段/);
+  assert.strictEqual(ifOf(s), "github.ref_name == format('release/try-{0}', needs.release.outputs.tag)");
+  assert.match(s, /^\s*GH_TOKEN: \$\{\{ github\.token \}\}$/m);
+  assert.ok(!/DIST_TOKEN/.test(s));
+  const r = runOf(s);
+  assert.ok(r.includes('NAME="rehearsal-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"'));
+  for (const x of ['gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$NAME"', 'gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$NAME"',
+    'gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$NAME" -f sha="$GITHUB_SHA"', 'gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$NAME"',
+    'SRC="$(latest_of "$GITHUB_REPOSITORY")"', 'DST="$(latest_of "$DIST_REPO")"', 'if [ "$DST" != "none" ] && ! [[ "$DST" =~ ^natsu-v']) assert.ok(r.includes(x), x);
+  assert.ok(!/0\.18\.|natsu-v0\./.test(r), '試しの段が版を決め打ちにしている');
+  assert.strictEqual(ifOf(stepNamed(pub, /^試しの札と枝を片付ける/)), "always() && github.ref_name == format('release/try-{0}', needs.release.outputs.tag)");
+});
+
+test('DS-2 下書きのまま止める要約（CR20）: 手で公開しない（公開は release/<札> の枝の push）と書き、5つの資産の名前・バイト・SHA-256 を書く。gh release edit で公開せよとは書かない', () => {
+  const y = REL();
+  assert.ok(!y.includes('--draft=false --latest で公開する'), '手で公開する道を勧めている');
+  const s = runOf(stepNamed(jobsOf(y).publish, /^下書きのまま止める/));
+  assert.ok(s.includes('公開は release/$TAG の枝の push で行う（手で公開しない）'), s);
+  assert.ok(s.includes('sums_of dgh "$DIST_REPO" "$(rel_of dgh "$DIST_REPO")"'), s);
+});
+
+test('DS-2 release.yml の書き方: タブが無い・引用符の無い値に「: 」が無い・段の名前は 200 バイトまで・publish の run の中に ${{ }} の式を書かない', () => {
+  const y = REL();
+  assert.ok(!/\t/.test(y));
+  const bad = [];
+  let inRun = false; let runInd = 0;
+  y.split('\n').forEach((line, i) => {
+    const ind = line.length - line.trimStart().length;
+    if (inRun) { if (!line.trim() || ind > runInd) return; inRun = false; }
+    const r = /^(\s*)(?:- )?run: \|$/.exec(line);
+    if (r) { inRun = true; runInd = line.indexOf('run:'); return; }
+    const m = /^\s*(?:- )?[A-Za-z0-9_-]+:[ ]+(.+)$/.exec(line);
+    if (!m || /^\s*#/.test(line)) return;
+    const v = m[1].replace(/\s+#.*$/, '');
+    if (/^['"|>{[&*!#$]/.test(v)) return;
+    if (/: /.test(v) || /:$/.test(v)) bad.push(`${i + 1}: ${line.trim()}`);
+  });
+  assert.deepStrictEqual(bad, []);
+  for (const m of y.matchAll(/^\s*- name: (.+)$/gm)) assert.ok(Buffer.byteLength(m[1], 'utf8') <= 200, m[1]);
+  for (const s of stepsOf(jobsOf(y).publish)) assert.ok(!/\$\{\{/.test(runOf(s)), `「${nameOf(s)}」の run の中に式`);
+});

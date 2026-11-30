@@ -230,13 +230,16 @@ test('RN-3（RN1）: releaseNotes があるのに CHANGELOG.md が無い・形�
 const { jobsOf, stepsOf } = require('./helpers/yml');
 const ifLine = (s) => (s.match(/^\s*if:\s*(.+)$/m) || [])[1] || '';
 
-test('RN-6（F・RNF2）＋審査 A-1・A-2（R-RN3・持ち主の答え A）: help-deploy を起こすのは installer の後ろの小さなジョブ help-redeploy（needs: installer・公開したときだけの if と success()・ジョブの continue-on-error: true・権限は actions: write だけ・取り出しも npm も無し）。失敗は ::warning:: で知らせ、リリースを赤にしない。installer の権限は contents: write だけ', { timeout: 5000 }, () => {
+// 0.19.0 DS-2（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・CR3・CR16・M10・M12）で意図して変えた: help-redeploy は needs: publish で、門は publish の出力
+// finished（その実行の最後の段まで終えたときだけ true。needs は直の依存だけを読める）。公開の段の if は publish の仕事の「公開してよいか」の段（release/<札> の枝の照らし）。
+// installer の権限は contents: read だけ、publish は contents: write だけ（どちらにも help-deploy を起こす段・actions: write は無い）
+test('RN-6（F・RNF2）＋審査 A-1・A-2（R-RN3・持ち主の答え A）: help-deploy を起こすのは publish の後ろの小さなジョブ help-redeploy（needs: publish・publish が最後まで終えたときだけの if と success()・ジョブの continue-on-error: true・権限は actions: write だけ・取り出しも npm も無し）。失敗は ::warning:: で知らせ、リリースを赤にしない。installer の権限は contents: read だけ', { timeout: 5000 }, () => {
   const y = read('.github/workflows/release.yml');
   const jobs = jobsOf(y);
-  assert.deepStrictEqual(Object.keys(jobs), ['ci', 'release', 'installer', 'help-redeploy']);
+  assert.deepStrictEqual(Object.keys(jobs), ['ci', 'release', 'installer', 'publish', 'help-redeploy']);
   const job = jobs['help-redeploy'];
-  assert.match(job, /^    needs: installer$/m);
-  assert.match(job, /^    if: success\(\) && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.publish\)$/m, '公開しないとき・installer が赤のときにも起こす');
+  assert.match(job, /^    needs: publish$/m);
+  assert.match(job, /^    if: success\(\) && needs\.publish\.outputs\.finished == 'true'$/m, '公開しないとき・publish が赤のとき・1回目（SOURCE_TOO の版）にも起こす');
   assert.match(job, /^    continue-on-error: true$/m, '出し直しの失敗でリリースが赤になる');
   const perm = /^    permissions:\n((?:      [^\n]*\n)+)/m.exec(job);
   assert.ok(perm, 'help-redeploy の permissions が無い');
@@ -248,14 +251,17 @@ test('RN-6（F・RNF2）＋審査 A-1・A-2（R-RN3・持ち主の答え A）: h
   assert.match(st[0], /^\s*gh workflow run help-deploy\.yml --repo "\$GITHUB_REPOSITORY" --ref main \\$/m);
   assert.match(st[0], /\|\| \{ echo "::warning::[^"]*Run workflow[^"]*"; exit 1; \}/, '失敗を ::warning:: で知らせない');
   assert.strictEqual((y.match(/gh workflow run/g) || []).length, 1, 'ほかにもワークフローを起こしている');
-  // installer: 権限は contents: write だけに戻し、公開の段・失敗の要約・一時ブランチの片付けに help-deploy が混ざらない
-  const inst = jobs.installer;
-  const ip = /^    permissions:\n((?:      [^\n]*\n)+)/m.exec(inst);
-  assert.deepStrictEqual(ip[1].split('\n').filter(Boolean).map((l) => l.replace(/\s+#.*$/, '').trim()), ['contents: write']);
-  assert.ok(!/help-deploy|actions: write/.test(inst.replace(/^[ \t]*#[^\n]*\n/gm, '')), 'installer に help-deploy を起こす段・actions: write が残っている');
-  const ist = stepsOf(inst);
-  const iPub = ist.findIndex((s) => /gh release edit "\$TAG"[^\n]*--draft=false --latest/.test(s));
-  assert.ok(iPub >= 0 && ifLine(ist[iPub]) === "github.event_name != 'workflow_dispatch' || inputs.publish", '公開の段の if が変わった');
+  // installer は contents: read だけ、publish は contents: write だけ。公開の段・失敗の要約・一時ブランチの片付けに help-deploy が混ざらない
+  for (const [n, want] of [['installer', 'contents: read'], ['publish', 'contents: write']]) {
+    const ip = /^    permissions:\n((?:      [^\n]*\n)+)/m.exec(jobs[n]);
+    assert.deepStrictEqual(ip[1].split('\n').filter(Boolean).map((l) => l.replace(/\s+#.*$/, '').trim()), [want], `${n} の権限`);
+    assert.ok(!/help-deploy|actions: write/.test(jobs[n].replace(/^[ \t]*#[^\n]*\n/gm, '')), `${n} に help-deploy を起こす段・actions: write が残っている`);
+  }
+  const pst = stepsOf(jobs.publish);
+  const go = pst.find((s) => /^\s*id: go$/m.test(s));
+  assert.ok(go && ifLine(go) === "env.PUBLISH == 'true' && github.ref_name == format('release/{0}', needs.release.outputs.tag)", '公開してよいかの段の if が変わった');
+  const iPub = pst.findIndex((s) => /dgh release edit "\$TAG"[^\n]*--draft=false --latest/.test(s));
+  assert.ok(iPub >= 0 && ifLine(pst[iPub]) === "steps.go.outputs.go == 'true'", '公開の段の if が変わった');
   assert.match(y, /\npermissions:\n  contents: write # リリースとタグの作成に必要\n\n/);
 });
 

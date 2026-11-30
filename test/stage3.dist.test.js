@@ -1,7 +1,7 @@
 /*
  * stage3.dist.test.js — 第3段（v0.11.0）配布まわりの固定
  *
- *  #33 公開の順序: exe が付く前に latest にしない（draft で作り、installer が公開する）
+ *  #33 公開の順序: exe が付く前に latest にしない（draft で作り、照らしてから公開する。0.19.0 から publish の仕事が公開する）
  *
  * GitHub Actions は手元で回せないので、YAML を文字列として読み、
  * 「どのジョブに・どの順で・どの旗が付いているか」を固定する。
@@ -30,10 +30,13 @@ function ghCommand(text, sub) {
   return joined.match(new RegExp(`gh release ${sub}[^\\n]*`, 'g')) || [];
 }
 
-test('release.yml が簡易に読める（タブ無し・ジョブは ci と release と installer と help-redeploy・各ステップに名前）', () => {
+// 0.19.0 DS-2（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・決めたこと 4・5・16・CR3）で意図して変えた: 下書き・公開・一時ブランチの片付けは
+// 新しい仕事 publish（環境 dist。取り出しも npm も無い）に移した。release と installer は鍵を持たず、作った物を artifact で渡す。
+// 公開済みを draft に戻して上げ直す道（前の「作り直しの経路」）はやめた（配る物は最初に添付した1組だけ: F277）。以下の 5 つのテストは、その形で #33 を見る
+test('release.yml が簡易に読める（タブ無し・ジョブは ci と release と installer と publish と help-redeploy・各ステップに名前）', () => {
   assert.ok(!/\t/.test(yml), 'YAML にタブがある');
   const j = jobs();
-  assert.deepStrictEqual(Object.keys(j), ['ci', 'release', 'installer', 'help-redeploy']);   // help-redeploy は help-relnotes の Ruling R-RN3
+  assert.deepStrictEqual(Object.keys(j), ['ci', 'release', 'installer', 'publish', 'help-redeploy']);   // help-redeploy は help-relnotes の Ruling R-RN3
   for (const [name, body] of Object.entries(j)) {
     if (!body.includes('\n    steps:\n')) continue; // ci は ci.yml を呼ぶだけで、steps を持たない
     const names = stepsOf(body).map((s) => nameOf(s));
@@ -41,70 +44,59 @@ test('release.yml が簡易に読める（タブ無し・ジョブは ci と rel
     assert.strictEqual(new Set(names).size, names.length, `${name} ジョブに同じ名前のステップが 2 つある（貼り間違い）: ${names.join(' / ')}`);
   }
   assert.match(j.installer, /^    needs:\s*release$/m, 'installer は release の後に走る');
+  assert.match(j.publish, /^    needs:\s*\[release, installer\]$/m, 'publish は exe ができてから走る');
 });
 
-test('#33 release ジョブは draft で作り、latest にしない', () => {
+test('#33 release と installer の仕事は gh release を持たず、publish の仕事が draft で作る（--draft・--latest 無し）。公開済みを draft に戻す道は無い', () => {
   const j = jobs();
-  const creates = ghCommand(j.release, 'create');
-  assert.strictEqual(creates.length, 1, 'release ジョブの gh release create は 1 箇所');
-  assert.ok(/--draft(\s|$)/.test(creates[0]), 'gh release create に --draft が無い（exe が付く前に見えてしまう）');
-  assert.ok(!/--latest/.test(creates[0]), 'gh release create に --latest がある（exe 無しで latest になる）');
-
-  const edits = ghCommand(j.release, 'edit');
-  assert.ok(edits.length >= 1, '既存リリースを更新する経路（gh release edit）が無い');
-  for (const e of edits) {
-    assert.ok(!/--latest/.test(e), '作り直しの経路で --latest を付けている');
-    assert.ok(/--draft(\s|$)/.test(e), '作り直しの経路で draft に戻していない（zip だけ差し替わった状態が見える）');
+  for (const n of ['release', 'installer']) assert.ok(!/gh release/.test(j[n].replace(/^[ \t]*#[^\n]*\n/gm, '')), `${n} に gh release がある`);
+  const creates = ghCommand(j.publish, 'create');
+  assert.strictEqual(creates.length, 2, 'publish の gh release create は配る側と今のリポジトリの 2 箇所');
+  for (const c of creates) {
+    assert.ok(/--draft(\s|$)/.test(c), 'gh release create に --draft が無い（照らす前に見えてしまう）');
+    assert.ok(!/--latest/.test(c), 'gh release create に --latest がある（照らす前に latest になる）');
   }
-  // 公開（draft 解除）は release ジョブでは行わない
-  assert.ok(!/--draft=false/.test(j.release), 'release ジョブで draft を解除している');
-  // 一時ブランチの削除は release ジョブには無い（公開できた後に installer で消す）
-  assert.ok(!/git push origin --delete/.test(j.release), 'release ジョブで一時ブランチを消している（公開前に消える）');
-  // installer に渡すために cleanup を出力する
+  const edits = ghCommand(j.publish, 'edit');
+  assert.ok(edits.length >= 2, '公開（gh release edit --draft=false）が無い');
+  for (const e of edits) assert.ok(/--draft=false/.test(e) && !/--draft(\s|$)/.test(e), `公開済みを draft に戻す・公開でない edit: ${e}`);
+  assert.ok(!/--clobber "\$ZIP"|upload[^\n]*--clobber/.test(j.publish), '添付を上げ直している');
+  // installer に渡すために cleanup を出力する（release の出力を publish が直に読む）
   assert.match(j.release, /^\s+cleanup:\s*\$\{\{\s*steps\.ver\.outputs\.cleanup\s*\}\}/m, 'release ジョブが cleanup を outputs に出していない');
   assert.ok(/echo "cleanup=\$CLEANUP" >> "\$GITHUB_OUTPUT"/.test(j.release), 'cleanup を GITHUB_OUTPUT に書いていない');
 });
 
-test('#33 installer ジョブは exe を添付した後に --draft=false --latest で公開する（既に exe がある経路でも）', () => {
+test('#33 publish の仕事は、配る側の zip と情報・2か所の同じバイトを照らしてから、ソースの札 → 配る側の公開（--draft=false --latest）→ latest の確かめ → 今のリポジトリの公開の順。exe は installer が作ったときだけ受け取る', () => {
   const j = jobs();
-  assert.match(j.installer, /^    permissions:\n(?:      [^\n]*\n)*?      contents:\s*write/m,
-    'installer ジョブに contents: write が無い（公開と一時ブランチの削除に要る）');
-  const st = stepsOf(j.installer);
-  const iUpload = st.findIndex((s) => /gh release upload[^\n]*-setup\.exe/.test(s));
-  assert.ok(iUpload >= 0, 'exe を添付するステップが無い');
-  const iPublish = st.findIndex((s) => ghCommand(s, 'edit').some((c) => /--draft=false/.test(c) && /--latest/.test(c)));
-  assert.ok(iPublish >= 0, '--draft=false --latest で公開するステップが無い');
-  assert.ok(iPublish > iUpload, '公開が exe の添付より前にある');
-  const pub = st[iPublish];
-  assert.ok(!/skip\s*==\s*'false'/.test(ifOf(pub)), '既に exe が添付されている経路（skip=true）で公開が走らない');
+  assert.match(j.installer, /^    permissions:\n(?:      [^\n]*\n)*?      contents:\s*read/m, 'installer の権限が読むだけでない');
+  assert.match(j.publish, /^    permissions:\n(?:      [^\n]*\n)*?      contents:\s*write/m, 'publish ジョブに contents: write が無い（今のリポジトリの公開と一時ブランチの削除に要る）');
+  const st = stepsOf(j.publish);
+  const at = (re) => st.findIndex((s) => re.test(nameOf(s)));
+  const i = [at(/zip と natsu-update\.json を照らす/), at(/同じバイト/), at(/^ソースの札を作る/), at(/^配る側を公開する$/), at(/latest を確かめる/), at(/^今のリポジトリを公開する/)];
+  assert.ok(i[0] >= 0 && i.every((v, k) => k === 0 || v > i[k - 1]), `順が違う: ${i.join(',')}`);
+  const pub = st[i[3]];
+  assert.ok(ghCommand(pub, 'edit').some((c) => /--draft=false/.test(c) && /--latest/.test(c) && /--title "\$TAG"/.test(c)), '配る側を --draft=false --latest で公開しない');
   assert.ok(!/failure\(\)|always\(\)/.test(ifOf(pub)), '失敗しても公開してしまう');
-  assert.ok(/\$\{\{\s*needs\.release\.outputs\.tag\s*\}\}/.test(pub), '公開ステップが TAG を受け取っていない');
-  // exe を作るステップは skip=false のときだけ（作り直さない）— 既存の性質を壊していないこと
-  const build = st.find((s) => /dist:installer/.test(s));
-  assert.ok(build && /skip\s*==\s*'false'/.test(ifOf(build)), 'exe を毎回作り直している');
+  const exe = st.find((s) => /name: installer/.test(s));
+  assert.ok(exe && ifOf(exe) === "needs.installer.outputs.built == 'true'", 'exe を作らなかった実行でも落としにいく');
 });
 
-test('#33 一時ブランチ release/v* の削除は公開できた後（installer ジョブの最後・success()）', () => {
+test('#33 一時ブランチ release/natsu-v* の削除は公開を終えた後（publish の仕事の終わり・その実行が最後のとき）で、取り出しが無いので API で消す', () => {
   const j = jobs();
-  const st = stepsOf(j.installer);
+  const st = stepsOf(j.publish);
   const iPublish = st.findIndex((s) => /--draft=false/.test(s));
-  const iDel = st.findIndex((s) => /git push origin --delete/.test(s));
-  assert.ok(iDel >= 0, 'installer ジョブに一時ブランチの削除が無い');
+  const iDel = st.findIndex((s) => /git\/refs\/heads\/\$CLEANUP/.test(s));
+  assert.ok(iDel >= 0, 'publish ジョブに一時ブランチの削除が無い');
   assert.ok(iDel > iPublish, '公開の前にブランチを消している');
   const cond = ifOf(st[iDel]);
-  assert.ok(/success\(\)/.test(cond), `削除の条件に success() が無い: ${cond}`);
-  assert.ok(/needs\.release\.outputs\.cleanup/.test(cond), `削除の条件が release ジョブの cleanup を見ていない: ${cond}`);
-  assert.ok(/needs\.release\.outputs\.cleanup/.test(st[iDel]), '消すブランチ名を release ジョブから受け取っていない');
-  // 削除以外に履歴は要らないので、installer の checkout は浅いまま（fetch-depth: 0 にしない）
-  const co = st.find((s) => /actions\/checkout@/.test(s));
-  assert.ok(co && !/fetch-depth:\s*0/.test(co), 'installer の checkout が履歴ごと取っている');
-  // 後ろに続くステップが失敗しても、ブランチ削除は最後なので公開済みの状態は変わらない
-  assert.strictEqual(iDel, st.length - 1, '一時ブランチの削除は installer ジョブの最後に置く');
+  assert.ok(/steps\.last\.outputs\.last == 'true'/.test(cond) && /env\.CLEANUP != ''/.test(cond), `削除の条件: ${cond}`);
+  assert.match(j.publish, /^      CLEANUP: \$\{\{ needs\.release\.outputs\.cleanup \}\}$/m, '消すブランチ名を release ジョブから受け取っていない');
+  assert.ok(!/actions\/checkout@/.test(j.publish), 'publish が取り出している');
+  assert.ok(!/git push origin --delete/.test(yml), 'git push で消している（取り出しが無い）');
 });
 
-test('#33 installer が失敗したら draft のまま残し、要約に赤い見出しを出す', () => {
+test('#33 publish が失敗したら draft のまま残し、要約に赤い見出しを出す', () => {
   const j = jobs();
-  const st = stepsOf(j.installer);
+  const st = stepsOf(j.publish);
   const fail = st.find((s) => /^\s*if:\s*failure\(\)\s*$/m.test(s));
   assert.ok(fail, 'if: failure() のステップが無い');
   assert.ok(/::error::/.test(fail), '失敗の要約に ::error:: が無い（Actions の一覧で赤くならない）');

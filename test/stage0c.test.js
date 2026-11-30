@@ -127,6 +127,9 @@ test('EL4: main は3か所（設定・起動時・トレイ）とも updater.upd
 });
 
 // ---------------------------------------------------------------- EL4（release.yml）
+// 0.19.0 DS-2（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・決めたこと 5・CR2・CR3）で意図して変えた: 下書きを作るのは release の仕事から
+// publish の仕事に移した（release は zip → 情報 → artifact）。下書きの守り（targetCommitish）は publish の今のリポジトリの下書きの段に残し、配る側の下書きの題の守りを足した。
+// 公開の段の if は「公開してよいか」の段（publish を入れた release/<札> の枝だけ: F274）で、下書きのまま止める段はその答えが true でないとき
 test('EL4: release.yml は natsu-update.json を作って添え、Run workflow の入力で下書きのまま止められる', () => {
   const { jobsOf, stepsOf } = require('./helpers/yml');
   const y = read('.github/workflows/release.yml');
@@ -134,20 +137,22 @@ test('EL4: release.yml は natsu-update.json を作って添え、Run workflow �
   const st = stepsOf(j.release);
   const iZip = st.findIndex((s) => s.includes('zip -q -r -X'));
   const iInfo = st.findIndex((s) => s.includes('node tools/update-info.js "release/natsu-src-${VER}.zip" > release/natsu-update.json'));
-  const iDraft = st.findIndex((s) => s.includes('gh release create'));
-  assert.ok(iZip >= 0 && iInfo > iZip && iDraft > iInfo, `順が違う（zip → 情報 → draft）: ${iZip},${iInfo},${iDraft}`);
-  assert.ok(st[iDraft].includes('INFO="release/natsu-update.json"'));
-  assert.ok(st[iDraft].includes('--clobber "$ZIP" $INFO $SETUP'), '作り直しの経路で添えていない');
-  assert.ok(st[iDraft].includes('--draft "$ZIP" $INFO $SETUP'), '新しく作る経路で添えていない');
+  const iArt = st.findIndex((s) => /uses: actions\/upload-artifact@/.test(s) && s.includes('name: release-files') && s.includes('path: release/'));
+  assert.ok(iZip >= 0 && iInfo > iZip && iArt > iInfo, `順が違う（zip → 情報 → artifact）: ${iZip},${iInfo},${iArt}`);
+  const pst = stepsOf(j.publish);
+  const dist = pst.find((s) => s.includes('dgh release create'));
+  assert.ok(dist && dist.includes('--draft "$ZIP" out/natsu-update.json'), '配る側の下書きに natsu-update.json を添えていない');
+  assert.ok(dist.includes('dgh release upload "$TAG" --repo "$DIST_REPO" "$ZIP" out/natsu-update.json'), '下書きに zip と情報が無いときに添えていない');
+  assert.ok(dist.includes('if [ "$TITLE" != "$TAG（下書き: $GITHUB_SHA）" ]; then'), '配る側の下書きの題（commit）を照らしていない');
   // 別の commit を指す下書きを使い回さない（exe が作り直されず、古い commit にタグが付く）
-  const guard = st[iDraft].indexOf("--json isDraft,targetCommitish --jq 'if .isDraft then .targetCommitish else \"\" end'");
-  assert.ok(guard > 0 && guard < st[iDraft].indexOf('gh release edit'), '既存の下書きの commit を、作り直しの前に照らしていない');
-  assert.ok(st[iDraft].includes('[ "$DRAFT_AT" != "$GITHUB_SHA" ]') && /::error::下書き \$TAG は別の commit/.test(st[iDraft]));
+  const src = pst.find((s) => s.includes('gh release create "$TAG" --repo "$GITHUB_REPOSITORY"'));
+  assert.ok(src && src.indexOf('jq -r .target_commitish') > 0 && src.indexOf('jq -r .target_commitish') > src.indexOf('gh release create'), '今のリポジトリの既存の下書きの commit を照らしていない');
+  assert.ok(src.includes('!= "$GITHUB_SHA" ]; then') && /::error::下書き \$TAG は別の commit/.test(src));
   assert.match(y, /^      publish:\n        description: '[^']+'\n        required: false\n        type: boolean\n        default: true$/m);
-  const ist = stepsOf(j.installer);
-  const pub = ist.find((s) => /--draft=false/.test(s));
-  assert.match(pub, /^\s*if: github\.event_name != 'workflow_dispatch' \|\| inputs\.publish$/m);
-  assert.ok(ist.some((s) => /^\s*if: github\.event_name == 'workflow_dispatch' && !inputs\.publish$/m.test(s) && s.includes('GITHUB_STEP_SUMMARY')));
+  assert.match(j.publish, /^      PUBLISH: \$\{\{ \(github\.event_name != 'workflow_dispatch' \|\| inputs\.publish\) && 'true' \|\| 'false' \}\}$/m);
+  const go = pst.find((s) => /^\s*id: go$/m.test(s));
+  assert.match(go, /^\s*if: env\.PUBLISH == 'true' && github\.ref_name == format\('release\/\{0\}', needs\.release\.outputs\.tag\)$/m);
+  assert.ok(pst.some((s) => /^\s*if: steps\.go\.outputs\.go != 'true'$/m.test(s) && s.includes('GITHUB_STEP_SUMMARY')));
   assert.strictEqual(require('../src/updater').INFO_ASSET, 'natsu-update.json');
 });
 

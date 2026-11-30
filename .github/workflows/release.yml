@@ -4,40 +4,46 @@
 # インストーラー丸ごと（80MB超）だと、大容量ダウンロードが切れる回線で
 # 更新のたびに失敗しかねないため、更新の配布はこのzipで行う。
 # リリース本文はアプリの [設定] -> [更新] にそのまま表示される。
+# （0.19.0 から）今のリポジトリへも出す版（SOURCE_TOO）だけ、今のリポジトリの本文のいちばん上に、配る側への1行を足す（配る側の本文は CHANGELOG の節のまま: CR12）。
 #
 # タグは natsu-v<x.y.z> の形にする（例: natsu-v0.1.0）。古い v* のタグでは動かない。
 # natsu-v を外した版が package.json の version と一致しないと止まる。
 #
-# 起動のしかたは3通り。どれも結果は同じ。
+# 配る場所（0.19.0 から。計画 docs/plans/2026-11-28-190.md の決めたこと 3〜5・15〜18。D102）:
+#   配る物は、配るためだけの公開のリポジトリ（src/updater.js の REPO。natsu-releases）に出す。
+#   今のリポジトリ（ソース）へも出すのは、下の SOURCE_TOO の版だけ（AQ190-7・AQ190-13）。
+#   配る側に書ける鍵 DIST_TOKEN は環境 dist（release/* の枝だけ・持ち主の承認の一押し）にだけ置き、
+#   publish の仕事の、gh を呼ぶ段の env にだけ渡す。publish の仕事は取り出し・npm・テストを走らせない
+#   （同じ仕事の段どうしは隔たっていないので、鍵を持つ仕事で他人のコードを動かさない）。
+#   他人の action は commit の SHA で固定する（右の注は、その SHA の版）。
 #
-#  1. タグを push する（通常はこれ）
-#       git tag -a natsu-v0.1.0 -m "変更点をここに書く"
-#       git push origin natsu-v0.1.0
+# 起動のしかたは2通り（タグの push では起こさない。この作業環境のプロキシはタグの push を通さず、環境 dist も release/* の枝にだけ鍵を渡す）。
 #
-#  2. Actions 画面の "Run workflow"（ブラウザだけで完結する）
+#  1. release/natsu-v0.1.0 という名前のブランチを push する（通常はこれ）
+#       公開を終えたら、このブランチは publish の仕事が消す（SOURCE_TOO の版は2回目の後）。
 #
-#  3. release/natsu-v0.1.0 という名前のブランチを push する
-#       タグの push を通さないプロキシ環境のための逃げ道。
-#       公開できたらこのブランチは自動で消す。
+#  2. release/* の枝の上の Actions 画面の "Run workflow"
+#       - 下書きの通し: 枝 release/try-natsu-v0.1.0 で publish を外す（この枝では入力に依らず公開しない。試しの段が走る）
+#       - 2回目（SOURCE_TOO の版）: 枝 release/natsu-v0.1.0 で source_publish を入れる（配る側を公開した後に、今のリポジトリを公開する）
 #
 # CI が緑のときだけ出す:
 #   最初に ci ジョブが ci.yml を呼び、その commit を Linux と Windows で検査する。
 #   release ジョブは needs: ci なので、両方の OS が緑のときだけ走る。
 #
+# 仕事の流れ: ci → release（鍵なし。zip・natsu-update.json・本文・ps1 を artifact で渡す）→ installer（鍵なし。exe を artifact で渡す）
+#   → publish（環境 dist。下書き・照らし・ソースの札・公開）→ help-redeploy（publish がその実行の最後の段まで終えたときだけ）
+#
 # 公開の順序（#33）:
-#   release ジョブは zip と ps1 を添付した「draft」を作るだけで、公開しない。
-#   installer ジョブ（Windows）が exe を添付できてから draft を解いて latest にする。
-#   先に latest にすると、installer が失敗したとき exe の無いリリースが latest の
-#   まま残り、配布先は setup.exe を落とせないのに誰も気付けない。
+#   publish の仕事は、まず配る側に「draft」を作り（書けることの確かめ）、資産を照らしてから公開する。
 #   draft の間は releases/latest に出ないので、アプリの更新確認には前の版が
-#   出続ける（新しい版が見えない）。installer が失敗したら draft のまま残るので、
+#   出続ける（新しい版が見えない）。途中で失敗したら draft のまま残るので、
 #   Actions の要約（赤い見出し）を見て再実行するか、Releases で draft を確かめること。
+#   公開の順: ソースの札 → 配る側を公開 → 配る側の latest を外から確かめる → （SOURCE_TOO の版は2回目で）今のリポジトリを公開。
+#   配る物は最初に添付した1組だけ（公開済みの配る側は読むだけ・下書きの資産は上げ直さない・今のリポジトリへは配る側から写す）。
 name: release
 
 on:
   push:
-    tags:
-      - 'natsu-v*'
     branches:
       - 'release/natsu-v*'
   workflow_dispatch:
@@ -55,9 +61,25 @@ on:
         required: false
         type: boolean
         default: true
+      source_publish:
+        description: '2回目（SOURCE_TOO の版）。配る側を公開した後に、今のリポジトリを公開する（release/<札> の枝で）'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write # リリースとタグの作成に必要
+
+# 同時に2つは走らせない（同じ下書きに同時に上げる・同時に公開するのを防ぐ）。走っている物は消さない。
+# 承認を待つ実行も組を持ち、組で待てるのは1つだけなので、始める前に Actions の一覧で待ちの実行を止める（CR10）
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # 今のリポジトリ（ソース）にも出す版。空白で区切る（AQ190-7・AQ190-13 の (a)。決めたこと 18）。
+  # 入れ直しが要る版（Electron を変える版）は、ソースが公開の間ここに足す（足し忘れは publish の見張りが止める）
+  SOURCE_TOO: '0.19.0'
 
 jobs:
   # その commit を Linux と Windows で検査する（ci.yml と同じ中身）。
@@ -71,16 +93,17 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest
     permissions:
-      contents: write # draft の作成と添付
+      contents: read # 取り出しと読むだけ（リリースは publish の仕事が作る）
     outputs:
       tag: ${{ steps.ver.outputs.tag }}
       cleanup: ${{ steps.ver.outputs.cleanup }} # 公開後に消す一時ブランチ（無ければ空）
+      dist_repo: ${{ steps.ver.outputs.dist_repo }} # 配る側のリポジトリ（src/updater.js の REPO）
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # タグの注釈を読むため、履歴ごと取得する
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
 
@@ -91,17 +114,21 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           VER="$(node -p "require('./package.json').version")"
-          CLEANUP=''
+          DIST_REPO="$(node -p "require('./src/updater').REPO")"
+          # 動かせるのは release/* の枝の上だけ（環境 dist が鍵を渡すのも release/* だけ）
+          if [ "${GITHUB_REF#refs/heads/release/}" = "$GITHUB_REF" ]; then
+            echo "::error::release/* の枝の上でだけ動かせます（今は $GITHUB_REF）"
+            exit 1
+          fi
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             TAG="${INPUT_TAG:-natsu-v${VER}}"
-          elif [ "${GITHUB_REF#refs/tags/}" != "$GITHUB_REF" ]; then
-            TAG="$GITHUB_REF_NAME"
-          elif [ "${GITHUB_REF#refs/heads/release/}" != "$GITHUB_REF" ]; then
-            TAG="${GITHUB_REF_NAME#release/}"
-            CLEANUP="$GITHUB_REF_NAME"   # 公開後に消す一時ブランチ
           else
-            echo "::error::想定外の ref です: $GITHUB_REF"
-            exit 1
+            TAG="${GITHUB_REF_NAME#release/}"
+          fi
+          # 公開後に消す一時ブランチは release/<札> の枝だけ（下書きの通しの枝 release/try-<札> は手で消す）
+          CLEANUP=''
+          if [ "$GITHUB_REF_NAME" = "release/$TAG" ]; then
+            CLEANUP="$GITHUB_REF_NAME"
           fi
           # タグの形は natsu-v<x.y.z> だけ。違う形のまま出すと、アプリの更新確認が読めない
           if ! [[ "$TAG" =~ ^natsu-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -113,12 +140,41 @@ jobs:
             echo "::error::タグ ($TAG) と package.json ($VER) のバージョンが一致しません"
             exit 1
           fi
+          # 配る側の名前はアプリと同じ1か所（src/updater.js の REPO）から読む。今のリポジトリと同じなら止める
+          if ! [[ "$DIST_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || [ "$DIST_REPO" = "$GITHUB_REPOSITORY" ]; then
+            echo "::error::配る側のリポジトリ（$DIST_REPO）が読めないか、今のリポジトリと同じです"
+            exit 1
+          fi
           echo "VER=$VER" >> "$GITHUB_ENV"
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "CLEANUP=$CLEANUP" >> "$GITHUB_ENV"
+          echo "DIST_REPO=$DIST_REPO" >> "$GITHUB_ENV"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "cleanup=$CLEANUP" >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG / package.json=$VER"
+          echo "dist_repo=$DIST_REPO" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG / package.json=$VER / 配る側=$DIST_REPO"
+
+      # 2回目（source_publish）の早い確かめ（CR17）。テスト・ゲート・installer・承認の一押しの前に、読むだけで止める。
+      # github.token には配る側の下書きが見えないので、配る側は「公開済みの札のリリースが見える」ことで見る（本当の照らしは publish の仕事の中）
+      - name: 2回目の前提を早めに確かめる（source_publish のときだけ・読むだけ）
+        if: inputs.source_publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          case " $SOURCE_TOO " in
+            *" $VER "*) ;;
+            *) echo "::error::$VER は SOURCE_TOO（$SOURCE_TOO）に無いので、2回目はありません"; exit 1 ;;
+          esac
+          if [ "$PUBLISH" != "true" ]; then
+            echo "::error::2回目は publish をオンのまま動かします"
+            exit 1
+          fi
+          DRAFT="$(gh api "repos/$DIST_REPO/releases/tags/$TAG" --jq .draft 2>/dev/null || true)"
+          if [ "$DRAFT" != "false" ]; then
+            echo "::error::2回目は、1回目で配る側を公開した後にだけ動かせます（配る側に公開済みの $TAG が見えません）"
+            exit 1
+          fi
 
       # 追加のnpm依存は無いので install は不要（テストは Node 同梱のランナー）
       - name: テスト
@@ -128,6 +184,7 @@ jobs:
       # pre-commit を --no-verify で越えても、ここで必ず捕まる。
       # 基準は前の natsu-v タグ。無ければ前の v タグ（旧名のころの最後の版）、それも無ければ最初の commit。
       # 決めた基準は PREV として次のステップ（チェックリスト）へ渡す。
+      # 0.19.0 から、出した版ごとにソースへ注釈つきの札 natsu-v<版> を publish の仕事が作る（決めたこと 15）ので、基準は前に出した版を指す
       - name: 変更危険度ゲート（前のタグ→HEAD）
         run: |
           PREV="$(git describe --tags --abbrev=0 --match 'natsu-v*' HEAD^ 2>/dev/null \
@@ -185,14 +242,9 @@ jobs:
           echo '--- リリース本文 ---'
           cat "$RUNNER_TEMP/notes.md"
 
-      # ここでは公開しない（draft のまま）。公開は installer ジョブが exe を
-      # 添付できてから行う（draft を解いて latest にする）。--latest もここでは付けない。
-      # 作り直しでも落ちないようにする（本文の直しや添付のやり直しができる）。
-      - name: リリースを draft で作る（zip と ps1 を添付）
-        env:
-          GH_TOKEN: ${{ github.token }}
+      # 配る物を1か所にそろえて publish の仕事へ渡す（publish は取り出しも npm も走らせないので、ここで作った物だけを使う）
+      - name: 配る物をそろえる（zip・natsu-update.json・ps1・本文）
         run: |
-          ZIP="release/natsu-src-${VER}.zip"
           # get-installer.ps1 も添付する。インストーラー本体は大きく、
           # 回線によっては途中で切れるので、続きから取り直せる手段を
           # リリースページ上に置いておく。
@@ -201,68 +253,58 @@ jobs:
           # 0.10.0 から要約のエンジンは無い（要約は Claude Code だけ。D59）ので、要約のセットアップスクリプトは配らない。
           # 手で入れる人がリポジトリを触らずに済むよう、リリースページから直接落とせるようにしておく。
           SETUP="get-installer.ps1 setup-local-engine.ps1"
-          # 入れ直しが要る版かをアプリが見分けるための情報（第0c回 EL4。上のステップで作った）
-          INFO="release/natsu-update.json"
-          # gh はタグ名で draft も見つける（公開済みでなくても view/edit/upload が効く）
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            # 下書きが別の commit を指していたら止める（exe が作り直されず、古い commit にタグが付くため。第0c回 Task 7）
-            DRAFT_AT="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish --jq 'if .isDraft then .targetCommitish else "" end')"
-            if [ -n "$DRAFT_AT" ] && [ "$DRAFT_AT" != "$GITHUB_SHA" ]; then
-              echo "::error::下書き $TAG は別の commit（$DRAFT_AT）を指しています。gh release delete $TAG -y で消してから出し直してください"
-              exit 1
-            fi
-            echo "既存のリリースを更新します: $TAG（installer が exe を確かめるまで draft に戻す）"
-            # zip を差し替えた状態が exe の確認前に見えないよう、公開済みでも draft に戻す。
-            # installer ジョブの最後で必ず公開（draft 解除・latest）に戻す。
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --draft
-            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$ZIP" $INFO $SETUP
-          else
-            # タグが無ければ、公開（draft 解除）のときに gh/GitHub が --target のコミットに作る。
-            # 一時ブランチはタグができるまで消せないので、削除は公開後（installer ジョブ）で行う。
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --title "$TAG" \
-              --notes-file "$RUNNER_TEMP/notes.md" --draft "$ZIP" $INFO $SETUP
-          fi
-          echo "draft を作りました: $TAG（exe を添付できたら installer ジョブが公開します）"
+          cp $SETUP release/
+          cp "$RUNNER_TEMP/notes.md" release/notes.md
+          ls -l release
+
+      - name: 配る物を次の仕事へ渡す
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-files
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
 
   # インストーラーは Windows ランナーで作る。
   # electron-builder が取ってくる winCodeSign には macOS 用のシンボリックリンクが
   # 入っており、Windows で展開するには特権が要る。手元の環境では
   # 「クライアントは要求された特権を保有していません」で止まるため、
-  # ここで作って Release に添付する。配布先はこれを落として入れるだけでよい。
+  # ここで作って publish の仕事へ渡す。配布先はこれを落として入れるだけでよい。
   #
   # 更新は軽量zip（数百KB）で配るので、この exe を落とすのは初回だけ。
   #
-  # このジョブが release を公開する（draft を解いて latest にする）。
-  # exe を添付できるまで公開しないので、失敗すれば draft のまま残る。
+  # この仕事は鍵を持たない（npm install で入る外のコードが動くため）。exe は artifact で publish の仕事へ渡す（CR3）。
   installer:
     needs: release
     runs-on: windows-latest
     permissions:
-      contents: write # exe の添付・draft の解除・一時ブランチの削除に必要
+      contents: read # 取り出しだけ（exe は artifact で publish の仕事へ渡す）
+    outputs:
+      built: ${{ steps.exists.outputs.skip == 'false' && 'true' || 'false' }} # exe を作って artifact に上げたか（publish が落とすかを決める: CR17）
     steps:
-      # 履歴は要らない（ビルドと、最後の一時ブランチ削除だけ）。既定の浅い取得でよい。
-      - uses: actions/checkout@v4
+      # 履歴は要らない（ビルドだけ）。既定の浅い取得でよい。
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
 
       # 同じ版で二度ビルドすると、埋め込まれる時刻などの違いでハッシュが変わる。
-      # 公開済みの exe を差し替えると、先に落とした人と中身が食い違うので、
-      # 既に添付されていれば何もしない（作り直したい場合は版を上げる）。
-      - name: 公開済みか確認する
+      # 配る exe は最初に添付した1つだけ。公開済みの配る側にあれば作らない（作り直したい場合は版を上げる）。
+      # github.token は配る側に権限が無いので、外の人と同じ物（公開済みのリリース）だけが見える。
+      # 下書きにだけ exe があるときは作り、publish の仕事が作った物を捨てて下書きの物を使う（CR4）
+      - name: 配る側に公開済みの exe があるか確かめる
         id: exists
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release.outputs.tag }}
+          DIST_REPO: ${{ needs.release.outputs.dist_repo }}
         shell: bash
         run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
-               --json assets --jq '.assets[].name' | grep -q -- '-setup\.exe$'; then
+          NAMES="$(gh api "repos/$DIST_REPO/releases/tags/$TAG" --jq '.assets[].name' 2>/dev/null || true)"
+          if printf '%s\n' "$NAMES" | grep -- '-setup\.exe$' >/dev/null; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "$TAG には既にインストーラーが添付されています。作り直しません。"
+            echo "$DIST_REPO の $TAG（公開済み）には既にインストーラーが添付されています。作り直しません。"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
@@ -290,7 +332,7 @@ jobs:
 
       # --publish never を渡す。CI では electron-builder が自分で
       # GitHub へ publish しようとして GH_TOKEN を要求し、失敗する。
-      # 添付は下のステップで自分で行う（リリースの作り方を握っておきたい）。
+      # 添付は publish の仕事で行う（リリースの作り方を握っておきたい）。
       - name: インストーラーを作る
         if: steps.exists.outputs.skip == 'false'
         run: npm run dist:installer -- --publish never
@@ -306,78 +348,582 @@ jobs:
         shell: bash
         run: node tools/mcp-probe.js --exe dist/win-unpacked/NaTsu.exe --script dist/win-unpacked/resources/app/src/mcp/server.js
 
-      - name: Release に添付する
+      - name: インストーラーを publish の仕事へ渡す
         if: steps.exists.outputs.skip == 'false'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
-        shell: bash
-        run: |
-          ls -l dist/*.exe
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/*-setup.exe
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installer
+          path: dist/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
 
-      # exe が揃ったので公開する。「既に添付されている」経路（作り直さない）でも
-      # release ジョブが draft に戻しているので、ここで必ず解く。
-      # ここで初めて releases/latest に出る。アプリの更新確認はここから新しい版を見る。
-      - name: 公開する（draft を解いて latest にする）
-        if: github.event_name != 'workflow_dispatch' || inputs.publish
+  # 配る側（環境 dist の鍵）と今のリポジトリ（github.token）に書くのは、この仕事だけ（決めたこと 4・5・CR3）。
+  # 取り出し・npm・テストを走らせず、作った物は release・installer の仕事から artifact で受ける。
+  # 鍵 DIST_TOKEN は gh を呼ぶ段の env にだけ渡す（仕事の env に置かない）。needs は直の依存だけを読めるので、release を直に挙げる（CR16）。
+  # 環境 dist は持ち主の承認の一押しを待つ（AQ190-12。承認の知らせは CI の後に出る）。
+  publish:
+    needs: [release, installer]
+    runs-on: ubuntu-latest
+    environment: dist
+    timeout-minutes: 60
+    permissions:
+      contents: write # 今のリポジトリの下書き・公開・札・一時ブランチの片付け（github.token）。配る側へは環境 dist の鍵で書く
+    outputs:
+      finished: ${{ steps.finish.outputs.finished }} # その実行の最後の段まで終えたときだけ true（help-redeploy の門: CR16）
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      CLEANUP: ${{ needs.release.outputs.cleanup }}
+      DIST_REPO: ${{ needs.release.outputs.dist_repo }}
+      PUBLISH: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && 'true' || 'false' }}
+      SOURCE_PUBLISH: ${{ inputs.source_publish && 'true' || 'false' }}
+    steps:
+      - name: 作った物を受け取る（zip・natsu-update.json・ps1・本文）
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-files
+          path: out
+
+      # installer が exe を作ったときだけ落とす（作らなかった実行には artifact installer が無く、名前で落とすと止まる: CR17）
+      - name: 作った exe を受け取る（作ったときだけ）
+        if: needs.installer.outputs.built == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installer
+          path: out/exe
+
+      # 段ごとに読み込む小さな関数（鍵の値は持たない。dgh は、呼ぶ段の env の DIST_TOKEN を使う）
+      - name: 段で使う関数を置く
+        run: |
+          cat > "$RUNNER_TEMP/lib.sh" <<'LIB'
+          set -euo pipefail
+          [[ "$TAG" =~ ^natsu-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::札（$TAG）の形が違います"; exit 1; }
+          if ! [[ "$DIST_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || [ "$DIST_REPO" = "$GITHUB_REPOSITORY" ]; then
+            echo "::error::配る側のリポジトリ（$DIST_REPO）が読めないか、今のリポジトリと同じです"; exit 1
+          fi
+          VER="${TAG#natsu-v}"
+          # 配る側への gh（環境 dist の鍵）。ふつうの gh は github.token（今のリポジトリ。配る側は外の人と同じ物だけが見える）
+          dgh() { GH_TOKEN="$DIST_TOKEN" gh "$@"; }
+          # 今のリポジトリにも出す版か（SOURCE_TOO）
+          source_too() { case " $SOURCE_TOO " in *" $VER "*) return 0 ;; *) return 1 ;; esac; }
+          # 札のリリース（下書きも）を1行の JSON で出す。無ければ空。$1 は gh か dgh、$2 はリポジトリ
+          rel_of() {
+            "$1" api --paginate "repos/$2/releases?per_page=100" \
+              --jq ".[] | select(.tag_name == \"$TAG\") | {draft, name, target_commitish, assets: [.assets[] | {name, size, digest}]}" | jq -c . | sed -n '1p'
+          }
+          # rel_of の JSON に、その名前の資産があるか
+          has_asset() { jq -e --arg n "$2" '.assets | any(.name == $n)' <<<"$1" >/dev/null; }
+          # 資産の「名前 大きさ SHA-256」を名前の順に。digest（sha256:…）が空なら落として sha256sum で照らす。$1 は gh か dgh、$2 はリポジトリ、$3 は rel_of の JSON
+          sums_of() {
+            local d n s h
+            d="$(mktemp -d)"
+            jq -r '.assets[] | "\(.name) \(.size) \(.digest // "")"' <<<"$3" | sort | while read -r n s h; do
+              case "$h" in
+                sha256:*) h="${h#sha256:}" ;;
+                *) "$1" release download "$TAG" --repo "$2" --pattern "$n" --dir "$d" >&2; h="$(sha256sum "$d/$n" | cut -d' ' -f1)" ;;
+              esac
+              printf '%s %s %s\n' "$n" "$s" "$h"
+            done
+          }
+          # 手元のファイルの「名前 大きさ SHA-256」
+          local_sum() { printf '%s %s %s\n' "$(basename "$1")" "$(stat -c %s "$1")" "$(sha256sum "$1" | cut -d' ' -f1)"; }
+          # releases/latest の札（ふつうの gh = github.token。配る側には権限が無いので、外の人と同じ物だけが見える: CR8）。
+          # 公開した版が無い（404）なら none。上限の答え（403・429）と 5xx は 10 秒おきに 6 回まで読み直す。$2 を渡すと、その札になるまで読み直す
+          latest_of() {
+            local i out=''
+            for i in 1 2 3 4 5 6; do
+              if out="$(gh api "repos/$1/releases/latest" --jq .tag_name 2>"$RUNNER_TEMP/latest.err")"; then
+                if [ -z "${2:-}" ] || [ "$out" = "$2" ]; then printf '%s\n' "$out"; return 0; fi
+              elif grep -q 'HTTP 404' "$RUNNER_TEMP/latest.err"; then
+                if [ -z "${2:-}" ]; then echo none; return 0; fi
+              elif ! grep -Eq 'HTTP (403|429|5[0-9][0-9])' "$RUNNER_TEMP/latest.err"; then
+                cat "$RUNNER_TEMP/latest.err" >&2; return 1
+              fi
+              if [ "$i" -lt 6 ]; then sleep 10; fi
+            done
+            echo "$1 の releases/latest が読めません（最後: ${out:-$(cat "$RUNNER_TEMP/latest.err")}）" >&2
+            return 1
+          }
+          # ソースの札 natsu-v<版>（github.token）。無ければ空。あれば指す commit を1行目に、注を続けて出す
+          source_tag() {
+            local ref
+            ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha' 2>/dev/null)" || return 0
+            case "$ref" in
+              "tag "*) gh api "repos/$GITHUB_REPOSITORY/git/tags/${ref#tag }" --jq '.object.sha, .message' ;;
+              *) printf '%s\n' "${ref#* }" ;;
+            esac
+          }
+          # 札の注の「名前 大きさ SHA-256」の行だけ
+          tag_sums() { grep -E '^[^ ]+ [0-9]+ [0-9a-f]{64}$' <<<"$1" || true; }
+          # 公開の段の中でも、publish が入っていて枝が release/<札> かを照らす（段の if と二重に: CR2）
+          on_release_ref() {
+            if [ "$PUBLISH" != "true" ] || [ "$GITHUB_REF_NAME" != "release/$TAG" ]; then
+              echo "::error::公開は publish を入れた release/$TAG の枝だけ（今は $GITHUB_REF_NAME）"; exit 1
+            fi
+          }
+          LIB
+
+      # 鍵の期限が切れた・取り消された鍵では、下書きを1つも作らずに止める（F273・CR9）。読めても書けるとは限らない
+      # （Metadata の読みは自動で付く）ので、書けることの本当の確かめは、今のリポジトリのどの書き込みよりも前に配る側の下書きを作ること（下の段）
+      - name: 配る側の鍵を確かめる（期限切れ・取り消しなら、何も書かずに止める）
+        env:
+          DIST_TOKEN: ${{ secrets.DIST_TOKEN }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          if [ -z "$DIST_TOKEN" ]; then
+            echo "::error::環境 dist の鍵 DIST_TOKEN がありません（持ち主の手順 3）"
+            exit 1
+          fi
+          dgh api -i "repos/$DIST_REPO" > "$RUNNER_TEMP/key.txt" 2>&1 || true
+          CODE="$(sed -n '1s/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$RUNNER_TEMP/key.txt")"
+          if [ "$CODE" = "401" ] || grep -q 'HTTP 401' "$RUNNER_TEMP/key.txt"; then
+            echo "::error::鍵の期限が切れたか、取り消されています。持ち主の手順 4 で作り直してください"
+            exit 1
+          fi
+          if [ "$CODE" != "200" ]; then
+            echo "::error::配る側（$DIST_REPO）を鍵で読めません（HTTP ${CODE:-?}）"
+            exit 1
+          fi
+          # 期限の見出しがあれば、期限の 30 日前から要約に出す（決めたこと 4。見出しが無ければ持ち主のカレンダーだけ）
+          EXP="$(grep -i '^github-authentication-token-expiration:' "$RUNNER_TEMP/key.txt" | sed 's/^[^:]*: *//' | tr -d '\r' || true)"
+          if [ -n "$EXP" ] && END="$(date -d "$EXP" +%s 2>/dev/null)"; then
+            LEFT=$(( (END - $(date +%s)) / 86400 ))
+            echo "配る側の鍵の期限: $EXP（あと $LEFT 日）"
+            if [ "$LEFT" -le 30 ]; then
+              echo "## ⚠ 配る側の鍵の期限が近い（$(date -d "$EXP" +%F)）。持ち主の手順 4 で作り直してください" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+      # 2回目（source_publish）の前提（CR17）。どの書き込みよりも前に照らし、1つでも違えば何も書かずに止める
+      - name: 2回目の前提を照らす（source_publish のときだけ）
+        if: inputs.source_publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
-        shell: bash
+          DIST_TOKEN: ${{ secrets.DIST_TOKEN }}
         run: |
-          # 念のため exe の添付をもう一度見る（grep -q は pipefail と組むと早閉じで誤るので読み切る）
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --json assets --jq '.assets[].name' | grep -- '-setup\.exe$' >/dev/null \
-            || { echo "::error::$TAG に setup.exe が添付されていません。公開しません（draft のまま）"; exit 1; }
+          source "$RUNNER_TEMP/lib.sh"
+          if [ "$PUBLISH" != "true" ]; then
+            echo "::error::2回目は publish をオンのまま動かします"
+            exit 1
+          fi
+          if ! source_too; then
+            echo "::error::$VER は SOURCE_TOO（$SOURCE_TOO）に無いので、2回目はありません"
+            exit 1
+          fi
+          D="$(rel_of dgh "$DIST_REPO")"
+          if [ -z "$D" ] || [ "$(jq -r .draft <<<"$D")" != "false" ]; then
+            echo "::error::2回目は、1回目で配る側を公開した後にだけ動かせます（配る側の $TAG が公開されていません）"
+            exit 1
+          fi
+          T="$(source_tag)"
+          if [ -z "$T" ] || [ "$(sed -n '1p' <<<"$T")" != "$GITHUB_SHA" ]; then
+            echo "::error::ソースの札 $TAG がこの commit（$GITHUB_SHA）を指していません"
+            exit 1
+          fi
+          if [ "$(tag_sums "$T")" != "$(sums_of dgh "$DIST_REPO" "$D")" ]; then
+            echo "::error::ソースの札 $TAG の注の SHA-256 が、配る側の資産と違います"
+            exit 1
+          fi
+          echo "2回目の前提がそろいました（配る側は公開済み・ソースの札はこの commit で、注の SHA-256 が配る側と同じ）"
+
+      # 試しの段（CR18）: 下書きの通しの枝 release/try-<札> だけで走る。本番の段のうち、公開をせずに同じ権限・同じ commit で試せる
+      # ソースの札づくり・API での枝の削除・latest の読みを試す。latest は版に依らない形で見る（読んだ札は要約に書き、目で見る）
+      - name: 試しの段（試しの枝だけ。github.token で札と枝を作って消し、latest を読む）
+        if: github.ref_name == format('release/try-{0}', needs.release.outputs.tag)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          if [ "$GITHUB_REF_NAME" != "release/try-$TAG" ]; then
+            echo "::error::試しの段は release/try-$TAG の枝だけで走ります"
+            exit 1
+          fi
+          NAME="rehearsal-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          # (1) 注釈つきの札を作って読み返し、消す（ソースの札と同じ API）
+          OBJ="$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$NAME" -f message="試しの札（すぐ消す）" -f object="$GITHUB_SHA" -f type=commit --jq .sha)"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$NAME" -f sha="$OBJ" >/dev/null
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$NAME" --jq .object.sha)" != "$OBJ" ] \
+            || [ "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$OBJ" --jq .object.sha)" != "$GITHUB_SHA" ]; then
+            echo "::error::試しの札 $NAME が、この commit を指していません"
+            exit 1
+          fi
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$NAME"
+          # (2) 一時の枝を作って消す（一時ブランチの片付けと同じ API）
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$NAME" -f sha="$GITHUB_SHA" >/dev/null
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$NAME"
+          # (3) latest の読み（版に依らない形: ソースは natsu-v の札・配る側は none（404）か natsu-v の札）
+          SRC="$(latest_of "$GITHUB_REPOSITORY")" || { echo "::error::今のリポジトリの latest が読めません"; exit 1; }
+          DST="$(latest_of "$DIST_REPO")" || { echo "::error::配る側の latest が読めません"; exit 1; }
+          if ! [[ "$SRC" =~ ^natsu-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::今のリポジトリの latest（$SRC）が natsu-v の札ではありません"
+            exit 1
+          fi
+          if [ "$DST" != "none" ] && ! [[ "$DST" =~ ^natsu-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::配る側の latest（$DST）が natsu-v の札ではありません"
+            exit 1
+          fi
+          {
+            echo "## 試しの段"
+            echo ""
+            echo "- 札と枝（$NAME）を github.token で作って消せました"
+            echo "- 今のリポジトリの latest: $SRC"
+            echo "- 配る側の latest: $([ "$DST" = none ] && echo 'まだ無い（404）' || echo "$DST")"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 試しの札と枝を片付ける（試しの枝だけ）
+        if: always() && github.ref_name == format('release/try-{0}', needs.release.outputs.tag)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NAME="rehearsal-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$NAME" >/dev/null 2>&1 || true
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$NAME" >/dev/null 2>&1 || true
+
+      # 入れ直しの版の見張り（決めたこと 18・CR21）: 作った natsu-update.json の electron が、配る側の最新の electron と違うのに、
+      # 版が SOURCE_TOO に無ければ、下書きを作る前に止める（0.18.x の人が今のリポジトリで直した版を取れなくなる）
+      - name: 入れ直しの版の見張り（Electron が変わる版は SOURCE_TOO に要る）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          WANT="$(jq -r .electron out/natsu-update.json)"
+          L="$(latest_of "$DIST_REPO")" || { echo "::error::配る側の最新が読めません"; exit 1; }
+          if [ "$L" = "none" ]; then
+            if [ "$VER" = "0.19.0" ]; then
+              echo "配る側に前の版が無いので、入れ直しの版の見張りを飛ばしました" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::error::配る側の最新が読めません（公開した版がありません）"
+            exit 1
+          fi
+          if ! [[ "$L" =~ ^natsu-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::配る側の最新の札（$L）が natsu-v の形ではありません"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/latest"
+          if ! gh release download "$L" --repo "$DIST_REPO" --pattern natsu-update.json --dir "$RUNNER_TEMP/latest" --clobber; then
+            echo "::error::配る側の最新（$L）の natsu-update.json が読めません"
+            exit 1
+          fi
+          HAVE="$(jq -r .electron "$RUNNER_TEMP/latest/natsu-update.json")"
+          echo "Electron: 配る側の最新（$L）は $HAVE、この版は $WANT"
+          if [ "$WANT" != "$HAVE" ] && ! source_too; then
+            echo "::error::入れ直しが要る版です（Electron $HAVE → $WANT）。SOURCE_TOO に足してください"
+            exit 1
+          fi
+
+      # 書けることの本当の確かめ（CR9）。今のリポジトリのどの書き込みよりも前に、配る側に下書きを作る。
+      # 配る側の札は配る側の main（README の commit）に付ける（配る側にソースの commit は無い）。下書きの題に commit を書き、
+      # 別の commit の題の下書きなら止める（今のリポジトリの下書きの守り targetCommitish と同じ役。公開のときに題を札の名前に戻す）。
+      # 配る物は最初に添付した1組だけ（決めたこと 16・CR7）: 公開済みは読むだけ。下書きの資産も上げ直さず、無い物だけを上げる
+      - name: 配る側に下書きを作る（書けることの確かめ。今のリポジトリより前）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIST_TOKEN: ${{ secrets.DIST_TOKEN }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          ZIP="out/natsu-src-$VER.zip"
+          EXE="$(ls out/exe/*-setup.exe 2>/dev/null | sed -n '1p' || true)"
+          D="$(rel_of dgh "$DIST_REPO")"
+          if [ -z "$D" ]; then
+            if [ -z "$EXE" ]; then
+              echo "::error::配る側に $TAG が無いのに、exe を作っていません（installer を確かめてください）"
+              exit 1
+            fi
+            dgh release create "$TAG" --repo "$DIST_REPO" \
+              --target main --title "$TAG（下書き: $GITHUB_SHA）" \
+              --notes-file out/notes.md --draft "$ZIP" out/natsu-update.json out/get-installer.ps1 out/setup-local-engine.ps1 "$EXE"
+            echo "配る側に下書きを作りました: $TAG"
+          elif [ "$(jq -r .draft <<<"$D")" = "false" ]; then
+            echo "配る側の $TAG は公開済みです。読むだけで、何も上げません（決めたこと 16 の (1)）"
+          else
+            TITLE="$(jq -r .name <<<"$D")"
+            if [ "$TITLE" != "$TAG（下書き: $GITHUB_SHA）" ]; then
+              echo "::error::配る側の下書き $TAG は別の commit の物です（題: $TITLE）。持ち主が配る側の画面で消してから出し直してください"
+              exit 1
+            fi
+            # zip と natsu-update.json は組。両方あれば上げ直さず、片方だけなら止める
+            if has_asset "$D" "natsu-src-$VER.zip" && has_asset "$D" natsu-update.json; then
+              echo "zip と natsu-update.json は下書きの物を使います（上げ直さない）"
+            elif has_asset "$D" "natsu-src-$VER.zip" || has_asset "$D" natsu-update.json; then
+              echo "::error::配る側の下書きに zip と natsu-update.json の片方だけがあります。下書きを消してやり直してください"
+              exit 1
+            else
+              dgh release upload "$TAG" --repo "$DIST_REPO" "$ZIP" out/natsu-update.json
+            fi
+            # ps1 はリポジトリの字。あれば作った物と同じ SHA-256 かを見て、無ければ上げる
+            for f in get-installer.ps1 setup-local-engine.ps1; do
+              if has_asset "$D" "$f"; then
+                ONE="$(jq -c --arg n "$f" '.assets |= map(select(.name == $n))' <<<"$D")"
+                if [ "$(sums_of dgh "$DIST_REPO" "$ONE")" != "$(local_sum "out/$f")" ]; then
+                  echo "::error::配る側の下書きの $f が、この commit の物と違います。下書きを消してやり直してください"
+                  exit 1
+                fi
+              else
+                dgh release upload "$TAG" --repo "$DIST_REPO" "out/$f"
+              fi
+            done
+            # exe は最初の1つだけ。下書きにもうあれば、作った exe は捨てる
+            if jq -e '.assets | any(.name | endswith("-setup.exe"))' <<<"$D" >/dev/null; then
+              echo "exe は下書きの物を使います（作った exe は捨てます）"
+            elif [ -n "$EXE" ]; then
+              dgh release upload "$TAG" --repo "$DIST_REPO" "$EXE"
+            else
+              echo "::error::配る側の下書きにも、この実行にも exe がありません"
+              exit 1
+            fi
+          fi
+
+      # 配る側の資産を落とす（今のリポジトリへは、作った物でなく、ここで落とした物を上げる: CR7）。
+      # アプリが当てるときの照らし（zip の SHA-256 と大きさを natsu-update.json で見る）を、公開の前に1回通す（F269）
+      - name: 配る側の資産を落とし、zip と natsu-update.json を照らす
+        env:
+          DIST_TOKEN: ${{ secrets.DIST_TOKEN }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          rm -rf "$RUNNER_TEMP/dist"
+          dgh release download "$TAG" --repo "$DIST_REPO" --pattern '*' --dir "$RUNNER_TEMP/dist"
+          cd "$RUNNER_TEMP/dist"
+          ls -l
+          for f in "natsu-src-$VER.zip" natsu-update.json get-installer.ps1 setup-local-engine.ps1 "NaTsu-$VER-setup.exe"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::配る側の $TAG に $f がありません"
+              exit 1
+            fi
+          done
+          if [ "$(ls | wc -l)" != "5" ]; then
+            echo "::error::配る側の $TAG に、配る5つのほかの資産があります"
+            exit 1
+          fi
+          if [ "$(jq -r .zip natsu-update.json)" != "natsu-src-$VER.zip" ] || [ "$(jq -r .version natsu-update.json)" != "$VER" ] \
+            || [ "$(jq -r .sha256 natsu-update.json)" != "$(sha256sum "natsu-src-$VER.zip" | cut -d' ' -f1)" ] \
+            || [ "$(jq -r .size natsu-update.json)" != "$(stat -c %s "natsu-src-$VER.zip")" ]; then
+            echo "::error::配る側の zip が、配る側の natsu-update.json（版・名前・SHA-256・大きさ）と合いません。公開しません（下書きのまま）"
+            exit 1
+          fi
+          echo "配る側の zip と natsu-update.json が合いました"
+
+      # 今のリポジトリへは SOURCE_TOO の版だけ。資産は配る側から落とした物を上げる（作った物から上げない: CR7）。
+      # 下書きの守り: 別の commit を指す下書きなら止める（exe が作り直されず、古い commit にタグが付くため。第0c回 Task 7）。
+      # 本文は、配る側への1行・空行・CHANGELOG の節（out/notes.md）（CR12。配る側の本文は notes.md そのもの）
+      - name: 今のリポジトリの下書きを配る側の資産から作る（SOURCE_TOO の版だけ）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          if ! source_too; then
+            echo "$VER は SOURCE_TOO に無いので、今のリポジトリへは出しません（配る側だけ）"
+            exit 0
+          fi
+          { echo "0.19.0 から、インストーラーと更新は配る場所（https://github.com/$DIST_REPO/releases/latest ）から配ります。"; echo ""; cat out/notes.md; } > "$RUNNER_TEMP/source-notes.md"
+          S="$(rel_of gh "$GITHUB_REPOSITORY")"
+          if [ -z "$S" ]; then
+            ( cd "$RUNNER_TEMP/dist" && gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "$TAG" \
+              --notes-file "$RUNNER_TEMP/source-notes.md" --draft ./* )
+            echo "今のリポジトリに下書きを作りました: $TAG（資産は配る側から落とした物）"
+            exit 0
+          fi
+          if [ "$(jq -r .draft <<<"$S")" = "true" ] && [ "$(jq -r .target_commitish <<<"$S")" != "$GITHUB_SHA" ]; then
+            echo "::error::下書き $TAG は別の commit（$(jq -r .target_commitish <<<"$S")）を指しています。gh release delete $TAG -y で消してから出し直してください"
+            exit 1
+          fi
+          # ある資産は上げ直さない（同じバイトかは次の段で照らす）。無い物だけを配る側から上げる
+          for f in "$RUNNER_TEMP"/dist/*; do
+            if ! has_asset "$S" "$(basename "$f")"; then
+              if [ "$(jq -r .draft <<<"$S")" != "true" ]; then
+                echo "::error::公開済みの今のリポジトリの $TAG に $(basename "$f") がありません"
+                exit 1
+              fi
+              gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$f"
+            fi
+          done
+
+      # 2か所の資産が名前ごとに同じバイトか（releases の API の digest。空なら落として sha256sum で照らす: CR7）
+      - name: 2か所の資産が同じバイトかを照らす（SOURCE_TOO の版だけ）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIST_TOKEN: ${{ secrets.DIST_TOKEN }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          if ! source_too; then
+            exit 0
+          fi
+          A="$(sums_of dgh "$DIST_REPO" "$(rel_of dgh "$DIST_REPO")")"
+          B="$(sums_of gh "$GITHUB_REPOSITORY" "$(rel_of gh "$GITHUB_REPOSITORY")")"
+          echo "--- 配る側 ---"; echo "$A"; echo "--- 今のリポジトリ ---"; echo "$B"
+          if [ "$A" != "$B" ]; then
+            echo "::error::2か所の資産のバイトが違います。公開しません（下書きのまま）"
+            exit 1
+          fi
+
+      # publish を外した Run workflow と、release/<札> でない枝（下書きの通しの枝 release/try-<札>）では、ここで止める（F274・CR2）。
+      # 手で公開しない（公開は release/<札> の枝の push で行い、ソースの札と照らしを通す: CR20）。5つの資産の名前と digest を書く
+      # 公開してよいか（CR2・F274）: publish が入っていて、枝が release/<札> のときだけ。下書きの通しの枝 release/try-<札> では、入力に依らず公開しない。
+      # 公開の段（ソースの札・配る側の公開・latest の確かめ・今のリポジトリの公開・一時ブランチの片付け）は、どれもこの段の答えで走り、段の中でも照らす
+      - name: 公開してよいかを決める（publish を入れた release/<札> の枝だけ）
+        id: go
+        if: env.PUBLISH == 'true' && github.ref_name == format('release/{0}', needs.release.outputs.tag)
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          on_release_ref
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - name: 下書きのまま止める（publish を外した・release/<札> の枝でない）
+        if: steps.go.outputs.go != 'true'
+        env:
+          DIST_TOKEN: ${{ secrets.DIST_TOKEN }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          {
+            echo "## $TAG は下書きのまま止めました（publish を外したか、枝 $GITHUB_REF_NAME が release/$TAG でない）"
+            echo ""
+            echo "公開は release/$TAG の枝の push で行う（手で公開しない）。配る側の資産（名前 バイト SHA-256）:"
+            echo ""
+            sums_of dgh "$DIST_REPO" "$(rel_of dgh "$DIST_REPO")" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # ソースの札（決めたこと 15・CR6）: 照らしが全部通った後・配る側を公開する直前に、この commit を指す注釈つきの札 natsu-v<版> を
+      # github.token で作る（注に配る側の資産の名前・バイト・SHA-256）。もうあれば、同じ commit を指し、注の SHA-256 が配る側と同じときだけ使い回す。
+      # 札の注は配る側の鍵では変えられないので、鍵が漏れたかもしれないときの照らしの元になる（手順 4 の 4）
+      - name: ソースの札を作る（配る側を公開する直前）
+        if: steps.go.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIST_TOKEN: ${{ secrets.DIST_TOKEN }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          on_release_ref
+          D="$(rel_of dgh "$DIST_REPO")"
+          SUMS="$(sums_of dgh "$DIST_REPO" "$D")"
+          T="$(source_tag)"
+          if [ -n "$T" ]; then
+            if [ "$(sed -n '1p' <<<"$T")" != "$GITHUB_SHA" ]; then
+              echo "::error::ソースの札 $TAG は別の commit（$(sed -n '1p' <<<"$T")）を指しています。持ち主の言葉の後に札を消してから出し直してください（CR20）"
+              exit 1
+            fi
+            if [ "$(tag_sums "$T")" != "$SUMS" ]; then
+              echo "::error::ソースの札 $TAG の注の SHA-256 が、配る側の資産と違います（配る側の下書きが作り直された: CR20）"
+              exit 1
+            fi
+            echo "ソースの札 $TAG はもうあり、この commit と配る側の資産に合います（使い回す）"
+            exit 0
+          fi
+          if [ "$(jq -r .draft <<<"$D")" = "false" ]; then
+            echo "::error::配る側が、ソースの札なしで公開されています（CR20 の (3)）"
+            exit 1
+          fi
+          MSG="$(printf 'NaTsu %s（配る側: %s）\n\n%s\n' "$VER" "$DIST_REPO" "$SUMS")"
+          OBJ="$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$TAG" -f message="$MSG" -f object="$GITHUB_SHA" -f type=commit --jq .sha)"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$OBJ" >/dev/null
+          echo "ソースの札 $TAG を作りました（$GITHUB_SHA）"
+
+      # 配る側を公開する（題を札の名前に戻す）。資産には触らない。公開済みなら何もしない（読むだけ）
+      - name: 配る側を公開する
+        if: steps.go.outputs.go == 'true'
+        env:
+          DIST_TOKEN: ${{ secrets.DIST_TOKEN }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          on_release_ref
+          if [ "$(jq -r .draft <<<"$(rel_of dgh "$DIST_REPO")")" = "false" ]; then
+            echo "配る側の $TAG は公開済みです（何もしない）"
+            exit 0
+          fi
+          dgh release edit "$TAG" --repo "$DIST_REPO" --title "$TAG" --draft=false --latest
+          echo "配る側を公開しました: $TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      # 外の人と同じ物が見えるか（github.token は配る側に権限が無い。上限の答えと 5xx は読み直す: CR8）
+      - name: 外から見える配る側の latest を確かめる
+        if: steps.go.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          on_release_ref
+          L="$(latest_of "$DIST_REPO" "$TAG")" || { echo "::error::配る側の releases/latest が $TAG になりません"; exit 1; }
+          echo "配る側の releases/latest: $L"
+
+      # SOURCE_TOO の版は、今のリポジトリの公開を2回目（source_publish）に分ける（AQ190-15 の (a)。決めたこと 17）。
+      # 1回目は配る側だけを公開し、持ち主が実機で確かめてから2回目を動かす
+      - name: 今のリポジトリを公開する（SOURCE_TOO の版の2回目だけ）
+        if: steps.go.outputs.go == 'true' && inputs.source_publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          on_release_ref
+          if [ "$SOURCE_PUBLISH" != "true" ] || ! source_too; then
+            echo "::error::今のリポジトリの公開は、SOURCE_TOO の版の2回目だけ"
+            exit 1
+          fi
+          if [ "$(jq -r .draft <<<"$(rel_of gh "$GITHUB_REPOSITORY")")" = "false" ]; then
+            echo "今のリポジトリの $TAG は公開済みです（何もしない）"
+            exit 0
+          fi
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
-          echo "公開しました: $TAG" >> "$GITHUB_STEP_SUMMARY"
+          L="$(latest_of "$GITHUB_REPOSITORY" "$TAG")" || { echo "::error::今のリポジトリの releases/latest が $TAG になりません"; exit 1; }
+          echo "今のリポジトリを公開しました: $TAG" >> "$GITHUB_STEP_SUMMARY"
 
-      # Run workflow で publish を外したときは、上の公開を飛ばし、止めたことを要約に出す（exe を添付した下書きで、入れ直しの版を実機で先に確かめる。第0c回 Task 7）
-      # 公開のステップより後に置く（この文にも --draft=false があり、前に置くと公開のステップと見分けにくい）
-      - name: 下書きのまま止める（publish を外した Run workflow）
-        if: github.event_name == 'workflow_dispatch' && !inputs.publish
-        shell: bash
+      # この実行で終わりか: SOURCE_TOO に無い版は1回目、SOURCE_TOO の版は2回目が最後。
+      # 1回目（SOURCE_TOO の版）は一時ブランチを残し、ヘルプも出し直さない（F280）
+      - name: この実行で終わりかを決める
+        id: last
+        if: steps.go.outputs.go == 'true'
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          on_release_ref
+          if source_too && [ "$SOURCE_PUBLISH" != "true" ]; then
+            echo "last=false" >> "$GITHUB_OUTPUT"
+            echo "## 配る側だけ公開しました。実機で確かめてから、2回目（source_publish）で今のリポジトリを公開します" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "last=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 一時ブランチ release/natsu-v* は「公開を終えた後」に消す（取り出しが無いので API で消す）
+      - name: 一時ブランチを片付ける
+        if: steps.last.outputs.last == 'true' && env.CLEANUP != ''
         env:
-          TAG: ${{ needs.release.outputs.tag }}
-        run: echo "## $TAG は下書きのまま止めました（publish を外した）。実機で確かめたら gh release edit $TAG --draft=false --latest で公開する" >> "$GITHUB_STEP_SUMMARY"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # やり直しで、前の実行がもう消していたら通す（まだあるのに消せないときは赤）
+          if ! gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$CLEANUP"; then
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CLEANUP" >/dev/null 2>&1; then
+              echo "::error::一時ブランチ $CLEANUP を消せませんでした"
+              exit 1
+            fi
+            echo "一時ブランチ $CLEANUP はもうありません"
+          fi
+
+      # help-redeploy の門（CR16）: その実行の最後の段まで終えたときだけ finished=true
+      - name: 終わりを知らせる
+        id: finish
+        if: steps.last.outputs.last == 'true'
+        run: echo "finished=true" >> "$GITHUB_OUTPUT"
 
       # ここまでのどこかで失敗したら、release は draft のまま残っている。
       # draft は releases/latest に出ないので、配布先には前の版が見え続ける。
       # 見落とすと「更新が来ない」だけの静かな故障になるので、要約に赤く出す。
       - name: 失敗を要約に出す（draft のまま）
         if: failure()
-        env:
-          TAG: ${{ needs.release.outputs.tag }}
-        shell: bash
         run: |
-          echo "::error::$TAG は公開されていません（draft のまま）。installer ジョブを再実行するか、Releases の draft を確かめてください"
+          echo "::error::$TAG は公開されていません（draft のまま）。publish の仕事を再実行するか、Releases の draft を確かめてください"
           {
             echo "## ❌ 公開されていません（draft のまま）"
             echo ""
             echo "- リリース \`$TAG\` は draft のまま残っています。\`releases/latest\` には出ないので、配布先には前の版が見え続けます。"
-            echo "- このワークフローを再実行するか、Releases ページで draft を確かめてください。"
+            echo "- このワークフローを再実行するか、Releases ページ（配る側と今のリポジトリ）で draft を確かめてください。"
             echo "- 一時ブランチ \`release/natsu-v*\` を使った場合、そのブランチは消していません。"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      # 一時ブランチ release/natsu-v* は「公開できた後」に消す。
-      # draft の間はタグが無いので、先に消すとコミットが宙に浮く。
-      # 削除にコミット履歴は要らない（checkout は浅いまま。資格情報だけ使う）。
-      - name: 一時ブランチを片付ける
-        if: success() && needs.release.outputs.cleanup != ''
-        env:
-          CLEANUP: ${{ needs.release.outputs.cleanup }}
-        shell: bash
-        run: git push origin --delete "$CLEANUP"
 
   # help-relnotes（計画 docs/plans/2026-10-23-help-relnotes.md の決めたこと F・Q2 の A・Ruling R-RN3）:
   # 公開できたら、ヘルプセンターのリリースノートに新しい版を載せるため help-deploy を起こす（main の最新から作る）。
   # GITHUB_TOKEN で公開した事象では help-deploy は起きないので、workflow_dispatch で起こす（actions: write はこのジョブだけ）。
-  # installer の外に置くので、ここが失敗しても installer の「draft のまま」の要約や一時ブランチの片付けに響かない。
+  # publish の外に置くので、ここが失敗しても publish の「draft のまま」の要約や一時ブランチの片付けに響かない。
+  # 門は publish の出力 finished（その実行の最後の段まで終えたときだけ true。needs は直の依存だけを読める: CR16）。
   # continue-on-error: ヘルプの出し直しの失敗でリリースを赤にしない（持ち主の答え）。失敗は ::warning:: で知らせる。
   help-redeploy:
-    needs: installer
-    if: success() && (github.event_name != 'workflow_dispatch' || inputs.publish)
+    needs: publish
+    if: success() && needs.publish.outputs.finished == 'true'
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:
