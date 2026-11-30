@@ -684,6 +684,7 @@ test('F6: CSP に断られた行を見分ける（自分のインラインの sc
   assert.strictEqual(SH.cspViolation(2, 'Electron Security Warning (Insecure Content-Security-Policy)'), false);
   assert.strictEqual(SH.cspViolation(3, 'Uncaught TypeError: x'), false);
   // Electron 44.9.0（Chromium 152）が実際に出す形（作業環境の xvfb で、差し込んだ script を止めたときの行）。「Refused to」で始まらない
+  // 0.19.0 EL-3（F271・CR35）: Electron 45.5.0（Chromium 156.0.8078.109）も同じ形の行を出す（作業環境の xvfb で確かめた。level は 'error'）
   assert.strictEqual(SH.cspViolation('error', "Executing inline script violates the following Content Security Policy directive 'script-src 'sha256-x''. Either the 'unsafe-inline' keyword, a hash ('sha256-y'), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."), true);
 });
 
