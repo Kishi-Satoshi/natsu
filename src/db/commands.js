@@ -828,7 +828,8 @@ function placeOps(db, id, ctx, ops) {
 }
 // minutes.gather（役 main・actor system・1つのトランザクション＝oplog の1行）: 最上位の締めた議事録（録音中の写し・ゴミ箱・白紙のページ・データベースを除く）を、
 // 会議の日付と始めた時刻の順に「議事録」データベースの子の末尾へ。壊れた attrs のページはそこに残して数える（skipped）。first（0.17.0 の最初の移し替え: 控えの後）は
-// 「議事録」が無ければ作り、meta に minutes.gathered（数と時刻）を書く。見回り（first 無し）は移すものがあるときだけ作る（消した「議事録」を起動のたびに作らない）
+// 「議事録」が無ければ作り、meta に minutes.gathered（数と時刻）を書く。見回り（first 無し）は移すものがあるときだけ作る（消した「議事録」を起動のたびに作らない）。
+// 0.18.2 TD-1（計画 docs/plans/2026-11-28-182.md の決めたこと 1・2）: 「タスク管理」は作らない（作るのは［タスクにする］と Claude の make_task の1回の中だけ）
 // → { moved, skipped, created, db }
 function minutesGather(db, a, ctx) {
   const top = [];
@@ -843,19 +844,15 @@ function minutesGather(db, a, ctx) {
   top.sort((x, y) => cmpStr(x.key, y.key));
   const moves = movesUnder(db, m, top);
   const ops = [...m.ops, ...moves];
-  // 0.17.0 TK-1（決めたこと 60）: 最初の移し替えと同じトランザクションで「タスク管理」も（無ければ。見回りでは作らない: 消した後は［タスクにする］が作り直す）
-  const tk = a.first === true && !tasksDbOf(db) ? newTasksDb(db, ctx, m.id) : null;
-  if (tk) ops.push(tk);
   applyOps(db, ops);
   if (a.first === true) putMetaRow(db, 'minutes.gathered', JSON.stringify({ n: moves.length, at: ctx.now().toISOString() }));
-  return { ops, pageIds: ops.length ? [m.id, ...moves.map((o) => o.id), ...(tk ? [tk.id] : []), ...colSetIds(m.ops)] : [], result: { moved: moves.length, skipped, created: Boolean(m.made), db: m.id, tasks: tk ? tk.id : null } };
+  return { ops, pageIds: ops.length ? [m.id, ...moves.map((o) => o.id), ...colSetIds(m.ops)] : [], result: { moved: moves.length, skipped, created: Boolean(m.made), db: m.id } };
 }
 // 起動のとき（DB のプロセス）: 移す議事録があるか（移す前の控えを取るか・見回りの命令を送るかを決める。壊れた attrs のページは数えない）と、
 // 「議事録」データベースがもうあるか（初めての起動で、移す物も作る物も無ければ命令を送らない: 空の oplog の行を積まない）
 const minutesState = (db) => ({
   pending: db.prepare(HOT_QUERIES.topPages).all().some((r) => { const a = parseOr(r.attrs); return Boolean(a) && isMeetingRaw(a); }),
   hasDb: Boolean(minutesDbOf(db)),
-  hasTasks: Boolean(tasksDbOf(db)),   // 0.17.0 TK-1: 最初の起動で「タスク管理」が無ければ、移す物が無くても命令を送る
 });
 
 // 送り直しの答え: 書いた操作に、ページの行を足したか会議の印を書き換えた操作があれば「作った・上書きした」（already: false）
@@ -2289,7 +2286,8 @@ const KIND_SWITCH_SKIP = Object.freeze(['views', 'nextNo', 'updatedAt']);
 // todo.toTask { pageId, blockId }（役 app・1つのトランザクション）: 議事録の要約・白紙のページの本文の ToDo の行から「タスク管理」の行を1つ作り（題名 = ToDo の文・
 // 担当 = ToDo の担当（あれば）・期限 = ToDo の期限（あれば。推し量った期限 dueApprox は入れない）・議事録 = その議事録（白紙のページなら空）・ステータス = ToDo が
 // 済みなら完了のまとまり、でなければ未着手のまとまりの最初の選択肢）、ToDo の行に attrs.task = 行の ID を書く。印のある ToDo は今の行を返すだけ（二度作らない）。
-// 「タスク管理」が無ければ同じ命令の中で作る（決めたこと 60）。列は名前と種類で探す（利用者が消した列には入れない）→ { id, db }
+// 「タスク管理」が無ければ同じ命令の中で作る（決めたこと 60）。列は名前と種類で探す（利用者が消した列には入れない）→ { id, db, made? }。
+// 0.18.2 TD-2（計画 docs/plans/2026-11-28-182.md の決めたこと 5）: made（真だけ）は、その1回で「タスク管理」を作ったとき（画面の知らせを分ける）
 function colByName(d, name, type) { return d.cols.find((c) => !c.gone && c.name === name && c.type === type) || null; }
 function todoToTask(db, a, ctx) {
   const l = loadPage(db, a.pageId);
@@ -2305,6 +2303,7 @@ function todoToTask(db, a, ctx) {
   }
   const ops = [];
   let d = tasksDbOf(db);
+  const made = !d;
   if (!d) {
     const m = minutesDbFor(db, ctx, true);
     ops.push(...m.ops, newTasksDb(db, ctx, m.id));
@@ -2331,8 +2330,10 @@ function todoToTask(db, a, ctx) {
     { op: 'set', id: b.id, key: 'task', value: id, old: b.task }];
   applyOps(db, add);
   ops.push(...add);
-  return { ops, pageIds: [a.pageId, d.id, id], result: { id, db: d.id } };
+  return { ops, pageIds: [a.pageId, d.id, id], result: { id, db: d.id, ...(made ? { made: true } : {}) } };
 }
+// 0.18.2 TD-2（決めたこと 5）: 送り直しの答えの made は、1回目の操作に「タスク管理」の add があったとき（1回目と同じ知らせ）
+const madeTasksDb = (row) => dupOps(row).some((o) => isObj(o) && o.op === 'add' && isObj(o.row) && o.row.type === 'page' && ((isObj(o.row.attrs) ? o.row.attrs : parseOr(o.row.attrs)) || {}).role === 'tasks');
 // todo.toTask の歩み（とそれを戻した歩み）を戻す: ToDo の印を前の値へ、作った行はゴミ箱へ（戻した歩みのやり直しは行をゴミ箱から戻す）。「タスク管理」を作った分は戻さない。
 // ToDo の印か行が、その歩みの後の形のままでなければ stale（ほかの所で行を消した・印を変えた）
 function taskRevert(db, a, ctx, fwd) {
@@ -3581,6 +3582,11 @@ function actionDup(db, a, row) {
   const task = h ? liveTaskOf(db, h.b) : null;
   return p ? { title: p.title, ...(task ? { task } : {}), ...(dupOps(row).length ? {} : { same: true }) } : null;
 }
+// 0.18.2 点検の直し（AQ182-8・CR5）: todo.toTask の答え { id, db, made? } → mcp.makeTask の答え { id, db, made（行を作ったか）, madeDb?（「タスク管理」を作ったときだけ真） }
+function mcpTaskResult(r, made) {
+  const { made: madeDb, ...rest } = r;
+  return { ...rest, made, ...(madeDb === true ? { madeDb: true } : {}) };
+}
 // mcp.makeTask（役 mcp）: ［タスクにする］（todo.toTask）と同じ部品で「タスク管理」の行を作り（無ければ「タスク管理」も）、ToDo に印を付ける。作成者は
 // Claude（actor）。もうタスクがあれば何もせずその行の ID（made 偽）。控えは ToDo のページの1行（戻すのは印だけ: CR13）。
 // 断る: mcpPageOf の not-found・main が要約を作っている間は locked・ほかは todo.toTask と同じ（ToDo でない行は bad-args・要約の欄の鍵は locked）
@@ -3589,7 +3595,9 @@ function mcpMakeTask(db, a, ctx) {
   if (ctx.making.has(w.page.id)) throw refuse('locked');   // main が要約を作っている間（todo.toTask が見るのは DB の要約の欄の鍵だけ）
   return withSnap(db, a.pageId, 'task', () => {
     const out = todoToTask(db, a, ctx);
-    return { ...out, what: 'task', result: { ...out.result, made: out.ops.length > 0 } };
+    // 0.18.2 TD-2・点検の直し（計画 docs/plans/2026-11-28-182.md の CR5・AQ182-8）: made は、ここで行を作ったか（0.18.0 CT-1 のまま）。todo.toTask の made
+    //（「タスク管理」を作ったか）は名前を madeDb に替えて運ぶ（真だけ。Claude の答えに「作りました」の1行を足す）
+    return { ...out, what: 'task', result: mcpTaskResult(out.result, out.ops.length > 0) };
   }, ctx);
 }
 
@@ -3926,7 +3934,7 @@ const DEFS = {
   // 0.18.0 CT-1（決めたこと 27・28・D149）: Claude の ToDo の更新と［タスクにする］（役 mcp だけ）
   'mcp.updateAction': { roles: ['mcp'], write: true, args: { pageId: 'id', blockId: 'id', done: 'bool?', assignee: 'short?', dueRaw: 'short?' }, run: mcpUpdateAction, dupResult: actionDup },
   'mcp.makeTask': { roles: ['mcp'], write: true, args: { pageId: 'id', blockId: 'id' }, run: mcpMakeTask,
-    dupResult: (db, a, row) => { const r = DEFS['todo.toTask'].dupResult(db, a); return r ? { ...r, made: JSON.parse(row.ops || '[]').length > 0 } : null; } },
+    dupResult: (db, a, row) => { const r = DEFS['todo.toTask'].dupResult(db, a, row); return r ? mcpTaskResult(r, JSON.parse(row.ops || '[]').length > 0) : null; } },   // 点検の直し（AQ182-8）: 送り直しも1回目と同じ madeDb
   // 0.18.0 CT-2（決めたこと 30〜33）: Claude の白紙のページを作る・書き足す（役 mcp だけ）
   'mcp.createPage': { roles: ['mcp'], write: true, args: { title: 'oneLineTitle', md: 'mdText', parentId: 'id?' }, run: mcpCreatePage, dupResult: createPageDup },
   'mcp.appendPage': { roles: ['mcp'], write: true, args: { pageId: 'id', md: 'mdText' }, run: mcpAppendPage, dupResult: appendPageDup },
@@ -4404,7 +4412,7 @@ const DEFS = {
   'row.fromTpl': { roles: ['app'], write: true, args: { db: 'id', id: 'id', afterId: 'idOrEmpty?' }, pageOf: dbOfArgs, run: rowFromTpl, dupResult: (db, a, row) => ({ id: tplDupId(row) }) },
   // 0.17.0 TK-2（決めたこと 63）: ［タスクにする］（役 app・要約の欄の歩み: Ctrl+Z で行と印が一緒に戻る）
   'todo.toTask': { roles: ['app'], write: true, args: { pageId: 'id', blockId: 'id' }, run: todoToTask,
-    dupResult: (db, a) => { const l = loadPage(db, a.pageId); const h = l ? BT.locate(l.page.blocks, a.blockId) : null; const r = h && h.b.task ? db.prepare(HOT_QUERIES.dbRow).get(h.b.task) : null; return r ? { id: r.id, db: r.parent_id } : null; } },
+    dupResult: (db, a, row) => { const l = loadPage(db, a.pageId); const h = l ? BT.locate(l.page.blocks, a.blockId) : null; const r = h && h.b.task ? db.prepare(HOT_QUERIES.dbRow).get(h.b.task) : null; return r ? { id: r.id, db: r.parent_id, ...(row && madeTasksDb(row) ? { made: true } : {}) } : null; } },
   // 0.17.0 LK-1（決めたこと 73・75）: データベースのロック（役 app・元に戻すの歩みにしない: UNDO_CMDS に入れない）
   'db.setLock': { roles: ['app'], write: true, args: { db: 'id', on: 'bool' }, pageOf: dbOfArgs, run: dbSetLock, dupResult: (db, a) => { const d = dbOf(db, a.db); return d ? { locked: d.attrs.locked === true } : null; } },
   // 0.16.0 DR-1（決めたこと 33〜38・R98）: リレーションの行を足す・外す・サブアイテムを入れる・外す（データベースの歩み）・つなぐ先の行を探す（読む）
