@@ -584,3 +584,19 @@ test('DS-3 latest の前後（M5）: 置く間に NaTsu の版（natsu-v）が�
   } });
   assert.ok(!b.ok && /latest が変わっていない/.test(b.failedStep), b.text);
 });
+
+// 公開済みの札の先の照らし（M2）が前に入ったので、「ソースの札を作る」段の照らしは、配る側がまだ下書きの形でだけ効く。その形を別に見る
+test('DS-2 札は同じ commit（配る側が下書きのとき。M2 の後）: 前の実行がソースの札だけを作って止まり、配る側の下書きを消して別の commit で作り直したら、「ソースの札を作る」段で止まり、配る側を公開しない', T, () => {
+  const w = world({ distLatest: { version: '0.19.0', electron: '>=45.5.0' } });
+  // 前の実行（SHA）が札だけを作った形
+  w.write((s) => {
+    const obj = 'c'.repeat(40);
+    s.repos[SRC].tagObjects[obj] = { tag: 'natsu-v0.19.1', message: 'NaTsu 0.19.1', object: { sha: SHA, type: 'commit' } };
+    s.repos[SRC].refs['tags/natsu-v0.19.1'] = { type: 'tag', sha: obj };
+  });
+  const r = publish(w, { ver: '0.19.1', sha: SHA2 });
+  assert.ok(!r.ok && /^ソースの札を作る/.test(r.failedStep), `${r.failedStep}\n${r.text}`);
+  assert.ok(r.text.includes('は別の commit'), r.text);
+  assert.ok(!r.writes.some((x) => x.op === 'edit' || x.op === 'tag-object'), JSON.stringify(r.writes));
+  assert.strictEqual(rel(w.read(), DIST, 'natsu-v0.19.1').draft, true);
+});
