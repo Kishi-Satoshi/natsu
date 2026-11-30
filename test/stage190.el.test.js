@@ -81,3 +81,34 @@ test('EL-1 preload: sandbox の窓の3つの preload は require(\'electron\') �
     assert.deepStrictEqual([...new Set(loadInSandbox(src, file))], ['electron'], file);
   }
 });
+
+// ---------------------------------------------------------------- EL-2 版（決めたこと 9・CR1・F270）
+// 45 の最新のパッチ（2026-11-30 に npm view electron versions で見た 45.x の最新。CR1）。Task G で見直して上げたら、ここも上げる
+const ELECTRON = '45.5.0';
+const pkg = () => JSON.parse(read('package.json'));
+
+test('EL-2 版: devDependencies.electron は 45 の最新のパッチにきっちり固定し、engines.electron は >= その版。electron-builder は 26.17.0 のまま。案内と注の版も同じ', () => {
+  const p = pkg();
+  assert.strictEqual(p.devDependencies.electron, ELECTRON);
+  assert.strictEqual(ELECTRON.split('.')[0], '45');
+  assert.strictEqual(p.engines.electron, `>=${p.devDependencies.electron}`);
+  assert.strictEqual(p.devDependencies['electron-builder'], '26.17.0');
+  // README のソースから動かす人の案内（Node.js の版は Electron の包みが求める版）と、CI の注（M3: 決まった版の字を書かない）
+  assert.ok(read('README.md').includes('ソースから動かすには **Node.js 22.12 以上**が要ります（Electron 45 の包みが求める版。'), 'README の Node.js の行');
+  const ci = read('.github/workflows/ci.yml');
+  assert.ok(!/Electron 3\d の net\.request/.test(ci), 'ci.yml の electron-net の注が前の版を書いている');
+  assert.ok(ci.includes('  # package.json の版の本物の Electron の net.request が、'), 'ci.yml の electron-net の注');
+  assert.ok(ci.includes('アプリの Node（Electron 45 の 24.22）'), 'ci.yml の Electron の Node の注');
+});
+
+test('EL-2 入れ直しの知らせが出る（F270）: 今の package.json から作る natsu-update.json は、0.18.x の Electron 44 では満たさず（入れ直しと［ダウンロード］）、固定した 45 では満たす', () => {
+  const updater = require('../src/updater');
+  const { buildUpdateInfo } = require('../tools/update-info');
+  const p = pkg();
+  const raw = buildUpdateInfo({ pkg: p, zipName: `natsu-src-${p.version}.zip`, zipBytes: Buffer.from('zip') });
+  const info = updater.parseUpdateInfo(JSON.stringify(raw), { version: p.version, zipName: `natsu-src-${p.version}.zip` });
+  assert.strictEqual(info.electron, `>=${ELECTRON}`);
+  for (const old of ['44.9.0', '44.11.6', '45.4.1']) assert.strictEqual(updater.needsReinstall(info, old), true, `${old} で入れ直しの知らせが出ない`);
+  for (const now of [ELECTRON, '45.6.0']) assert.strictEqual(updater.needsReinstall(info, now), false, `${now} で入れ直しになる`);
+  assert.deepStrictEqual(updater.updateNotice({ ok: true, update: true, reinstall: true }), { action: 'download', message: updater.REINSTALL_MESSAGE, button: 'ダウンロード' });
+});

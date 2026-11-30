@@ -158,12 +158,13 @@ test('EL4: release.yml は natsu-update.json を作って添え、Run workflow �
 
 // ---------------------------------------------------------------- EL6
 // 0.10.0 PB-1 で意図して変えた（D76）: ポータブル版を作らない（NSIS だけ）
-test('EL6: Electron は 44.9.0、electron-builder は 26.17.0 にきっちり固定し、engines.electron は >=44.9.0。asar は使わず、NSIS を作る', () => {
+// 0.19.0 EL-2（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・決めたこと 9・CR1）で意図して変えた: Electron は 45 の最新のパッチ 45.5.0、engines.electron は >=45.5.0
+test('EL6: Electron は 45.5.0、electron-builder は 26.17.0 にきっちり固定し、engines.electron は >=45.5.0。asar は使わず、NSIS を作る', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.strictEqual(pkg.devDependencies.electron, '44.9.0');
+  assert.strictEqual(pkg.devDependencies.electron, '45.5.0');
   assert.strictEqual(pkg.devDependencies['electron-builder'], '26.17.0');
   for (const [k, v] of Object.entries(pkg.devDependencies)) assert.match(v, /^\d+\.\d+\.\d+$/, `${k} が ${v}（package-lock.json が無いので、^ や ~ だと出す日で版が変わる）`);
-  assert.strictEqual(pkg.engines.electron, '>=44.9.0');
+  assert.strictEqual(pkg.engines.electron, '>=45.5.0');
   assert.strictEqual(pkg.build.asar, false);
   assert.deepStrictEqual(pkg.build.win.target, ['nsis']);
   assert.strictEqual(pkg.build.portable, undefined, 'build.portable が残っている');

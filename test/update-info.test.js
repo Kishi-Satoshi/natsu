@@ -198,11 +198,14 @@ test('apply(): natsu-update.json の SHA-256 と違う zip は当てない', { s
     fs.writeFileSync(path.join(a, 'package.json'), JSON.stringify({ name: 'natsu', version: '0.3.0' }));
     return a;
   };
+  // 0.19.0 EL-2（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・M19）で意図して変えた: 動いている Electron は、今のリポジトリの zip の
+  // engines.electron を満たす版（package.json の devDependencies.electron。前は 44.9.0 の決め打ちで、45 に上げると engines の門で止まり SHA-256 まで届かない）
+  const running = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).devDependencies.electron;
   const a1 = mk('app-sha-ng');
-  const r1 = await updater.apply(url, a1, work, () => {}, { electronVersion: '44.9.0', env: {}, sha256: '0'.repeat(64) });
+  const r1 = await updater.apply(url, a1, work, () => {}, { electronVersion: running, env: {}, sha256: '0'.repeat(64) });
   assert.strictEqual(r1.ok, false);
   assert.match(r1.error, /SHA-256/);
   assert.strictEqual(fs.readFileSync(path.join(a1, 'src', 'main.js'), 'utf8'), '// 旧版');
-  const r2 = await updater.apply(url, mk('app-sha-ok'), work, () => {}, { electronVersion: '44.9.0', env: {}, sha256: sha(zip) });
+  const r2 = await updater.apply(url, mk('app-sha-ok'), work, () => {}, { electronVersion: running, env: {}, sha256: sha(zip) });
   assert.strictEqual(r2.ok, true, r2.error);
 });

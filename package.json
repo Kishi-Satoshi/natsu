@@ -17,11 +17,11 @@
     "help:build": "node tools/help-build.js"
   },
   "devDependencies": {
-    "electron": "44.9.0",
+    "electron": "45.5.0",
     "electron-builder": "26.17.0"
   },
   "engines": {
-    "electron": ">=44.9.0"
+    "electron": ">=45.5.0"
   },
   "build": {
     "appId": "local.natsu.app",

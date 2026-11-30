@@ -386,7 +386,7 @@ NaTsu の使い方の記事を集めた、ログインの要るサイトです�
 
 ## セットアップ
 
-ソースから動かすには **Node.js 22.12 以上**が要ります（Electron 44 の包みが求める版。https://nodejs.org/ja の LTS 版で足ります）。
+ソースから動かすには **Node.js 22.12 以上**が要ります（Electron 45 の包みが求める版。https://nodejs.org/ja の LTS 版で足ります）。
 
 社内プロキシ環境では最初に一度: `setx NODE_USE_SYSTEM_CA 1` → PowerShellを開き直す
 （Windows の証明書ストアを Node.js に使わせる設定。`NODE_USE_SYSTEM_CA` は Node.js 22.19 以上で効きます）。

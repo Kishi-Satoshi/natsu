@@ -234,7 +234,7 @@ jobs:
         shell: bash
         run: node tools/engine-smoke.js --start
 
-  # 本物の Electron 31 の net.request が、取り込み（src/engine-fetch.js の fetchFile）とテストの偽物
+  # package.json の版の本物の Electron の net.request が、取り込み（src/engine-fetch.js の fetchFile）とテストの偽物
   # （test/helpers/fake-net.js）の前提どおりに動くかを、Windows で確かめる（第0b回 RF2）。
   # 127.0.0.1 の偽の取得元と CDN だけを使う（外へはつながない）。結果は 1 行ずつ OK／NG で出る。
   # Electron は一時フォルダに入れる（リポジトリの依存は変えない）。
@@ -337,7 +337,7 @@ jobs:
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore
 
-      # CI の Node（24）とアプリの Node（Electron 44 の 24.22）の違いを早く見つける（RF15）。飛ばすのは 1 件まで（test のジョブと同じ）
+      # CI の Node（24）とアプリの Node（Electron 45 の 24.22）の違いを早く見つける（RF15）。飛ばすのは 1 件まで（test のジョブと同じ）
       # 一時フォルダは test のジョブと同じく作業のディスク（RUNNER_TEMP。D:）に置く（CI の直し: run 39583796615）
       - name: テスト全部を Electron の Node（ELECTRON_RUN_AS_NODE=1）でも回す
         shell: bash
