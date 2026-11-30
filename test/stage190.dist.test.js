@@ -473,6 +473,18 @@ test('DS-4 リリースの手順（AQ190-12・AQ190-15・CR10・CR20）: release
   for (const ng of ['git tag -a natsu-v', 'git push origin natsu-v', 'git push origin --delete natsu-v']) assert.ok(!s.includes(ng), `README のリリースの手順に「${ng}」が残っている`);
 });
 
+// 0.19.0 Task G（CR47・M27）: INSTALL.md の 0.19.0 の入れ直しの項は「入れ直し（0.3.0 から）」の節の中（CR34。DS-4 では「Visual C++ ランタイム」の節に入っていた）
+test('DS-4 INSTALL の入れ直しの項（CR34・CR47）: 0.19.0 の入れ直しの項は「入れ直し（0.3.0 から）」の節の箇条の中にあり、「Visual C++ ランタイム」の節には無い', () => {
+  const t = readText('INSTALL.md');
+  const item = '- **0.19.0 の入れ直し（0.18 までの版から）:**';
+  assert.strictEqual(t.split(item).length, 2, 'INSTALL の 0.19.0 の入れ直しの項が1つでない');
+  const re = sectionOf(t, '## 入れ直し（0.3.0 から）');
+  assert.ok(re.includes(item), '0.19.0 の入れ直しの項が「入れ直し（0.3.0 から）」の節に無い');
+  assert.ok(!sectionOf(t, '## Visual C++ ランタイム（情報システムの担当へ）').includes(item), '0.19.0 の入れ直しの項が「Visual C++ ランタイム」の節にある');
+  // 「上の 1〜3」は同じ節の手順を指す
+  assert.ok(re.indexOf('\n3. NaTsu を起動し') < re.indexOf(item), '0.19.0 の入れ直しの項が、節の手順 1〜3 より前にある');
+});
+
 // 実装の後の点検（2026-11-30）: I1（AQ190-19）と I2
 test('DS-4 main を push する時（AQ190-19）: README のリリースの手順が、SOURCE_TOO に無い版（0.19.1 から）は release/natsu-v<版> の push の前に main、SOURCE_TOO の版（2回に分けて出す版。0.19.0 を含む）は1回目の後・2回目の前に main と書く', () => {
   const s = sectionOf(readText('README.md'), '### リリース手順');
