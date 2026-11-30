@@ -1467,7 +1467,8 @@ test('0.17.0 Task G: 設計書の版の表の 0.17.0 の欄・節「利用者が
   const ver = d.split('\n').find((l) => l.startsWith('| 版 | 0.1.0'));
   // 0.17.0 Task NX-6（計画 docs/plans/2026-11-13-170.md の「意図して変えるテスト」・設計書の直しの案 9・11）で意図して直した: 版の表の 0.17.0 の欄に「（と、実機との違いの直し: D153〜D158。…）」を足し、末を D158 までにした
   assert.ok(ver.includes('| 0.17.0（テンプレートとタスク管理: `docs/plans/2026-11-13-170.md`。D113（と、アイコンの版・データベースの作り方とサイドバーのビューの行: D140〜。2026-11-13 の持ち主の答え IQ1）') && ver.includes('D140〜D158） | 0.18.0（MCP の書く道具と残り。'), '版の表の 0.17.0 の欄に計画と D140〜D158 が無い');
-  assert.ok(ver.includes('| 0.19.0（配布用の公開リポジトリと Electron の入れ替え: D101〜D104） | 1.0.0 |'), '後ろの版がずれた');
+  // 0.19.0 Task G（計画 docs/plans/2026-11-28-190.md の CR45・M1）で意図して変えた: 0.19.0 の欄に中身と D102〜D104・D212 を書いた（中身は下の 0.19.0 Task G のテストが見る）。0.19.0 と 1.0.0 の並びは同じ
+  assert.ok(/ \| 0\.19\.0（配布用の公開リポジトリと Electron の入れ替え。[^|]*D102〜D104・D212） \| 1\.0\.0 \|/.test(ver), '後ろの版がずれた');
   // 0.17.0 の節: D140〜D152 がちょうど1つずつ、0.16.0 の節と「作り方」の間に並ぶ
   const h = '## 利用者が決めたこと（アイコンの版・データベースの作り方・テンプレートとタスク管理。2026-11-09〜11-15）';
   const at = d.indexOf(`\n${h}\n`);
@@ -2132,7 +2133,8 @@ test('0.18.0 Task G の前半: README の Claude の節と画面の使い方・C
   // 0.18.0 Task G（AQ48・CR166）で意図して変えた: 版を 0.18.0 に上げ、見出しに日付を足した（字は 0.18.0 の identity のテストが一字ずつ見る）
   // 0.18.1 Task G（計画 docs/plans/2026-11-25-181.md の CR30）で意図して変えた: CHANGELOG の頭は 0.18.1 の節になったので、その下の2つが日付つきの 0.18.0 の節と 0.17.1 の節（0.18.1 の節は identity のテストが見る）
   // 0.18.2 Task G（計画 docs/plans/2026-11-28-182.md の CR11）で意図して変えた: CHANGELOG の頭は 0.18.2 の節・その下が 0.18.1 の節になったので、その下の2つ
-  assert.deepStrictEqual(heads.slice(2, 4), ['## natsu-v0.18.0 （2026-11-25）', '## natsu-v0.17.1 （2026-11-21）'], 'CHANGELOG の 0.18.1 の節の下が日付つきの 0.18.0 の節と 0.17.1 の節でない');
+  // 0.19.0 Task G（計画 docs/plans/2026-11-28-190.md の CR42）で意図して変えた: CHANGELOG の頭は 0.19.0 の節・その下が 0.18.2・0.18.1 の節になったので、その下の2つ
+  assert.deepStrictEqual(heads.slice(3, 5), ['## natsu-v0.18.0 （2026-11-25）', '## natsu-v0.17.1 （2026-11-21）'], 'CHANGELOG の 0.18.1 の節の下が日付つきの 0.18.0 の節と 0.17.1 の節でない');
   const sec = cl.slice(cl.indexOf('## natsu-v0.18.0'), cl.indexOf('## natsu-v0.17.1'));
   for (const w of ['Claude デスクトップから、NaTsu に書き戻せるようになりました。', 'Claude の変更を戻せます。', '［Claude の変更を戻す］', '🤖 要約: Claude（本人）',
     '約 0.5 秒', 'すぐ下に入ります', '見た目の1行ずつ', '新しいタブは後ろに開き', '［複製］（Ctrl+D）', '見出し4', '当たらない字を5つ続けて打つと閉じます', '文字の色のメニュー',
@@ -2260,4 +2262,47 @@ test('0.18.2 Task G: 設計書の版の表の 0.18.2 の書き添えに D211・�
   // 計画: 今の状態は Task G 済み・字の OK 待ち・リリースは合図の後
   const now = plan.split('\n').find((l) => l.startsWith('> **今の状態（'));
   assert.ok(now && now.includes('Task G を作った') && now.includes('持ち主の OK 待ち') && now.includes('持ち主のはっきりした合図の後だけ') && now.includes('D211'), '計画の今の状態が Task G 済み・OK 待ち・リリースは合図の後でない');
+});
+
+// ---------------------------------------------------------------- 0.19.0 Task G（計画 docs/plans/2026-11-28-190.md の Task G・CR45）
+// 設計書の版の表の 0.19.0 の欄（計画・D102〜D104・D212。M1 の「D101〜D104」を直す）と、0.18.2 の節の後・「作り方」の前の節に D212（D102 の形を決める）。
+// 「Electron の版の守り方」は 45（44 の支えの字を替える）。D27 と D102 に、ソースのリポジトリを非公開にするのは後の作業と書き添える。持ち主の言葉は計画の「問答の答え」の字のまま
+test('0.19.0 Task G: 設計書の版の表の 0.19.0 の欄に計画と D102〜D104・D212、節「利用者が決めたこと（配布用の公開リポジトリへの切り替えと Electron の入れ替え。0.19.0。…）」の D212 は 0.18.2 の節の後と「作り方」の間に1つだけあり、持ち主の答えは計画の字のまま。「Electron の版の守り方」は 45。D27 と D102 に非公開は後の作業の書き添え。計画の今の状態は Task G 済み', { timeout: 5000 }, () => {
+  const d = read('docs/plans/natsu-design.md');
+  const plan = read('docs/plans/2026-11-28-190.md');
+  const ver = d.split('\n').find((l) => l.startsWith('| 版 | 0.1.0'));
+  assert.ok(/ \| 0\.19\.0（配布用の公開リポジトリと Electron の入れ替え。計画 `docs\/plans\/2026-11-28-190\.md`[^|]*D102〜D104・D212） \| 1\.0\.0 \|/.test(ver), '版の表の 0.19.0 の欄に計画と D102〜D104・D212 が無い');
+  assert.ok(!ver.includes('Electron の入れ替え: D101〜D104'), '版の表の 0.19.0 の欄に D101〜D104 が残っている（M1）');
+  const h = '## 利用者が決めたこと（配布用の公開リポジトリへの切り替えと Electron の入れ替え。0.19.0。2026-11-28〜11-30）';
+  const at = d.indexOf(`\n${h}\n`);
+  assert.ok(at > 0, `設計書に節「${h}」が無い`);
+  assert.ok(d.indexOf('\n| D211 |') < at && at < d.indexOf('\n## 作り方（Superpowers の進め方。'), '0.19.0 の節が D211 の後と「作り方」の間に無い');
+  const sec = d.slice(at, d.indexOf('\n## ', at + 5));
+  assert.deepStrictEqual([...sec.matchAll(/^\| (D\d+) \| \*\*/gm)].map((m) => m[1]), ['D212'], '0.19.0 の節の D の行が D212 だけでない');
+  const rows = d.split('\n').filter((l) => l.startsWith('| D212 |'));
+  assert.strictEqual(rows.length, 1, '設計書に D212 の行が1つでない');
+  const r = rows[0];
+  assert.ok(r.includes('D102') && r.includes('natsu-releases') && r.includes('環境 `dist`') && r.includes('45.5.0'), 'D212 に D102・配る側・環境 dist・Electron の版が無い');
+  const qs = ['AQ190-1「移り終えてから（おすすめ）」', 'AQ190-2「0.19.0 を両方に出す（おすすめ）」', 'AQ190-3「持ち主が作る・名前 natsu-releases（おすすめ）」', 'AQ190-4「45 の最新（おすすめ）」',
+    'AQ190-5「配る側にも置く（おすすめ）」', 'AQ190-6「この版でも作らない（おすすめ）」', 'AQ190-7「0.19.0 だけ（おすすめ）」', 'AQ190-8「持ち主が写し、release の枝で（おすすめ）」',
+    'AQ190-9「入れ直しの節を足す（おすすめ）」', 'AQ190-10「1 年（おすすめ）」', 'AQ190-12「足す（おすすめ）」', 'AQ190-13「今の場所にも出す（おすすめ）」',
+    'AQ190-14「試しの commit で決める（おすすめ）」', 'AQ190-15「2 回に分ける（おすすめ）」', 'AQ190-16「オンにする（おすすめ）」', 'AQ190-18「このまま作る・記録する（おすすめ）」',
+    'AQ190-19「0.19.1 から main が先（おすすめ）」', 'AQ190-20「コードを決めたこと 16 に合わせる（おすすめ）」'];
+  for (const q of qs) {
+    assert.ok(r.includes(q), `D212 に ${q} が無い`);
+    const word = q.slice(q.indexOf('「'));
+    assert.ok(plan.includes(`| ${word} |`), `D212 の ${word} が計画の答えの表の字に無い`);
+  }
+  assert.ok(!/notion/i.test(sec), '0.19.0 の節に参考にしたアプリの名前がある');
+  // 「Electron の版の守り方」は 45
+  const el = d.slice(d.indexOf('\n### Electron の版の守り方（第0c回から）'), d.indexOf('\n### 試し方と配り方'));
+  assert.ok(el.includes('45 の支えは 2027-04-27 に切れる') && !el.includes('44 の支えは 2027-03-02 に切れ'), '「Electron の版の守り方」が 45 の字でない');
+  // D27・D102 の書き添え
+  for (const k of ['D27', 'D102']) {
+    const row = d.split('\n').find((l) => l.startsWith(`| ${k} |`));
+    assert.ok(row && row.includes('（2026-11-30。0.19.0 の書き添え）') && row.includes('ソースのリポジトリを非公開にするのは後の作業'), `${k} に非公開は後の作業の書き添えが無い`);
+  }
+  // 計画: 今の状態は Task G 済み・字と画面の OK 待ち・下書きの通しとリリースは言葉の後
+  const now = plan.split('\n').find((l) => l.startsWith('> **今の状態（'));
+  assert.ok(now && now.includes('Task G を作った') && now.includes('持ち主の OK 待ち') && now.includes('D212') && now.includes('AQ190-21'), '計画の今の状態が Task G 済み・OK 待ちでない');
 });

@@ -487,6 +487,25 @@ test('DS-4 main を push する時（AQ190-19）: README のリリースの手�
   assert.ok(i < s.indexOf('**1回目（公開）:**'), '「main を push する時」が1回目の後にある');
 });
 
+// 0.19.0 Task G（CR41）: SOURCE_TOO に無い版（0.19.1 から）の main の push は、下書きの通しと実機の確かめが通った後・release/natsu-v<版> の push の直前
+// （main の push でヘルプが出し直されるので、確かめていない版のヘルプを main に載せない）。計画の「リリース手順」の頭の注も同じ
+test('DS-4 main を push する時（CR41）: SOURCE_TOO に無い版は、下書きの通し（5）と実機の確かめが通った後、1回目（7）の push の直前に main を push すると書き、計画のリリース手順の注も同じ', () => {
+  const s = sectionOf(readText('README.md'), '### リリース手順');
+  const step = s.split('\n').find((l) => /^\d+\. \*\*`main` を push する時（AQ190-19）:\*\*/.test(l));
+  assert.ok(step, 'リリースの手順に「`main` を push する時」の項が無い');
+  const i = s.indexOf(step);
+  const next = s.slice(i + 1).search(/\n\d+\. /);
+  const body = (next < 0 ? s.slice(i) : s.slice(i, i + 1 + next)).replace(/\n\s*/g, '');
+  for (const w of ['下書きの通し（5）と実機の確かめが通った後、7 の push の直前', '確かめていない版のヘルプを `main` に載せない']) assert.ok(body.includes(w), `「${w}」が無い: ${body}`);
+  // 下書きの通しの項（5）が先、1回目（7）が後
+  assert.ok(s.indexOf('**下書きの通し（公開しない）:**') < i && i < s.indexOf('**1回目（公開）:**'), '「main を push する時」が下書きの通しと1回目の間に無い');
+  assert.ok(/^5\. \*\*下書きの通し（公開しない）:\*\*/m.test(s) && /^7\. \*\*1回目（公開）:\*\*/m.test(s), '下書きの通しが 5・1回目が 7 でない');
+  const plan = readText('docs/plans/2026-11-28-190.md');
+  const at = plan.indexOf('\n## リリース手順（');
+  const note = plan.slice(at, plan.indexOf('\n1. ', at));
+  assert.ok(note.includes('下書きの通しと実機の確かめが通った後、`release/natsu-v<版>` の push の直前に main'), '計画のリリース手順の頭の注に CR41 の順が無い');
+});
+
 test('DS-4 止まったとき（I2）: README は、配る側の公開の前に止まれば両方とも draft、後なら配る側は公開済み、どちらかは要約の見出し（読めなければ両方の Releases ページ）と書く', () => {
   const s = sectionOf(readText('README.md'), '### リリース手順');
   assert.ok(!s.includes('途中で止まったときは、どちらも **draft** のままで'), '止まったら必ず両方とも draft、という古い字が残っている');

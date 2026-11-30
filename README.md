@@ -579,7 +579,8 @@ Node.js 22.12 以上と、`npm install` の後の `node node_modules/electron/in
    作って消せることと latest を読めることを確かめます）。配る側（と `SOURCE_TOO` の版はこのリポジトリ）に、exe を添付した下書きができます。
    下書きの `natsu-update.json` とインストーラーで実機を確かめます（下の「入れ直しが要る版の知らせ」）。
 6. **`main` を push する時（AQ190-19）:** `SOURCE_TOO` に無い版（0.19.1 から）は、0.19.0 より前と同じく、
-   `release/natsu-v<版>` を push する前に `git push origin HEAD:main` します（配る側の latest はもうあるので、`main` の push で出し直すヘルプのリンクは切れません）。
+   `release/natsu-v<版>` を push する前に `git push origin HEAD:main` します。押すのは、下書きの通し（5）と実機の確かめが通った後、7 の push の直前です
+   （`main` の push でヘルプが出し直されるので、確かめていない版のヘルプを `main` に載せないため。配る側の latest はもうあるので、ヘルプのリンクは切れません）。
    `SOURCE_TOO` の版（2回に分けて出す版。0.19.0 を含む）は、1回目の後・2回目の前に push します（8）。0.19.0 は配る側の latest がまだ無く、
    先に push するとヘルプのリンクが配る側の公開まで切れるため、`main` を後にしました。
 7. **1回目（公開）:** 通した commit のまま `git push origin HEAD:refs/heads/release/natsu-v0.1.0`。

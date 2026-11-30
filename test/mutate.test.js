@@ -2029,6 +2029,7 @@ test('G3・0.18.2: 0.18.2 の変異が一覧にそろい、IDS_182 は計画の�
 });
 // 0.19.0（計画 docs/plans/2026-11-28-190.md の「変異の表」の ds-・el- の表）: 配る物だけを置く公開のリポジトリへの切り替えと、Electron の入れ替え。
 // タスクを作るたびに、作ったタスクの行を表の行の順で足す。作っている間は「表の行の順に並んだ一部」で、0.19.0 の終わり（Task G）に表の全部とちょうど同じにする（CR22）
+// 0.19.0 Task G（CR22）で意図して変えた: IDS_190 は表の全部（ds- 50・el- 3 の 53 行）とちょうど同じ。G3 のテストを「表の頭からの続き」から「ちょうど同じ」にした
 const IDS_190 = [
   // 0.19.0 Task DS-1（配る側の名前とエンジンのピン）
   'ds-repo', 'ds-engine-url', 'ds-ps1-repo', 'ds-open-releases',
@@ -2060,7 +2061,7 @@ function planRows190() {
   const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
   return [...table.matchAll(ROW_190)].map((m) => m[1]);
 }
-test('G3・0.19.0: 0.19.0 の変異が一覧にそろい、IDS_190 は計画の「変異の表」の ds-・el- の行の順に並んだ一部（0.19.0 の終わりに表とちょうど同じにする）。why が 0.19.0 で始まる変異は IDS_190 にあり、ほかの ds-・el- は第2a1回の物だけ。どれも決まったテストのファイルを持つ。前の版の IDS に 0.19.0 の id が無い', { timeout: 5000 }, () => {
+test('G3・0.19.0: 0.19.0 の変異が一覧にそろい、IDS_190 は計画の「変異の表」の ds-・el- の行とちょうど同じ（行の順・53 行）。why が 0.19.0 で始まる変異は IDS_190 にあり、ほかの ds-・el- は第2a1回の物だけ。どれも決まったテストのファイルを持つ。前の版の IDS に 0.19.0 の id が無い', { timeout: 5000 }, () => {
   const byId = new Map(MUTANTS.map((m) => [m.id, m]));
   assert.deepStrictEqual(IDS_190.filter((id) => !byId.has(id)), [], 'IDS_190 の変異が一覧に無い');
   assert.strictEqual(new Set(IDS_190).size, IDS_190.length, 'IDS_190 に重なり');
@@ -2071,8 +2072,8 @@ test('G3・0.19.0: 0.19.0 の変異が一覧にそろい、IDS_190 は計画の�
   assert.strictEqual(new Set(rows).size, rows.length, '計画の表に重なり');
   assert.deepStrictEqual(IDS_190.filter((id) => !rows.includes(id)), [], '計画の「変異の表」に無い変異');
   assert.deepStrictEqual(IDS_190, rows.filter((id) => IDS_190.includes(id)), 'IDS_190 が表の行の順でない');
-  // 作ったタスクの行は抜けなく入っている（表の頭から、作ったタスクの行まで）
-  assert.deepStrictEqual(rows.slice(0, IDS_190.length), IDS_190, 'IDS_190 が表の頭からの続きでない');
+  // 0.19.0 Task G（CR22）で意図して変えた: 作っている間の「表の頭からの続き」から、表の全部とちょうど同じに
+  assert.deepStrictEqual(IDS_190, rows, 'IDS_190 が計画の「変異の表」の ds-・el- の行とちょうど同じでない（行の順）');
   for (const ids of [IDS_132, IDS_140, IDS_150, IDS_151, IDS_160, IDS_170, IDS_171, IDS_180, IDS_181, IDS_182, IDS_2A1]) assert.deepStrictEqual(ids.filter((id) => rows.includes(id)), [], '前の版の IDS に 0.19.0 の id');
   for (const id of IDS_190) {
     const m = byId.get(id);

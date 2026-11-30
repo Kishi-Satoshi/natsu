@@ -615,8 +615,17 @@ test('G2・F14・RP9・G-3: 第1a回の録音バーの画面と基準は無い�
 // 版を 0.18.1 にした。次の版も、取り直し待ちが残る間は 0.18.1 のまま
 // 0.18.2 で意図して変えた: 撮る画面は変わらず取り直し待ちは無いまま（計画 docs/plans/2026-11-28-182.md の「取り直す画面」。CI run 46115550128 の electron-smoke で 245 枚とも基準と同じ）、
 // 版を 0.18.2 にした。次の版も、取り直し待ちが残る間は 0.18.2 のまま
+// 0.19.0 Task G（計画 docs/plans/2026-11-28-190.md の Task G・CR44）で意図して変えた: 版を 0.19.0 にした。取り直し待ちは 0.19.0 の撮る画面の全部（RETAKE_190。EL-3 の機械の確かめで
+// 違ったのは settings-info-stt-dark の1枚）で、基準にするのは持ち主の OK の後（計画の「取り直す画面（RETAKE）」の 4。下書きの通しの前）。その間だけ、取り直し待ちが RETAKE_190 と
+// ちょうど同じなら 0.19.0 を許す（ほかの取り直し待ちが混じれば赤）。取り直し待ちを空にする commit で、この許しを外して「取り直し待ちが残る間は 0.19.0 のまま」に戻す
 test('F14: 取り直し待ちが残っている間は、版を上げられない（取り直し待ちのまま次の版を出さない）', { timeout: 5000 }, () => {
-  if (SH.RETAKE.size) assert.strictEqual(JSON.parse(read('package.json')).version, '0.18.2', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
+  if (!SH.RETAKE.size) return;
+  const v = JSON.parse(read('package.json')).version;
+  if (v === '0.19.0') {
+    assert.deepStrictEqual([...SH.RETAKE], RETAKE_190, `0.19.0 の取り直し待ち（撮る画面の全部）と違う取り直し待ち ${[...SH.RETAKE].filter((n) => !RETAKE_190.includes(n)).join(',')} を残したまま版を上げた`);
+    return;
+  }
+  assert.strictEqual(v, '0.18.2', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
 });
 
 test('tools/shots/main.js は画面ごとの答え・拡大・はみ出し・Tab を使う', { timeout: 5000 }, () => {

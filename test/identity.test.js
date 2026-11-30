@@ -72,9 +72,10 @@ test('表示名は NaTsu（画面・録音バー・ウィンドウ・トレイ�
 // 0.18.0 で意図して変えた: 版を 0.18.0 に（Claude からの要約の書き戻しと戻し方・指示書と、編集の動きと Notion との違いの直し。Electron は 44.9.0 のまま）
 // 0.18.1 で意図して変えた: 版を 0.18.1 に（PC の中の文字起こしが重い・遅れる・終わらないのを直し、「オフライン」と呼ぶ直しの版。Electron は 44.9.0 のまま）
 // 0.18.2 で意図して変えた: 版を 0.18.2 に（「タスク管理」データベースを初めからは作らず、［タスクにする］か Claude のタスクで作る直しの版。Electron は 44.9.0 のまま）
-test('識別子: name は natsu・版は 0.18.2・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
+// 0.19.0 Task G（計画 docs/plans/2026-11-28-190.md の Task G）で意図して変えた: 版を 0.19.0 に（配る物だけを置く公開のリポジトリへの切り替えと、Electron を 45.5.0 に入れ替える版。インストーラーで入れ直す）
+test('識別子: name は natsu・版は 0.19.0・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
   assert.strictEqual(pkg.name, 'natsu');
-  assert.strictEqual(pkg.version, '0.18.2');
+  assert.strictEqual(pkg.version, '0.19.0');
   assert.strictEqual(pkg.productName, undefined, 'top-level の productName は userData の名前を変える');
   assert.strictEqual(pkg.build.productName, 'NaTsu');
   assert.strictEqual(pkg.build.appId, 'local.natsu.app');
@@ -312,8 +313,9 @@ test('2a1: 試作の名前を持ち込んでいない（listener.db・Listener D
 // 0.18.0 で意図して変えた: 版は 0.18.0（README の保存の説明は 0.7.0 のまま）
 // 0.18.1 で意図して変えた: 版は 0.18.1（README の保存の説明は 0.7.0 のまま）
 // 0.18.2 で意図して変えた: 版は 0.18.2（README の保存の説明は 0.7.0 のまま）
-test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
-  assert.strictEqual(require('../package.json').version, '0.18.2');
+// 0.19.0 Task G で意図して変えた: 版は 0.19.0（README の保存の説明は 0.7.0 のまま）
+test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2・0.19.0: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
+  assert.strictEqual(require('../package.json').version, '0.19.0');
   const r = read('README.md');
   for (const w of ['natsu.db', 'data\\backup', '元の JSON', '古い版', '3 日', '2 週']) assert.ok(r.includes(w), w);
 });
@@ -1103,7 +1105,8 @@ test('0.18.2: CHANGELOG の 0.18.2 の節は日付つきの見出しで CHANGELO
   const cl = read('CHANGELOG.md');
   const lines = cl.replace(/\r\n?/g, '\n').split('\n');
   assert.ok(lines.includes('## natsu-v0.18.2 （2026-11-30）'), 'CHANGELOG.md に「## natsu-v0.18.2 （2026-11-30）」の見出しが無い');
-  assert.ok(cl.indexOf('\n## natsu-v') === cl.indexOf('\n## natsu-v0.18.2'), '0.18.2 の節が CHANGELOG の頭に無い');
+  // 0.19.0 Task G（計画 docs/plans/2026-11-28-190.md の Task G・CR42）で意図して変えた: CHANGELOG の頭は 0.19.0 の節になった（0.18.2 の節はそのすぐ下: 下の 0.19.0 のテスト）
+  assert.ok(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.19.0') + 1) === cl.indexOf('\n## natsu-v0.18.2'), '0.18.2 の節が 0.19.0 の節のすぐ下に無い');
   assert.ok(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.18.2') + 1) === cl.indexOf('\n## natsu-v0.18.1'), '0.18.2 の節のすぐ下が 0.18.1 の節でない');
   const sec = secOf(cl, '## natsu-v0.18.2');
   const body = sec.replace(/\r\n?/g, '\n').split('\n').slice(1).filter((l) => l.trim());
@@ -1125,6 +1128,42 @@ test('0.18.2: CHANGELOG の 0.18.2 の節は日付つきの見出しで CHANGELO
   assert.ok(read('src/mcp/tools.js').includes("'「タスク管理」を作りました（サイドバーの「議事録」の下）。'"), 'Claude の答えの字がコードと違う');
   // 引いたヘルプの記事の題
   assert.ok(sec.includes(`「${(read('help/articles/find/tasks.md').match(/^title: (.+)$/m) || [])[1]}」`), '0.18.2 の節にヘルプの記事の題が無い');
+});
+
+// 0.19.0（計画 docs/plans/2026-11-28-190.md の「CHANGELOG の節」・Task G・CR42）: 版を 0.19.0 に上げる commit（Task G）で、計画の下書きを持ち主の読む言葉に直し、
+// CHANGELOG.md の頭（0.18.2 の節の上）へ移した。字は AQ190-21 で持ち主の OK 待ち（直したらここも直す）。見出しの日は今は Task G の日で、
+// AQ190-14 の (a) のとおり、下書きの通しの commit で決める（その commit でここの日も替える: CR42）
+test('0.19.0: CHANGELOG の 0.19.0 の節は日付つきの見出しで CHANGELOG の頭（0.18.2 の節のすぐ上）にあり、頭の入れ直しの段落と箇条（配る場所・Electron 45・ヘルプ）を Task G の字で書き、計画の番号と下書きの印を写さず、引いた［…］は src/ にあり、配る場所の名前は REPO と同じ', () => {
+  const cl = read('CHANGELOG.md');
+  const lines = cl.replace(/\r\n?/g, '\n').split('\n');
+  assert.ok(lines.includes('## natsu-v0.19.0 （2026-11-30）'), 'CHANGELOG.md に「## natsu-v0.19.0 （2026-11-30）」の見出しが無い');
+  assert.ok(cl.indexOf('\n## natsu-v') === cl.indexOf('\n## natsu-v0.19.0'), '0.19.0 の節が CHANGELOG の頭に無い');
+  assert.ok(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.19.0') + 1) === cl.indexOf('\n## natsu-v0.18.2'), '0.19.0 の節のすぐ下が 0.18.2 の節でない');
+  const sec = secOf(cl, '## natsu-v0.19.0');
+  const body = sec.replace(/\r\n?/g, '\n').split('\n').slice(1).filter((l) => l.trim());
+  assert.deepStrictEqual(body, [
+    '**この版は、インストーラーで一度入れ直してください。** アプリの土台を新しくしたため、［更新して再起動］では当てられません。［設定］→［更新］・起動したときの知らせ・タスクトレイの［更新を確認］に出る［ダウンロード］を押すと配布のページが開くので、NaTsu-0.19.0-setup.exe を落として実行してください（NaTsu が開いていたら、インストーラーが閉じてから入れます）。議事録・設定・取り込んだエンジンとモデルはそのまま残り、取り込み直しは要りません。0.18 までの版のまま使い続けることもできますが、これから先の更新は届きません。',
+    '- 配る場所を新しくしました。0.19.0 からは、インストーラーと更新のファイルを、配るためだけの場所（natsu-releases）から配ります。0.19.0 を入れた後の［更新を確認］・［ダウンロード］・文字起こしのエンジンの取り込みは、アプリが自動でそちらを見ます。会社の接続先の許可（github.com・api.github.com・release-assets.githubusercontent.com）は今までと同じです。',
+    '- アプリの土台（Electron）を 45 にしました（支えは 2027 年 4 月まで）。画面の文字の描き方がわずかに変わることがあります。',
+    '- ヘルプセンターの「インストールと更新」に、「0.19.0 の入れ直し（0.18 までの版から）」を足しました。',
+  ], '0.19.0 の節が Task G の字と違う');
+  assert.ok(!/（(?:CR|R|F|K|M)\d+）|AQ\d|DS-\d|EL-\d|<!--|承認|下書き|YYYY|SOURCE_TOO|DIST_TOKEN/.test(sec), '0.19.0 の節に計画の番号か下書きの印がある');
+  assert.ok(!/notion|aqua|typeless/i.test(sec), '0.19.0 の節に参考にしたアプリの名前がある');
+  assert.ok(!/<[a-z]/i.test(sec) && !sec.includes('`'), '0.19.0 の節に生の HTML か「`」がある（0.18 までのアプリは本文を字のまま出す）');
+  const src = ['src/renderer/app.html', 'src/main.js'].map(read).join('\n');
+  for (const m of sec.matchAll(/［([^］]+)］/g)) assert.ok(src.includes(m[1]), `0.19.0 の節の［${m[1]}］が src/ に無い`);
+  // 配る側の名前は REPO の名前、Electron の大きな版は package.json の版
+  assert.ok(sec.includes(`（${require('../src/updater').REPO.split('/')[1]}）`), '0.19.0 の節の配る場所の名前が REPO と違う');
+  assert.strictEqual(pkg.devDependencies.electron.split('.')[0], '45', 'Electron の大きな版が 45 でない');
+  // 引いたヘルプの記事の題と節の題
+  const help = read('help/articles/start/install-update.md');
+  assert.ok(sec.includes(`「${(help.match(/^title: (.+)$/m) || [])[1]}」`), '0.19.0 の節にヘルプの記事の題が無い');
+  assert.ok(help.includes('\n## 0.19.0 の入れ直し（0.18 までの版から） {#reinstall-019}\n'), 'ヘルプに 0.19.0 の入れ直しの節が無い');
+  // 計画の下書きは「移した」の1行
+  const plan = read('docs/plans/2026-11-28-190.md');
+  const at = plan.indexOf('\n## CHANGELOG の節');
+  const draft = plan.slice(at, plan.indexOf('\n## ', at + 5));
+  assert.ok(at > 0 && !draft.includes('\n- ') && draft.includes('移した'), '計画に下書きの本文が残っている（移したら「移した」の1行にする）');
 });
 
 // ---------------------------------------------------------------- help-relnotes RN-1（RN4・Q1・RNF1。計画 docs/plans/2026-10-23-help-relnotes.md）
