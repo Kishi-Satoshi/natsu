@@ -48,7 +48,13 @@ test('natsu-v のタグを読む: 1.0.0 も 0.x より新しい', () => {
   assert.ok(updater.ASSET_PATTERN.test('natsu-src-0.1.0.zip'));
 });
 
-test('配布元は Kishi-Satoshi/natsu', () => { assert.strictEqual(updater.REPO, 'Kishi-Satoshi/natsu'); });
+// 0.19.0 DS-1（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・決めたこと 2）で意図して変えた: 配布元は今のリポジトリ（Kishi-Satoshi/natsu）から、
+// 配る物だけを置く公開のリポジトリ（Kishi-Satoshi/natsu-releases）に。今のリポジトリと違う名前で、名前の後ろが natsu-releases であることも見る
+test('配布元は配る側の Kishi-Satoshi/natsu-releases（今のリポジトリ Kishi-Satoshi/natsu と違う）', () => {
+  assert.strictEqual(updater.REPO, 'Kishi-Satoshi/natsu-releases');
+  assert.notStrictEqual(updater.REPO, 'Kishi-Satoshi/natsu');
+  assert.strictEqual(updater.REPO.split('/')[1], 'natsu-releases');
+});
 
 // ---------------------------------------------------------------- check()
 test('check() がリリース情報を解釈する', { skip: !CAN_PACK && 'zip コマンドが無い' }, async (t) => {

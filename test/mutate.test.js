@@ -2027,3 +2027,39 @@ test('G3・0.18.2: 0.18.2 の変異が一覧にそろい、IDS_182 は計画の�
     assert.ok(typeof m.why === 'string' && m.why.startsWith('0.18.2 '), `${id}: why`);
   }
 });
+// 0.19.0（計画 docs/plans/2026-11-28-190.md の「変異の表」の ds-・el- の表）: 配る物だけを置く公開のリポジトリへの切り替えと、Electron の入れ替え。
+// タスクを作るたびに、作ったタスクの行を表の行の順で足す。作っている間は「表の行の順に並んだ一部」で、0.19.0 の終わり（Task G）に表の全部とちょうど同じにする（CR22）
+const IDS_190 = [
+  // 0.19.0 Task DS-1（配る側の名前とエンジンのピン）
+  'ds-repo', 'ds-engine-url', 'ds-ps1-repo', 'ds-open-releases',
+];
+const IDS_190_ROWS = 46;   // 計画の「変異の表」の ds-・el- の行の数（ds- 43・el- 3）
+// 頭 ds- は第2a1回（IDS_2A1）の ds-short-like ほか 8 つと重なる（M14）。表の行は 0.19.0 の id の形（ds-repo・ds-engine-url・ds-ps1-repo・ds-open-releases・ds-wf-・ds-vk-・el-）だけを読む
+const ROW_190 = /^\| (ds-(?:repo|engine-url|ps1-repo|open-releases|wf-[a-z0-9-]+|vk-[a-z0-9-]+)|el-[a-z0-9-]+) \|/gm;
+function planRows190() {
+  const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-11-28-190.md'), 'utf8');
+  const at = plan.search(/^## 変異の表（直しを1つ戻すと/m);
+  assert.ok(at > 0, '計画の「変異の表」の節が無い');
+  const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
+  return [...table.matchAll(ROW_190)].map((m) => m[1]);
+}
+test('G3・0.19.0: 0.19.0 の変異が一覧にそろい、IDS_190 は計画の「変異の表」の ds-・el- の行の順に並んだ一部（0.19.0 の終わりに表とちょうど同じにする）。why が 0.19.0 で始まる変異は IDS_190 にあり、ほかの ds-・el- は第2a1回の物だけ。どれも決まったテストのファイルを持つ。前の版の IDS に 0.19.0 の id が無い', { timeout: 5000 }, () => {
+  const byId = new Map(MUTANTS.map((m) => [m.id, m]));
+  assert.deepStrictEqual(IDS_190.filter((id) => !byId.has(id)), [], 'IDS_190 の変異が一覧に無い');
+  assert.strictEqual(new Set(IDS_190).size, IDS_190.length, 'IDS_190 に重なり');
+  assert.deepStrictEqual(MUTANTS.filter((m) => typeof m.why === 'string' && m.why.startsWith('0.19.0 ') && !IDS_190.includes(m.id)).map((m) => m.id), [], 'IDS_190 に無い 0.19.0 の変異がある');
+  assert.deepStrictEqual(MUTANTS.filter((m) => /^(ds|el)-/.test(m.id) && !IDS_190.includes(m.id) && !IDS_2A1.includes(m.id)).map((m) => m.id), [], 'IDS_190 にも第2a1回にも無い ds-・el- の変異がある');
+  const rows = planRows190();
+  assert.strictEqual(rows.length, IDS_190_ROWS, `計画の 0.19.0 の表（ds-・el- ${IDS_190_ROWS} 行）が読めない`);
+  assert.strictEqual(new Set(rows).size, rows.length, '計画の表に重なり');
+  assert.deepStrictEqual(IDS_190.filter((id) => !rows.includes(id)), [], '計画の「変異の表」に無い変異');
+  assert.deepStrictEqual(IDS_190, rows.filter((id) => IDS_190.includes(id)), 'IDS_190 が表の行の順でない');
+  // 作ったタスクの行は抜けなく入っている（表の頭から、作ったタスクの行まで）
+  assert.deepStrictEqual(rows.slice(0, IDS_190.length), IDS_190, 'IDS_190 が表の頭からの続きでない');
+  for (const ids of [IDS_132, IDS_140, IDS_150, IDS_151, IDS_160, IDS_170, IDS_171, IDS_180, IDS_181, IDS_182, IDS_2A1]) assert.deepStrictEqual(ids.filter((id) => rows.includes(id)), [], '前の版の IDS に 0.19.0 の id');
+  for (const id of IDS_190) {
+    const m = byId.get(id);
+    assert.ok(Array.isArray(m.tests) && m.tests.length > 0 && m.tests.every((t) => /^test\/[^/]+\.test\.js$/.test(t)), `${id}: tests`);
+    assert.ok(typeof m.why === 'string' && m.why.startsWith('0.19.0 '), `${id}: why`);
+  }
+});

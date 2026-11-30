@@ -9,7 +9,7 @@
 #
 # 実行方法（PowerShell）:
 #   powershell -ExecutionPolicy Bypass -File .\get-installer.ps1
-#   powershell -ExecutionPolicy Bypass -File .\get-installer.ps1 -Version 0.1.0
+#   powershell -ExecutionPolicy Bypass -File .\get-installer.ps1 -Version 0.19.0
 #
 # エクスプローラーから起動したとき（右クリックの「PowerShell で実行」やダブルクリック）は、
 # 窓がすぐ閉じないよう、最後とエラーで止まったときに Enter を待ちます。待たせないときは -NoPause。
@@ -92,7 +92,7 @@ trap {
     exit 1
 }
 
-$repo = "Kishi-Satoshi/natsu"
+$repo = "Kishi-Satoshi/natsu-releases"
 if ($Version -eq "") {
     $api = "https://api.github.com/repos/$repo/releases/latest"
 }

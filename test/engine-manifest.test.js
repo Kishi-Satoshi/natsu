@@ -13,8 +13,10 @@ const assert = require('node:assert');
 const { MANIFEST, itemsOf, totalBytes } = require('../src/engine-manifest');
 const HEX64 = /^[0-9a-f]{64}$/;
 const REL = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;   // 英数字だけの相対パス（.. と先頭の / は下で別に見る）
-// 0.15.1 GV-1（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト（第7版）」・D126）で意図して直した: GitHub はこのリポジトリ（src/updater.js の REPO）の
+// 0.15.1 GV-1（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト（第7版）」・D126）で意図して直した: GitHub は配る側のリポジトリ（src/updater.js の REPO）の
 // 先行版の札 whisper-vulkan-<頭7桁> も許す（latest・API・アプリの更新の札 natsu-v は断る）
+// 0.19.0 DS-1（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・決めたこと 7）で意図して変えた: 上の注の「このリポジトリ」を「配る側のリポジトリ」
+// （natsu-releases）に。コードは REPO から作るので変えない
 const { REPO } = require('../src/updater');
 test('ピン: URL は https で版が固定（GitHub はタグ、HF は 40 桁の commit）。latest・main・api.github.com を使わない', () => {
   const own = new RegExp(`^https://github\\.com/${REPO.replace(/[.]/g, '\\.')}/releases/download/whisper-vulkan-[0-9a-f]{7}/[\\w.-]+\\.zip$`);

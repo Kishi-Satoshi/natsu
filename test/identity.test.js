@@ -6,7 +6,8 @@
  *  - Windows の AppUserModelID とメッセージの窓の見出し
  *  - CHANGELOG は natsu-v0.1.0 から始める（Listener の古い節は持たない）
  *  - Listener の名前がリポジトリに残っていない（スクリプト・案内・テスト）
- *  - get-installer.ps1 の取得元は updater.REPO（Kishi-Satoshi/natsu）と同じ
+ *  - get-installer.ps1 の取得元は updater.REPO（配る側の Kishi-Satoshi/natsu-releases）と同じ
+ *    （0.19.0 DS-1（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」）で意図して変えた: 注の名前を今のリポジトリから配る側に）
  */
 'use strict';
 

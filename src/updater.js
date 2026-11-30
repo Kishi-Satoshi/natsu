@@ -2,7 +2,7 @@
  * updater.js — GitHub Releases から更新を取得して適用する
  *
  * 方針:
- *  - 配布するのは src/ だけを固めた軽量zip（約150KB）。
+ *  - 配布するのは src/ だけを固めた軽量zip（約1.3MB。0.18.2 で 1,337,220 バイト）。
  *    インストーラー丸ごと（80MB超）だと、大容量ダウンロードを切断する
  *    ネットワーク環境で更新のたびに失敗しかねないため。
  *  - 適用前に必ず現行の src/ をバックアップする。
@@ -26,7 +26,8 @@ const crypto = require('crypto');
 const J = require('./jsonfile');
 
 // 更新の配布元。変えるときは get-installer.ps1 の $repo も同じにする（identity.test.js が突き合わせる）。
-const REPO = 'Kishi-Satoshi/natsu';
+// 0.19.0 から、配る物だけを置く公開のリポジトリ（ソースのリポジトリとは別。D102）。エンジンの URL・［ダウンロード］・release.yml もここから読む
+const REPO = 'Kishi-Satoshi/natsu-releases';
 const API_LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;
 // release.yml がリリースに添える、入れ直しが要るかを見分けるための小さな JSON（tools/update-info.js が作る）
 const INFO_ASSET = 'natsu-update.json';

@@ -62,7 +62,8 @@ const MANIFEST = deepFreeze({
       // id は 0.15.0 までと同じ（前から取り込んだ PC は「新しい版」になり、取る間は前の組を使う: RF13）
       id: 'whisper-engine', group: 'whisper', kind: 'zip',
       label: '文字起こしエンジン（whisper.cpp・Vulkan）', version: '1.9.5',
-      url: 'https://github.com/Kishi-Satoshi/natsu/releases/download/whisper-vulkan-d1be6fd/whisper-vulkan-bin-x64-d1be6fd.zip',
+      // 0.19.0 から配る側（src/updater.js の REPO）の先行版。同じバイトなので大きさ・SHA-256・dir・id は変えない（取り込んだ PC は落とし直さない）
+      url: 'https://github.com/Kishi-Satoshi/natsu-releases/releases/download/whisper-vulkan-d1be6fd/whisper-vulkan-bin-x64-d1be6fd.zip',
       size: 20440811, sha256: 'd3d6957113b179667eb770592a544ebc290518c30f29c7952b2b58e8f2614510',
       dir: 'whisper-1.9.5-vk', strip: '', exe: 'whisper-server.exe',
       files: WHISPER_FILES,
