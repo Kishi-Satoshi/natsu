@@ -1028,7 +1028,10 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 0.18.0（版を 0.18.0 に上げる commit。Task G: 計画 docs/plans/2026-11-18-180.md の AQ48）: 持ち主が見比べ（18 組: 新しい画面 10・取り直し 8）と CHANGELOG の字に
 // 「この見た目と字でよい（おすすめ）」（2026-11-24）と答え、ほかの画面は機械の確かめ（違いの所の一覧・はみ出し 0）で見たので、CI run 45398570013（b3cebb2）の
 // artifact 14922642874 の .after.png（144 枚: 違いのあった 134 枚と新しい 10 枚）をバイトのまま基準にし、空に戻した（基準は 245 枚）
-const RETAKE = new Set([]);
+// 0.19.0 EL-3（計画 docs/plans/2026-11-28-190.md の「取り直す画面（RETAKE）」・決めたこと 11）: Electron を 45 に入れ替え（Chromium 152 → 156）、文字の描き方の
+// 細かい違いが多くの画面に出る見込みなので、撮る画面の全部（録音バーと会議の知らせのパネルも）を取り直し待ちにする。揺れ・CSP の違反・はみ出し・録音バーの
+// 余白は取り直し待ちでも NG のまま。基準にするのは Task G（持ち主の OK の後に CI の .after.png をバイトのまま置き、空に戻す）
+const RETAKE = new Set([...SCREENS.map((s) => s.name)]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
