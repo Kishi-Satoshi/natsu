@@ -1031,7 +1031,10 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 0.19.0 EL-3（計画 docs/plans/2026-11-28-190.md の「取り直す画面（RETAKE）」・決めたこと 11）: Electron を 45 に入れ替え（Chromium 152 → 156）、文字の描き方の
 // 細かい違いが多くの画面に出る見込みなので、撮る画面の全部（録音バーと会議の知らせのパネルも）を取り直し待ちにする。揺れ・CSP の違反・はみ出し・録音バーの
 // 余白は取り直し待ちでも NG のまま。基準にするのは Task G（持ち主の OK の後に CI の .after.png をバイトのまま置き、空に戻す）
-const RETAKE = new Set([...SCREENS.map((s) => s.name)]);
+// 0.19.0（取り直し待ちを空にする commit。Task G: 計画 docs/plans/2026-11-28-190.md の AQ190-21・CR50）: 持ち主が字と画面（代表の 12 枚と settings-info-stt-dark の
+// 前・後・違い）に「この字と画面でよい（おすすめ）」（2026-12-01）と答え、ほかの画面は機械の確かめ（違いの所の一覧・塊の違い 0・はみ出し 0）で見たので、CI run 46543960207
+// （3d03240）の artifact 15438855707 の .after.png（1 枚: 違いのあった settings-info-stt-dark）をバイトのまま基準にし、空に戻した（基準は 245 枚。ほかの 244 枚は替えていない）
+const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
@@ -2052,7 +2055,7 @@ function judgePanel(r) {
  * 終了コード。比べるとき（compare がある）は全部 'same'、撮るだけのときは shots が1枚以上で、
  * 揺れ・CSP の違反・速さの NG・撮れなかった画面（errors）が無いときだけ 0。
  * 第1b回 C-1: 横のはみ出し（overflow）の NG はいつも 1。Tab の輪（focus）の NG は取り直し待ち（retake）でない画面なら 1。
- * 比べた結果が 'same' でなくても、取り直し待ちの画面なら NG にしない（0.19.0 の EL-3 からは、録音バーと会議の知らせのパネルの画面も RETAKE に入る。
+ * 比べた結果が 'same' でなくても、取り直し待ちの画面なら NG にしない（0.19.0 の EL-3 からは、録音バーと会議の知らせのパネルの画面も RETAKE に入りうる（EL-3 で入れ、Task G で空に戻した）。
  * 録音バーの余白（panel）の NG は、取り直し待ちの画面でも NG のまま。計画 docs/plans/2026-11-28-190.md の M28）
  */
 function exitCodeOf({ shots, compare, flaky = [], csp = [], perf = [], errors = [], retake = new Set(), overflow = [], focus = [], panel = [] } = {}) {
