@@ -600,3 +600,36 @@ test('DS-2 札は同じ commit（配る側が下書きのとき。M2 の後）: 
   assert.ok(!r.writes.some((x) => x.op === 'edit' || x.op === 'tag-object'), JSON.stringify(r.writes));
   assert.strictEqual(rel(w.read(), DIST, 'natsu-v0.19.1').draft, true);
 });
+
+// Task G の後の点検（2026-11-30。計画の「別のモデルの点検（Task G の後、2026-11-30）」の TG2・CR49）: release の仕事の「取り直し待ちの画面が残っていれば止める」を、
+// 偽の tools/shots/screens.js（RETAKE の中身だけを替える）と今のコードの tools/shots/screens.js で走らせる。今のコード（取り直し待ちが撮る画面の全部）では止まり、
+// 基準にして RETAKE を空にした後は通る
+test('Task G 取り直し待ちのまま出さない（CR49）: 段を走らせると、RETAKE が空なら通り、1 枚でも残れば（読めなくても）止まる。今のコードの RETAKE でも、その数で答えが合う', T, () => {
+  const w = world();
+  let n = 0;
+  const gate = (body, ref) => runJob({
+    yml: YML, job: 'release', only: /^取り直し待ちの画面が残っていれば止める/, dir: path.join(w.dir, `retake-${++n}`), state: w.state,
+    seed: (ws) => {
+      if (body === null) { fs.cpSync(path.join(ROOT, 'tools'), path.join(ws, 'tools'), { recursive: true }); fs.cpSync(path.join(ROOT, 'src'), path.join(ws, 'src'), { recursive: true }); return; }
+      fs.mkdirSync(path.join(ws, 'tools', 'shots'), { recursive: true });
+      fs.writeFileSync(path.join(ws, 'tools', 'shots', 'screens.js'), body);
+    },
+    github: { repository: SRC, sha: SHA, ref: `refs/heads/${ref}`, ref_name: ref, event_name: 'push', run_id: 1, run_attempt: 1, token: 'src-token' },
+    inputs: {},
+  });
+  for (const ref of ['release/natsu-v0.19.0', 'release/try-natsu-v0.19.0']) {
+    const ok = gate("module.exports = { RETAKE: new Set() };\n", ref);
+    assert.ok(ok.ok, ok.log.map((l) => l.out).join('\n'));
+    assert.deepStrictEqual(ok.ran, ['取り直し待ちの画面が残っていれば止める（試しの枝でも）']);
+    const ng = gate("module.exports = { RETAKE: new Set(['settings-info-stt-dark']) };\n", ref);
+    assert.ok(!ng.ok, `${ref}: 取り直し待ちが 1 枚あるのに通った`);
+    assert.ok(ng.log[0].out.includes('::error::取り直し待ちの画面が 1 枚残っています'), ng.log[0].out);
+    assert.ok(!gate("throw new Error('読めない');\n", ref).ok, `${ref}: 取り直し待ちを読めないのに通った`);
+    assert.ok(!gate("module.exports = {};\n", ref).ok, `${ref}: RETAKE が無いのに通った`);
+  }
+  // 今のコードの tools/shots/screens.js（と、それが読む src/）で走らせる
+  const size = require('../tools/shots/screens').RETAKE.size;
+  const real = gate(null, 'release/try-natsu-v0.19.0');
+  assert.strictEqual(real.ok, size === 0, real.log.map((l) => l.out).join('\n'));
+  if (size) assert.ok(real.log[0].out.includes(`::error::取り直し待ちの画面が ${size} 枚残っています`), real.log[0].out);
+});

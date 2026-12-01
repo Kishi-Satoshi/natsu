@@ -627,6 +627,15 @@ test('F14: 取り直し待ちが残っている間は、版を上げられない
   }
   assert.strictEqual(v, '0.18.2', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
 });
+// Task G の後の点検（2026-11-30。計画 docs/plans/2026-11-28-190.md の「別のモデルの点検（Task G の後、2026-11-30）」の TG2・CR49）: 上の F14 の 0.19.0 の許し（CR44）は、
+// 取り直し待ちが撮る画面の全部の間だけのもの。基準にして RETAKE を空にする commit で許しの枝を外し忘れると、次に全部を取り直し待ちにしたときに
+// 0.19.0 のまま黙って通る。取り直し待ちが空なら、許しの枝が残っていないことを見る（残っている間は、枝が今の形で読めることを見る。この見張りが空回りしないように）
+test('F14・CR49: 取り直し待ちが空になったら、F14 の 0.19.0 の許しの枝（CR44）は残っていない', { timeout: 5000 }, () => {
+  const src = read('test/shots.test.js');
+  const branch = /^ {2}if \(v === '0\.19\.0'\) \{$/m;
+  if (SH.RETAKE.size) assert.ok(branch.test(src), 'F14 の 0.19.0 の許しの枝が読めない（形を変えたら、この見張りも直す）');
+  else assert.ok(!branch.test(src), '取り直し待ちを空にしたのに、F14 の 0.19.0 の許しの枝が残っている（CR44: 空にする commit で外す）');
+});
 
 test('tools/shots/main.js は画面ごとの答え・拡大・はみ出し・Tab を使う', { timeout: 5000 }, () => {
   const m = read('tools/shots/main.js');

@@ -451,7 +451,7 @@ test('DS-4 README のいちばん上（CR12）: 題のすぐ下の1行が「0.19
   assert.ok(lines[2].startsWith('0.19.0 から、インストーラーと更新は') && lines[2].includes(`[natsu-releases](${LATEST()})`) && lines[2].includes('から配ります'), lines[2]);
 });
 
-test('DS-4 入れ直しの節（AQ190-9）: ヘルプ「インストールと更新」と README に、0.19.0 の入れ直しの訳・残るもの・0.18 までの版に先の更新が届かないこと・新しい配る場所がある', () => {
+test('DS-4 入れ直しの節（AQ190-9・CR48）: ヘルプ「インストールと更新」と README に、0.19.0 の入れ直しの訳・残るもの・0.18 までの版に先の更新が届かないこと・新しい配る場所がある。0.19.0 の入れ直しの字のどれにも、Claude デスクトップを先に終了すること', () => {
   const help = readText('help/articles/start/install-update.md');
   const hs = sectionOf(help, '## 0.19.0 の入れ直し（0.18 までの版から） {#reinstall-019}');
   const rs = sectionOf(readText('README.md'), '### 0.19.0 の入れ直し（0.18 までの版から）');
@@ -461,6 +461,26 @@ test('DS-4 入れ直しの節（AQ190-9）: ヘルプ「インストールと更
       '取り込み直しは要りません', 'これから先の更新は届きません', 'natsu-releases', '会社の接続先の許可']) assert.ok(s.includes(w), `${n} の 0.19.0 の入れ直しの節に「${w}」が無い`);
   }
   assert.ok(/^updated: 2026-11-(29|30)$|^updated: 2026-12-\d\d$/m.test(help), 'ヘルプの updated を直していない');
+  // Task G の後の点検（2026-11-30。計画の「別のモデルの点検（Task G の後、2026-11-30）」の TG1・CR48）で意図して変えた: 0.19.0 の入れ直しの字のどれにも、
+  // Claude デスクトップに NaTsu を登録しているときは先に Claude デスクトップを終了すること（タスクトレイのアイコンからも）を書く。動いたままだと、インストーラーが
+  // 「NaTsu が起動しています」「NaTsu が終了できません」と止まる（INSTALL の「入れ直し（0.3.0 から）」の頭とヘルプの {#reinstall} と同じ）。ヘルプは手順 2 の中で
+  // {#reinstall} と同じく「Claude から議事録を読む」の #reinstall へつなぐ
+  const CLAUDE = ['Claude デスクトップに NaTsu を登録している', '先に Claude デスクトップを終了して', '（タスクトレイのアイコンからも'];
+  const step2 = hs.split('\n').find((l) => l.startsWith('2. ')) || '';
+  const install = readText('INSTALL.md');
+  const ii = install.indexOf('- **0.19.0 の入れ直し（0.18 までの版から）:**');
+  const item = ii < 0 ? '' : install.slice(ii, install.indexOf('\n- ', ii + 1));
+  const cl = readText('CHANGELOG.md');
+  const ci = cl.indexOf('\n## natsu-v0.19.0 ');
+  const lead = ci < 0 ? '' : cl.slice(ci + 1).split('\n').slice(1).find((l) => l.trim()) || '';
+  const plan = readText('docs/plans/2026-11-28-190.md');
+  const ti = plan.indexOf('**Teams で知らせる**');
+  const teams = ti < 0 ? '' : plan.slice(ti, plan.indexOf('\n10. ', ti));
+  for (const [n, s] of [['ヘルプの手順 2', step2], ['README', rs], ['INSTALL の項', item], ['CHANGELOG の頭の段落', lead], ['計画の Teams の下書き', teams]]) {
+    assert.ok(s, `${n} が読めない`);
+    for (const w of CLAUDE) assert.ok(s.includes(w), `${n} に「${w}」が無い（Claude デスクトップを先に終了すること）`);
+  }
+  assert.ok(step2.includes('](start/claude-mcp.md#reinstall)'), 'ヘルプの手順 2 が「Claude から議事録を読む」の #reinstall へつないでいない');
 });
 
 test('DS-4 リリースの手順（AQ190-12・AQ190-15・CR10・CR20）: release/natsu-v<版> の枝の push で起こし（タグで起こさない）、承認の一押し・2回の公開（source_publish）・待ちの実行を先に止める・札は gh api か持ち主の画面で消す・下書きの通し・鍵とエンジンの枝を書く', () => {
@@ -523,4 +543,24 @@ test('DS-4 止まったとき（I2）: README は、配る側の公開の前に�
   assert.ok(!s.includes('途中で止まったときは、どちらも **draft** のままで'), '止まったら必ず両方とも draft、という古い字が残っている');
   for (const w of ['配る側の公開より前に止まったときは、どちらも **draft** のままで', '配る側の公開より後に止まったときは、配る側は公開済みで',
     'Actions の要約の赤い見出し', '両方の Releases ページ']) assert.ok(s.includes(w), `「${w}」が無い`);
+});
+
+// ================================================================ Task G の後の点検（2026-11-30。計画の「別のモデルの点検（Task G の後、2026-11-30）」の TG2・CR49）
+// CR44 の F14 の許し（取り直し待ちが撮る画面の全部のまま版を 0.19.0 にした）の間、取り直し待ちのまま出さない守りが手順だけだった。release.yml の release の仕事に、
+// RETAKE（tools/shots/screens.js）が空でなければ止める段を置く。試しの枝（release/try-<札>）でも止める（下書きの資産が、そのまま公開される: 決めたこと 16）。
+// 段の動きは test/stage190.flow.test.js の同じ題のテストが走らせて見る
+test('Task G 取り直し待ちのまま出さない（CR49）: release の仕事は、取り出しと Node の用意の後・テストより前に、if の無い段で tools/shots/screens の RETAKE の数を読み、0 でなければ止める（試しの枝 release/try-<札> でも・2回目でも）', () => {
+  const j = jobsOf(REL()).release;
+  const st = stepsOf(j);
+  const i = indexNamed(j, /^取り直し待ちの画面が残っていれば止める/);
+  const s = st[i];
+  assert.strictEqual(ifOf(s), '', '取り直し待ちの止めに if がある（どの枝・どの入力でも走らせる）');
+  assert.ok(!/continue-on-error/.test(s), '取り直し待ちの止めが赤でも先へ進む');
+  assert.ok(i > st.findIndex((x) => /^uses: actions\/checkout@/m.test(x)) && i > st.findIndex((x) => /^uses: actions\/setup-node@/m.test(x)), '取り出しと Node の用意より前にある');
+  assert.ok(i < indexNamed(j, /^テスト$/) && i < indexNamed(j, /^2回目の前提を早めに確かめる/), 'テストか2回目の早い確かめより後にある');
+  const r = runOf(s);
+  assert.ok(r.includes(`require('./tools/shots/screens').RETAKE.size`), r);
+  assert.ok(/if \[ "\$N" != "0" \]; then\n[^\n]*::error::[^\n]*\n\s*exit 1\n/.test(r), r);
+  // ほかの仕事（installer・publish）には置かない（release の仕事が止まれば、後の仕事は走らない）
+  for (const [name, job] of Object.entries(jobsOf(REL()))) if (name !== 'release') assert.ok(!job.includes('tools/shots/screens'), `${name} の仕事が取り直し待ちを読む`);
 });

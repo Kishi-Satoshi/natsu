@@ -2049,9 +2049,12 @@ const IDS_190 = [
   'el-pin', 'el-engines', 'el-preload',
   // 0.19.0 実装の後の点検（2026-11-30。計画の「別のモデルの点検（実装の後、2026-11-30）」）。表の el- の行の後に足した（CR22 の「表の頭からの続き」のまま）
   'ds-wf-tag-first', 'ds-wf-same-empty', 'ds-wf-same-count', 'ds-wf-fail-state', 'ds-wf-ref-tag', 'ds-vk-view-err', 'ds-vk-latest-natsu',
+  // 0.19.0 Task G の後の点検（2026-11-30。計画の「別のモデルの点検（Task G の後、2026-11-30）」の TG2・CR49）。表の最後の行の後に足した（表とちょうど同じのまま）
+  'ds-wf-retake-gate',
 ];
 // 実装の後の点検（2026-11-30）で意図して変えた: 表に ds- の 7 行（ds-wf- 5・ds-vk- 2）を el- の行の後に足したので 46 → 53
-const IDS_190_ROWS = 53;   // 計画の「変異の表」の ds-・el- の行の数（ds- 50・el- 3）
+// Task G の後の点検（2026-11-30。TG2・CR49）で意図して変えた: 表に ds-wf-retake-gate の 1 行を最後に足したので 53 → 54
+const IDS_190_ROWS = 54;   // 計画の「変異の表」の ds-・el- の行の数（ds- 51・el- 3）
 // 頭 ds- は第2a1回（IDS_2A1）の ds-short-like ほか 8 つと重なる（M14）。表の行は 0.19.0 の id の形（ds-repo・ds-engine-url・ds-ps1-repo・ds-open-releases・ds-wf-・ds-vk-・el-）だけを読む
 const ROW_190 = /^\| (ds-(?:repo|engine-url|ps1-repo|open-releases|wf-[a-z0-9-]+|vk-[a-z0-9-]+)|el-[a-z0-9-]+) \|/gm;
 function planRows190() {
@@ -2061,7 +2064,7 @@ function planRows190() {
   const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
   return [...table.matchAll(ROW_190)].map((m) => m[1]);
 }
-test('G3・0.19.0: 0.19.0 の変異が一覧にそろい、IDS_190 は計画の「変異の表」の ds-・el- の行とちょうど同じ（行の順・53 行）。why が 0.19.0 で始まる変異は IDS_190 にあり、ほかの ds-・el- は第2a1回の物だけ。どれも決まったテストのファイルを持つ。前の版の IDS に 0.19.0 の id が無い', { timeout: 5000 }, () => {
+test('G3・0.19.0: 0.19.0 の変異が一覧にそろい、IDS_190 は計画の「変異の表」の ds-・el- の行とちょうど同じ（行の順・54 行）。why が 0.19.0 で始まる変異は IDS_190 にあり、ほかの ds-・el- は第2a1回の物だけ。どれも決まったテストのファイルを持つ。前の版の IDS に 0.19.0 の id が無い', { timeout: 5000 }, () => {
   const byId = new Map(MUTANTS.map((m) => [m.id, m]));
   assert.deepStrictEqual(IDS_190.filter((id) => !byId.has(id)), [], 'IDS_190 の変異が一覧に無い');
   assert.strictEqual(new Set(IDS_190).size, IDS_190.length, 'IDS_190 に重なり');

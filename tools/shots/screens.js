@@ -2052,7 +2052,8 @@ function judgePanel(r) {
  * 終了コード。比べるとき（compare がある）は全部 'same'、撮るだけのときは shots が1枚以上で、
  * 揺れ・CSP の違反・速さの NG・撮れなかった画面（errors）が無いときだけ 0。
  * 第1b回 C-1: 横のはみ出し（overflow）の NG はいつも 1。Tab の輪（focus）の NG は取り直し待ち（retake）でない画面なら 1。
- * 比べた結果が 'same' でなくても、取り直し待ちの画面なら NG にしない（録音バーは RETAKE に入らない）
+ * 比べた結果が 'same' でなくても、取り直し待ちの画面なら NG にしない（0.19.0 の EL-3 からは、録音バーと会議の知らせのパネルの画面も RETAKE に入る。
+ * 録音バーの余白（panel）の NG は、取り直し待ちの画面でも NG のまま。計画 docs/plans/2026-11-28-190.md の M28）
  */
 function exitCodeOf({ shots, compare, flaky = [], csp = [], perf = [], errors = [], retake = new Set(), overflow = [], focus = [], panel = [] } = {}) {
   const bad = flaky.length > 0 || csp.length > 0 || errors.length > 0 || perf.some((p) => !p || p.ok !== true);

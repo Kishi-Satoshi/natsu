@@ -160,6 +160,18 @@ jobs:
           echo "dist_repo=$DIST_REPO" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG / package.json=$VER / 配る側=$DIST_REPO"
 
+      # 取り直し待ち（tools/shots/screens.js の RETAKE）が残っていれば、テストの前に止める（計画 docs/plans/2026-11-28-190.md の CR44・CR49）。
+      # 取り直し待ちの画面は、持ち主の OK の後に CI の画像を基準にして RETAKE を空にしてから出す。試しの枝 release/try-<札> でも止める
+      # （下書きの通しで作った資産を、そのまま公開するため: 決めたこと 16）。読めなくても止める
+      - name: 取り直し待ちの画面が残っていれば止める（試しの枝でも）
+        run: |
+          N="$(node -p "require('./tools/shots/screens').RETAKE.size")"
+          if [ "$N" != "0" ]; then
+            echo "::error::取り直し待ちの画面が $N 枚残っています（持ち主の OK の後に基準にして、tools/shots/screens.js の RETAKE を空にしてから出す）"
+            exit 1
+          fi
+          echo "取り直し待ちの画面は 0 枚"
+
       # 2回目（source_publish）の早い確かめ（CR17）。テスト・ゲート・installer・承認の一押しの前に、読むだけで止める。
       # github.token には配る側の下書きが見えないので、配る側は「公開済みの札のリリースが見える」ことで見る（本当の照らしは publish の仕事の中）
       - name: 2回目の前提を早めに確かめる（source_publish のときだけ・読むだけ）
