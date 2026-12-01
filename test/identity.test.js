@@ -1132,11 +1132,12 @@ test('0.18.2: CHANGELOG の 0.18.2 の節は日付つきの見出しで CHANGELO
 
 // 0.19.0（計画 docs/plans/2026-11-28-190.md の「CHANGELOG の節」・Task G・CR42）: 版を 0.19.0 に上げる commit（Task G）で、計画の下書きを持ち主の読む言葉に直し、
 // CHANGELOG.md の頭（0.18.2 の節の上）へ移した。字は AQ190-21 で持ち主の OK 待ち（直したらここも直す）。見出しの日は今は Task G の日で、
-// AQ190-14 の (a) のとおり、下書きの通しの commit で決める（その commit でここの日も替える: CR42）
+// AQ190-14 の (a) のとおり、下書きの通しの commit で決める（その commit でここの日も替える: CR42）。
+// 意図して変えた（2026-12-01。下書きの通しの commit）: 持ち主の答え AQ190-23「2026-12-01（試しを始める日）」で、見出しの日を 2026-11-30 から 2026-12-01 にした（出す日にずれても直さない: AQ190-14）
 test('0.19.0: CHANGELOG の 0.19.0 の節は日付つきの見出しで CHANGELOG の頭（0.18.2 の節のすぐ上）にあり、頭の入れ直しの段落と箇条（配る場所・Electron 45・ヘルプ）を Task G の字で書き、計画の番号と下書きの印を写さず、引いた［…］は src/ にあり、配る場所の名前は REPO と同じ', () => {
   const cl = read('CHANGELOG.md');
   const lines = cl.replace(/\r\n?/g, '\n').split('\n');
-  assert.ok(lines.includes('## natsu-v0.19.0 （2026-11-30）'), 'CHANGELOG.md に「## natsu-v0.19.0 （2026-11-30）」の見出しが無い');
+  assert.ok(lines.includes('## natsu-v0.19.0 （2026-12-01）'), 'CHANGELOG.md に「## natsu-v0.19.0 （2026-12-01）」の見出しが無い');
   assert.ok(cl.indexOf('\n## natsu-v') === cl.indexOf('\n## natsu-v0.19.0'), '0.19.0 の節が CHANGELOG の頭に無い');
   assert.ok(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.19.0') + 1) === cl.indexOf('\n## natsu-v0.18.2'), '0.19.0 の節のすぐ下が 0.18.2 の節でない');
   const sec = secOf(cl, '## natsu-v0.19.0');
