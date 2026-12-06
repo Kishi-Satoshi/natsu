@@ -120,8 +120,11 @@ function boot() {
       t.last = Date.now();
       try {
         const own = typeof first === 'string' ? `${key}:${first}` : '';
-        if (own && Object.prototype.hasOwnProperty.call(t.answers, own)) return t.answers[own];
-        return Object.prototype.hasOwnProperty.call(t.answers, key) ? t.answers[key] : { ok: true };
+        const v = own && Object.prototype.hasOwnProperty.call(t.answers, own) ? t.answers[own]
+          : Object.prototype.hasOwnProperty.call(t.answers, key) ? t.answers[key] : { ok: true };
+        // 0.20.0 IM-3: メモの画像の media:read の答えは JSON を通るので base64 の字（bytesB64）で持ち、本物の main と同じバイト（Buffer）に戻して返す
+        if (v && typeof v === 'object' && typeof v.bytesB64 === 'string') { const { bytesB64, ...rest } = v; return { ...rest, bytes: Buffer.from(bytesB64, 'base64') }; }
+        return v;
       } finally { t.pending -= 1; t.last = Date.now(); }
     });
 

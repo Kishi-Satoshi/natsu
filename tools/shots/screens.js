@@ -25,6 +25,8 @@ const { MANIFEST } = require('../../src/engine-manifest');
 const lib = require('../../src/mainlib');
 const memoTypes = require('../../src/memoTypes');
 const memoDoc = require('../../src/memoDoc');
+const crypto = require('crypto');
+const png = require('../png');
 const PS = require('./pill-states');
 
 const SIZE = { width: 1120, height: 780 };         // 本体の窓の既定（main.js の createMainWindow）
@@ -471,6 +473,18 @@ const OPEN_MEMO = (page) => `(async () => {
   const b = document.querySelector('#pMemo .memorows'); if (b) b.scrollIntoView({ block: 'center' });
   return 1;
 })()`;
+// 0.20.0 IM-3: ページを開いてメモの欄を出し、画像が読めて描けるまで待つ（view なら最初の画像を2回押して見る画面を開く）
+const OPEN_MEMO_IMAGES = (view) => `(async () => {
+  document.querySelector('#plist .pitem').click();
+  await new Promise((r) => setTimeout(r, 300));
+  document.getElementById('paneBtnMemo').click();
+  const pics = () => [...document.querySelectorAll('#pMemo .imgframe img')];
+  for (let i = 0; i < 60 && (!pics().length || pics().some((x) => !x.getAttribute('src'))); i++) await new Promise((r) => setTimeout(r, 50));
+  await Promise.all(pics().map((x) => x.decode().catch(() => {})));
+  const b = document.querySelector('#pMemo .memorows'); if (b) b.scrollIntoView({ block: 'center' });
+  ${view ? "document.querySelector('#pMemo .blk.image .txt').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await document.querySelector('#imgViewer img').decode().catch(() => {});" : ''}
+  return 1;
+})()`;
 // 0.11.0 V-2: ページを開き、打ち合わせの質のカードまで捲る
 const OPEN_QUALITY = `(async () => {
   document.querySelector('#plist .pitem').click();
@@ -865,6 +879,11 @@ const SCREENS = [
   { name: 'side-row-dup-light', page: 'app', theme: 'light', get answers() { return dupAnswers(); }, act: ROW_DUP },
   // 0.18.0 XN-3（計画の「取り直す画面（RETAKE）」・決めたこと 63）: 見出し1〜4 と本文の字の大きさを並べた白紙のページ（まだ基準が無い）
   { name: 'edit-h4-light', page: 'app', theme: 'light', get answers() { return h4Answers(); }, act: OPEN_PAGE },
+  // 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の「撮る画面」・決めたこと 5・6）: 保存したページのメモの画像の行（元の幅の図と、幅を変えた図）の明暗と、
+  // 画像を2回押した見る画面（暗い地）。試しの図は tools/png.js で作る字の無い無地の図。足した画面（まだ基準が無い）
+  { name: 'memo-image-light', page: 'app', theme: 'light', get answers() { return memoImageAnswers(); }, act: OPEN_MEMO_IMAGES(false) },
+  { name: 'memo-image-dark', page: 'app', theme: 'dark', get answers() { return memoImageAnswers(); }, act: OPEN_MEMO_IMAGES(false) },
+  { name: 'memo-image-viewer-light', page: 'app', theme: 'light', get answers() { return memoImageAnswers(); }, act: OPEN_MEMO_IMAGES(true) },
 ];
 // 0.9.0 O-3（RP9）: 録音バーの画面（形 → 地 → 拡大率 → 状態の順。撮る道具は形・地・拡大率の組ごとに窓を1つ開いて状態を act で替える）。
 // 録音は始めずに見た目だけを撮る（act は pill-states の見本を録音バーの DOM に当てる。撮るときだけ体の地にデスクトップの色を塗る）。
@@ -1034,7 +1053,8 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 0.19.0（取り直し待ちを空にする commit。Task G: 計画 docs/plans/2026-11-28-190.md の AQ190-21・CR50）: 持ち主が字と画面（代表の 12 枚と settings-info-stt-dark の
 // 前・後・違い）に「この字と画面でよい（おすすめ）」（2026-12-01）と答え、ほかの画面は機械の確かめ（違いの所の一覧・塊の違い 0・はみ出し 0）で見たので、CI run 46543960207
 // （3d03240）の artifact 15438855707 の .after.png（1 枚: 違いのあった settings-info-stt-dark）をバイトのまま基準にし、空に戻した（基準は 245 枚。ほかの 244 枚は替えていない）
-const RETAKE = new Set([]);
+// 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の「撮る画面」・Ruling IM-3-R2）: メモの画像の行の明暗と見る画面の3枚を足した（まだ基準が無い。Task G で基準にする）
+const RETAKE = new Set(['memo-image-light', 'memo-image-dark', 'memo-image-viewer-light']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
@@ -1583,6 +1603,40 @@ function memoBlocksAnswers() {
   const page = fixtures()['koeApp.pageGet'].page;
   const doc = memoRowsDoc();
   return { 'koeApp.pageGet': { page: { ...page, meetingType: 'sales', typeAuto: false, autoType: 'sales', memo: memoDoc.memoPlain(doc), memoDoc: doc }, segments: SEGMENTS } };
+}
+// 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の「撮る画面」）: 字の無い無地の図（地の色に四角を並べたスライドの形）。名前は中身の SHA-256（本物と同じ形）。
+// 撮る道具の答えは JSON を通るので、バイトは base64 の字（bytesB64）で持ち、tools/shots/main.js が Buffer に戻す
+function plainFigure(w, h, ground, rects) {
+  const data = Buffer.alloc(w * h * 4);
+  for (let i = 0; i < w * h; i++) data.set([...ground, 255], i * 4);
+  for (const [x0, y0, rw, rh, c] of rects) for (let y = y0; y < y0 + rh; y++) for (let x = x0; x < x0 + rw; x++) data.set([...c, 255], (y * w + x) * 4);
+  const bytes = png.encodePng({ width: w, height: h, data });
+  return { media: `${crypto.createHash('sha256').update(bytes).digest('hex')}.png`, w, h, bytesB64: bytes.toString('base64') };
+}
+let memoFigures = null;
+function memoImageFigures() {
+  if (!memoFigures) {
+    memoFigures = [
+      plainFigure(640, 360, [244, 246, 250], [[40, 40, 560, 36, [52, 101, 164]], [40, 104, 260, 200, [222, 230, 242]], [340, 104, 260, 92, [250, 226, 200]], [340, 212, 260, 92, [214, 236, 218]]]),
+      plainFigure(480, 320, [255, 255, 255], [[32, 240, 64, 56, [120, 160, 210]], [128, 180, 64, 116, [120, 160, 210]], [224, 120, 64, 176, [120, 160, 210]], [320, 60, 64, 236, [52, 101, 164]], [24, 296, 432, 2, [160, 160, 160]]]),
+    ];
+  }
+  return memoFigures;
+}
+function memoImageAnswers() {
+  const page = fixtures()['koeApp.pageGet'].page;
+  const [a, b] = memoImageFigures();
+  const m = { citeState: 'manual' };
+  const doc = [
+    { id: 'm1', type: 'heading', level: 3, text: '画面共有のスライド', ...m },
+    { id: 'm2', type: 'image', text: '', media: a.media, w: a.w, h: a.h, ...m },
+    { id: 'm3', type: 'paragraph', text: '月ごとの見込みの図（幅を狭めた）', ...m },
+    { id: 'm4', type: 'image', text: '', media: b.media, w: b.w, h: b.h, width: 240, ...m },
+    { id: 'm5', type: 'bullet', text: '次回までに数字を見直す', ...m },
+  ];
+  const out = { 'koeApp.pageGet': { page: { ...page, meetingType: 'sales', typeAuto: false, autoType: 'sales', memo: memoDoc.memoPlain(doc), memoDoc: doc }, segments: SEGMENTS } };
+  for (const f of [a, b]) out[`koeApp.mediaRead:${f.media}`] = { ok: true, bytesB64: f.bytesB64, type: 'image/png' };
+  return out;
 }
 function liveMemoAnswers() {
   const a = liveAnswers();
@@ -2209,6 +2263,6 @@ module.exports = {
   WAVE_SPEECH, NUDGE_SIZE, NUDGE_PROBE, nudgeWindowFor, detectAnswers,
   DISMISS_STEPS, DISMISS_PROBE, dismissOpen, judgeDismiss,   // 0.17.1 OD-3
   PANEL_PROBE, PANEL_PROBE_SCALES, PANEL_PROBE_STATES, judgePanel, panelWindowFor, shotSizeFor, watchdogMs,
-  apiNamesOf, fixtures, liveAnswers, bigPage, bigListEntry, judgePair, PAINT_PROBE, judgePaintWait, compareAll, cspViolation, median, judgePerf, judgeOverflow, judgeFocus, judgeZoom,
+  apiNamesOf, fixtures, liveAnswers, memoImageAnswers, bigPage, bigListEntry, judgePair, PAINT_PROBE, judgePaintWait, compareAll, cspViolation, median, judgePerf, judgeOverflow, judgeFocus, judgeZoom,
   exitCodeOf, ensureContentSize,
 };
