@@ -4401,6 +4401,47 @@ function savePurgePending() {
   purgeUnsaved = false;
   return true;
 }
+// ---------------- 0.20.0 IM-4（計画 docs/plans/2026-12-02-200.md の決めたこと 10・RF16）: メモの画像のファイルを消す
+// 取り込んだ名前は置く前に控え（data/media-pending.json）へ書く（mediaOpts の note）。使っていると確かめた名前は控えから外し、使っていない名前は原本と写しを消す。
+// 使っているかは DB の全部のページ（ゴミ箱の中も: media.inUse）と、録音中・録音の前のメモと、PC に残る下書きで見る。消すのは取り消し・録音の前のタブを閉じる・起動のとき
+const mediaDirOf = () => media.mediaDir(app.getPath('userData'));
+let mediaPend = null;
+const mediaPending = () => mediaPend || (mediaPend = media.makePending({ file: media.pendingPath(app.getPath('userData')), J, log: engineLog, writeOpts: { onFsyncUnsupported: noteFsyncOnce } }));
+// PC に残る下書きのメモの行（読めない下書きがあれば、使っているかを決められないので投げる: 何も消さない）
+function draftMemoDocs() {
+  const out = [];
+  for (const name of store.draftFiles()) {
+    const r = store.readDraftFile(name);
+    if (r.state === 'unreadable') throw Object.assign(new Error('下書きを読めません'), { code: r.code || 'unreadable' });
+    if (r.state === 'ok' && r.value && Array.isArray(r.value.memoDoc)) out.push(r.value.memoDoc);
+  }
+  return out;
+}
+// live が真なら main のメモリの録音中・録音の前のメモも数える（消すとき）。控えから外すだけの確かめは、落ちても残る所（DB と下書き）だけで数える
+// （録音の前のメモの画像を控えから外した後に落ちると、次の起動で消せなくなる: F304。Ruling IM-4-R3）
+async function mediaUsed(names, live = true) {
+  const r = await db.call('media.inUse', { names });
+  const used = new Set(r && Array.isArray(r.used) ? r.used : []);
+  const docs = [...draftMemoDocs(), ...(live ? [meeting && meeting.memoDoc, prep && prep.memoDoc] : [])];
+  for (const n of media.usedIn(names, docs)) used.add(n);
+  return used;
+}
+// 確かめて、使っていない物を消す（deleteUnused が偽なら控えから外すだけ）。投げない
+function mediaSweep(names, deleteUnused) {
+  return media.sweep(names, { dir: mediaDirOf(), pending: mediaPending(), used: (list) => mediaUsed(list, deleteUnused), deleteUnused, log: engineLog }).catch((e) => { engineLog(`画像の片付けに失敗: ${errCode(e)}`); return null; });
+}
+// 取り込んでしばらく後に、保存したページのメモが使う名前を控えから外す（消さない）。保存したページに貼った画像を、次の起動の前にその行を消しても
+// 起動のときに消さないため（AQ200-13: 行を消すでは消さない。Ruling IM-4-R4）
+const MEDIA_CONFIRM_MS = 15000;
+let mediaConfirmT = null;
+function mediaConfirmLater() {
+  if (mediaConfirmT) clearTimeout(mediaConfirmT);
+  mediaConfirmT = setTimeout(() => {
+    mediaConfirmT = null;
+    const left = mediaPending().list();
+    if (left && left.length) mediaSweep(left, false);
+  }, MEDIA_CONFIRM_MS);
+}
 // 取り消した会議の写しを DB から消す（meeting.discard。確定の後に DB がチェックポイントして文字を残さない: RF16）。「書けた」で控えから外す。投げない
 async function purgeMeeting(pageId) {
   try {
@@ -5052,8 +5093,10 @@ function prepareMeeting() {
 // 0.13.0 RDY-1（RD14）: 録音の前のタブを閉じた → 何も残さない
 function unprepareMeeting() {
   if (prep) {
+    const images = media.imageNamesOf(prep.memoDoc);   // 0.20.0 IM-4（F293）: 録音の前のメモの画像
     prep = null;
     engineLog('会議: 録音の前のページを閉じた');
+    if (images.length) mediaSweep(images, true);   // ほかで使っていなければ消す
   }
   sendToMainWin('meeting:update', meetingStatus());
   return { ok: true };
@@ -5215,9 +5258,12 @@ function discardMeeting() {
   closeQuietAsk(m);   // 0.9.1 Q-4
   cleanupSegbuf(m);
   // 写しの発言を DB に残さない（第2a1回 RF16）。取り消しの印（purge-pending.json）を先に書いてから下書きを消し、DB の purge は裏で待つ
+  const images = media.imageNamesOf(m.memoDoc);   // 0.20.0 IM-4（F292・F305）: この会議のメモの画像
   const purging = startPurge(m.pageId);
   meeting = null; store.clearDraft(m.draftName);
   purging.catch(() => {});   // purgeMeeting は投げない（失敗は記録して次の起動に回す）
+  // 0.20.0 IM-4: 画像は DB の取り消しの答えを待ってから、使っていない物を消す（締め済みのページの画像は使っているので残る: F305）
+  media.discardImages(images, { pending: mediaPending(), purge: () => purging, dir: mediaDirOf(), used: mediaUsed, log: engineLog }).catch((e) => engineLog(`画像の片付けに失敗: ${errCode(e)}`));
   segChain = Promise.resolve(); pendingSegs = 0;
   state = 'idle'; updateTray();
   sendToMainWin('meeting:update', meetingStatus());
@@ -5620,6 +5666,7 @@ async function maybeFinalizeMeeting() {
       },
     }, m.draftName, fit), { tx: `meeting:${m.startedAt}` });
     if (!fit.keepDraft) store.clearDraft(m.draftName);   // 0.14.0 MB-3 直し（R179）: 外したメモの行の写しを残せなかった下書きは消さない（次の起動で写してから片付ける）
+    { const left = mediaPending().list(); if (left && left.length) mediaSweep(left, false); }   // 0.20.0 IM-4（決めたこと 10）: 締めたら、使っている画像の名前を控えから外す（消さない）
     // 認識に失敗した区間の wav は残してある（settleSegment）。復旧と同じ待ち行列に載せ、
     // 要約のあとでもう一度文字起こしする。途中で落ちても recovery.json から次の起動で続く
     const retry = m.segments.filter((s) => s.failed && s.wav && fs.existsSync(s.wav))
@@ -6310,26 +6357,27 @@ function setupIpc() {
   });
   // 0.20.0 IM-2（計画 docs/plans/2026-12-02-200.md の決めたこと 2〜5・F307）: メモの画像の4つの口。主の窓の頼みだけに答える。窓が前にあるかも見るのは
   // Ctrl+V の media:from-clipboard だけ（エクスプローラーから落とす・画像を出すときは NaTsu が前にないことがある）。画面へ道（パス）は渡さず、受けもしない
-  const mediaOpts = () => ({ dir: media.mediaDir(app.getPath('userData')), nativeImage });
+  const mediaOpts = () => ({ dir: mediaDirOf(), nativeImage, note: (name) => mediaPending().add([name]) });   // 0.20.0 IM-4: 置く前に控えへ書く（F304）
   const BAD_SENDER = Object.freeze({ ok: false, code: 'bad-sender' });
+  const mediaTook = (r) => { if (r && r.ok) mediaConfirmLater(); return r; };   // 0.20.0 IM-4: 取り込めたら、しばらく後に使っている名前を控えから外す
   ipcMain.handle('media:from-clipboard', async (e) => {
     if (!lib.mainAsk(e, mainWin, true)) return BAD_SENDER;
-    return media.ingestImage(await lib.readClipImage(clipboard), mediaOpts());
+    return mediaTook(media.ingestImage(await lib.readClipImage(clipboard), mediaOpts()));
   });
   ipcMain.handle('media:put', async (e, bytes) => {
     if (!lib.mainAsk(e, mainWin, false)) return BAD_SENDER;
-    return media.ingest(bytes, mediaOpts());
+    return mediaTook(media.ingest(bytes, mediaOpts()));
   });
   ipcMain.handle('media:pick', async (e) => {
     if (!lib.mainAsk(e, mainWin, false)) return BAD_SENDER;
-    return media.pick(async () => {
+    return mediaTook(await media.pick(async () => {
       const res = await dialog.showOpenDialog(mainWin, { properties: ['openFile'], filters: [{ name: '画像（PNG・JPEG）', extensions: ['png', 'jpg', 'jpeg'] }] });
       return res.canceled ? null : res.filePaths[0];
-    }, mediaOpts());
+    }, mediaOpts()));
   });
   ipcMain.handle('media:read', async (e, name) => {
     if (!lib.mainAsk(e, mainWin, false)) return BAD_SENDER;
-    return media.readOriginal(media.mediaDir(app.getPath('userData')), name);
+    return media.readOriginal(mediaDirOf(), name);
   });
   ipcMain.handle('app:test', async () => {
     forgetRuntimeIssues();   // ランタイムを入れた後の押し直しで読み直す（RF4）
@@ -6799,6 +6847,9 @@ if (!gotLock) {
       await flushPurgePending();
       const startupDrafts = await recoverDraftIfAny();
       settleCopies(startupDrafts);
+      // 0.20.0 IM-4（決めたこと 10・F304）: 置く途中で落ちた一時ファイルと、控えに残った名前（録音の前のタブを開いたまま終わった・落ちた分）のうち使っていない物を消す
+      media.sweepTemps(mediaDirOf());
+      { const left = mediaPending().list(); if (left && left.length) await mediaSweep(left, true); }
       if (!recoveryQueue) recoveryQueue = loadSavedRecoveryQueue();   // 前回エンジンが無くて残した分
       cleanOrphanSegbuf(recoveryQueue ? recoveryQueue.dir : '');   // 復旧の後で（復旧中のフォルダは残す。7 日より新しい今の会議のフォルダも消さない）
     })();

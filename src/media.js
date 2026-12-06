@@ -11,6 +11,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const nodeFs = require('node:fs');
 const MD = require('./memoDoc');
+const BT = require('./blockTree');
 
 const MAX_BYTES = 20 * 1024 * 1024;      // 受けるバイトの上限（決めたこと 3）
 const MAX_DIM = MD.MEDIA_DIM_MAX;        // 縦横の画素の上限（8,000）
@@ -90,7 +91,7 @@ function makeAi(img, type) {
 }
 
 // 受けた画像のバイトを確かめて書き直し、原本と写しを置く → { ok: true, media, w, h } か { ok: false, code }（code: bad-format・too-big・write-failed）
-function ingest(input, { dir, nativeImage, fs = nodeFs }) {
+function ingest(input, { dir, nativeImage, fs = nodeFs, note }) {
   const buf = toBuf(input);
   if (!buf || buf.length === 0) return { ok: false, code: 'bad-format' };
   if (buf.length > MAX_BYTES) return { ok: false, code: 'too-big' };
@@ -107,6 +108,8 @@ function ingest(input, { dir, nativeImage, fs = nodeFs }) {
   const out = head.type === 'jpg' ? img.toJPEG(JPEG_QUALITY) : img.toPNG();
   const hash = crypto.createHash('sha256').update(out).digest('hex');
   const media = `${hash}.${head.type}`;
+  // 0.20.0 IM-4（決めたこと 10・F304）: 置く前に控えへ書く（落ちても次の起動で、使っていなければ消せる）。書けなければ置かない
+  if (typeof note === 'function' && note(media) === false) return { ok: false, code: 'write-failed' };
   try {
     writeOnce(fs, path.join(dir, media), out);
     if (!fs.existsSync(path.join(dir, `${hash}.ai.png`)) && !fs.existsSync(path.join(dir, `${hash}.ai.jpg`))) {
@@ -159,4 +162,103 @@ function readAi(dir, name, { fs = nodeFs } = {}) {
   return { ok: false, code: 'missing' };
 }
 
-module.exports = { MAX_BYTES, MAX_DIM, AI_EDGE, AI_MAX_BYTES, mediaDir, sniff, ingest, ingestImage, ingestFile, pick, readOriginal, readAi, writeOnce };
+// ---------------- 0.20.0 IM-4（計画 docs/plans/2026-12-02-200.md の決めたこと 10・RF16）: 消す
+// 取り込んだ画像の名前は、置く前に控え <userData>/data/media-pending.json（{ v: 1, names: [{ media, at }] }）に書く。使っていると確かめた名前は控えから外し、
+// 使っていない名前は原本と写しを消してから外す。行を消す・ページをゴミ箱へ入れるでは消さない（AQ200-13）。消すのは、会議の取り消し・録音の前のタブを閉じる・
+// 起動のとき（控えに残った名前）。使っているかは、DB の全部のページ（ゴミ箱の中も）と main の録音中・録音の前のメモと PC に残る下書きで見る（呼び手が used で渡す）
+const pendingPath = (userData) => path.join(userData, 'data', 'media-pending.json');
+const isPendingShape = (v) => Boolean(v) && v.v === 1 && Array.isArray(v.names)
+  && v.names.every((x) => Boolean(x) && MD.isMediaName(x.media) && typeof x.at === 'string');
+// 控え。J は src/jsonfile.js（loadJsonFile・writeJsonFile）。読めない（掴まれている）ときは触らない（消さずに残す）→ 書けたか
+function makePending({ file, J, log = () => {}, now = () => new Date().toISOString(), writeOpts = {} }) {
+  let names = null;   // 名前 → 書いた時刻
+  const load = () => {
+    if (names) return true;
+    const r = J.loadJsonFile(file, { shape: isPendingShape });
+    if (r.state === 'unreadable') { log(`画像の控えを読めませんでした（${r.code}）。消さずに残します`); return false; }
+    if (r.state === 'broken') log('画像の控えが壊れていたので退けました');
+    names = new Map(r.state === 'ok' ? r.value.names.map((x) => [x.media, x.at]) : []);
+    return true;
+  };
+  const save = () => {
+    try { J.writeJsonFile(file, { v: 1, names: [...names].map(([media, at]) => ({ media, at })) }, writeOpts); return true; } catch (e) {
+      log(`画像の控えを保存できませんでした（${(e && e.code) || 'error'}）`);
+      return false;
+    }
+  };
+  return {
+    add(list) {
+      if (!load()) return false;
+      const fresh = list.filter((n) => MD.isMediaName(n) && !names.has(n));
+      if (!fresh.length) return true;
+      for (const n of fresh) names.set(n, now());
+      return save();
+    },
+    remove(list) {
+      if (!load()) return false;
+      const gone = list.filter((n) => names.has(n));
+      if (!gone.length) return true;
+      for (const n of gone) names.delete(n);
+      return save();
+    },
+    list() { return load() ? [...names.keys()] : null; },
+  };
+}
+// メモの行の並びが使う画像の名前（子の中も。重ならない）
+function imageNamesOf(doc) {
+  if (!Array.isArray(doc)) return [];
+  return [...new Set(BT.flattenBlocks(doc).filter((b) => b && b.type === 'image' && MD.isMediaName(b.media)).map((b) => b.media))];
+}
+// names のうち、docs（メモの行の並びの一覧）のどれかが使う名前
+function usedIn(names, docs) {
+  const want = new Set(names);
+  const out = new Set();
+  for (const d of docs) for (const n of imageNamesOf(d)) if (want.has(n)) out.add(n);
+  return out;
+}
+// 原本と写し（.ai.png・.ai.jpg の両方を見る）を消す。無いのはよい
+function removeFiles(dir, name, fs = nodeFs) {
+  const hash = name.slice(0, 64);
+  for (const f of [name, `${hash}.ai.png`, `${hash}.ai.jpg`]) {
+    try { fs.unlinkSync(path.join(dir, f)); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
+  }
+}
+// 起動のとき: 置く途中で落ちた一時ファイル（*.tmp）を消す → 消した数
+function sweepTemps(dir, fs = nodeFs) {
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (_) { return 0; }
+  let n = 0;
+  for (const f of names) {
+    if (!f.endsWith('.tmp')) continue;
+    try { fs.unlinkSync(path.join(dir, f)); n += 1; } catch (_) { /* 次の起動でもう一度 */ }
+  }
+  return n;
+}
+// ③〜⑤: names のうち使っていない物の原本と写しを消し（deleteUnused のとき）、確かめた名前を控えから外す。
+// used(names) は使っている名前の Set を返す（Promise でよい）。DB が答えない（投げる）ときは何も消さず控えを残す → { removed, kept } か null
+async function sweep(names, { dir, pending, used, deleteUnused = true, fs = nodeFs, log = () => {} }) {
+  const list = [...new Set((Array.isArray(names) ? names : []).filter((n) => MD.isMediaName(n)))];
+  if (!list.length) return { removed: [], kept: [] };
+  let inUse;
+  try { inUse = await used(list); } catch (e) { log(`画像を使っているかを確かめられませんでした（${(e && e.code) || 'error'}）。次の起動でもう一度見ます`); return null; }
+  const removed = []; const kept = []; const done = [];
+  for (const n of list) {
+    if (inUse.has(n)) { kept.push(n); done.push(n); continue; }
+    if (!deleteUnused) continue;
+    try { removeFiles(dir, n, fs); removed.push(n); done.push(n); } catch (e) { log(`画像を消せませんでした（${(e && e.code) || 'error'}）。次の起動でもう一度消します`); }
+  }
+  pending.remove(done);
+  return { removed, kept };
+}
+// 会議の取り消し: ① 消す名前を控えに入れる → ② DB の取り消しの答えを待つ（締め済みのページは DB が消さず、その名前は③で使っていると分かる: F305）→ ③〜⑤。
+// purge() は DB の取り消しが書けたか（真偽）を返す。書けなければ控えを残し、次の起動で続ける
+async function discardImages(names, { pending, purge, ...rest }) {
+  const list = (Array.isArray(names) ? names : []).filter((n) => MD.isMediaName(n));
+  if (list.length) pending.add(list);
+  const ok = await purge();
+  if (!ok || !list.length) return null;
+  return sweep(list, { pending, ...rest });
+}
+
+module.exports = { MAX_BYTES, MAX_DIM, AI_EDGE, AI_MAX_BYTES, mediaDir, sniff, ingest, ingestImage, ingestFile, pick, readOriginal, readAi, writeOnce,
+  pendingPath, makePending, imageNamesOf, usedIn, removeFiles, sweepTemps, sweep, discardImages };

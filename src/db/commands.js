@@ -862,6 +862,21 @@ function recoverDup(db, a, row) {
   return { page: readPage(db, a.pageId), already: !wrote };
 }
 
+// 0.20.0 IM-4: 全部のページの行（ゴミ箱の中も）のメモの画像の行が使う名前のうち、names にある物（names の順）
+function mediaInUse(db, names) {
+  const want = new Set(names);
+  const used = new Set();
+  for (const r of db.prepare(HOT_QUERIES.list).all()) {
+    if (used.size === want.size) break;
+    if (!r.attrs || !r.attrs.includes('"image"')) continue;   // 画像の行の無いページは読み解かない
+    let attrs;
+    try { attrs = JSON.parse(r.attrs); } catch (_) { continue; }
+    if (!Array.isArray(attrs.memoDoc)) continue;
+    for (const b of BT.flattenBlocks(attrs.memoDoc)) if (b && b.type === 'image' && want.has(b.media)) used.add(b.media);
+  }
+  return names.filter((n) => used.has(n));
+}
+
 function meetingDiscard(db, { pageId }) {
   const l = loadPage(db, pageId, { trashed: true });
   if (l && !isLive(l.page)) return NOTHING;   // 締め済み・会議でないページは消さない（行が無くても印は残す）
@@ -4375,6 +4390,9 @@ const DEFS = {
     run: meetingRecover, dupResult: recoverDup },
   // 0.17.0 MG-2（決めたこと 47・48）: 議事録を「議事録」データベースへ移す（最初の起動の控えの後は first・起動のたびの見回りは first 無し。DB のプロセスが呼ぶ）
   'minutes.gather': { roles: ['main'], write: true, args: { first: 'bool?' }, run: minutesGather, pageOf: () => null },
+  // 0.20.0 IM-4（計画 docs/plans/2026-12-02-200.md の決めたこと 10・F292）: 画像の名前のうち、どれかのページ（ゴミ箱の中も。ページを除かない）のメモの画像の行が使う物
+  'media.inUse': { roles: ['main'], write: false, args: { names: 'mediaNames' },
+    run: (db, a) => ({ result: { used: mediaInUse(db, a.names) } }) },
   'meeting.discard': { roles: ['main'], write: true, args: { pageId: 'id' },
     run: meetingDiscard, after: 'checkpoint' },
   'meeting.settle': { roles: ['main'], write: true, args: { keep: 'ids' },

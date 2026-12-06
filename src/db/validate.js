@@ -314,6 +314,8 @@ const TYPES = Object.freeze(Object.assign(Object.create(null), {
   // 0.20.0 IM-1（計画 docs/plans/2026-12-02-200.md の決めたこと 1）: メモの画像の行の名前と縦横（決まりは memoDoc の1か所）
   mediaName: (v) => { if (!require('../memoDoc').isMediaName(v)) throw bad('media'); return v; },
   mediaDim: (v) => { if (!Number.isSafeInteger(v) || v < 1 || v > require('../memoDoc').MEDIA_DIM_MAX) throw bad('dim'); return v; },
+  // 0.20.0 IM-4（決めたこと 10）: 使っているかを見る画像の名前の並び（重ならない・LIMITS.blocks まで）
+  mediaNames: (v) => { if (!Array.isArray(v) || v.length > LIMITS.blocks || !v.every((x) => require('../memoDoc').isMediaName(x)) || new Set(v).size !== v.length) throw bad('names'); return [...v]; },
   // 0.15.0 PL-2（計画 docs/plans/2026-11-03-150.md の決めたこと 35・39・F119）: ページのアイコン（辞書の絵文字1つか、外す ''）と見た目（決まった形に整えた写し。外れれば投げる）
   pageIcon: (v) => { if (v !== '' && !pageIcons.isPageIconValue(v)) throw bad('icon'); return v; },
   pageLook: (v) => pageLookLib.normalizeLook(v),

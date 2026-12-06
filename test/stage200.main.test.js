@@ -284,11 +284,11 @@ test('IM-2「主の窓だけ」「前になくても落とせる」（F307）: m
     assert.ok(!body.includes('isFocused'), name);
   }
   assert.ok(/const BAD_SENDER = Object\.freeze\(\{ ok: false, code: 'bad-sender' \}\);/.test(m));
-  assert.ok(handler(m, 'media:from-clipboard').includes('media.ingestImage(await lib.readClipImage(clipboard), mediaOpts())'), 'mainlib.readClipImage で読んでいない');
-  assert.ok(handler(m, 'media:put').includes('return media.ingest(bytes, mediaOpts());'));
-  assert.ok(handler(m, 'media:read').includes('return media.readOriginal(media.mediaDir(app.getPath(\'userData\')), name);'));
+  assert.ok(handler(m, 'media:from-clipboard').includes('media.ingestImage(await lib.readClipImage(clipboard), mediaOpts())'), 'mainlib.readClipImage で読んでいない');   // 0.20.0 IM-4: mediaTook で包んだ
+  assert.ok(handler(m, 'media:put').includes('return mediaTook(media.ingest(bytes, mediaOpts()));'));
+  assert.ok(handler(m, 'media:read').includes('return media.readOriginal(mediaDirOf(), name);'));
   const pick = handler(m, 'media:pick');
-  assert.ok(pick.includes('return media.pick(') && pick.includes("extensions: ['png', 'jpg', 'jpeg']"), pick);
+  assert.ok(pick.includes('return mediaTook(await media.pick(') && pick.includes("extensions: ['png', 'jpg', 'jpeg']"), pick);
   assert.ok(!/clipboard\.(write|writeText|writeHTML|writeImage)\(/.test(m), 'main.js が clipboard に直に書いている');
 });
 
@@ -305,4 +305,128 @@ test('IM-2: preload は4つの口を mediaFromClipboard・mediaPut・mediaPick�
 test('IM-2「CSP の字」: 画面の CSP の img-src は data: と blob: だけ', T, () => {
   const parts = S.cspFor('<p>x</p>').split('; ');
   assert.deepStrictEqual(parts.filter((d) => d.startsWith('img-src')), ['img-src data: blob:']);
+});
+
+// ---------------- 0.20.0 IM-4（計画 docs/plans/2026-12-02-200.md の決めたこと 10・RF16）: 消す
+const J = require('../src/jsonfile');
+const pendingIn = (root) => media.makePending({ file: media.pendingPath(root), J });
+const placeImage = (dir, N, tag) => media.ingest(pngBytes(20, 10, tag), { dir, nativeImage: N });
+
+test('IM-4「置く前に控える」（F304）: 取り込みは、ファイルを置く前に名前を控えへ書く。書けなければ置かない', T, () => withDir((dir) => {
+  const N = fakeNative();
+  const order = [];
+  const spy = { ...fs, openSync: (...a) => { order.push('open'); return fs.openSync(...a); } };
+  const r = media.ingest(pngBytes(30, 20, 'first'), { dir, nativeImage: N, fs: spy, note: (name) => { order.push(`note:${name}`); return true; } });
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(order[0], `note:${r.media}`, `控えより先にファイルを開いた: ${order.join(',')}`);
+  assert.ok(order.length > 1);
+  const no = media.ingest(pngBytes(30, 20, 'refused'), { dir, nativeImage: N, note: () => false });
+  assert.deepStrictEqual(no, { ok: false, code: 'write-failed' });
+  assert.deepStrictEqual(filesIn(dir).filter((f) => !f.startsWith(r.media.slice(0, 64))), [], '控えに書けないのに置いた');
+}));
+
+test('IM-4「落ちた後も消える」（F304）: 控えの名前は data/media-pending.json に残り、次の起動で読める。確かめた名前は外せる', T, () => withDir((dir, root) => {
+  const a = pendingIn(root);
+  const n1 = `${'1'.repeat(64)}.png`; const n2 = `${'2'.repeat(64)}.jpg`;
+  assert.strictEqual(a.add([n1, n2, 'bad.png']), true);
+  const v = JSON.parse(fs.readFileSync(media.pendingPath(root), 'utf8'));
+  assert.deepStrictEqual([v.v, v.names.map((x) => x.media)], [1, [n1, n2]]);
+  const b = pendingIn(root);   // 次の起動
+  assert.deepStrictEqual(b.list(), [n1, n2]);
+  assert.strictEqual(b.remove([n1]), true);
+  assert.deepStrictEqual(pendingIn(root).list(), [n2]);
+}));
+
+test('IM-4「取り消すと消える」「使っている物は残す」（F292）: 確かめて使っていない名前の原本と写しを消し、使っている物は残す。どちらも控えから外す', T, () => withDirAsync(async (dir, root) => {
+  const N = fakeNative();
+  const pending = pendingIn(root);
+  const a = placeImage(dir, N, 'only-this-meeting');
+  const b = placeImage(dir, N, 'used-elsewhere');
+  const big = media.ingest(pngBytes(4000, 3000, 'ai-jpg'), { dir, nativeImage: N });   // 写しが .ai.jpg の物も消す
+  pending.add([a.media, b.media, big.media]);
+  const asked = [];
+  const r = await media.sweep([a.media, b.media, big.media], { dir, pending, used: async (names) => { asked.push(...names); return new Set([b.media]); } });
+  assert.deepStrictEqual(r, { removed: [a.media, big.media], kept: [b.media] });
+  assert.deepStrictEqual(asked, [a.media, b.media, big.media]);
+  const hb = b.media.slice(0, 64);
+  assert.deepStrictEqual(filesIn(dir), [`${hb}.ai.png`, `${hb}.png`], '使っていない画像が残った・使っている画像を消した');
+  assert.deepStrictEqual(pending.list(), []);
+}));
+
+test('IM-4: 使っているかを DB が答えないときは何も消さず控えを残す（次の起動で続ける）。締めたときの確かめ（消さない）は使っている名前だけを控えから外す', T, () => withDirAsync(async (dir, root) => {
+  const N = fakeNative();
+  const pending = pendingIn(root);
+  const a = placeImage(dir, N, 'a'); const b = placeImage(dir, N, 'b');
+  pending.add([a.media, b.media]);
+  const before = filesIn(dir);
+  assert.strictEqual(await media.sweep([a.media, b.media], { dir, pending, used: async () => { throw Object.assign(new Error('db'), { code: 'db-down' }); } }), null);
+  assert.deepStrictEqual([filesIn(dir), pending.list()], [before, [a.media, b.media]]);
+  const r = await media.sweep([a.media, b.media], { dir, pending, used: async () => new Set([a.media]), deleteUnused: false });
+  assert.deepStrictEqual(r, { removed: [], kept: [a.media] });
+  assert.deepStrictEqual([filesIn(dir), pending.list()], [before, [b.media]]);
+}));
+
+test('IM-4「締め済みは消さない」（F305）: 取り消しの画像は DB の取り消しの答えを待ってから確かめる（締め終わったページの画像は使っているので残る）', T, () => withDirAsync(async (dir, root) => {
+  const N = fakeNative();
+  const pending = pendingIn(root);
+  const a = placeImage(dir, N, 'finalizing');
+  let finalized = false;
+  let done;
+  const purging = new Promise((r) => { done = r; });
+  const run = media.discardImages([a.media], { pending, purge: () => purging, dir, used: async () => new Set(finalized ? [a.media] : []) });
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(pending.list(), [a.media], '消す前に控えに入れていない');
+  finalized = true; done(true);   // 締め終わったので DB は消さず、ページのメモが画像を使う
+  assert.deepStrictEqual(await run, { removed: [], kept: [a.media] });
+  assert.ok(filesIn(dir).includes(a.media), '締め終わったページの画像を消した');
+  // DB の取り消しが書けなければ、何も消さず控えに残す
+  const b = placeImage(dir, N, 'db-down');
+  assert.strictEqual(await media.discardImages([b.media], { pending, purge: async () => false, dir, used: async () => new Set() }), null);
+  assert.ok(filesIn(dir).includes(b.media) && pending.list().includes(b.media));
+}));
+
+test('IM-4「一時ファイル」: 起動のときに data/media/ の一時ファイル（*.tmp）だけを消す', T, () => withDir((dir) => {
+  const N = fakeNative();
+  const a = placeImage(dir, N, 'keep');
+  fs.writeFileSync(path.join(dir, `${a.media}.123.abcdef.tmp`), 'x');
+  fs.writeFileSync(path.join(dir, `${'9'.repeat(64)}.ai.jpg.9.ff.tmp`), 'x');
+  assert.strictEqual(media.sweepTemps(dir), 2);
+  assert.ok(!filesIn(dir).some((f) => f.endsWith('.tmp')));
+  assert.ok(filesIn(dir).includes(a.media));
+  assert.strictEqual(media.sweepTemps(path.join(dir, 'nope')), 0);
+}));
+
+test('IM-4「残った下書き」（F306）: 使っているかは、録音中・録音の前のメモと PC に残る下書きのメモの行（子の中も）でも見る', T, () => {
+  const a = `${'a'.repeat(64)}.png`; const b = `${'b'.repeat(64)}.jpg`; const c = `${'c'.repeat(64)}.png`;
+  const im = (id, m) => ({ id, type: 'image', text: '', media: m, w: 1, h: 1, citeState: 'manual' });
+  const docs = [null, [im('m1', a)], [{ id: 'm1', type: 'bullet', text: '親', citeState: 'manual', children: [im('m2', b)] }]];
+  assert.deepStrictEqual([...media.usedIn([a, b, c], docs)].sort(), [a, b]);
+  assert.deepStrictEqual(media.imageNamesOf(docs[2]), [b]);
+  assert.deepStrictEqual(media.imageNamesOf('x'), []);
+  // main は下書きの全部（読めない下書きがあれば消さない）と録音中・録音の前のメモと DB の答えを合わせる
+  const m = mainSrc();
+  const used = m.slice(m.indexOf('async function mediaUsed('), m.indexOf('\n}\n', m.indexOf('async function mediaUsed(')));
+  assert.ok(used.includes("await db.call('media.inUse', { names })"), 'DB に聞いていない');
+  assert.ok(used.includes('const docs = [...draftMemoDocs(), ...(live ? [meeting && meeting.memoDoc, prep && prep.memoDoc] : [])];') && used.includes('media.usedIn(names, docs)'), '録音中・録音の前・下書きを見ていない');
+  // 控えから外すだけの確かめ（消さない）は、落ちても残る所（DB と下書き）だけで数える（録音の前のメモの画像を外した後に落ちると消せない: F304・IM-4-R3）
+  assert.ok(m.includes('used: (list) => mediaUsed(list, deleteUnused), deleteUnused,'), '控えから外すだけの確かめで録音の前のメモを数える');
+  // 取り込めたら、しばらく後に使っている名前を控えから外す（保存したページに貼ってすぐ行を消しても、次の起動で消さない: AQ200-13・IM-4-R4）
+  for (const h of ['media:from-clipboard', 'media:put', 'media:pick']) assert.ok(handler(m, h).includes('return mediaTook('), `${h} の後に確かめない`);
+  assert.ok(m.includes('const mediaTook = (r) => { if (r && r.ok) mediaConfirmLater(); return r; };'));
+  const drafts = m.slice(m.indexOf('function draftMemoDocs('), m.indexOf('\n}\n', m.indexOf('function draftMemoDocs(')));
+  assert.ok(drafts.includes('store.draftFiles()') && drafts.includes("r.state === 'unreadable'") && drafts.includes('throw'), '読めない下書きで消してしまう');
+});
+
+test('IM-4「取り消すと消える」（F292）・「録音前」（F293）・「終了・落ちた後の録音前」（F304）: main は取り消し・録音の前のタブを閉じる・起動のときに画像を片付ける', T, () => {
+  const m = mainSrc();
+  const discard = m.slice(m.indexOf('function discardMeeting('), m.indexOf('\n}\n', m.indexOf('function discardMeeting(')));
+  assert.ok(discard.includes('const images = media.imageNamesOf(m.memoDoc);') && discard.includes('media.discardImages(images, { pending: mediaPending(), purge: () => purging,'), '取り消しで画像を片付けない');
+  const unprep = m.slice(m.indexOf('function unprepareMeeting('), m.indexOf('\n}\n', m.indexOf('function unprepareMeeting(')));
+  assert.ok(unprep.includes('const images = media.imageNamesOf(prep.memoDoc);') && unprep.includes('if (images.length) mediaSweep(images, true);'), '録音の前のタブを閉じても画像を消さない');
+  assert.ok(unprep.indexOf('prep = null;') < unprep.indexOf('mediaSweep('), '録音の前のメモを使っていると数えたまま確かめる');
+  const boot = m.slice(m.indexOf('const startupWork = (async () => {'), m.indexOf('})();', m.indexOf('const startupWork = (async () => {')));
+  assert.ok(boot.includes('media.sweepTemps(mediaDirOf());'), '起動のときに一時ファイルを消さない');
+  assert.ok(boot.includes('const left = mediaPending().list(); if (left && left.length) await mediaSweep(left, true);'), '起動のときに控えの名前を片付けない');
+  assert.ok(boot.indexOf('recoverDraftIfAny()') < boot.indexOf('mediaPending().list()'), '下書きの復旧より先に片付ける（復旧するページの画像を消す）');
+  assert.ok(m.includes("const mediaOpts = () => ({ dir: mediaDirOf(), nativeImage, note: (name) => mediaPending().add([name]) });"), '取り込みが控えに書かない');
 });

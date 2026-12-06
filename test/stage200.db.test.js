@@ -71,3 +71,18 @@ test('IM-1「字の段は断る」: edit.textStep はメモの画像の行を断
   assert.deepStrictEqual([r.ok, r.code], [false, 'bad-args']);
   assert.deepStrictEqual(get(db).memoDoc, MD.validateMemoDoc(DOC));
 }));
+
+// ---------------- 0.20.0 IM-4（計画 docs/plans/2026-12-02-200.md の決めたこと 10・F292）: media.inUse
+test('IM-4「使っている物は残す」「ゴミ箱の中も使っている」: media.inUse（役 main）は、どれかのページのメモが使う名前を返す（ゴミ箱の中のページも数える）', T, () => withDb((db) => {
+  const JPG = `${'c'.repeat(64)}.jpg`; const NONE = `${'d'.repeat(64)}.png`;
+  assert.strictEqual(call(db, 'page.setMemoDoc', { id: 'pa1', doc: [{ id: 'm1', type: 'bullet', text: '親', citeState: 'manual', children: [{ ...DOC[1], id: 'm9' }] }] }).ok, true);
+  const ask = (names) => call(db, 'media.inUse', { names }, 'main');
+  assert.deepStrictEqual(ask([NONE, PNG, JPG]).result, { used: [PNG] });
+  // ゴミ箱へ入れても使っている（画像は消さない: AQ200-13）
+  assert.strictEqual(call(db, 'page.delete', { id: 'pa1' }).ok, true);   // ゴミ箱へ
+  assert.ok(db.prepare('select trashed_at from blocks where id = ?').get('pa1').trashed_at, '前提: ゴミ箱に入った');
+  assert.deepStrictEqual(ask([PNG]).result, { used: [PNG] }, 'ゴミ箱の中のページの画像を使っていないと数えた');
+  // 役 app からは呼べない・形に合わない名前は断る
+  assert.deepStrictEqual([ask([PNG]).ok, call(db, 'media.inUse', { names: [PNG] }).code], [true, 'forbidden']);
+  for (const names of [['../x.png'], [PNG, PNG], 'x']) assert.strictEqual(ask(names).code, 'bad-args', JSON.stringify(names));
+}));

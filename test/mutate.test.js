@@ -2096,6 +2096,9 @@ const IDS_200 = [
   // 0.20.0 Task IM-3（行の上の動き）
   'im-text-first', 'im-below', 'im-empty-replace', 'im-select-after', 'im-ratio', 'im-width-undo', 'im-viewer-esc', 'im-missing', 'im-one-file',
   'im-slash-memo', 'im-drop-pos',
+  // 0.20.0 Task IM-4（消す）
+  'im-discard', 'im-in-use', 'im-trash-in-use', 'im-pending', 'im-prep-quit', 'im-pending-first', 'im-temp-sweep', 'im-discard-order', 'im-disk-draft', 'im-unprepare',
+  'im-confirm-live',
 ];
 const ROW_200 = /^\| (im-[a-z0-9-]+) \|/gm;
 function planRows200() {
