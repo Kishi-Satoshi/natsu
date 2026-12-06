@@ -127,7 +127,8 @@ test('F10: 規則の文字の色は文字のトークンだけ、地は地のト
   // 0.14.0 EB-4（計画 docs/plans/2026-10-26-140.md の決めたこと 14・21・Ruling R105）で意図して足した: 文字の飾りの9色（文字の色 --mk-*・背景の色 --mkbg-*）。
   // 4.5:1 は test/stage140.app.test.js の「飾りの9色」が明暗で計る（地・ホバー・薄い強調の上と、背景の色の上の --text・--accent-text）
   const TEXT = /^(var\(--(text|text-2|muted|accent-text|danger|ok|on-accent|mk-(gray|brown|orange|yellow|green|blue|purple|pink|red))\)|inherit|currentcolor|transparent)$/i;
-  const GROUND = /^(var\(--(bg|side|hover|tint|accent|level|line|scrim|mkbg-(gray|brown|orange|yellow|green|blue|purple|pink|red))\)|transparent|none)$/i;
+  // 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の決めたこと 6・Ruling IM-3-R7）で意図して足した: メモの画像の見る画面の暗い地 --viewer（文字を載せない飾りの地。#imgViewer だけ）
+  const GROUND = /^(var\(--(bg|side|hover|tint|accent|level|line|scrim|viewer|mkbg-(gray|brown|orange|yellow|green|blue|purple|pink|red))\)|transparent|none)$/i;
   const RAW = /#[0-9a-fA-F]{3,8}\b|rgba?\(/;
   // 0.9.3 M-6 で意図して足した: 録音中のページの音の波の棒（#liveWave i。文字を持たない飾り。音のある棒は --level、一時停止は --line）
   const decor = (sel) => sel.split(',').every((s) => /^\.check input/.test(s.trim()) || ['.rec-dot', '#updBadge .dot', '#palette', '#liveWave i', '#liveWave.paused i'].includes(s.trim()));   // 文字を持たない飾り
@@ -145,6 +146,7 @@ test('F10: 規則の文字の色は文字のトークンだけ、地は地のト
     if (/var\(--(level|line)\)/.test(bg)) assert.ok(decor(r.sel), `${r.sel}: --level・--line は飾りの地だけ（文字の地にしない）`);
     // 0.9.0 U-1（SP1・D24）で意図して変えた: 設定のポップアップの後ろ（.setmodal）も検索の窓と同じ --scrim（文字を載せない飾りの地）
     if (/var\(--scrim\)/.test(bg)) assert.ok(r.sel === '#palette' || r.sel === '.setmodal', `${r.sel}: --scrim は検索の窓と設定のポップアップの後ろだけ`);
+    if (/var\(--viewer\)/.test(bg)) assert.strictEqual(r.sel, '#imgViewer', `${r.sel}: --viewer はメモの画像の見る画面の地だけ`);
     if (/var\(--accent\)/.test(bg) && !decor(r.sel)) assert.match(r.decls.color || '', /var\(--on-accent\)/, `${r.sel}: 強調の面の上の文字は --on-accent`);
   }
   for (const m of html.matchAll(/style="([^"]*)"/g)) assert.ok(!RAW.test(m[1]), `インラインの style に生の色: ${m[1]}`);

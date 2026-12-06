@@ -553,4 +553,4 @@ function memoEdit(doc, cmd, args, { next } = {}) {
   return { doc: validateMemoDoc(d), focus, next: ids.next() };
 }
 
-module.exports = { MEMO_COMMANDS, memoFromText, memoPlain, memoEdit, validateMemoDoc, memoSearchText, isMediaName, MEDIA_DIM_MAX };
+module.exports = { MEMO_COMMANDS, memoFromText, memoPlain, memoEdit, validateMemoDoc, memoSearchText, isMediaName, MEDIA_DIM_MAX, IMAGE_WIDTH_MIN };

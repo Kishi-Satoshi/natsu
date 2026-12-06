@@ -1525,7 +1525,10 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.20.0 IM-1（計画 docs/plans/2026-12-02-200.md の決めたこと 1・7）で意図して変えた: <script> の中だけ（memoDoc の写しに画像の行・型の表の写しに
   // mediaName と mediaDim・kidsCanView が画像の行に子を持たせない）。画像の行を描く所はまだ無く（IM-3）、撮る画面は変わらない見込み（CI の shots の比べで確かめる）。
   // RETAKE に足さない。値を今の app.html に合わせた（前の値は 83c4bff3…）
-  assert.strictEqual(sha, 'd768e0642796bc47a4b7b01c58f159ed45f744eaa8a0f3ba440444ddc50b20b7',
+  // 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の決めたこと 4・5・6）で意図して変えた: メモの画像の行（.imgframe・つまみ・見る画面 #imgViewer の CSS と、
+  // 描く・貼る・落とす・/画像・選ぶの <script>）。今の撮る画面には画像の行が無く（新しい CSS は画像の行と見る画面だけに当たる）、変わらない見込み（CI の shots の比べで
+  // 確かめる）。RETAKE に足さない（画像の行の画面は IM-3 の撮る画面の commit で足す）。値を今の app.html に合わせた（前の値は d768e064…）
+  assert.strictEqual(sha, '75b8855597a793dd44401053226f215f0797b9a8aba5310218868d66fc0fdeea',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

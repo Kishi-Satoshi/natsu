@@ -320,6 +320,14 @@ async function load(htmlPath, opt = {}) {
    *   以前は decode が {duration} だけを返し、レンダリングは全部 0 だったので、
    *   0 バイトを送る壊れ方でも「区間が送られた」検査が通っていた。
    */
+  // 0.20.0 IM-3: URL は本物のまま（new URL(…) は使える）、createObjectURL・revokeObjectURL だけを偽に（本物は Node の Blob しか受けない）
+  log.objectUrls = new Map();
+  log.revokedUrls = [];
+  let urlSeq = 0;
+  class SimURL extends URL {
+    static createObjectURL(blob) { const u = `blob:natsu-sim/${++urlSeq}`; log.objectUrls.set(u, blob); return u; }
+    static revokeObjectURL(u) { log.revokedUrls.push(u); log.objectUrls.delete(u); }
+  }
   class FakeBlob {
     constructor(parts, o) {
       this.parts = parts || [];
@@ -405,6 +413,8 @@ async function load(htmlPath, opt = {}) {
     AudioContext: FakeAudioContext, webkitAudioContext: FakeAudioContext, OfflineAudioContext: FakeOfflineAudioContext,
     MediaRecorder: FakeMediaRecorder,
     Blob: FakeBlob,
+    // 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の決めたこと 5）: メモの画像の blob: の URL。作った URL と放した URL を l.objectUrls・l.revokedUrls で見る
+    URL: SimURL,
     navigator: {
       mediaDevices: {
         getUserMedia: () => Promise.resolve(fakeStream()),
