@@ -34,6 +34,7 @@ const SW = require('./summaryWrite');
 const mtype = require('./meetingType');
 const memoTypes = require('./memoTypes');
 const memoDoc = require('./memoDoc');   // 0.14.0 MB-3: メモの行（照らし・素の文字・雛形の行）
+const media = require('./media');   // 0.20.0 IM-2: メモの画像のファイル（<userData>/data/media/）
 const dictTidy = require('./dictTidy');   // 0.14.0 DQ-1。0.15.1 ND-2 から会議の区間の文のつなぎ言葉の決まり（dropFillers）だけを使う
 const quality = require('./quality');
 const updater = require('./updater');
@@ -6306,6 +6307,29 @@ function setupIpc() {
   ipcMain.handle('clipboard:read-rows', async (e) => {
     if (!mainWin || mainWin.isDestroyed() || e.sender !== mainWin.webContents || !mainWin.isFocused()) return { text: '', html: '' };
     return lib.readClipRows(clipboard);
+  });
+  // 0.20.0 IM-2（計画 docs/plans/2026-12-02-200.md の決めたこと 2〜5・F307）: メモの画像の4つの口。主の窓の頼みだけに答える。窓が前にあるかも見るのは
+  // Ctrl+V の media:from-clipboard だけ（エクスプローラーから落とす・画像を出すときは NaTsu が前にないことがある）。画面へ道（パス）は渡さず、受けもしない
+  const mediaOpts = () => ({ dir: media.mediaDir(app.getPath('userData')), nativeImage });
+  const BAD_SENDER = Object.freeze({ ok: false, code: 'bad-sender' });
+  ipcMain.handle('media:from-clipboard', async (e) => {
+    if (!lib.mainAsk(e, mainWin, true)) return BAD_SENDER;
+    return media.ingestImage(await lib.readClipImage(clipboard), mediaOpts());
+  });
+  ipcMain.handle('media:put', async (e, bytes) => {
+    if (!lib.mainAsk(e, mainWin, false)) return BAD_SENDER;
+    return media.ingest(bytes, mediaOpts());
+  });
+  ipcMain.handle('media:pick', async (e) => {
+    if (!lib.mainAsk(e, mainWin, false)) return BAD_SENDER;
+    return media.pick(async () => {
+      const res = await dialog.showOpenDialog(mainWin, { properties: ['openFile'], filters: [{ name: '画像（PNG・JPEG）', extensions: ['png', 'jpg', 'jpeg'] }] });
+      return res.canceled ? null : res.filePaths[0];
+    }, mediaOpts());
+  });
+  ipcMain.handle('media:read', async (e, name) => {
+    if (!lib.mainAsk(e, mainWin, false)) return BAD_SENDER;
+    return media.readOriginal(media.mediaDir(app.getPath('userData')), name);
   });
   ipcMain.handle('app:test', async () => {
     forgetRuntimeIssues();   // ランタイムを入れた後の押し直しで読み直す（RF4）

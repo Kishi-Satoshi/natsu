@@ -2090,6 +2090,9 @@ const IDS_200 = [
   // 0.20.0 Task IM-1（行の形）
   'im-row-name', 'im-row-width', 'im-row-text', 'im-type-table', 'im-plain-marker', 'im-plain-number', 'im-fold-strip',
   'im-row-keys', 'im-merge', 'im-set-color', 'im-type-of', 'im-fold-typed', 'im-paste-into', 'im-replace-only-empty',
+  // 0.20.0 Task IM-2（置く所と見せ方）
+  'im-format', 'im-size-cap', 'im-dim-cap', 'im-reencode', 'im-dedupe', 'im-ai-copy', 'im-read-name', 'im-header-first', 'im-magic', 'im-ai-cap',
+  'im-ipc-sender', 'im-ipc-focus', 'im-clip-await', 'im-file-size', 'im-pick-path', 'im-csp-blob',
 ];
 const ROW_200 = /^\| (im-[a-z0-9-]+) \|/gm;
 function planRows200() {

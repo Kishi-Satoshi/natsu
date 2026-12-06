@@ -127,7 +127,8 @@ function cspFor(html) {
     "default-src 'none'",
     `script-src ${hashes.length ? hashes.join(' ') : "'none'"}`,
     "style-src 'unsafe-inline'",
-    'img-src data:',
+    // 0.20.0 IM-2（決めたこと 5）: メモの画像は media:read で受けたバイトを blob: の URL で出す
+    'img-src data: blob:',
     'media-src blob: mediastream:',
     "connect-src 'none'",
     "font-src 'none'",

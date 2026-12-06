@@ -3,7 +3,7 @@
  *
  * 走らせ方（Electron の main として。窓は見せない）:
  *   node_modules/electron/dist/electron.exe tools/electron-smoke
- * 次の 19 を確かめる（CHECKS）。
+ * 次の 20 を確かめる（CHECKS）。
  *   1〜4. utilityProcess と MessageChannelMain の口で、sandbox の隠れた窓（preload）と往復する。子を落として起こし直す。
  *         子の中で node:sqlite を開く。kill() の終わりの番号を見る
  *   5・6. mainlib の copyPrivate を本物の clipboard で動かす（44 では Promise を返す。C1）。6 は 0.15.0 まで音声入力の貼り付け（deliverText）の
@@ -52,7 +52,10 @@
  *   19.   0.11.1 LG-7（RF-LG1。iconCheck。判定は純粋な iconResults、数え方は iconDiff）: 本物の Chromium が assets/icon.svg（新しいロゴ。3次ベジェ）を
  *         256px の画面の外の窓（offscreen・白い地）に描いた画像と、tools/icon-render.js が書き出した assets/icon.png を白い地に置いた色を比べ、
  *         違う画素（どれかの色が 32 より違う）が 1% 未満か。道具の折れ線（制御点の順・分け数）が Chromium の描く形と食い違えば赤になる
- * 結果は 1 行ずつ OK／NG で出す。19 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
+ *   20.   0.20.0 IM-2（計画 docs/plans/2026-12-02-200.md の決めたこと 2・3。mediaCheck。判定は純粋な mediaResults）: 本物の nativeImage で、src/media.js の
+ *         ingest に PNG（tools/png.js で作る 3000×200）と JPEG（それを nativeImage で JPEG にした 640×480）を1枚ずつ渡し、一時フォルダに原本
+ *         （名前は中身の SHA-256 と .png・.jpg）と Claude に渡す写し（.ai。PNG は長い辺 2576 に縮める）が置かれ、原本は開き直せ、GIF は断るかを見る
+ * 結果は 1 行ずつ OK／NG で出す。20 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
  * どこかで止まっても、90 秒の見張りで 1 で終わる。
  *
  * Electron を読むのは、Electron の main として動いたときだけ（下の boot。tools/net-smoke.js と同じ形）。
@@ -99,6 +102,7 @@ const CHECKS = [
   [17, '録音バーの窓（透過・枠なし・resizable: false・focusable: false・影なし）に setBounds で当てた横・縦・伸ばした横の大きさが、getBounds にちょうど同じ整数で返る'],
   [18, 'natsu:// の登録（0.10.0 LN-3）: setAsDefaultProtocolClient(natsu, execPath, [--]) の後、Windows の HKCU\\Software\\Classes\\natsu\\shell\\open\\command がちょうど "<exe>" -- "%1"。確かめた後に外す'],
   [19, 'ロゴの形（0.11.1 LG-7・RF-LG1）: Chromium が assets/icon.svg を 256px で描いた画像と、tools/icon-render.js の assets/icon.png（白い地に置いた色）の違う画素が 1% 未満'],
+  [20, 'メモの画像（0.20.0 IM-2）: 本物の nativeImage で PNG と JPEG を1枚ずつ書き直し、SHA-256 の名前の原本と縮めた .ai の写しを置き、GIF は断る'],
 ];
 // 17 で当てる大きさ（横の記録中・縦の記録中・文を伸ばした横。どれも panelBounds の答えの形）
 const PANEL_SIZES = [[252, 56], [56, 252], [436, 56]];
@@ -463,6 +467,7 @@ function boot() {
     results.push(...await panelCheck({ BrowserWindow, screen: require('electron').screen, want: scale || 1 }));
     results.push(...await protocolCheck({ app }));
     results.push(...await iconCheck({ BrowserWindow }));
+    results.push(...mediaCheck({ nativeImage: require('electron').nativeImage }));
     finish(app, results);
   }, die('起動の失敗'));
 }
@@ -1146,6 +1151,52 @@ function iconResults(o) {
   return [{ n: 19, ok, note: `撮った大きさ ${o ? o.width : 0}×${o ? o.height : 0}（求めるのは ${ICON_SIZE}×${ICON_SIZE}）・違う画素 ${share}（1% 未満で OK）${o && o.error ? `・失敗 ${o.error}` : ''}` }];
 }
 
+// 20: 本物の nativeImage で src/media.js の書き直しと写しを動かす（0.20.0 IM-2）
+function mediaCheck({ nativeImage }) {
+  const media = require('../../src/media');
+  const { encodePng } = require('../png.js');
+  const crypto = require('crypto');
+  const o = {};
+  let root = '';
+  try {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-media-smoke-'));
+    const dir = media.mediaDir(root);
+    const W = 3000, H = 200;
+    const data = Buffer.alloc(W * H * 4);
+    for (let i = 0; i < W * H; i++) { data[i * 4] = i % 251; data[i * 4 + 1] = (i >> 3) % 253; data[i * 4 + 2] = 90; data[i * 4 + 3] = 255; }
+    const png = encodePng({ width: W, height: H, data });
+    const jpg = nativeImage.createFromBuffer(png).resize({ width: 640, height: 480 }).toJPEG(90);
+    const look = (r) => {
+      if (!r || !r.ok) return { ...r };
+      const bytes = fs.readFileSync(path.join(dir, r.media));
+      const again = nativeImage.createFromBuffer(bytes).getSize();
+      const ai = media.readAi(dir, r.media);
+      const aiSize = ai.ok ? nativeImage.createFromBuffer(ai.bytes).getSize() : null;
+      return { ok: true, media: r.media, w: r.w, h: r.h, named: r.media.slice(0, 64) === crypto.createHash('sha256').update(bytes).digest('hex'),
+        again: [again.width, again.height], aiLong: aiSize ? Math.max(aiSize.width, aiSize.height) : 0, aiBytes: ai.ok ? ai.bytes.length : 0 };
+    };
+    o.png = look(media.ingest(png, { dir, nativeImage }));
+    o.jpg = look(media.ingest(jpg, { dir, nativeImage }));
+    const gif = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([1, 0, 1, 0, 0, 0, 0]), Buffer.alloc(32)]);
+    o.gif = media.ingest(gif, { dir, nativeImage }).code;
+  } catch (e) {
+    o.error = msgOf(e);
+  } finally {
+    try { if (root) fs.rmSync(root, { recursive: true, force: true }); } catch (_) { /* 一時フォルダは残っても判定は出す */ }
+  }
+  return mediaResults(o);
+}
+// 20 の判定（純粋）
+function mediaResults(o) {
+  const p = (o && o.png) || {}, j = (o && o.jpg) || {};
+  const pngOk = p.ok === true && /\.png$/.test(p.media || '') && p.w === 3000 && p.h === 200 && p.named === true
+    && Array.isArray(p.again) && p.again[0] === 3000 && p.again[1] === 200 && p.aiLong === 2576 && p.aiBytes > 0 && p.aiBytes <= 1024 * 1024;
+  const jpgOk = j.ok === true && /\.jpg$/.test(j.media || '') && j.w === 640 && j.h === 480 && j.named === true
+    && Array.isArray(j.again) && j.again[0] === 640 && j.again[1] === 480 && j.aiLong === 640 && j.aiBytes > 0 && j.aiBytes <= 1024 * 1024;
+  const ok = Boolean(o) && !o.error && pngOk && jpgOk && o.gif === 'bad-format';
+  return [{ n: 20, ok, note: `PNG ${JSON.stringify(p)}・JPEG ${JSON.stringify(j)}・GIF ${o && o.gif}${o && o.error ? `・失敗 ${o.error}` : ''}` }];
+}
+
 if (process.versions.electron && process.type === 'browser') boot();
 else if (require.main === module) {
   console.error('electron-smoke は Electron の main として動かす: <electron の実行ファイル> tools/electron-smoke');
@@ -1153,4 +1204,4 @@ else if (require.main === module) {
 }
 
 module.exports = { CHECKS, SMOKE_STT, SMOKE_DB, exitCodeOf, clipboardChecks, securityResults, onlineResults, dbResults, accessResults, reEncryptCheck, finish,
-  PANEL_SIZES, panelResults, checksFor, scaleFor, protocolResults, regDefaultValue, iconDiff, iconResults };
+  PANEL_SIZES, panelResults, checksFor, scaleFor, protocolResults, regDefaultValue, iconDiff, iconResults, mediaResults };

@@ -376,6 +376,20 @@ async function readClipRows(clip) {
   return { text, html };
 }
 
+// 0.20.0 IM-2（計画 docs/plans/2026-12-02-200.md の決めたこと 4・F307）: メモへ Ctrl+V で貼る画像を読む（読むだけ）。Electron 44 からの clipboard は
+// 答えが Promise かもしれないので await する（readClipRows と同じ形）。空・読めないときは null
+async function readClipImage(clip) {
+  try {
+    const img = await clip.readImage();
+    return img && typeof img.isEmpty === 'function' && !img.isEmpty() ? img : null;
+  } catch (_) { return null; }
+}
+// 0.20.0 IM-2（F307）: media:* の口に答えてよいか。頼んだのが主の窓のときだけ。focus が真なら窓が前にあるときだけ（Ctrl+V の media:from-clipboard だけ）
+function mainAsk(e, win, focus) {
+  if (!win || win.isDestroyed() || !e || e.sender !== win.webContents) return false;
+  return !focus || win.isFocused();
+}
+
 // ---------------------------------------------------------------- エンジンのファイル検査（#32）
 // statFn(path) は fs.statSync 相当（無ければ投げる）。戻り値:
 //   'missing'     … 無い／読めない
@@ -2425,7 +2439,7 @@ module.exports = {
   registerHotkeys, hotkeyFailureMessage, hotkeyStatus, resolveStartupHotkeys, saveHotkeys,
   makeSummaryRunner, tickStep,
   pasterScript, copyCommand, parsePasterLine,
-  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX,
+  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX, readClipImage, mainAsk,
   engineFileIssue, engineIssueMessage, engineInAppDir, engineDirWarning, portInUseError,
   isAscii, engineSpawnPlan,
   peFileVersion, vcRuntimeVersions, vcRuntimeIssue, runtimeGate, engineExitHint, spawnErrorHint, speedLine,
