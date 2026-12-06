@@ -45,6 +45,9 @@ const SUBPAGE_ROW = Object.freeze({ id: 'subpage', key: 'subpage', label: 'ペ�
 // 0.16.0 DL-1（計画 docs/plans/2026-11-04-160.md の決めたこと 40・R105）: リンクドビューの行（{ id, type: 'dbview', text: '', db, views }）。子ページの行と同じく
 // 子を持てず、文を持たず、型の表に入れない（作るのは block.insertDbView だけ）
 const DBVIEW_ROW = Object.freeze({ id: 'dbview', key: 'dbview', label: 'リンクドビュー', words: Object.freeze([]), md: Object.freeze([]), kids: false, cite: false, since: '0.16.0' });
+// 0.20.0 IM-1（計画 docs/plans/2026-12-02-200.md の決めたこと 1・AQ200-4）: メモの画像の行（{ id, type: 'image', text: '', media, w, h, width? }）。
+// 子を持てず、文を持たず、型の表に入れない（要約と本文の block.* の命令は画像の行を作れない。作るのはメモの image.insert だけ）
+const IMAGE_ROW = Object.freeze({ id: 'image', key: 'image', label: '画像', words: Object.freeze([]), md: Object.freeze([]), kids: false, cite: false, since: '0.20.0' });
 const CALLOUT_ICON = '💡';   // EQ15 (a): コールアウトの絵文字は 💡 だけ
 
 const rowById = (id) => MENU_ROWS.find((r) => r.id === id) || null;
@@ -56,6 +59,7 @@ function typeOf(block) {
   if (b.type === 'heading') return rowById(`${b.toggle === true ? 'th' : 'h'}${headingLevel(b)}`);   // 0.13.1: トグル見出しは th1〜th3
   if (b.type === 'subpage') return SUBPAGE_ROW;   // 0.15.0 PR-1: 子ページの行（子を持てない）
   if (b.type === 'dbview') return DBVIEW_ROW;   // 0.16.0 DL-1: リンクドビューの行（子を持てない）
+  if (b.type === 'image') return IMAGE_ROW;   // 0.20.0 IM-1: メモの画像の行（子を持てない）
   const r = VERSION_ROWS.find((x) => x.key === b.type && x.key !== 'heading');
   return r || rowById('text');
 }
@@ -300,7 +304,7 @@ function lisIndexes(seq) {
 }
 
 module.exports = {
-  BLOCK_TYPES, VERSION_ROWS, MENU_ROWS, MENU_KEYS, TYPE_KEYS, RECENT_MAX, CALLOUT_ICON, SUBPAGE_ROW, DBVIEW_ROW,
+  BLOCK_TYPES, VERSION_ROWS, MENU_ROWS, MENU_KEYS, TYPE_KEYS, RECENT_MAX, CALLOUT_ICON, SUBPAGE_ROW, DBVIEW_ROW, IMAGE_ROW,
   typeOf, isTyped, headingLevel, safeOffset, splitText, splitRich, joinRich,
   shortcutFor, slashQuery, slashFilter, SLASH_CLOSE_AT, slashMiss, recentAdd, recentCheck,
   nextTypeOnEnter, backspaceAtStart, numberLabels, keyAction, blocksMarkdown, patchPlan,

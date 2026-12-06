@@ -14,7 +14,17 @@ const V = require('./db/validate');
 const HEAD = '■ ';                                // 0.11.0 の雛形の見出しの頭（memoPreset と同じ）
 const MEMO_ID_RE = /^m[A-Za-z0-9_-]{0,63}$/;      // 行の ID（validate の ID の形で、頭が m）
 // 行が持てる欄（ほかは断る。出典・担当・期限・印（cites・assignee・due・aiHeading・mark・citeSkip）と開け閉め open（R44）も入らない）
-const ROW_KEYS = Object.freeze(['id', 'type', 'level', 'toggle', 'text', 'rich', 'checked', 'icon', 'color', 'citeState', 'children']);
+const ROW_KEYS = Object.freeze(['id', 'type', 'level', 'toggle', 'text', 'rich', 'checked', 'icon', 'color', 'citeState', 'children', 'media', 'w', 'h', 'width']);
+// 0.20.0 IM-1（計画 docs/plans/2026-12-02-200.md の決めたこと 1・7）: 画像の行 { id, type: 'image', text: '', media, w, h, width? }。
+// media は data/media/ の名前（中身の SHA-256 の 64 桁の小文字の16進と .png か .jpg）・w と h は元の画素・width は表示の幅（48 以上 w 以下。無ければ元の幅）。
+// 画像の行だけが media・w・h・width を持ち、字・飾り・段・印・色・子を持たない（区切り線と同じく、字の型を変える・つなぐ・色の命令は断る: F311）
+const IMAGE = blockEdit.IMAGE_ROW.key;
+const IMAGE_KEYS = Object.freeze(['media', 'w', 'h', 'width']);
+const MEDIA_RE = /^[0-9a-f]{64}\.(png|jpg)$/;
+const MEDIA_DIM_MAX = 8000;      // 縦横の画素の上限（決めたこと 3。取り込みの上限と同じ）
+const IMAGE_WIDTH_MIN = 48;      // 表示の幅の下限（つまみで細くしすぎない）
+const isMediaName = (v) => typeof v === 'string' && MEDIA_RE.test(v);
+const isMediaDim = (v) => Number.isSafeInteger(v) && v >= 1 && v <= MEDIA_DIM_MAX;
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v) &&
   (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
@@ -44,12 +54,13 @@ function lineRow(line, id) {
 function memoPlain(doc) {
   const list = Array.isArray(doc) ? doc : [];
   const nums = BT.numberLabelsTree(list);
+  const imgs = imageNumbers(list);
   const lines = [];
   const go = (rows, depth) => {
     for (const b of Array.isArray(rows) ? rows : []) {
       if (!isObj(b)) continue;
       const pad = '  '.repeat(depth);
-      lines.push(pad + plainLine(b, nums).replace(/\n/g, `\n${pad}`));
+      lines.push(pad + plainLine(b, nums, imgs).replace(/\n/g, `\n${pad}`));
       go(b.children, depth + 1);
     }
   };
@@ -58,7 +69,20 @@ function memoPlain(doc) {
   // 終わりの改行は、付けると 10 万字（LIMITS.text）を越えるときは付けない（MB-1 直し・R162: 10 万字ちょうどの今のメモを行にしても直せ、memo は今の上限の内）
   return s && s.length < V.LIMITS.text ? `${s}\n` : s;
 }
-function plainLine(b, nums) {
+// 0.20.0 IM-1（決めたこと 7）: 画像の行の番号（メモの中の画像の順。子の中の画像も数える）→ Map（行 → 番号）
+function imageNumbers(list) {
+  const out = new Map();
+  for (const b of BT.flattenBlocks(list)) if (b.type === IMAGE) out.set(b, out.size + 1);
+  return out;
+}
+// 0.20.0 IM-1（決めたこと 7）: 検索の折りたたみに使う字（画像の行を外した平文。使う人が打った「［画像 1］」の字は残る）
+function memoSearchText(doc) {
+  const strip = (rows) => (Array.isArray(rows) ? rows : []).filter((b) => !(isObj(b) && b.type === IMAGE))
+    .map((b) => (isObj(b) && Array.isArray(b.children) ? { ...b, children: strip(b.children) } : b));
+  return memoPlain(strip(doc));
+}
+function plainLine(b, nums, imgs) {
+  if (b.type === IMAGE) return `［画像 ${imgs.get(b) || 1}］`;
   const t = Array.isArray(b.rich) ? RT.plainOf(b.rich) : String(b.text ?? '');
   if (b.type === 'heading') return `■ ${t}`;
   if (b.type === 'bullet' || b.type === 'toggle') return `- ${t}`;
@@ -88,6 +112,8 @@ function checkRow(b, st) {
   for (const k of Object.keys(b)) if (!ROW_KEYS.includes(k)) throw bad('row key');
   if (typeof b.id !== 'string' || !MEMO_ID_RE.test(b.id) || st.ids.has(b.id)) throw bad('row id');
   st.ids.add(b.id);
+  if (b.type === IMAGE) return imageRow(b);
+  for (const k of IMAGE_KEYS) if (b[k] !== undefined) throw bad('row key');   // 画像の行でない行は画像の欄を持たない（F311）
   if (!blockEdit.TYPE_KEYS.includes(b.type)) throw bad('row type');
   const out = { id: b.id, type: b.type };
   if (b.level !== undefined) {
@@ -122,6 +148,21 @@ function checkRow(b, st) {
     const kids = b.children.map((c) => checkRow(c, st));
     if (kids.length && !BT.kidsCan(out)) throw bad('row children');
     if (kids.length) out.children = kids;
+  }
+  return out;
+}
+
+// 0.20.0 IM-1: 画像の行の照らし（字・飾り・段・印・色・子を持たない。名前の形と大きさ）→ 整えた行
+function imageRow(b) {
+  for (const k of ['level', 'toggle', 'rich', 'checked', 'icon', 'color']) if (b[k] !== undefined) throw bad('row image');
+  if (b.text !== undefined && b.text !== '') throw bad('row image');
+  if (b.children !== undefined && !(Array.isArray(b.children) && b.children.length === 0)) throw bad('row children');
+  if (!isMediaName(b.media) || !isMediaDim(b.w) || !isMediaDim(b.h)) throw bad('row image');
+  if (b.citeState !== undefined && b.citeState !== 'manual') throw bad('row citeState');
+  const out = { id: b.id, type: IMAGE, text: '', media: b.media, w: b.w, h: b.h, citeState: 'manual' };
+  if (b.width !== undefined) {
+    if (!Number.isSafeInteger(b.width) || b.width < IMAGE_WIDTH_MIN || b.width > b.w) throw bad('row width');
+    out.width = b.width;
   }
   return out;
 }
@@ -213,6 +254,7 @@ function pasteInto(d, a, nid) {
   const l = BT.locate(d, a.blockId);
   if (!l) return null;
   const b = l.b;
+  if (b.type === IMAGE) throw bad('image');   // 0.20.0 IM-1（F311）: 画像の行へは貼らない（画面は画像の行を選んだ形で貼る）
   const text = RT.plainOf(a.rich);
   if (!splitAtOk(text, a.at)) throw bad('at');
   if (a.inside === true && (!BT.kidsCan(b) || (a.at === 0 && text !== ''))) throw bad('inside');
@@ -369,6 +411,7 @@ const CMDS = Object.freeze(Object.assign(Object.create(null), {
       }
       const b = l.b;
       const prev = pl.b;
+      if (b.type === IMAGE || prev.type === IMAGE) throw bad('image');   // 0.20.0 IM-1（F311）: 画像の行とはつながない（画面は次の行の頭の Backspace で画像の行を選ぶ）
       if (a.rich !== undefined && RT.plainOf(a.rich) !== a.text) throw bad('rich');
       if (a.rich !== undefined) putRich(b, a.rich);
       if (prev.type === 'divider') { pl.list.splice(pl.index, 1); b.text = a.text; return { blockId: a.blockId, at: 0 }; }
@@ -463,6 +506,35 @@ const CMDS = Object.freeze(Object.assign(Object.create(null), {
       for (const b of rows) turnRow(BT.locate(d, b.id), a);
       return null;
     } },
+  // 0.20.0 IM-1（決めたこと 4）: 画像の行を足す。afterId の行の下（'' は頭・無ければ末）に新しい ID で足すか、replaceId の空の段落の行（子も無い）を
+  // 同じ ID のまま画像の行に置き換える（実機の確かめ OB6-1a・OB6-1b）→ { blockId: 画像の行 }
+  'image.insert': { args: { afterId: 'idOrEmpty?', replaceId: 'id?', media: 'mediaName', w: 'mediaDim', h: 'mediaDim' },
+    run: (d, a, nid) => {
+      const row = { id: '', type: IMAGE, text: '', media: a.media, w: a.w, h: a.h, citeState: 'manual' };
+      if (a.replaceId !== undefined) {
+        if (a.afterId !== undefined) throw bad('replaceId');
+        const l = BT.locate(d, a.replaceId);
+        if (!l || l.b.type !== 'paragraph' || String(l.b.text || '') !== '' || (Array.isArray(l.b.children) && l.b.children.length)) throw bad('replaceId');
+        row.id = l.b.id;
+        l.list.splice(l.index, 1, row);
+        return { blockId: row.id };
+      }
+      row.id = nid();
+      if (a.afterId === undefined) { d.push(row); return { blockId: row.id }; }
+      const s = BT.spotOf(d, a.afterId);
+      if (!s) throw bad('afterId');
+      s.list.splice(s.index, 0, row);
+      return { blockId: row.id };
+    } },
+  // 0.20.0 IM-1（決めたこと 6）: 画像の行の表示の幅（つまみを離したときに1回）。画像の行でなければ断る。範囲（48 以上 w 以下）は照らしが見る
+  'image.width': { args: { blockId: 'id', width: 'mediaDim' },
+    run: (d, a) => {
+      const l = BT.locate(d, a.blockId);
+      if (!l) return null;
+      if (l.b.type !== IMAGE) throw bad('image');
+      l.b.width = a.width;
+      return null;
+    } },
 }));
 const MEMO_COMMANDS = Object.freeze(Object.keys(CMDS));
 
@@ -481,4 +553,4 @@ function memoEdit(doc, cmd, args, { next } = {}) {
   return { doc: validateMemoDoc(d), focus, next: ids.next() };
 }
 
-module.exports = { MEMO_COMMANDS, memoFromText, memoPlain, memoEdit, validateMemoDoc };
+module.exports = { MEMO_COMMANDS, memoFromText, memoPlain, memoEdit, validateMemoDoc, memoSearchText, isMediaName, MEDIA_DIM_MAX };

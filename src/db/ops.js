@@ -53,7 +53,14 @@ function rowFold(text, attrs, cols) {
 }
 function foldOfRow(type, text, attrs, cols) {
   if (type === 'row') return rowFold(text, attrs, cols);
-  return type === 'page' ? pageFold(text, isObj(attrs) ? attrs.memo : '') : textFold(text);
+  return type === 'page' ? pageFold(text, memoFoldText(attrs)) : textFold(text);
+}
+// 0.20.0 IM-1（計画 docs/plans/2026-12-02-200.md の決めたこと 7・F296）: ページのメモの検索の字。memoDoc があれば画像の行を外して作り
+// （「画像」で探すと画像の入ったメモが全部当たるのを避ける。使う人が打った「［画像 1］」の字は残る）、無ければ今どおり memo
+function memoFoldText(attrs) {
+  if (!isObj(attrs)) return '';
+  if (Array.isArray(attrs.memoDoc) && require('../blockTree').flattenBlocks(attrs.memoDoc).some((b) => b.type === 'image')) return require('../memoDoc').memoSearchText(attrs.memoDoc);
+  return attrs.memo;
 }
 
 // ---------------------------------------------------------------- ページ・ブロック・発言 → 行

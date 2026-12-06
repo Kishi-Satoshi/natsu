@@ -1522,7 +1522,10 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.18.2 TD-2（計画 docs/plans/2026-11-28-182.md の決めたこと 5・AQ182-5・「取り直す画面（RETAKE）」）で意図して変えた: 初めて「タスク管理」を作った［タスクにする］の知らせの字
   // （<script> の中の TASK_MADE と知らせの分け）。撮る画面は［タスクにする］を押さないので変わらない見込み（R3。CI の shots の比べで確かめる）。RETAKE に足さない。
   // 値を今の app.html に合わせた（前の値は fd39f12d…）
-  assert.strictEqual(sha, '83c4bff35607bcc0fa61e4d4f3715b35db03a6d7362d1ef93c8a27a0f742da33',
+  // 0.20.0 IM-1（計画 docs/plans/2026-12-02-200.md の決めたこと 1・7）で意図して変えた: <script> の中だけ（memoDoc の写しに画像の行・型の表の写しに
+  // mediaName と mediaDim・kidsCanView が画像の行に子を持たせない）。画像の行を描く所はまだ無く（IM-3）、撮る画面は変わらない見込み（CI の shots の比べで確かめる）。
+  // RETAKE に足さない。値を今の app.html に合わせた（前の値は 83c4bff3…）
+  assert.strictEqual(sha, 'd768e0642796bc47a4b7b01c58f159ed45f744eaa8a0f3ba440444ddc50b20b7',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 
