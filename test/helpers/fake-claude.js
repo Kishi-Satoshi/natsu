@@ -87,13 +87,29 @@ if (args[0] === 'auth' && args[1] === 'status') {
     const text = stdin.toString('utf8');
     const expect = env.FAKE_CLAUDE_EXPECT || '';
     const expectAsk = env.FAKE_CLAUDE_EXPECT_ASK || '';
-    note({ kind: 'p', args, cwd: process.cwd(), envKeys, stdinBytes: stdin.length,
+    if (!args.includes('--input-format')) note({ kind: 'p', args, cwd: process.cwd(), envKeys, stdinBytes: stdin.length,   // 0.20.0 IM-5: 画像の形は下の stream の記録だけ
       stdinHasTranscript: !!expect && text.includes(expect), stdinHasAsk: !!expectAsk && text.includes(expectAsk),
       // 0.11.0 M-2: 書式の見出しの行だけ（## と ###。文字起こしとメモの中身は書かない）
       stdinHeads: text.split('\n').filter((l) => /^#{2,3} /.test(l)),
       // 0.12.0 SP-4: FAKE_CLAUDE_STDIN=1 のときだけ標準入力の全文（札とタイムラインの順を見る場面）
       ...(env.FAKE_CLAUDE_STDIN === '1' ? { stdinText: text } : {}) });
     if (mode === 'badflag') { finish({ errText: "error: unknown option '--safe-mode'\n", code: 1 }); return; }   // 古い版のまね
+    // 0.20.0 IM-5: 画像の形（--input-format stream-json）。1行の利用者の言葉を読み、字の塊・画像の塊の並びを記録に書く（base64 は長さだけ）。
+    // 答えは本物と同じく system・assistant・result の行のあとに rate_limit_event の行（最後の行は result でない）。
+    // FAKE_CLAUDE_IMAGE_MODE: imgfail（画像を読めない誤りの result）・imglimit（上限）・badflag（古い版: --input-format を知らない）・garbage（result の行が無い）
+    if (args.includes('--input-format')) {
+      let msg = null;
+      try { msg = JSON.parse(text.trim()); } catch (_) { msg = null; }
+      const content = msg && msg.message && Array.isArray(msg.message.content) ? msg.message.content : [];
+      note({ kind: 'stream', args, lines: text.split('\n').filter(Boolean).length, blocks: content.map((b) => (b.type === 'image' ? { type: 'image', mediaType: b.source && b.source.media_type, dataLen: String((b.source && b.source.data) || '').length } : { type: b.type, text: env.FAKE_CLAUDE_STDIN === '1' ? b.text : String(b.text || '').slice(0, 40) })) });
+      const im = env.FAKE_CLAUDE_IMAGE_MODE || '';
+      if (im === 'badflag') { finish({ errText: "error: unknown option '--input-format'\n", code: 1 }); return; }
+      if (im === 'garbage') { finish({ out: `${JSON.stringify({ type: 'system', subtype: 'init' })}\n`, code: 0 }); return; }
+      const res = im === 'imgfail' ? result(true, 'API Error: 400 Could not process image') : im === 'imglimit' ? result(true, "You've hit your session limit · resets 3:45pm") : result(false, `${MD}\n（画像 ${content.filter((b) => b.type === 'image').length} 枚を見た）`);
+      const out = [JSON.stringify({ type: 'system', subtype: 'init' }), JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'x' }] } }), res, JSON.stringify({ type: 'rate_limit_event', is_error: false })].join('\n');
+      finish({ out: `${out}\n`, code: im === 'imgfail' || im === 'imglimit' ? 1 : 0 });
+      return;
+    }
     if (mode === 'slow') { setTimeout(() => finish(ok()), Number(env.FAKE_CLAUDE_DELAY || 0)); return; }
     finish((ANSWERS[mode] || ok)());
   });

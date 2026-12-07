@@ -980,7 +980,8 @@ test('#18 テンプレートの写しを落とす結線（minutes.dropTemplateEc
   assert.strictEqual((run.match(/buildTemplate\(/g) || []).length, 1, 'doRunSummary の中で書式を1回だけ作っていない');
   assert.strictEqual((code(main).match(/buildTemplate\(/g) || []).length, 1, 'doRunSummary のほかで書式を作っている');
   // 0.12.0 SP-4（決めたこと 143・R27）で意図して直した: Claude Code へは札を付けた文（labeled。札が1つも無い会議は plain と同じ文）を同じ書式で渡す
-  assert.ok(run.includes('summarizeWithClaude(labeled, page.memo, template)'), 'Claude Code に同じ書式を渡していない');
+  // 0.20.0 IM-5（計画 docs/plans/2026-12-02-200.md の「意図して変えるテスト」）で意図して直した: メモの画像を選ぶためにメモの行（page.memoDoc）も渡す
+  assert.ok(run.includes('summarizeWithClaude(labeled, page.memo, template, page.memoDoc)'), 'Claude Code に同じ書式を渡していない');
   const sw = fnBody(code(main), 'async function summarizeWithClaude', '\n}');
   assert.ok(sw.includes('lib.buildClaudeInput({ memoText, plain, template })'), 'Claude Code に渡す文が受けた書式を使っていない');
   assert.ok(!/minutesTemplate|OUTPUT_RULE/.test(code(main)), 'main.js に前の書式の関数が残っている');

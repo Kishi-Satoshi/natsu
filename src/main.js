@@ -2934,7 +2934,19 @@ function claudeRunDir() {
 // doRunSummary の catch が要約の欄に書く（手元の llama へは行かない: D1）。engine.log には符号だけを書く（本文・利用者の環境は書かない）。
 // 進み具合の文（「Claude Code で議事録を作成中…」）は doRunSummary が出す（claude -p は1回で返し、途中の段が無い）。
 // 投げる誤りには符号（claudeCode）を添える（doRunSummary が、待てば直る混み合いなら要約待ちに戻す: 0.10.0 LS-2・決めたこと 105）
-async function summarizeWithClaude(plain, memo, template) {
+// 0.20.0 IM-5（計画 docs/plans/2026-12-02-200.md の決めたこと 8・AQ200-12）: 要約に渡すメモの画像は 10 枚まで。読むのは Claude に渡す写し（.ai）だけで、ファイルが無い画像は
+// その組を飛ばす（番号は印と同じまま: F302）。記録には枚数だけを書く
+const SUMMARY_IMAGES_MAX = 10;
+function summaryImagesFor(memoDocArg, memo) {
+  const out = []; let missing = 0;
+  for (const p of lib.summaryImages(memoDocArg, memo, { limit: MEMO_MAX, max: SUMMARY_IMAGES_MAX })) {
+    const a = media.readAi(mediaDirOf(), p.media);
+    if (!a.ok) { missing += 1; continue; }
+    out.push({ label: `［画像 ${p.n}］`, mimeType: a.mimeType, data: a.bytes.toString('base64') });
+  }
+  return { images: out, missing };
+}
+async function summarizeWithClaude(plain, memo, template, memoDocArg) {
   const failWith = (r) => {
     // 符号と、-p の返事の副型・状態の番号だけ（claudeCli.runWhy。返事の文と本文は書かない: 第1b回の続き Lane F-a）
     engineLog(`要約: Claude Code → ${claudeCli.runWhy(r)}`);
@@ -2950,7 +2962,9 @@ async function summarizeWithClaude(plain, memo, template) {
   if (!auth.ok) failWith(auth);
   const memoText = String(memo || '').trim().slice(0, MEMO_MAX);
   const input = lib.buildClaudeInput({ memoText, plain, template });
-  const r = await claudeCli.claudeSummarize({ cmd: found.cmd, spawn, cwd, input, systemPrompt: MINUTES_SYS });
+  const pics = summaryImagesFor(memoDocArg, memo);
+  const r = await claudeCli.claudeSummarize({ cmd: found.cmd, spawn, cwd, input, systemPrompt: MINUTES_SYS, images: pics.images });
+  if (r.images || pics.missing) engineLog(`要約: メモの画像 ${r.images ? r.images.sent : 0} 枚を渡した（無い ${pics.missing}・大きさで外した ${r.images ? r.images.dropped : 0}${r.images && r.images.retried ? `・画像を外して呼び直した（${r.images.retried}）` : ''}）`);
   if (!r.ok) failWith(r);
   engineLog('要約: Claude Code → ok');
   return { md: r.text, truncatedParts: [], finalTruncated: false };
@@ -5861,7 +5875,7 @@ async function doRunSummaryNow(pageId) {
   progress(`Claude Code で議事録を作成中…（${mtype.isSelectable(page.meetingType) ? `${mtype.getLabel(page.meetingType)}として` : '決まらなかったので会議の要点の型で'}要約します）`);
   try {
     // Claude Code が断った・失敗したら、理由を要約の欄に書いて終える（下の catch。手元の llama へは行かない: D1・D59）
-    const { md: answer, truncatedParts, finalTruncated } = await summarizeWithClaude(labeled, page.memo, template);
+    const { md: answer, truncatedParts, finalTruncated } = await summarizeWithClaude(labeled, page.memo, template, page.memoDoc);   // 0.20.0 IM-5: メモの画像
     // 0.18.0 CS-1（計画 docs/plans/2026-11-18-180.md の決めたこと 15・16）: 要約の作り方（採点の節を外す・出典の印を外す・写しを落とす・印・
     // 担当と期限の裏付け・出典・点）は summaryWrite.prepareSummary の1か所。Claude の書き戻し（DB の mcp.writeSummary）も同じ部品を通る。
     // 要約は数分かかる。その間に文字起こしが編集されているかもしれないので、出典は読み込み時の配列ではなく、いまディスクにある文字起こしに対して付ける

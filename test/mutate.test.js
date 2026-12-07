@@ -2099,6 +2099,8 @@ const IDS_200 = [
   // 0.20.0 Task IM-4（消す）
   'im-discard', 'im-in-use', 'im-trash-in-use', 'im-pending', 'im-prep-quit', 'im-pending-first', 'im-temp-sweep', 'im-discard-order', 'im-disk-draft', 'im-unprepare',
   'im-confirm-live',
+  // 0.20.0 Task IM-5（要約）
+  'im-sum-same', 'im-sum-cap', 'im-sum-max', 'im-sum-bytes', 'im-sum-ai', 'im-sum-guards', 'im-sum-result', 'im-sum-retry', 'im-sum-rows', 'im-sum-label', 'im-sum-missing',
   // 0.20.0 Task IM-6（MCP）
   'im-mcp-block', 'im-mcp-notice', 'im-mcp-name', 'im-mcp-memo-hint', 'im-mcp-ai-only', 'im-mcp-switch',
 ];

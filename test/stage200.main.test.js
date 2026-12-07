@@ -430,3 +430,147 @@ test('IM-4「取り消すと消える」（F292）・「録音前」（F293）�
   assert.ok(boot.indexOf('recoverDraftIfAny()') < boot.indexOf('mediaPending().list()'), '下書きの復旧より先に片付ける（復旧するページの画像を消す）');
   assert.ok(m.includes("const mediaOpts = () => ({ dir: mediaDirOf(), nativeImage, note: (name) => mediaPending().add([name]) });"), '取り込みが控えに書かない');
 });
+
+// ---------------- 0.20.0 IM-5（計画 docs/plans/2026-12-02-200.md の決めたこと 8・AQ200-12・F294・F308）: 要約に画像を渡す
+const K = require('../src/claude-cli');
+const { spawn: spawnReal } = require('node:child_process');
+const FAKE_CLAUDE = path.join(__dirname, 'helpers', 'fake-claude.js');
+function fakeClaude(extra = {}) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-im5-'));
+  const log = path.join(d, 'claude.log');
+  const cwd = path.join(d, 'claude-run'); fs.mkdirSync(cwd);
+  const env = { ...process.env, FAKE_CLAUDE_MODE: 'ok', FAKE_CLAUDE_LOG: log, ...extra };
+  const lines = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  return { cmd: process.execPath, preArgs: [FAKE_CLAUDE], spawn: spawnReal, env, cwd, lines, done: () => fs.rmSync(d, { recursive: true, force: true }) };
+}
+const SUM_INPUT = '【会議の文字起こし】\n本日の議題は進捗の確認です。\n\n上記から、次の構成のMarkdown議事録を作成してください。';
+const pic = (n, size = 30) => ({ label: `［画像 ${n}］`, mimeType: 'image/png', data: Buffer.alloc(size, n).toString('base64') });
+const GUARDS = ['--no-session-persistence', '--safe-mode', '--system-prompt', '--tools', '--disallowedTools', '--strict-mcp-config', '--permission-mode', '--disable-slash-commands', '--max-turns', '--model'];
+
+test('IM-5「今までと同じ」（F294）: 画像が無い要約は、引数も標準入力も 0.19.0 と同じ（stream-json にしない・答えに images を付けない）', { timeout: 20000 }, async () => {
+  for (const images of [undefined, [], [{ label: 'x', mimeType: 'image/gif', data: 'AA==' }]]) {
+    const f = fakeClaude();
+    try {
+      const r = await K.claudeSummarize({ ...f, input: SUM_INPUT, systemPrompt: 'S', images });
+      assert.strictEqual(r.ok, true);
+      assert.ok(!('images' in r), JSON.stringify(Object.keys(r)));
+      const p = f.lines().find((l) => l.kind === 'p');
+      assert.deepStrictEqual(p.args, K.summaryArgs('S'));
+      assert.strictEqual(p.stdinBytes, Buffer.byteLength(SUM_INPUT));
+      assert.ok(!f.lines().some((l) => l.kind === 'stream'), '画像が無いのに stream-json で呼んだ');
+    } finally { f.done(); }
+  }
+});
+
+test('IM-5「番号の字」（F294・F302）: 画像のある要約は1行の利用者の言葉で、字の塊（指示・画像の案内・今の入力）の後に「［画像 n］」の字の塊と画像の塊を組にして渡す', { timeout: 20000 }, async () => {
+  const f = fakeClaude({ FAKE_CLAUDE_STDIN: '1' });
+  try {
+    const r = await K.claudeSummarize({ ...f, input: SUM_INPUT, systemPrompt: 'S', images: [pic(1), pic(3)] });
+    assert.deepStrictEqual([r.ok, r.images], [true, { sent: 2, dropped: 0 }]);
+    assert.match(r.text, /画像 2 枚を見た/);
+    const s = f.lines().find((l) => l.kind === 'stream');
+    assert.deepStrictEqual(s.args, K.imageSummaryArgs('S'));
+    assert.strictEqual(s.lines, 1, '1行でない');
+    assert.deepStrictEqual(s.blocks.map((b) => (b.type === 'image' ? `image:${b.mediaType}` : b.text.startsWith(K.ASK) ? 'lead' : b.text)), ['lead', '［画像 1］', 'image:image/png', '［画像 3］', 'image:image/png']);
+    assert.strictEqual(s.blocks[0].text, `${K.ASK}\n\n${K.IMAGE_LEAD}\n\n${SUM_INPUT}`);
+    assert.strictEqual(s.blocks[2].dataLen, pic(1).data.length);
+    assert.ok(!f.lines().some((l) => l.kind === 'p'), '画像の形で成ったのに呼び直した');
+  } finally { f.done(); }
+});
+
+test('IM-5「守りの引数」（F308）: 画像の要約の引数にも守りの引数が全部あり、指示（ASK）は引数に無く、答えに入力を返させない', () => {
+  const a = K.imageSummaryArgs('S');
+  const b = K.summaryArgs('S');
+  for (const g of GUARDS) assert.ok(a.includes(g), `${g} が無い`);
+  for (const g of GUARDS.filter((x) => !['--tools'].includes(x))) assert.strictEqual(a[a.indexOf(g) + 1], b[b.indexOf(g) + 1], g);
+  assert.strictEqual(a[a.indexOf('--tools') + 1], '');
+  assert.ok(!a.includes(K.ASK) && !a.includes('--replay-user-messages') && a.includes('--verbose'));
+  assert.deepStrictEqual([a[a.indexOf('--input-format') + 1], a[a.indexOf('--output-format') + 1], a[0]], ['stream-json', 'stream-json', '-p']);
+});
+
+test('IM-5「result の行だけ」（F308）: 答えは最後の "type":"result" の行だけを読む（後ろにほかの型の行があっても）', { timeout: 20000 }, async () => {
+  const out = ['{"type":"system"}', '{"type":"result","is_error":false,"result":"本文"}', '{"type":"rate_limit_event","is_error":false}', 'not json'].join('\n');
+  assert.deepStrictEqual(K.resultLineOf(out), { type: 'result', is_error: false, result: '本文' });
+  assert.strictEqual(K.resultLineOf('{"type":"assistant","result":"x"}\n'), null);
+  const f = fakeClaude();
+  try {
+    const r = await K.claudeSummarize({ ...f, input: SUM_INPUT, systemPrompt: 'S', images: [pic(1)] });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.strictEqual(f.lines().filter((l) => l.kind === 'p').length, 0, 'result の行を読めずに呼び直した');
+  } finally { f.done(); }
+});
+
+test('IM-5「画像を外して呼び直す」（F308）: 画像の要約が Claude Code の失敗・古い版・答えが読めないで終わると、画像を外して1回だけ呼び直して成る。上限では呼び直さない', { timeout: 30000 }, async () => {
+  for (const [mode, why] of [['imgfail', 'failed'], ['badflag', 'old-version'], ['garbage', 'bad-reply']]) {
+    const f = fakeClaude({ FAKE_CLAUDE_IMAGE_MODE: mode });
+    try {
+      const r = await K.claudeSummarize({ ...f, input: SUM_INPUT, systemPrompt: 'S', images: [pic(1), pic(2)] });
+      assert.deepStrictEqual([r.ok, r.images], [true, { sent: 0, dropped: 2, retried: why }], mode);
+      assert.deepStrictEqual(f.lines().map((l) => l.kind), ['stream', 'p'], mode);
+      assert.deepStrictEqual(f.lines()[1].args, K.summaryArgs('S'), `${mode}: 呼び直しが 0.19.0 の形でない`);
+    } finally { f.done(); }
+  }
+  const f = fakeClaude({ FAKE_CLAUDE_IMAGE_MODE: 'imglimit' });
+  try {
+    const r = await K.claudeSummarize({ ...f, input: SUM_INPUT, systemPrompt: 'S', images: [pic(1)] });
+    assert.deepStrictEqual([r.ok, r.code], [false, 'limit']);
+    assert.deepStrictEqual(f.lines().map((l) => l.kind), ['stream'], '上限なのに呼び直した');
+  } finally { f.done(); }
+});
+
+test('IM-5「外して成る」（F294）: 送る1行が STDIN_MAX − 256 KB を超える分は後ろの画像から外し、要約は成る', { timeout: 30000 }, async () => {
+  assert.strictEqual(K.STDIN_ROOM, 256 * 1024);
+  const small = K.fitImages('x', [pic(1), pic(2), pic(3)], 2000);
+  assert.deepStrictEqual([small.sent, small.dropped], [3, 0]);
+  const cut = K.fitImages('x', [pic(1, 300), pic(2, 300), pic(3, 300)], Buffer.byteLength(K.imageInputLine('x', [pic(1, 300)])) + 10);
+  assert.deepStrictEqual([cut.sent, cut.dropped], [1, 2]);
+  const f = fakeClaude();
+  try {
+    const huge = { label: '［画像 2］', mimeType: 'image/png', data: 'A'.repeat(K.STDIN_MAX - K.STDIN_ROOM) };
+    const r = await K.claudeSummarize({ ...f, input: SUM_INPUT, systemPrompt: 'S', images: [pic(1), huge] });
+    assert.deepStrictEqual([r.ok, r.images], [true, { sent: 1, dropped: 1 }]);
+  } finally { f.done(); }
+});
+
+test('IM-5「ヒントの中だけ」「10 枚まで」「行の位置で数える」: 要約に渡すのはメモのヒント（頭 1,500 字）に印の行がまるごと入る画像だけ・10 枚まで・行の位置で数える', () => {
+  const MDc = require('../src/memoDoc');
+  const pimg = (id, m) => ({ id, type: 'image', text: '', media: m, w: 10, h: 10, citeState: 'manual' });
+  const par = (id, text) => ({ id, type: 'paragraph', text, citeState: 'manual' });
+  const n1 = `${'1'.repeat(64)}.png`; const n2 = `${'2'.repeat(64)}.png`; const n3 = `${'3'.repeat(64)}.jpg`;
+  // 1,500 字の手前の画像だけ（境目の行は印の行の終わりで見る）
+  const doc = [par('m1', '前'), pimg('m2', n1), par('m3', 'あ'.repeat(1490)), pimg('m4', n2), par('m5', 'い'.repeat(100)), pimg('m6', n3)];
+  const memo = MDc.memoPlain(doc);
+  assert.deepStrictEqual(lib.summaryImages(doc, memo, { limit: 1500 }), [{ n: 1, media: n1 }]);
+  assert.deepStrictEqual(lib.summaryImages(doc, memo, { limit: 1600 }).map((x) => x.n), [1, 2]);
+  // 印の行がちょうど入る・1字はみ出る
+  const end2 = MDc.memoPlain(doc.slice(0, 4)).replace(/\n$/, '').length;
+  assert.deepStrictEqual(lib.summaryImages(doc, memo, { limit: end2 }).map((x) => x.n), [1, 2]);
+  assert.deepStrictEqual(lib.summaryImages(doc, memo, { limit: end2 - 1 }).map((x) => x.n), [1]);
+  // 頭の空白は trim の分だけ詰める（main は memo.trim() の頭 1,500 字をヒントにする）
+  const sp = [par('m0', ''), par('m1', '前'), pimg('m2', n1)];
+  assert.deepStrictEqual(lib.summaryImages(sp, MDc.memoPlain(sp), { limit: '前\n［画像 1］'.length }).map((x) => x.n), [1]);
+  // 10 枚まで
+  const many = Array.from({ length: 12 }, (_, i) => pimg(`m${i + 1}`, `${String(i % 10).repeat(64)}.png`));
+  assert.deepStrictEqual(lib.summaryImages(many, MDc.memoPlain(many), { limit: 1500 }).map((x) => x.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  // 使う人が頭に打った「［画像 2］」の字には当たらない（行の位置で数える）
+  const typed = [par('m1', '［画像 2］を見る'), pimg('m2', n1), par('m3', 'う'.repeat(1500)), pimg('m4', n2)];
+  assert.deepStrictEqual(lib.summaryImages(typed, MDc.memoPlain(typed), { limit: 1500 }).map((x) => x.n), [1], '打った字で2番目の画像を入れた');
+  // 平文が食い違えば渡さない・画像が無ければ空
+  assert.deepStrictEqual(lib.summaryImages(doc, `${memo}直した`, { limit: 1500 }), []);
+  assert.deepStrictEqual(lib.summaryImages([par('m1', 'x')], 'x\n', { limit: 1500 }), []);
+  assert.deepStrictEqual(lib.summaryImages(null, '', { limit: 1500 }), []);
+});
+
+test('IM-5「写しを送る」「無い画像は飛ばす」（F302）: main は .ai の写しだけを読み、ファイルが無い画像はその組を飛ばす（番号は印と同じ）。記録は枚数だけ', () => {
+  const m = mainSrc();
+  const fn = m.slice(m.indexOf('function summaryImagesFor('), m.indexOf('\n}\n', m.indexOf('function summaryImagesFor(')));
+  assert.ok(fn.includes('lib.summaryImages(memoDocArg, memo, { limit: MEMO_MAX, max: SUMMARY_IMAGES_MAX })'));
+  assert.ok(fn.includes('const a = media.readAi(mediaDirOf(), p.media);'), '写しでなく原本を読む');
+  assert.ok(fn.includes('if (!a.ok) { missing += 1; continue; }'), '無い画像で要約を失敗にする');
+  assert.ok(fn.includes('label: `［画像 ${p.n}］`'), '番号を印と同じにしていない');
+  assert.ok(/const SUMMARY_IMAGES_MAX = 10;/.test(m));
+  const sum = m.slice(m.indexOf('async function summarizeWithClaude('), m.indexOf('\n}\n', m.indexOf('async function summarizeWithClaude(')));
+  assert.ok(sum.includes('images: pics.images'), '画像を Claude Code に渡していない');
+  assert.ok(m.includes('await summarizeWithClaude(labeled, page.memo, template, page.memoDoc);'));
+  assert.ok(!/engineLog\([^)]*(\.data|bytes)/.test(sum), '記録に画像の中身を書いた');
+});

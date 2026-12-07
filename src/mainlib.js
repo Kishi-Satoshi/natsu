@@ -1416,6 +1416,46 @@ function mergeSummaryType(saved, used) {
 // 同じことは stage1c.lib.test.js が main.js の文字から確かめる
 // 0.11.0 M-2（決めたこと 16。持ち主の試作の「メモ・文字起こし・要約の3つの入れ物」）: メモと文字起こしの行の頭の「【」の前に全角の空白を入れる
 // （memoTypes.fenceLines）。議事録の文に「【会議の文字起こし】」や構成の指示を書かれても、頼みの文の境を偽れない
+// 0.20.0 IM-5（計画 docs/plans/2026-12-02-200.md の決めたこと 8・AQ200-12・F294）: 要約に渡すメモの画像。メモのヒント（平文の trim の頭 limit 字）に
+// 印の行（「［画像 n］」）がまるごと入る画像だけを、memoDoc の行の位置で数えて選ぶ（字の検索で探さない: 使う人が打った「［画像 1］」に当たらない）。max 枚まで。
+// 平文が memoDoc から作った物と食い違えば（前の版で字だけを直したなど）渡さない → [{ n, media }]（n は印の番号）
+function summaryImages(doc, memo, { limit, max = 10 } = {}) {
+  if (!Array.isArray(doc)) return [];
+  const MD = require('./memoDoc');
+  const BT = require('./blockTree');
+  const full = MD.memoPlain(doc);
+  if (full !== String(memo || '')) return [];
+  const lead = full.length - full.trimStart().length;
+  const out = [];
+  let n = 0;
+  for (const b of BT.flattenBlocks(doc)) {
+    if (!b || b.type !== 'image') continue;
+    n += 1;
+    if (out.length >= max) break;
+    const end = MD.memoPlain(cutAfterRow(doc, b.id)).replace(/\n$/, '').length - lead;   // その画像の行の終わりの位置（行の順で数える）
+    if (end > limit) break;
+    out.push({ n, media: b.media });
+  }
+  return out;
+}
+// 行の順（子の中も）でその行までを残した写し（その行の子は外す）
+function cutAfterRow(doc, id) {
+  let done = false;
+  const go = (rows) => {
+    const out = [];
+    for (const b of rows) {
+      if (done) break;
+      const c = { ...b };
+      delete c.children;
+      out.push(c);
+      if (b.id === id) { done = true; break; }
+      if (Array.isArray(b.children) && b.children.length) { const kids = go(b.children); if (kids.length) c.children = kids; }
+    }
+    return out;
+  };
+  return go(Array.isArray(doc) ? doc : []);
+}
+
 function buildClaudeInput({ memoText, plain, template }) {
   const memo = memoTypes.fenceLines(memoText);
   const memoBlock = memo ? `【会議メモ・アジェンダ（要約のヒント）】\n${memo}\n\n` : '';
@@ -2432,6 +2472,7 @@ function gpuLogLine(kind, info = {}) {
 }
 
 module.exports = {
+  summaryImages, cutAfterRow,   // 0.20.0 IM-5
   PROTOCOL, protocolPlan, linkFromArgv, linkRate,
   STATE_NAMES: SL.STATE_NAMES, BY_NAMES: SL.BY_NAMES, stateLogAdd: SL.stateLogAdd, cleanStateLog: SL.cleanStateLog, stateLogLine: SL.stateLogLine,
   meetingTitleAt,
