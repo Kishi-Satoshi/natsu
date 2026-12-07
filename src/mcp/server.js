@@ -82,7 +82,7 @@ function main({ tools: toolList = tools.TOOLS, call = null } = {}) {
     if (r && typeof r.then === 'function') return Promise.resolve(r).then(logged, () => logged(readErr()));
     return logged(r);
   };
-  const session = rpc.createSession({ version: pkg.version, tools: toolList, call: wrapped, prompts });
+  const session = rpc.createSession({ version: pkg.version, tools: toolList, call: wrapped, prompts, instructions: rpc.instructionsFor({ image: tools.MCP_IMAGE }) });   // 0.20.0 IM-6: 画像の道具の1文は MCP_IMAGE で
   errLine(`NaTsu MCP: 起動（NaTsu ${pkg.version}・MCP ${[...rpc.SUPPORTED, ...rpc.LEGACY].join(' / ')}）`);
 
   let buf = '';

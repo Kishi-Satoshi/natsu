@@ -2099,6 +2099,8 @@ const IDS_200 = [
   // 0.20.0 Task IM-4（消す）
   'im-discard', 'im-in-use', 'im-trash-in-use', 'im-pending', 'im-prep-quit', 'im-pending-first', 'im-temp-sweep', 'im-discard-order', 'im-disk-draft', 'im-unprepare',
   'im-confirm-live',
+  // 0.20.0 Task IM-6（MCP）
+  'im-mcp-block', 'im-mcp-notice', 'im-mcp-name', 'im-mcp-memo-hint', 'im-mcp-ai-only', 'im-mcp-switch',
 ];
 const ROW_200 = /^\| (im-[a-z0-9-]+) \|/gm;
 function planRows200() {

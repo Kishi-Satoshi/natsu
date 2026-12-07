@@ -12,6 +12,8 @@ const F = require('./format');
 const memoTypes = require('../memoTypes');
 // 0.13.1: 要約の木を平らにして箇所にする
 const BT = require('../blockTree');
+// 0.20.0 IM-6: 画像の行を外したメモの字（memoSearchText）
+const MD = require('../memoDoc');
 
 const PASSAGE_MAX = 600;
 const WINDOW_CHARS = 400;
@@ -126,6 +128,13 @@ const memoHeadOf = (line) => {
 };
 // メモの段落 → [{ kind: 'm', n, lines, text, heading? }]。型の見出しの行でも段落を区切り（見出しの段落どうしを続けない）、
 // その見出しの下の段落に見出しの名前（型の表の名前だけ）を持たせる。型の見出しの無いメモは今のまま
+// 0.20.0 IM-6（計画 docs/plans/2026-12-02-200.md の決めたこと 7・F296）: 箇所に分けるメモの字。画像の行があれば memoDoc から画像の行を外して作る
+// （「［画像 n］」の印に当たらない。使う人が打った「［画像 1］」の字は当たる）。画像の行が無ければ今どおり memo（今までの議事録の箇所を1字も変えない: F295）
+function memoTextOf(page) {
+  const doc = page && page.memoDoc;
+  if (Array.isArray(doc) && BT.flattenBlocks(doc).some((b) => b && b.type === 'image')) return MD.memoSearchText(doc);
+  return String((page && page.memo) || '');
+}
 function chunkMemo(memo) {
   const paras = String(memo || '').split(/\r?\n[ \t\u3000]*\r?\n/).map((p) => p.split(/\r?\n/).filter((l) => l.trim())).filter((ls) => ls.length);
   const secs = [];
@@ -311,7 +320,7 @@ function passageLines(p, order, terms) {
   return lines;
 }
 
-module.exports = {
+module.exports = { memoTextOf,
   PASSAGE_MAX, WINDOW_CHARS, WINDOW_MS, MEMO_MERGE, MAX_TERMS, K1, B, AVG_LEN, MARK_MAX, ANCHOR_RE,
   termsOf, splitTerms, termPlan, sortSegs, chunkSegments, chunkSummary, chunkMemo, idfOf, countIn, scorePassages, byRank, pick,
   anchorOf, parseAnchor, cutAround, markHits, passageLines,

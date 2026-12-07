@@ -569,7 +569,7 @@ test('CT-4・AQ39 (a): bad-filter の文（条件・並べ替え・ビュー。�
   } finally { m.done(); }
 });
 
-test('CT-4: 本物のプロセスの往復（mcp-server）: tools/list が 15・書く道具を扉の偽の受け口で呼べる・標準出力は JSON-RPC の行だけ（RF67）・要求の順に答える（書く道具を待つ間に来た読む道具の答えが前に出ない）・記録は道具の名前と符号だけ', { timeout: 30000 }, async () => {
+test('CT-4: 本物のプロセスの往復（mcp-server）: tools/list が 16（0.20.0 IM-6）・書く道具を扉の偽の受け口で呼べる・標準出力は JSON-RPC の行だけ（RF67）・要求の順に答える（書く道具を待つ間に来た読む道具の答えが前に出ない）・記録は道具の名前と符号だけ', { timeout: 30000 }, async () => {
   const m = mcpDb({ only: ['plain1'] });
   const hex = crypto.randomBytes(12).toString('hex');
   const sock = process.platform === 'win32' ? `\\\\.\\pipe\\natsu-${hex}` : path.join(os.tmpdir(), `natsu-${hex}.sock`);   // 扉の紙のパイプの形（決めたこと 8）
@@ -601,7 +601,7 @@ test('CT-4: 本物のプロセスの往復（mcp-server）: tools/list が 15・
       const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
       s.send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: meta } });
       const list = await s.next();
-      assert.strictEqual(list.result.tools.length, 15);
+      assert.strictEqual(list.result.tools.length, 16);   // 0.20.0 IM-6（計画 docs/plans/2026-12-02-200.md の「意図して変えるテスト」）で意図して直した: get_memo_image を足して 16
       s.send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'write_summary', arguments: { id: 'pm1', base: 1, markdown: '## 決めたこと\n- 来月の予算案の作成を進める' }, _meta: meta } });
       s.send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_meetings', arguments: {}, _meta: meta } });
       const a = await s.next();

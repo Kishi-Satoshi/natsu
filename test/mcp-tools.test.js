@@ -22,8 +22,10 @@ const linesOf = (text) => text.split('\n');
 // ---------------------------------------------------------------- T-1: 道具の表・引数の照らし・list_meetings
 // 0.18.0 CT-4（計画 docs/plans/2026-11-18-180.md の決めたこと 41・F242）で意図して直した: 15 の道具（読む7つは readOnlyHint が真・書く8つは偽。
 // 書く8つの注は stage180.mcp で見る）。名前と形の決まりは同じ
-test('MR4: tools/list は15の道具をこの順で、読む7つは readOnlyHint が真・書く8つは偽・additionalProperties が偽・名前が仕様の文字だけ・inputSchema の上の段の名前が 64 文字以下の英数字と _・-・. だけ', T, () => {
-  const READS = ['list_meetings', 'search_passages', 'get_meeting', 'get_meetings', 'expand_passage', 'list_action_items', 'query_database'];
+// 0.20.0 IM-6（計画 docs/plans/2026-12-02-200.md の「意図して変えるテスト」・決めたこと 9）で意図して直した: 16 の道具（読む8つ。get_memo_image は読む道具のいちばん後ろ）。
+// 画像の道具の切り替え MCP_IMAGE が切なら今までの 15（toolsFor({ image: false }) は TOOLS_BASE: stage200.mcp で見る）
+test('MR4: tools/list は16の道具をこの順で、読む8つは readOnlyHint が真・書く8つは偽・additionalProperties が偽・名前が仕様の文字だけ・inputSchema の上の段の名前が 64 文字以下の英数字と _・-・. だけ', T, () => {
+  const READS = ['list_meetings', 'search_passages', 'get_meeting', 'get_meetings', 'expand_passage', 'list_action_items', 'query_database', 'get_memo_image'];
   assert.deepStrictEqual(tools.TOOLS.map((t) => t.name), [...READS, 'write_summary', 'fix_names', 'update_action_item', 'make_task', 'create_page', 'append_to_page', 'add_database_row', 'update_database_row']);
   for (const t of tools.TOOLS) {
     assert.match(t.name, /^[A-Za-z0-9_.-]{1,128}$/);

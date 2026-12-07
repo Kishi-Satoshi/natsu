@@ -5,6 +5,8 @@
 // 戻しと移行の印 natsu.db.lock（snapshot.withLock が書く）を開く前と開いた後に見る（RF18）。lock は消さない（書かない）。
 // 表の形の版は core.open の答えだけで決める（user_version を読み直さない: 決めたこと 24）。
 // 触るファイルは dataDir の natsu.db と natsu.db.lock だけ（下書き・設定・履歴・控えを開かない: 決めたこと 65）。
+// 0.20.0 IM-6（計画 docs/plans/2026-12-02-200.md の決めたこと 9・K5）: このほかに MCP が読むのは、get_memo_image が DB を閉じた後に読む dataDir/media/ の
+// Claude に渡す写し（<64 桁の16進>.ai.png・.ai.jpg。名前の形だけ: src/media.js の readAi）だけ（原本・控えは読まない）。
 // 投げた文・パスは返さない（符号だけ: 決めたこと 32・64）。
 const os = require('node:os');
 const path = require('node:path');

@@ -7,7 +7,7 @@
 //
 // 一時フォルダ（日本語と 𠮷 の名前）に種の DB（ふつうの会議1つ pm1 とゴミ箱の会議1つ pt1。test/helpers/mcpdb.js が core と commands の命令だけで作る）を作り、
 // NATSU_DATA_DIR で渡す。次の5つを1行ずつ OK／NG で出し、全部 OK なら終了コード 0（使い方の誤りは 2）。全体の見張りは 60 秒。
-//   1. 握手の版の initialize → tools/list に15（0.18.0 CT-4: 読む7つと書く8つ。前は6つ）・prompts/list に10（0.18.0 CP-1: 指示書。能力に prompts）
+//   1. 握手の版の initialize → tools/list に16（0.20.0 IM-6: 読む8つと書く8つ。0.18.0 CT-4 は 15・前は6つ。画像の道具の切り替えが切なら 15）・prompts/list に10（0.18.0 CP-1: 指示書。能力に prompts）
 //   2. list_meetings がふつうの会議だけを返し、search_passages で両方の会議にある語を探すと、ふつうの会議の箇所だけが出る（D51）
 //   3. get_meeting のゴミ箱の会議の ID が not-found
 //   4. 起こし直して、新しい版の server/discover と _meta つきの tools/call
@@ -17,8 +17,10 @@
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
+// 0.20.0 IM-6: 道具の数は src/mcp/tools.js の TOOLS（画像の道具の切り替え MCP_IMAGE で 16 か 15）
+const TOOL_COUNT = require('../src/mcp/tools').TOOLS.length;
 const CHECKS = [
-  [1, '握手の版の initialize → tools/list に15の道具・prompts/list に10の指示書'],
+  [1, `握手の版の initialize → tools/list に${TOOL_COUNT}の道具・prompts/list に10の指示書`],
   [2, 'list_meetings はふつうの会議だけ。search_passages で両方の会議にある語を探すと、ふつうの会議の箇所だけ'],
   [3, 'get_meeting のゴミ箱の会議の ID は not-found'],
   [4, '起こし直して、新しい版の server/discover と _meta つきの tools/call'],
@@ -106,7 +108,7 @@ async function probe({ exe, script }) {
       const pl = await a.next();
       const pnames = pl.result && Array.isArray(pl.result.prompts) ? pl.result.prompts.map((p) => p.name) : [];
       const caps = init.result && init.result.capabilities;
-      push(1, init.result && init.result.protocolVersion === '2025-06-18' && names.length === 15 && pnames.length === 10 && Boolean(caps && caps.prompts),
+      push(1, init.result && init.result.protocolVersion === '2025-06-18' && names.length === TOOL_COUNT && pnames.length === 10 && Boolean(caps && caps.prompts),
         `版 ${init.result && init.result.protocolVersion}・道具 ${names.join(',')}・指示書 ${pnames.length}`);
       a.send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_meetings', arguments: {} } });
       const lm = textOf(await a.next());

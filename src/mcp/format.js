@@ -16,6 +16,8 @@ const natsulink = require('../natsulink');
 const blockEdit = require('../blockEdit');
 const SL = require('../statelog');
 const TL = require('./timeline');
+// 0.20.0 IM-6: メモの画像の行を見る
+const BT = require('../blockTree');
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -362,9 +364,12 @@ function qualityLinesOf(page) {
   if (!qv) return [];
   return [`## 打ち合わせの質（${qv.total} / ${qv.max}）`, ...qv.axes.map((a) => `- ${a.label}: ${a.score} / 5 — ${safeLine(a.reason)}${citeSuffix({ cites: a.cites }, page.id)}`)];
 }
-function memoLines(page) {
+// 0.20.0 IM-6（計画 docs/plans/2026-12-02-200.md の決めたこと 9）: メモに画像の行があり、画像の道具が入なら、案内の1行（画像は入れない）
+const MEMO_IMAGE_HINT = '画像は get_memo_image（page_id と n）で見られます。';
+function memoLines(page, { image = false } = {}) {
   const q = quoteLines(typeof page.memo === 'string' ? page.memo.replace(/\s+$/, '') : '');
-  return ['## メモ', ...(q.some((l) => l !== '>') ? q : ['メモはありません。'])];
+  const hint = image && Array.isArray(page.memoDoc) && BT.flattenBlocks(page.memoDoc).some((b) => b && b.type === 'image') ? [MEMO_IMAGE_HINT] : [];
+  return ['## メモ', ...(q.some((l) => l !== '>') ? q : ['メモはありません。']), ...hint];
 }
 // 行の並びを budget 文字に入れる（入らなければ切って CUT_NOTE）
 function fitLines(lines, budget) {
@@ -374,7 +379,7 @@ function fitLines(lines, budget) {
 }
 // 0.15.0 PH-7（決めたこと 34）: place は子ページの場所の文・subTitle は本文の子ページの行の題名（どちらも呼び手が1行にしたもの）。
 // 白紙のページは頭・「## 本文」だけ（メモと文字起こしは無い: BQ2）
-function meetingMarkdown(page, segments, { includeTranscript = false, from = null, budget = 12000, header = true, place = '', subTitle, dump = null, mark } = {}) {
+function meetingMarkdown(page, segments, { includeTranscript = false, from = null, budget = 12000, header = true, place = '', subTitle, dump = null, mark, image = false } = {}) {
   const segs = sortSegs(Array.isArray(segments) ? segments : []);
   // 0.12.0 SP-4（決めたこと 138）: 文字起こしの行はタイムラインの行（parts のある区間は文ごとの行）。「全 N 発言」と transcript_from は発言のまま
   const rows = timelineItems(segments);
@@ -392,7 +397,7 @@ function meetingMarkdown(page, segments, { includeTranscript = false, from = nul
     if (isDb(page)) { take(fitLines(dbLines(dump), left)); return { text: parts.join('\n'), next: null }; }   // 0.16.0 DX-3: データベースは頭・列・行だけ
     if (isBlank(page)) { take(fitLines(summaryLines(page, subTitle, mark), left)); return { text: parts.join('\n'), next: null }; }
     take(fitLines([...summaryLines(page, subTitle, mark), ...qualityLinesOf(page)], left - SECTION_RESERVE * 2));
-    take(fitLines(memoLines(page), left - SECTION_RESERVE));
+    take(fitLines(memoLines(page, { image }), left - SECTION_RESERVE));
   }
   let next = null;
   if (!wantTr) {
@@ -457,4 +462,4 @@ function cut(text, budget) {
   return { text: out.join('\n'), cut: true };
 }
 
-module.exports = { BLANK_LABEL, BLANK_UNTITLED, isBlank, DB_UNTITLED, DB_MORE, dbLabel, isDb, titleLine, dbLines, queryRowLine, queryRowFit, cutRow, rowMarkdown, linkLine, UNDECIDED_LABEL, typeLabel, sortSegs, meetingMarkdown, CUT_NOTE, clock, today, weekdayOf, dateWithDay, header, safeLine, quoteLines, meetingLine, sttOf, blockLine, segmentText, segPrefix, segmentLine, timelineItems, labelPrefix, rowLine, segmentLines, timeOf, placeText, placeLink, stateLine, cut, NOTICE, KEPT_TEXT, FAILED_TEXT };
+module.exports = { MEMO_IMAGE_HINT, BLANK_LABEL, BLANK_UNTITLED, isBlank, DB_UNTITLED, DB_MORE, dbLabel, isDb, titleLine, dbLines, queryRowLine, queryRowFit, cutRow, rowMarkdown, linkLine, UNDECIDED_LABEL, typeLabel, sortSegs, meetingMarkdown, CUT_NOTE, clock, today, weekdayOf, dateWithDay, header, safeLine, quoteLines, meetingLine, sttOf, blockLine, segmentText, segPrefix, segmentLine, timelineItems, labelPrefix, rowLine, segmentLines, timeOf, placeText, placeLink, stateLine, cut, NOTICE, KEPT_TEXT, FAILED_TEXT };
