@@ -1054,7 +1054,8 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 前・後・違い）に「この字と画面でよい（おすすめ）」（2026-12-01）と答え、ほかの画面は機械の確かめ（違いの所の一覧・塊の違い 0・はみ出し 0）で見たので、CI run 46543960207
 // （3d03240）の artifact 15438855707 の .after.png（1 枚: 違いのあった settings-info-stt-dark）をバイトのまま基準にし、空に戻した（基準は 245 枚。ほかの 244 枚は替えていない）
 // 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の「撮る画面」・Ruling IM-3-R2）: メモの画像の行の明暗と見る画面の3枚を足した（まだ基準が無い。Task G で基準にする）
-const RETAKE = new Set(['memo-image-light', 'memo-image-dark', 'memo-image-viewer-light']);
+// 0.20.0 Task G（計画の「撮る画面」の取り直す画面）: 設定の［要約（Claude Code）］の ⓘ の吹き出しに1文（メモの画像も Claude Code に渡す）を足したので、吹き出しを開いた1枚も取り直す
+const RETAKE = new Set(['memo-image-light', 'memo-image-dark', 'memo-image-viewer-light', 'settings-info-claude-light']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）

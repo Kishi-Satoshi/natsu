@@ -1,7 +1,7 @@
 ---
 title: Claude から議事録を読む・書き戻す（MCP）
 description: Claude デスクトップに NaTsu を登録すると、議事録を読んでもらい、頼んだときは書き戻してもらえる。戻し方・指示書・登録の仕方・送られるもの・つながらないとき
-updated: 2026-11-23
+updated: 2026-12-07
 sources: README.md, src/renderer/app.html, src/main.js, src/mcp-config.js, src/mcp/tools.js, src/mcp/format.js, src/mcp/rpc.js, src/mcp/prompts.js, src/mcp/door.js, src/db/door.js
 related: start/claude-code, record/pc-only, find/delete-and-backups
 ---
@@ -21,6 +21,7 @@ Claude に、こんなふうに頼めます。
 
 Claude は、頼みに関係のある箇所だけを、日付・題名・時刻の出典つきで NaTsu から受け取ります。必要なときは会議の全体も読みます。資料やレポートを作るのは Claude です。
 相手の声も録った会議の文字起こしは、行の頭に「自分」（マイク）か「相手」（PC から流れた声）が付いたまま渡ります（[文字起こしの「自分」「相手」](record/start-stop.md#speakers)）。
+メモの画像（[メモに画像を貼る](summary/edit-summary.md#memo-image)）は、メモの中で `［画像 1］` のような印になって渡ります。Claude は、画像を見るときだけ get_memo_image で1枚ずつ受け取ります（画像の中の字も読めます）。録音中のメモの画像は見られません。
 答えの出典はリンクになっていて、押すと NaTsu でその会議のその箇所が開きます（初めて押したときは、ブラウザーが「NaTsu を開きますか？」と聞きます）。
 
 ## 白紙のページと中のページ {#pages}

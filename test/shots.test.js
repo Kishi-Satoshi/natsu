@@ -282,6 +282,9 @@ const RETAKEN_180 = ['settings-summary-light', 'settings-info-claude-light', 'se
 // 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の「撮る画面」・Ruling IM-3-R2）: メモの画像の行の明暗と見る画面の3枚を足した（NEW_200。まだ基準が無い。Task G で基準にする）。
 // 前の版の表（撮る画面の全部から作る SIDE_180・RETAKE_170・ADDED_151・RETAKE_190）には数えない
 const NEW_200 = ['memo-image-light', 'memo-image-dark', 'memo-image-viewer-light'];
+// 0.20.0 Task G（計画の「撮る画面」の取り直す画面）: 設定の［要約（Claude Code）］の ⓘ の吹き出しに1文を足したので取り直す1枚（今の基準がある）。取り直し待ちは RETAKE_200
+const RETAKEN_200 = ['settings-info-claude-light'];
+const RETAKE_200 = [...NEW_200, ...RETAKEN_200];
 const SIDE_180 = SH.SCREENS.filter((s) => s.page === 'app' && !NEW_200.includes(s.name)).map((s) => s.name);   // 0.20.0 IM-3: NEW_200 は数えない
 const RETAKE_180 = [...new Set([...NEW_180, ...RETAKEN_180, ...SIDE_180])];
 // 0.18.0 で意図して変えた（版を 0.18.0 に上げる commit。Task G: 計画の AQ48・CR166）: 0.18.0 で基準にした画面（ADDED_180: 取り直した RETAKE_180 のうち基準と違った 134 枚と
@@ -630,8 +633,17 @@ test('G2・F14・RP9・G-3: 第1a回の録音バーの画面と基準は無い�
 // ちょうど同じなら 0.19.0 を許す（ほかの取り直し待ちが混じれば赤）。取り直し待ちを空にする commit で、この許しを外して「取り直し待ちが残る間は 0.19.0 のまま」に戻す
 // 0.19.0 で意図して変えた（取り直し待ちを空にする commit。Task G: AQ190-21・CR44・CR50）: 持ち主が字と画面を「この字と画面でよい（おすすめ）」と言い、ほかの画面は機械の確かめで
 // 見たので取り直し待ちを空にし、0.19.0 の許し（CR44）を外した。次の版も、取り直し待ちが残る間は 0.19.0 のまま
+// 0.20.0 Task G（計画 docs/plans/2026-12-02-200.md の Task G）で意図して変えた: 版を 0.20.0 にした。取り直し待ちは 0.20.0 の画面（RETAKE_200: 足した3枚と設定の吹き出しの1枚）で、
+// 基準にするのは持ち主の OK の後（下書きの通しの前）。その間だけ、取り直し待ちが RETAKE_200 とちょうど同じなら 0.20.0 を許す（ほかの取り直し待ちが混じれば赤）。
+// 取り直し待ちを空にする commit で、この許しの枝を外して「取り直し待ちが残る間は 0.20.0 のまま」に戻す
 test('F14: 取り直し待ちが残っている間は、版を上げられない（取り直し待ちのまま次の版を出さない）', { timeout: 5000 }, () => {
-  if (SH.RETAKE.size) assert.strictEqual(JSON.parse(read('package.json')).version, '0.19.0', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
+  if (!SH.RETAKE.size) return;
+  const v = JSON.parse(read('package.json')).version;
+  if (v === '0.20.0') {
+    assert.deepStrictEqual([...SH.RETAKE], RETAKE_200, '0.20.0 の取り直し待ちに、0.20.0 の画面でないものが混じった');
+    return;
+  }
+  assert.strictEqual(v, '0.19.0', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
 });
 // Task G の後の点検（2026-11-30。計画 docs/plans/2026-11-28-190.md の「別のモデルの点検（Task G の後、2026-11-30）」の TG2・CR49）: 上の F14 の 0.19.0 の許し（CR44）は、
 // 取り直し待ちが撮る画面の全部の間だけのもの。基準にして RETAKE を空にする commit で許しの枝を外し忘れると、次に全部を取り直し待ちにしたときに
@@ -929,11 +941,12 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.19.0 で意図して変えた（取り直し待ちを空にする commit。Task G: AQ190-21・CR50）: 取り直し待ちを空に戻した（ファイルの頭の注）。0.19.0 の画面（RETAKE_190）は 245 枚で、
   // 基準と違って基準にしたのは ADDED_190 の 1 枚（settings-info-stt-dark）、ほかの 244 枚（SAME_190）は基準を替えていない。どれも基準がある
   // 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の「撮る画面」・Ruling IM-3-R2）で意図して変えた: 取り直し待ちは 0.20.0 で足した画面（NEW_200）とちょうど同じ
-  assert.deepStrictEqual([...SH.RETAKE], NEW_200);
+  // 0.20.0 Task G で意図して変えた: 設定の吹き出しの1枚（RETAKEN_200）も足して RETAKE_200 とちょうど同じ
+  assert.deepStrictEqual([...SH.RETAKE], RETAKE_200);
   assert.deepStrictEqual([RETAKE_190.length, ADDED_190.length, SAME_190.length], [245, 1, 244]);
   assert.ok(ADDED_190.every((n) => RETAKE_190.includes(n)), '0.19.0 で基準にした画面が撮る画面に無い');
   for (const n of RETAKE_190) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.19.0 の ${n} の基準が無い`);
-  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\['memo-image-light', 'memo-image-dark', 'memo-image-viewer-light'\]\);$/m, '取り直し待ちの形（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
+  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\['memo-image-light', 'memo-image-dark', 'memo-image-viewer-light', 'settings-info-claude-light'\]\);$/m, '取り直し待ちの形（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
   assert.deepStrictEqual([RETAKE_180.length, ADDED_180.length, NEW_180.length], [159, 144, 10]);
   assert.ok(ADDED_180.every((n) => SH.SCREENS.find((x) => x.name === n).page === 'app'), '録音バーかパネルの画面が 0.18.0 の画面にある');
   const plan180 = read('docs/plans/2026-11-18-180.md');
@@ -1535,7 +1548,9 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の決めたこと 4・5・6）で意図して変えた: メモの画像の行（.imgframe・つまみ・見る画面 #imgViewer の CSS と、
   // 描く・貼る・落とす・/画像・選ぶの <script>）。今の撮る画面には画像の行が無く（新しい CSS は画像の行と見る画面だけに当たる）、変わらない見込み（CI の shots の比べで
   // 確かめる）。RETAKE に足さない（画像の行の画面は IM-3 の撮る画面の commit で足す）。値を今の app.html に合わせた（前の値は d768e064…）
-  assert.strictEqual(sha, '75b8855597a793dd44401053226f215f0797b9a8aba5310218868d66fc0fdeea',
+  // 0.20.0 Task G（計画 docs/plans/2026-12-02-200.md の決めたこと 12・AQ200-10）で意図して変えた: 設定の［要約（Claude Code）］の ⓘ の吹き出しに1文（メモの画像も、要約のため
+  // Claude Code に渡します）を足した。変わる画面は吹き出しを開いた settings-info-claude-light（RETAKE に足した: RETAKEN_200）。値を今の app.html に合わせた（前の値は 75b88555…）
+  assert.strictEqual(sha, 'a8930493a29490b544d3aa798fdaade40d359d09bbed584a9fa18e672b6b6c59',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

@@ -2112,7 +2112,8 @@ function planRows200() {
   const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
   return [...table.matchAll(ROW_200)].map((m) => m[1]);
 }
-test('G3・0.20.0: 0.20.0 の変異が一覧にそろい、IDS_200 は計画の「変異の表」の im- の行の順に並んだ一部。why が 0.20.0 で始まる変異は IDS_200 にある', () => {
+// 0.20.0 Task G（計画 docs/plans/2026-12-02-200.md の Task G）で意図して変えた: IDS_200 は計画の「変異の表」の im- の行とちょうど同じ（前は表の順に並んだ一部）
+test('G3・0.20.0: 0.20.0 の変異が一覧にそろい、IDS_200 は計画の「変異の表」の im- の行とちょうど同じ。why が 0.20.0 で始まる変異は IDS_200 にある', () => {
   const byId = new Map(MUTANTS.map((m) => [m.id, m]));
   assert.deepStrictEqual(IDS_200.filter((id) => !byId.has(id)), [], 'IDS_200 の変異が一覧に無い');
   assert.strictEqual(new Set(IDS_200).size, IDS_200.length, 'IDS_200 に重なり');
@@ -2122,7 +2123,7 @@ test('G3・0.20.0: 0.20.0 の変異が一覧にそろい、IDS_200 は計画の�
   assert.ok(rows.length >= IDS_200.length, '計画の 0.20.0 の表が読めない');
   assert.strictEqual(new Set(rows).size, rows.length, '計画の表に重なり');
   assert.deepStrictEqual(IDS_200.filter((id) => !rows.includes(id)), [], '計画の「変異の表」に無い変異');
-  assert.deepStrictEqual(IDS_200, rows.filter((id) => IDS_200.includes(id)), 'IDS_200 が表の行の順でない');
+  assert.deepStrictEqual(IDS_200, rows, 'IDS_200 が計画の「変異の表」の行とちょうど同じでない');
   for (const ids of [IDS_132, IDS_140, IDS_150, IDS_151, IDS_160, IDS_170, IDS_171, IDS_180, IDS_181, IDS_182, IDS_190, IDS_2A1]) assert.deepStrictEqual(ids.filter((id) => rows.includes(id)), [], '前の版の IDS に 0.20.0 の id がある');
   for (const id of IDS_200) {
     const m = byId.get(id);

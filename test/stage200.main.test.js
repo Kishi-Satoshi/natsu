@@ -441,7 +441,10 @@ function fakeClaude(extra = {}) {
   const cwd = path.join(d, 'claude-run'); fs.mkdirSync(cwd);
   const env = { ...process.env, FAKE_CLAUDE_MODE: 'ok', FAKE_CLAUDE_LOG: log, ...extra };
   const lines = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  return { cmd: process.execPath, preArgs: [FAKE_CLAUDE], spawn: spawnReal, env, cwd, lines, done: () => fs.rmSync(d, { recursive: true, force: true }) };
+  // Electron の Node（ELECTRON_RUN_AS_NODE=1。CI の electron-smoke）で回すと process.execPath は electron.exe で、childEnv が ELECTRON_RUN_AS_NODE を外すので、
+  // 偽の claude を Node として起こすためにテストの側でだけ戻す（test/claude-cli.test.js の spawnFake と同じ。Node で回すときは何も足さない）
+  const spawn = (c, a, o) => spawnReal(c, a, process.versions.electron ? { ...o, env: { ...o.env, ELECTRON_RUN_AS_NODE: '1' } } : o);
+  return { cmd: process.execPath, preArgs: [FAKE_CLAUDE], spawn, env, cwd, lines, done: () => fs.rmSync(d, { recursive: true, force: true }) };
 }
 const SUM_INPUT = '【会議の文字起こし】\n本日の議題は進捗の確認です。\n\n上記から、次の構成のMarkdown議事録を作成してください。';
 const pic = (n, size = 30) => ({ label: `［画像 ${n}］`, mimeType: 'image/png', data: Buffer.alloc(size, n).toString('base64') });
@@ -573,4 +576,13 @@ test('IM-5「写しを送る」「無い画像は飛ばす」（F302）: main �
   assert.ok(sum.includes('images: pics.images'), '画像を Claude Code に渡していない');
   assert.ok(m.includes('await summarizeWithClaude(labeled, page.memo, template, page.memoDoc);'));
   assert.ok(!/engineLog\([^)]*(\.data|bytes)/.test(sum), '記録に画像の中身を書いた');
+});
+
+// ---------------- 0.20.0 Task G（計画 docs/plans/2026-12-02-200.md の F301）: 0.19.0 から 0.20.0 は［更新して再起動］で当たる（入れ直しの知らせを出さない）
+test('Task G（F301）: 0.20.0 の natsu-update.json の electron（engines.electron の写し）は、0.19.0 の Electron 45.5.0 で入れ直しを求めない', () => {
+  const upd = require('../src/updater');
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.20.0', '45.5.0', '>=45.5.0']);
+  assert.strictEqual(upd.needsReinstall({ electron: pkg.engines.electron }, '45.5.0'), false, '0.19.0 の PC に入れ直しを求める');
+  assert.strictEqual(upd.needsReinstall({ electron: pkg.engines.electron }, '44.9.0'), true, '0.18 までの PC の見分けが壊れた');
 });
