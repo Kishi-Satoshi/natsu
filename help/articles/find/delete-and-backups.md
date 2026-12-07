@@ -27,7 +27,7 @@ related: find/search, find/page-tree, record/start-stop
 - ゴミ箱のページは Claude に出ません。一覧と検索の窓にも、戻すまで出ません。
 
 録音中にサイドバーの ［破棄］ で捨てた会議の文字は、ゴミ箱に入れず、保存のファイルに残しません（[録音を捨てる](record/start-stop.md#discard)）。
-その会議のメモに貼った画像（[メモに画像を貼る](summary/edit-summary.md#memo-image)）も、ほかのページが使っていなければ PC から消えます。録音の前のページを閉じたときも同じです。ゴミ箱へ入れたページの画像は消えません（戻すと画像も戻ります）。取り消すより前に要約や Claude デスクトップへ渡した画像は、NaTsu からは消せません。
+その会議のメモに貼った画像（[メモに画像を貼る](summary/edit-summary.md#memo-image)）も、ほかのページが使っていなければ PC から消えます。録音の前のページを閉じたときも同じです。ゴミ箱へ入れたページの画像は消えません（戻すと画像も戻ります）。捨てるより前に要約や Claude デスクトップへ渡した画像は、NaTsu からは消せません。
 
 Claude デスクトップに NaTsu を登録していると、ページを消しても、Claude が一度読んだ内容は Claude の会話に残ります。Claude の側の会話も消してください（[Claude から議事録を読む](start/claude-mcp.md#delete)）。
 

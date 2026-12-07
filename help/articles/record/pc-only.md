@@ -1,7 +1,7 @@
 ---
 title: ネットワークが不安定なときの会議（［オフラインモード］）
 description: ネットワークが不安定なとき・つながらないときに、その会議の文字起こしを PC の中に固定するボタン。押すときと、効く範囲（守秘の機能ではありません）
-updated: 2026-11-07
+updated: 2026-12-07
 sources: README.md, INSTALL.md, src/renderer/app.html, src/main.js, src/mainlib.js, docs/plans/2026-10-24-130.md
 related: start/what-natsu-does, record/start-stop, start/login
 ---
@@ -16,7 +16,7 @@ related: start/what-natsu-does, record/start-stop, start/login
 要約のときは、押しても押さなくても、文字起こしの文とメモをご自分の Claude Code（Anthropic）へ渡します。
 
 > [!WARNING]
-> オフラインモードは、守秘のためのボタンではありません。要約を作るときと、Claude に議事録を読んでもらうときは、オフラインモードの会議の文も Claude（Anthropic）へ送られます。1on1・面談などで音声を中継から OpenAI へ送りたくないときは、録音を始めたらすぐに ［オフラインモード］ を押してください。押す前の区間（文字起こしのために録音を区切ったひとまとまりの音声）は、もう送ってあります。
+> オフラインモードは、守秘のためのボタンではありません。要約を作るときと、Claude に議事録を読んでもらうときは、オフラインモードの会議の文とメモの画像も Claude（Anthropic）へ送られます。1on1・面談などで音声を中継から OpenAI へ送りたくないときは、録音を始めたらすぐに ［オフラインモード］ を押してください。押す前の区間（文字起こしのために録音を区切ったひとまとまりの音声）は、もう送ってあります。
 
 ## 押し方 {#how}
 
@@ -48,4 +48,4 @@ Web 会議の始めに出るパネルの ⌄ から「オフラインモード�
 ## 効かないもの {#not-covered}
 
 - 押す前の区間（もう送ってあります）。
-- 要約と、Claude に議事録を読んでもらうとき（文字起こしの文は Claude（Anthropic）へ送られます）。
+- 要約と、Claude に議事録を読んでもらうとき（文字起こしの文とメモの画像は Claude（Anthropic）へ送られます）。
