@@ -114,11 +114,7 @@ test('IM-2「画素の上限」「開く前に断る」（F289・F309）: 縦か
   assert.deepStrictEqual(filesIn(dir), []);
   // ちょうど 8,000 は通す
   assert.deepStrictEqual(media.ingest(jpgBytes(8000, 2, 'edge'), { dir, nativeImage: N }).w, 8000);
-  // クリップボードの画像（開いてある）も、PNG にする前に縦横で断る
-  let encoded = 0;
-  const big = { ...N.mk(8001, 100, 'clip'), toPNG: () => { encoded += 1; return pngBytes(8001, 100); } };
-  assert.deepStrictEqual(media.ingestImage(big, { dir, nativeImage: N }), { ok: false, code: 'too-big' });
-  assert.strictEqual(encoded, 0, '大きすぎるクリップボードの画像を PNG にした');
+  // 0.20.0 IM-7（計画の決めたこと 14-2）で意図して変えた: クリップボードの画像もバイトで受けて ingest に通すので、開いた画像の縦横の確かめ（ingestImage）は無くした
 }));
 
 test('IM-2「書き直す」: PNG は PNG、JPEG は質 92 の JPEG に書き直して置き、名前は書き直した後のバイトの SHA-256', T, () => withDir((dir) => {
@@ -237,24 +233,78 @@ test('IM-2: 書けなかったら write-failed で、名前を答えない', T, 
   assert.ok(!filesIn(dir).some((f) => f.endsWith('.tmp')), '一時ファイルが残った');
 }));
 
-test('IM-2: クリップボードの画像は PNG にして取り込み、空なら no-image', T, () => withDir((dir) => {
+// 0.20.0 IM-7（計画の決めたこと 14-2・F315・F316）で意図して変えた: ingestImage を外し、readClipImage の3つの答えを media.fromClip で口の答えにする
+test('IM-7「答えを分ける」（F315・F316）: fromClip はバイトを ingest に通し、画像が無ければ no-image、読めなければ clip-unreadable', T, () => withDir((dir) => {
   const N = fakeNative();
-  const r = media.ingestImage(N.mk(120, 80, 'clip'), { dir, nativeImage: N });
+  const r = media.fromClip({ bytes: pngBytes(120, 80, 'clip') }, { dir, nativeImage: N });
   assert.deepStrictEqual([r.ok, r.w, r.h, r.media.endsWith('.png')], [true, 120, 80, true]);
-  for (const img of [null, undefined, { isEmpty: () => true }, {}]) assert.deepStrictEqual(media.ingestImage(img, { dir, nativeImage: N }), { ok: false, code: 'no-image' });
+  for (const c of [{ none: true }, null, undefined, {}]) assert.deepStrictEqual(media.fromClip(c, { dir, nativeImage: N }), { ok: false, code: 'no-image' });
+  assert.deepStrictEqual(media.fromClip({ unreadable: true }, { dir, nativeImage: N }), { ok: false, code: 'clip-unreadable' });
+  assert.deepStrictEqual(media.fromClip({ bytes: pngBytes(8001, 10) }, { dir, nativeImage: N }), { ok: false, code: 'too-big' });
+  assert.strictEqual(media.ingestImage, undefined, 'ingestImage が残っている');
 }));
 
 // ---- mainlib と main.js の口（F307）
-for (const promise of [true, false]) {
-  const shape = promise ? '44 の形（Promise）' : '31 の形（そのまま）';
-  test(`IM-2「Promise でも読む」（F307・${shape}）: readClipImage はクリップボードの画像を読み、空・読めないときは null`, T, async () => {
-    const wrap = (v) => (promise ? Promise.resolve(v) : v);
-    const img = { isEmpty: () => false, getSize: () => ({ width: 1, height: 1 }) };
-    assert.strictEqual(await lib.readClipImage({ readImage: () => wrap(img) }), img);
-    assert.strictEqual(await lib.readClipImage({ readImage: () => wrap({ isEmpty: () => true }) }), null);
-    assert.strictEqual(await lib.readClipImage({ readImage: () => (promise ? Promise.reject(new Error('x')) : (() => { throw new Error('x'); })()) }), null);
-  });
+// Electron 45 の main の clipboard の形（本物で確かめた: 計画 R18・R21）: read() は ClipboardItem の並びの Promise。getType は Blob の Promise で、無い型は投げる。
+// 中身の無いクリップボードは types: [] の項目1つ。readImage・readHTML・availableFormats は無い
+function clip45(items, { readThrows = false } = {}) {
+  return {
+    readText: async () => '', writeText: async () => {}, has: () => false, clear: () => {}, write: async () => {},
+    read: () => (readThrows ? Promise.reject(new Error('x')) : Promise.resolve(items.map((it) => ({
+      get types() { return Object.keys(it); },
+      getType: (t) => (t in it ? (it[t] instanceof Error ? Promise.reject(it[t]) : Promise.resolve(it[t])) : Promise.reject(new Error(`The type '${t}' was not found`))),
+    })))),
+  };
 }
+const blobOf = (b, size = b.length) => {
+  let reads = 0;
+  return { size, type: 'image/png', arrayBuffer: async () => { reads += 1; return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, get reads() { return reads; } };
+};
+test('IM-2「Promise でも読む」（F307・F315・Electron 45 の形で読む）: readClipImage は read() の並びの image/png の項目のバイトを返す。字・HTML の項目が先にあっても', T, async () => {
+  const png = pngBytes(3, 2, 'c');
+  const r = await lib.readClipImage(clip45([{ 'text/plain': 'x' }, { 'text/html': '<b>x</b>', 'image/png': blobOf(png) }]), 1000);
+  assert.ok(r && Buffer.isBuffer(r.bytes) && r.bytes.equals(png), `バイトが読めない: ${JSON.stringify(r)}`);
+  assert.deepStrictEqual(Object.keys(r), ['bytes']);
+});
+test('IM-7「字の項目が先」（F315）: image/png を持たない項目は読まない', T, async () => {
+  const png = pngBytes(3, 2, 'c');
+  const r = await lib.readClipImage(clip45([{ 'text/plain': 'x', 'text/html': '<b>x</b>' }, { 'image/png': blobOf(png) }]), 1000);
+  assert.ok(r && r.bytes && r.bytes.equals(png));
+});
+test('IM-7「画像が無い」（F315・F316）: image/png の項目が無い・types が空なら none', T, async () => {
+  assert.deepStrictEqual(await lib.readClipImage(clip45([{}]), 1000), { none: true });
+  assert.deepStrictEqual(await lib.readClipImage(clip45([{ 'text/plain': 'x' }]), 1000), { none: true });
+  assert.deepStrictEqual(await lib.readClipImage(clip45([]), 1000), { none: true });
+});
+test('IM-7「読めない」（F315・F316）: 画像の型はあるのに空・大きすぎる・getType が投げる・read が投げるなら unreadable。大きすぎるときはバイトを読まない', T, async () => {
+  const png = pngBytes(3, 2, 'c');
+  assert.deepStrictEqual(await lib.readClipImage(clip45([{ 'image/png': blobOf(Buffer.alloc(0)) }]), 1000), { unreadable: true });
+  const big = blobOf(png, 1001);
+  assert.deepStrictEqual(await lib.readClipImage(clip45([{ 'image/png': big }]), 1000), { unreadable: true });
+  assert.strictEqual(big.reads, 0, '大きすぎる画像のバイトを読んだ');
+  assert.deepStrictEqual(await lib.readClipImage(clip45([{ 'image/png': new Error('x') }]), 1000), { unreadable: true });
+  assert.deepStrictEqual(await lib.readClipImage(clip45([], { readThrows: true }), 1000), { unreadable: true });
+  assert.deepStrictEqual(await lib.readClipImage({}, 1000), { unreadable: true });
+});
+// F313: main が clipboard に呼ぶ口は mainlib.CLIP_CALLS だけ（Electron 45 の main の clipboard に無い口を呼ばない。注の字は数えない）
+test('IM-7「呼ぶ口」（F313）: main の側のファイルが clip.・clipboard. に呼ぶ口は CLIP_CALLS の中だけで、CLIP_CALLS は Electron 45 にある口だけ', T, () => {
+  assert.deepStrictEqual([...lib.CLIP_CALLS], ['readText', 'writeText', 'read']);
+  assert.ok(Object.isFrozen(lib.CLIP_CALLS));
+  const E45 = ['clear', 'has', 'read', 'readText', 'write', 'writeText'];
+  assert.deepStrictEqual(lib.CLIP_CALLS.filter((n) => !E45.includes(n)), [], 'Electron 45 に無い口がある');
+  const dir = path.join(__dirname, '..', 'src');
+  const files = [];
+  const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) { if (f.name !== 'renderer') walk(p); } else if (f.name.endsWith('.js')) files.push(p); } };
+  walk(dir);
+  const seen = new Set();
+  for (const f of files) {
+    const code = fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+    for (const m of code.matchAll(/\bclip(?:board)?\.([A-Za-z]+)\(/g)) seen.add(`${path.relative(dir, f)}:${m[1]}`);
+  }
+  const bad = [...seen].filter((x) => !lib.CLIP_CALLS.includes(x.split(':')[1]));
+  assert.deepStrictEqual(bad, [], 'CLIP_CALLS に無い口を呼んでいる');
+  assert.ok([...seen].some((x) => x.endsWith(':read')), 'read を呼んでいない（数え方が壊れている）');
+});
 
 test('IM-2「主の窓だけ」（F307）: mainAsk は頼んだのが主の窓のときだけ真。focus を求めたときは窓が前にあるときだけ', T, () => {
   const wc = {};
@@ -284,7 +334,8 @@ test('IM-2「主の窓だけ」「前になくても落とせる」（F307）: m
     assert.ok(!body.includes('isFocused'), name);
   }
   assert.ok(/const BAD_SENDER = Object\.freeze\(\{ ok: false, code: 'bad-sender' \}\);/.test(m));
-  assert.ok(handler(m, 'media:from-clipboard').includes('media.ingestImage(await lib.readClipImage(clipboard), mediaOpts())'), 'mainlib.readClipImage で読んでいない');   // 0.20.0 IM-4: mediaTook で包んだ
+  // 0.20.0 IM-7（決めたこと 14-2）で意図して変えた: Electron 45 の形で読んだ3つの答えを media.fromClip で口の答えにする
+  assert.ok(handler(m, 'media:from-clipboard').includes('return mediaTook(media.fromClip(await lib.readClipImage(clipboard, media.MAX_BYTES), mediaOpts()));'), 'mainlib.readClipImage で読んでいない');   // 0.20.0 IM-4: mediaTook で包んだ
   assert.ok(handler(m, 'media:put').includes('return mediaTook(media.ingest(bytes, mediaOpts()));'));
   assert.ok(handler(m, 'media:read').includes('return media.readOriginal(mediaDirOf(), name);'));
   const pick = handler(m, 'media:pick');

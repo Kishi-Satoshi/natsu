@@ -1555,7 +1555,10 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // Claude Code に渡します）を足した。変わる画面は吹き出しを開いた settings-info-claude-light（RETAKE に足した: RETAKEN_200）。値を今の app.html に合わせた（前の値は 75b88555…）
   // 0.20.0 Task G の別のモデルの点検で意図して変えた: 上の1文に「大きい画像が多いときは後ろから外します」を足した（同じ settings-info-claude-light だけが変わる。
   // RETAKE は今のまま）。値を今の app.html に合わせた（前の値は a8930493…）
-  assert.strictEqual(sha, 'd022f739091d27e5e0762fc01d35dc66ed93b70b5579ec984d7f0d75cad1660e',
+  // 0.20.0 IM-7（計画 docs/plans/2026-12-02-200.md の決めたこと 14-1・14-3）で意図して変えた: <script> の中だけ（字の行の Ctrl+V の画像を出来事の中のファイルで
+  // 受ける道と、クリップボードの画像を読めなかったときの知らせの字）。撮る画面は貼り付けをしないので変わらない見込み（CI の shots の比べで確かめる）。
+  // RETAKE に足さない。値を今の app.html に合わせた（前の値は d022f739…）
+  assert.strictEqual(sha, '3fa8b821060ce7fb4420d50101ef42a44819c2543f5e057044f491d9eb474510',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

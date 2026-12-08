@@ -6376,7 +6376,7 @@ function setupIpc() {
   const mediaTook = (r) => { if (r && r.ok) mediaConfirmLater(); return r; };   // 0.20.0 IM-4: 取り込めたら、しばらく後に使っている名前を控えから外す
   ipcMain.handle('media:from-clipboard', async (e) => {
     if (!lib.mainAsk(e, mainWin, true)) return BAD_SENDER;
-    return mediaTook(media.ingestImage(await lib.readClipImage(clipboard), mediaOpts()));
+    return mediaTook(media.fromClip(await lib.readClipImage(clipboard, media.MAX_BYTES), mediaOpts()));
   });
   ipcMain.handle('media:put', async (e, bytes) => {
     if (!lib.mainAsk(e, mainWin, false)) return BAD_SENDER;

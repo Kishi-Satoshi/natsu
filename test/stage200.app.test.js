@@ -35,6 +35,7 @@ async function memoApp(doc, got = {}) {
       mediaPut: got.put || (() => ({ ok: true, media: JPG, w: 640, h: 480 })),
       mediaPick: got.pick || (() => ({ ok: true, media: PNG, w: 300, h: 200 })),
       mediaRead: read,
+      clipReadRows: got.rows || (() => ({ text: '', html: '' })),   // 0.20.0 IM-7（F321）: 選んだ行・区切り線の行の Ctrl+V で main が読む字と HTML
     },
   });
   l.call('page.setMemoDoc', { id: 'pm1', doc });
@@ -51,14 +52,31 @@ const toastOf = (l) => $(l, 'toast').textContent;
 const frameOf = (el) => el.querySelector('.imgframe');
 const viewer = (l) => $(l, 'imgViewer');
 // 貼り付けの事象（clipboardData の字と項目。画像は kind: 'file'）
-const pasteEv = (text, imageType) => ({
-  type: 'paste', preventDefault() {}, stopPropagation() {},
-  clipboardData: {
-    getData: (k) => (k === 'text/plain' ? text : ''),
-    types: [...(text ? ['text/plain'] : []), ...(imageType ? ['Files'] : [])],
-    items: imageType ? [{ kind: 'file', type: imageType }] : [],
-  },
-});
+// 0.20.0 IM-7（計画の決めたこと 14-1・R20）で意図して変えた: 画像の項目は getAsFile でファイル（type・size・arrayBuffer）を返し、
+// 出来事が終わると項目は空になり getAsFile は null を返す（本物の Chromium と同じ）。paste は出来事を起こしてから終わらせる
+const clipFileOf = (type, size = BYTES.length) => {
+  const f = { type, size, reads: 0 };
+  f.arrayBuffer = async () => { f.reads += 1; return BYTES.buffer.slice(0); };
+  return f;
+};
+const pasteEv = (text, imageType, { html = '', file } = {}) => {
+  let live = true;
+  const f = imageType ? (file === undefined ? clipFileOf(imageType) : file) : null;
+  const ev = {
+    type: 'paste', preventDefault() {}, stopPropagation() {},
+    clipboardData: {
+      getData: (k) => (k === 'text/plain' ? text : k === 'text/html' ? html : ''),
+      types: [...(text ? ['text/plain'] : []), ...(html ? ['text/html'] : []), ...(imageType ? ['Files'] : [])],
+      get items() { return live && imageType ? [{ kind: 'file', type: imageType, getAsFile: () => (live ? f : null) }] : []; },
+    },
+    end() { live = false; },
+    file: f,
+  };
+  return ev;
+};
+const paste = (t, ...a) => { const ev = pasteEv(...a); t.dispatchEvent(ev); ev.end(); return ev; };
+const UNREADABLE_MSG = 'クリップボードの画像を読めませんでした。画像をファイルに保存して、/画像 で入れてください';
+const KV = { key: 'v', code: 'KeyV', ctrlKey: true };
 // 落とすファイル（name・type・size とバイト）
 const fileOf = (name, type, size = 7) => ({ name, type, size, arrayBuffer: () => Promise.resolve(BYTES.slice().buffer) });
 const dropEv = (files, clientY = 0) => ({
@@ -75,8 +93,9 @@ test('IM-3「字が先」（F287）: 字と絵の両方があるクリップボ�
   try {
     const t = memoRow(l, 'm1')._txt;
     t.focus(); l.caret.set(t, 2);
-    t.dispatchEvent(pasteEv('売上の表', 'image/png')); await l.drain(200);
+    paste(t, '売上の表', 'image/png'); await l.drain(200);
     assert.strictEqual(l.called('mediaFromClipboard').length, 0, '字があるのに画像を取り込んだ');
+    assert.strictEqual(l.called('mediaPut').length, 0, '字があるのに画像を取り込んだ');
     t._commit(MEMO_KEY); await l.drain(200);
     assert.deepStrictEqual(shape(l), [['paragraph', '議題売上の表']]);
     assert.deepStrictEqual(l.errors.map(fmt), []);
@@ -88,11 +107,13 @@ test('IM-3「下に入る」（F288）: 画像だけのクリップボードを�
   try {
     const t = memoRow(l, 'm1')._txt;
     t.focus(); l.caret.set(t, 2);
-    t.dispatchEvent(pasteEv('', 'image/png')); await l.drain(300);
-    assert.strictEqual(l.called('mediaFromClipboard').length, 1);
-    assert.deepStrictEqual(shape(l), [['paragraph', '議題の一つ目'], ['image', PNG], ['paragraph', '次の行']]);
+    paste(t, '', 'image/png'); await l.drain(300);
+    // 0.20.0 IM-7（決めたこと 14-1）で意図して変えた: 字の行は出来事の中のファイルを mediaPut で渡す（main のクリップボードは読まない）
+    assert.strictEqual(l.called('mediaPut').length, 1);
+    assert.strictEqual(l.called('mediaFromClipboard').length, 0);
+    assert.deepStrictEqual(shape(l), [['paragraph', '議題の一つ目'], ['image', JPG], ['paragraph', '次の行']]);
     const row = memoDb(l)[1];
-    assert.deepStrictEqual([row.w, row.h, 'width' in row], [1920, 1080, false]);
+    assert.deepStrictEqual([row.w, row.h, 'width' in row], [640, 480, false]);
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });
@@ -102,7 +123,7 @@ test('IM-3「空の行は置き換わる」: 空のテキストの行で画像�
   try {
     const t = memoRow(l, 'm2')._txt;
     t.focus(); l.caret.set(t, 0);
-    t.dispatchEvent(pasteEv('', 'image/png')); await l.drain(300);
+    paste(t, '', 'image/png'); await l.drain(300);
     assert.deepStrictEqual(memoDb(l).map((b) => [b.id, b.type]), [['m1', 'paragraph'], ['m2', 'image']]);
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
@@ -113,11 +134,11 @@ test('IM-3「選ばれる」: 入れた画像の行は選ばれた状態にな�
   try {
     const t = memoRow(l, 'm1')._txt;
     t.focus(); l.caret.set(t, 2);
-    t.dispatchEvent(pasteEv('', 'image/png')); await l.drain(300);
+    paste(t, '', 'image/png'); await l.drain(300);
     const id = memoDb(l)[1].id;
     assert.ok(memoRow(l, id).classList.contains('sel'), '入れた画像の行が選ばれていない');
     l.key({ key: 'Enter', code: 'Enter' }, memoBox(l)); await l.drain(300);
-    assert.deepStrictEqual(shape(l), [['paragraph', '議題'], ['image', PNG], ['paragraph', '']]);
+    assert.deepStrictEqual(shape(l), [['paragraph', '議題'], ['image', JPG], ['paragraph', '']]);   // 0.20.0 IM-7 で意図して変えた: mediaPut の偽の答え
     assert.strictEqual(l.document.activeElement, memoRow(l, memoDb(l)[2].id)._txt, '足した行へ移っていない');
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
@@ -125,16 +146,131 @@ test('IM-3「選ばれる」: 入れた画像の行は選ばれた状態にな�
 
 test('IM-3: 取り込めない画像は行を足さずに決まった文を出す。クリップボードに画像が無いときは何も出さない', T, async () => {
   let code = 'too-big';
+  const l = await memoApp([para('m1', '議題')], { put: () => ({ ok: false, code }) });   // 0.20.0 IM-7 で意図して変えた: 字の行は mediaPut の道
+  try {
+    const t = memoRow(l, 'm1')._txt;
+    t.focus(); l.caret.set(t, 2);
+    paste(t, '', 'image/png'); await l.drain(300);
+    assert.strictEqual(toastOf(l), FORMAT_MSG);
+    code = 'bad-format';
+    paste(t, '', 'image/png'); await l.drain(300);
+    assert.strictEqual(toastOf(l), FORMAT_MSG);
+    assert.deepStrictEqual(shape(l), [['paragraph', '議題']]);
+    assert.deepStrictEqual(l.errors.map(fmt), []);
+  } finally { l.done(); }
+});
+
+// ---- 0.20.0 IM-7（計画 docs/plans/2026-12-02-200.md の決めたこと 14・F314・F316・F321）
+test('IM-7「字の行は画面で受ける」（F314）: 画像だけの Ctrl+V は、出来事のファイルのバイトで mediaPut を1回呼び、main のクリップボードは読まない', T, async () => {
+  const l = await memoApp([para('m1', '議題')]);
+  try {
+    const t = memoRow(l, 'm1')._txt;
+    t.focus(); l.caret.set(t, 2);
+    const ev = paste(t, '', 'image/png'); await l.drain(300);
+    assert.strictEqual(l.called('mediaFromClipboard').length, 0, 'main のクリップボードを読んだ');
+    const puts = l.called('mediaPut');
+    assert.strictEqual(puts.length, 1);
+    assert.deepStrictEqual([...puts[0].args[0]], [...BYTES]);
+    assert.strictEqual(ev.file.reads, 1);
+    assert.deepStrictEqual(shape(l), [['paragraph', '議題'], ['image', JPG]]);
+    assert.deepStrictEqual(l.errors.map(fmt), []);
+  } finally { l.done(); }
+});
+
+test('IM-7「出来事の中で取る」（F314・R20）: ファイルは出来事の中で取る（出来事の後は getAsFile が null でも入る）。打った字も保存する', T, async () => {
+  const l = await memoApp([para('m1', '議題')]);
+  try {
+    const t = memoRow(l, 'm1')._txt;
+    t.focus(); t.textContent = '議題の続き'; l.caret.set(t, 5);
+    paste(t, '', 'image/png'); await l.drain(300);
+    assert.strictEqual(toastOf(l), '', `知らせが出た: ${toastOf(l)}`);
+    assert.deepStrictEqual(shape(l), [['paragraph', '議題の続き'], ['image', JPG]]);
+    assert.deepStrictEqual(l.errors.map(fmt), []);
+  } finally { l.done(); }
+});
+
+test('IM-7「20 MB を読まずに断る」（F314）: 20 MB を超える・PNG と JPEG でないファイルは、バイトを読まずに決まった文を出す', T, async () => {
+  const l = await memoApp([para('m1', '議題')]);
+  try {
+    const t = memoRow(l, 'm1')._txt;
+    t.focus(); l.caret.set(t, 2);
+    const big = clipFileOf('image/png', 20 * 1024 * 1024 + 1);
+    paste(t, '', 'image/png', { file: big }); await l.drain(300);
+    assert.strictEqual(toastOf(l), FORMAT_MSG);
+    assert.strictEqual(big.reads, 0, '大きすぎるファイルを読んだ');
+    const gif = clipFileOf('image/gif');
+    paste(t, '', 'image/gif', { file: gif }); await l.drain(300);
+    assert.strictEqual(toastOf(l), FORMAT_MSG);
+    assert.strictEqual(gif.reads, 0);
+    assert.strictEqual(l.called('mediaPut').length, 0);
+    assert.deepStrictEqual(shape(l), [['paragraph', '議題']]);
+    assert.deepStrictEqual(l.errors.map(fmt), []);
+  } finally { l.done(); }
+});
+
+test('IM-7「HTML だけ」（F314）: 字も画像も無く HTML だけのクリップボードは、今どおり HTML を貼り、main に画像を頼まない', T, async () => {
+  const l = await memoApp([para('m1', '議題')]);
+  try {
+    const t = memoRow(l, 'm1')._txt;
+    t.focus(); l.caret.set(t, 2);
+    paste(t, '', null, { html: '<p>表の字</p>' }); await l.drain(300);
+    assert.strictEqual(l.called('mediaFromClipboard').length, 0, 'HTML だけなのに main に画像を頼んだ');
+    t._commit(MEMO_KEY); await l.drain(200);
+    assert.ok(shape(l).some(([, v]) => String(v).includes('表の字')), JSON.stringify(shape(l)));
+    assert.deepStrictEqual(l.errors.map(fmt), []);
+  } finally { l.done(); }
+});
+
+test('IM-7「何も無いときは main に頼む」（決めたこと 14-1）: 字も HTML も画像の項目も無いときは main に読ませ、画像があれば下に入る', T, async () => {
+  const l = await memoApp([para('m1', '議題')]);
+  try {
+    const t = memoRow(l, 'm1')._txt;
+    t.focus(); l.caret.set(t, 2);
+    paste(t, '', null); await l.drain(300);
+    assert.strictEqual(l.called('mediaFromClipboard').length, 1);
+    assert.deepStrictEqual(shape(l), [['paragraph', '議題'], ['image', PNG]]);
+    assert.deepStrictEqual(l.errors.map(fmt), []);
+  } finally { l.done(); }
+});
+
+test('IM-7「知らせ」（F316）: 画像の項目があるのにファイルが取れない・main が clip-unreadable のときだけ決まった文を出す。no-image では出さない', T, async () => {
+  let code = 'clip-unreadable';
   const l = await memoApp([para('m1', '議題')], { clip: () => ({ ok: false, code }) });
   try {
     const t = memoRow(l, 'm1')._txt;
     t.focus(); l.caret.set(t, 2);
-    t.dispatchEvent(pasteEv('', 'image/png')); await l.drain(300);
-    assert.strictEqual(toastOf(l), FORMAT_MSG);
-    code = 'bad-format';
-    t.dispatchEvent(pasteEv('', 'image/png')); await l.drain(300);
-    assert.strictEqual(toastOf(l), FORMAT_MSG);
+    paste(t, '', 'image/png', { file: null }); await l.drain(300);
+    assert.strictEqual(toastOf(l), UNREADABLE_MSG);
+    $(l, 'toast').textContent = '';
+    paste(t, '', null); await l.drain(300);
+    assert.strictEqual(toastOf(l), UNREADABLE_MSG);
+    $(l, 'toast').textContent = '';
+    code = 'no-image';
+    paste(t, '', null); await l.drain(300);
+    assert.strictEqual(toastOf(l), '', '画像が無いのに知らせた');
     assert.deepStrictEqual(shape(l), [['paragraph', '議題']]);
+    assert.deepStrictEqual(l.errors.map(fmt), []);
+  } finally { l.done(); }
+});
+
+test('IM-7「選んだ行」（F321）: 選んだ行で字の無い Ctrl+V は main に読ませ、画像は選んだ行の下に入る。画像が無ければ黙り、読めなければ知らせる', T, async () => {
+  let code = '';
+  const l = await memoApp([para('m1', '上'), img('m2'), para('m3', '下')], { clip: () => (code ? { ok: false, code } : { ok: true, media: JPG, w: 640, h: 480 }) });
+  try {
+    l.press(memoRow(l, 'm2')._txt); await l.drain(120);
+    assert.ok(memoRow(l, 'm2').classList.contains('sel'));
+    l.key(KV, memoBox(l)); await l.drain(400);
+    assert.strictEqual(l.called('mediaFromClipboard').length, 1);
+    assert.deepStrictEqual(shape(l), [['paragraph', '上'], ['image', PNG], ['image', JPG], ['paragraph', '下']]);
+    code = 'no-image';
+    l.press(memoRow(l, 'm2')._txt); await l.drain(120);
+    l.key(KV, memoBox(l)); await l.drain(400);
+    assert.strictEqual(toastOf(l), '');
+    code = 'clip-unreadable';
+    l.press(memoRow(l, 'm2')._txt); await l.drain(120);
+    l.key(KV, memoBox(l)); await l.drain(400);
+    assert.strictEqual(toastOf(l), UNREADABLE_MSG);
+    assert.strictEqual(shape(l).length, 4);
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });

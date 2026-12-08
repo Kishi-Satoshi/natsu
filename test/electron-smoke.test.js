@@ -31,8 +31,9 @@ const clipOf = (promise, { dropAbc = false, drop = null } = {}) => {
 // 0.10.0 LN-3 で直した（意図: natsu:// の登録が Windows の HKCU に "<exe>" -- "%1" の形で書かれるか（18）を足して 18）
 // 0.11.1 LG-7 で直した（意図: assets/icon.png と Chromium が描いた assets/icon.svg の違う画素が 1% 未満か（19）を足して 19。RF-LG1）
 // 0.20.0 IM-2 で直した（意図: 本物の nativeImage で src/media.js の書き直しと .ai の写しを動かす（20）を足して 20。計画 docs/plans/2026-12-02-200.md の Ruling IM-2-R2）
-test('electron-smoke: 20 の確かめ。終了コードは 20 件そろって全部 OK のときだけ 0', { timeout: 5000 }, () => {
-  assert.deepStrictEqual(S.CHECKS.map(([n]) => n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+// 0.20.0 IM-7 で直した（意図: 本物の main の clipboard に main が呼ぶ口がそろい、PNG を書いて readClipImage と media.fromClip で取り込めるか（21）を足して 21。計画 docs/plans/2026-12-02-200.md の決めたこと 14-4）
+test('electron-smoke: 21 の確かめ。終了コードは 21 件そろって全部 OK のときだけ 0', { timeout: 5000 }, () => {
+  assert.deepStrictEqual(S.CHECKS.map(([n]) => n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
   const all = S.CHECKS.map(([n]) => ({ n, ok: true }));
   assert.strictEqual(S.exitCodeOf(all), 0);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 10 ? { ...r, ok: false } : r))), 1);
@@ -43,18 +44,19 @@ test('electron-smoke: 20 の確かめ。終了コードは 20 件そろって全
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 18 ? { ...r, ok: false } : r))), 1);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 19 ? { ...r, ok: false } : r))), 1);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 20 ? { ...r, ok: false } : r))), 1);
-  assert.strictEqual(S.exitCodeOf(all.slice(0, 19)), 1);
+  assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 21 ? { ...r, ok: false } : r))), 1);
+  assert.strictEqual(S.exitCodeOf(all.slice(0, 20)), 1);
   assert.strictEqual(S.exitCodeOf([]), 1);
   const lines = [];
   S.finish({ exit: () => {} }, all, { log: (l) => lines.push(l), flush: (cb) => cb() });
-  assert.strictEqual(lines[lines.length - 1], '結果: 20 件とも OK');
-  assert.match(read('tools/electron-smoke/main.js'), /次の 20 を確かめる/);
+  assert.strictEqual(lines[lines.length - 1], '結果: 21 件とも OK');
+  assert.match(read('tools/electron-smoke/main.js'), /次の 21 を確かめる/);
 });
 
 // 第2a1回 Task P-2（ST5・ST7）: 本物の Electron で、本物の server.js（utilityProcess）と本物の preload（sandbox の窓）を往復する
 test('P-2: 15 番目の確かめ（本物の server.js と本物の preload）が一覧にあり、判定は純粋な dbResults', () => {
   const S = require('../tools/electron-smoke/main.js');
-  assert.strictEqual(S.CHECKS.length, 20);   // 第1d回 A-10 で 16、0.9.0 O-2 で 17、0.10.0 LN-3 で 18、0.11.1 LG-7 で 19、0.20.0 IM-2 で 20 を足した（15 の場所は変えない）
+  assert.strictEqual(S.CHECKS.length, 21);   // 第1d回 A-10 で 16、0.9.0 O-2 で 17、0.10.0 LN-3 で 18、0.11.1 LG-7 で 19、0.20.0 IM-2 で 20、0.20.0 IM-7 で 21 を足した（15 の場所は変えない）
   assert.match(S.CHECKS[14][1], /src\/db\/server\.js.*src\/preload\.js/);
   const good = { got: { title: S.SMOKE_DB.title, routeText: [] }, portOnWindow: false, rejectedWhileDown: true, titleAfter: '直した', oplogRows: 1, killCode: 0, resendOk: true };
   assert.strictEqual(S.dbResults(good)[0].ok, true);
@@ -422,7 +424,7 @@ test('electron-smoke: 17 は本物の録音バーと同じ作りの窓（transpa
   assert.ok(boot.indexOf('accessChecks(') < boot.lastIndexOf('panelCheck(') && boot.lastIndexOf('panelCheck(') < boot.indexOf('finish(app, results)'), '17 の場所');
   assert.ok(boot.indexOf('versionGate(') < boot.indexOf('panelCheck('), '--only=17 の起動で版を確かめていない');
   assert.ok(boot.indexOf("appendSwitch('force-device-scale-factor'") >= 0 && boot.indexOf("appendSwitch('force-device-scale-factor'") < boot.indexOf('app.whenReady()'), '拡大率のスイッチを ready の前に当てていない');
-  assert.match(m, /次の 20 を確かめる/);   // 0.10.0 LN-3 で 18 を足した（17 の後に natsu:// の登録）。0.11.1 LG-7 で 19（ロゴの形）。0.20.0 IM-2 で 20（メモの画像）
+  assert.match(m, /次の 21 を確かめる/);   // 0.10.0 LN-3 で 18 を足した（17 の後に natsu:// の登録）。0.11.1 LG-7 で 19（ロゴの形）。0.20.0 IM-2 で 20（メモの画像）。0.20.0 IM-7 で 21（main の clipboard）
   // 統合（CI run 39474527787 の electron-smoke「NG 17 … 結果が無い」）で足した: panelCheck は panelResults の配列を返すので、ふだんの起動では
   // 広げて足し、--only=17 の起動ではそのまま finish に渡す（配列を配列で包むと 17 の結果が見つからず、Windows の CI で NG になる）
   assert.ok(boot.includes('results.push(...await panelCheck('), 'ふだんの起動で panelCheck の配列を広げずに足した');
@@ -491,4 +493,19 @@ test('IM-2: 20 の判定（mediaResults）は、PNG と JPEG の原本が SHA-25
   assert.ok(boot.indexOf('iconCheck(') < boot.indexOf('mediaCheck(') && boot.indexOf('mediaCheck(') < boot.indexOf('finish(app, results)'), '20 の場所（19 の後・finish の前）');
   const fn = m.slice(m.indexOf('function mediaCheck('), m.indexOf('\n}\n', m.indexOf('function mediaCheck(')));
   assert.ok(fn.includes("require('../../src/media')") && fn.includes('media.ingest(png, { dir, nativeImage })') && fn.includes('media.ingest(jpg, { dir, nativeImage })'), '本物の src/media.js を動かしていない');
+});
+
+// 0.20.0 IM-7（計画 docs/plans/2026-12-02-200.md の決めたこと 14-4・F313）: 21 は本物の main の clipboard に mainlib.CLIP_CALLS の口がそろい、
+// ClipboardItem で書いた PNG を本物の readClipImage と media.fromClip で取り込めるか。判定は純粋な clipResults
+test('IM-7「呼ぶ口」（F313）: 21 の判定（clipResults）は、口がそろい、書いた 16×16 の PNG を読んで取り込めたときだけ OK。20 の後・finish の前', { timeout: 5000 }, () => {
+  const good = { missing: [], read: 'bytes', ok: true, w: 16, h: 16 };
+  assert.deepStrictEqual(S.clipResults(good).map((r) => [r.n, r.ok]), [[21, true]]);
+  for (const bad of [{ missing: ['read'] }, { missing: undefined }, { read: 'none' }, { read: 'unreadable' }, { ok: false }, { w: 15 }, { error: 'x' }]) {
+    assert.strictEqual(S.clipResults({ ...good, ...bad })[0].ok, false, JSON.stringify(bad));
+  }
+  const m = read('tools/electron-smoke/main.js');
+  const boot = m.slice(m.indexOf('function boot()'), m.indexOf('\n}\n', m.indexOf('function boot()')));
+  assert.ok(boot.indexOf('mediaCheck(') < boot.indexOf('clipCheck(') && boot.indexOf('clipCheck(') < boot.indexOf('finish(app, results)'), '21 の場所（20 の後・finish の前）');
+  const fn = m.slice(m.indexOf('async function clipCheck('), m.indexOf('\n}\n', m.indexOf('async function clipCheck(')));
+  assert.ok(fn.includes('lib.CLIP_CALLS') && fn.includes('lib.readClipImage(clipboard, media.MAX_BYTES)') && fn.includes('media.fromClip(') && fn.includes('new ClipboardItem('), '本物の mainlib と media を動かしていない');
 });

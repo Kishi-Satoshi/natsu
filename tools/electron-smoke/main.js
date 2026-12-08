@@ -3,7 +3,7 @@
  *
  * 走らせ方（Electron の main として。窓は見せない）:
  *   node_modules/electron/dist/electron.exe tools/electron-smoke
- * 次の 20 を確かめる（CHECKS）。
+ * 次の 21 を確かめる（CHECKS）。
  *   1〜4. utilityProcess と MessageChannelMain の口で、sandbox の隠れた窓（preload）と往復する。子を落として起こし直す。
  *         子の中で node:sqlite を開く。kill() の終わりの番号を見る
  *   5・6. mainlib の copyPrivate を本物の clipboard で動かす（44 では Promise を返す。C1）。6 は 0.15.0 まで音声入力の貼り付け（deliverText）の
@@ -55,7 +55,10 @@
  *   20.   0.20.0 IM-2（計画 docs/plans/2026-12-02-200.md の決めたこと 2・3。mediaCheck。判定は純粋な mediaResults）: 本物の nativeImage で、src/media.js の
  *         ingest に PNG（tools/png.js で作る 3000×200）と JPEG（それを nativeImage で JPEG にした 640×480）を1枚ずつ渡し、一時フォルダに原本
  *         （名前は中身の SHA-256 と .png・.jpg）と Claude に渡す写し（.ai。PNG は長い辺 2576 に縮める）が置かれ、原本は開き直せ、GIF は断るかを見る
- * 結果は 1 行ずつ OK／NG で出す。20 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
+ *   21.   0.20.0 IM-7（計画の決めたこと 14-4・F313。clipCheck。判定は純粋な clipResults）: 本物の main の clipboard に mainlib.CLIP_CALLS の口が
+ *         関数としてそろい（Electron 45 で readImage が無くなったのを捕まえられなかった: 計画 R18・R19）、ClipboardItem で書いた 16×16 の PNG を
+ *         本物の mainlib.readClipImage と media.fromClip で取り込めるか。CF_DIB だけのクリップボード（切り取り＆スケッチ）は見ない（実機で見る）
+ * 結果は 1 行ずつ OK／NG で出す。21 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
  * どこかで止まっても、90 秒の見張りで 1 で終わる。
  *
  * Electron を読むのは、Electron の main として動いたときだけ（下の boot。tools/net-smoke.js と同じ形）。
@@ -103,6 +106,7 @@ const CHECKS = [
   [18, 'natsu:// の登録（0.10.0 LN-3）: setAsDefaultProtocolClient(natsu, execPath, [--]) の後、Windows の HKCU\\Software\\Classes\\natsu\\shell\\open\\command がちょうど "<exe>" -- "%1"。確かめた後に外す'],
   [19, 'ロゴの形（0.11.1 LG-7・RF-LG1）: Chromium が assets/icon.svg を 256px で描いた画像と、tools/icon-render.js の assets/icon.png（白い地に置いた色）の違う画素が 1% 未満'],
   [20, 'メモの画像（0.20.0 IM-2）: 本物の nativeImage で PNG と JPEG を1枚ずつ書き直し、SHA-256 の名前の原本と縮めた .ai の写しを置き、GIF は断る'],
+  [21, 'main の clipboard（0.20.0 IM-7）: main が呼ぶ口（mainlib.CLIP_CALLS）がそろい、ClipboardItem で書いた PNG を readClipImage と media.fromClip で取り込める'],
 ];
 // 17 で当てる大きさ（横の記録中・縦の記録中・文を伸ばした横。どれも panelBounds の答えの形）
 const PANEL_SIZES = [[252, 56], [56, 252], [436, 56]];
@@ -468,6 +472,7 @@ function boot() {
     results.push(...await protocolCheck({ app }));
     results.push(...await iconCheck({ BrowserWindow }));
     results.push(...mediaCheck({ nativeImage: require('electron').nativeImage }));
+    results.push(...await clipCheck({ clipboard, ClipboardItem: require('electron').ClipboardItem, nativeImage: require('electron').nativeImage }));
     finish(app, results);
   }, die('起動の失敗'));
 }
@@ -1197,6 +1202,38 @@ function mediaResults(o) {
   return [{ n: 20, ok, note: `PNG ${JSON.stringify(p)}・JPEG ${JSON.stringify(j)}・GIF ${o && o.gif}${o && o.error ? `・失敗 ${o.error}` : ''}` }];
 }
 
+// 21: 本物の main の clipboard で、main が呼ぶ口と画像の読み（0.20.0 IM-7）
+async function clipCheck({ clipboard, ClipboardItem, nativeImage }) {
+  const lib = require('../../src/mainlib');
+  const media = require('../../src/media');
+  const { encodePng } = require('../png.js');
+  const o = {};
+  let root = '';
+  try {
+    o.missing = lib.CLIP_CALLS.filter((n) => !clipboard || typeof clipboard[n] !== 'function');
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-clip-smoke-'));
+    const data = Buffer.alloc(16 * 16 * 4);
+    for (let i = 0; i < 256; i++) { data[i * 4] = i; data[i * 4 + 1] = 255 - i; data[i * 4 + 2] = 60; data[i * 4 + 3] = 255; }
+    const png = encodePng({ width: 16, height: 16, data });
+    await clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    const c = await lib.readClipImage(clipboard, media.MAX_BYTES);
+    o.read = c.bytes ? 'bytes' : c.none ? 'none' : 'unreadable';
+    const r = media.fromClip(c, { dir: media.mediaDir(root), nativeImage });
+    Object.assign(o, { ok: r.ok === true, w: r.w, h: r.h, code: r.code });
+  } catch (e) {
+    o.error = msgOf(e);
+  } finally {
+    try { clipboard.clear(); } catch (_) { /* 片付けの失敗は判定に入れない */ }
+    try { if (root) fs.rmSync(root, { recursive: true, force: true }); } catch (_) { /* 一時フォルダは残っても判定は出す */ }
+  }
+  return clipResults(o);
+}
+// 21 の判定（純粋）
+function clipResults(o) {
+  const ok = Boolean(o) && !o.error && Array.isArray(o.missing) && o.missing.length === 0 && o.read === 'bytes' && o.ok === true && o.w === 16 && o.h === 16;
+  return [{ n: 21, ok, note: `足りない口 ${JSON.stringify(o && o.missing)}・読み ${o && o.read}・取り込み ${o && o.ok}（${o && o.w}×${o && o.h}${o && o.code ? `・${o.code}` : ''}）${o && o.error ? `・失敗 ${o.error}` : ''}` }];
+}
+
 if (process.versions.electron && process.type === 'browser') boot();
 else if (require.main === module) {
   console.error('electron-smoke は Electron の main として動かす: <electron の実行ファイル> tools/electron-smoke');
@@ -1204,4 +1241,4 @@ else if (require.main === module) {
 }
 
 module.exports = { CHECKS, SMOKE_STT, SMOKE_DB, exitCodeOf, clipboardChecks, securityResults, onlineResults, dbResults, accessResults, reEncryptCheck, finish,
-  PANEL_SIZES, panelResults, checksFor, scaleFor, protocolResults, regDefaultValue, iconDiff, iconResults, mediaResults };
+  PANEL_SIZES, panelResults, checksFor, scaleFor, protocolResults, regDefaultValue, iconDiff, iconResults, mediaResults, clipResults };

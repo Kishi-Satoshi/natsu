@@ -376,13 +376,24 @@ async function readClipRows(clip) {
   return { text, html };
 }
 
-// 0.20.0 IM-2（計画 docs/plans/2026-12-02-200.md の決めたこと 4・F307）: メモへ Ctrl+V で貼る画像を読む（読むだけ）。Electron 44 からの clipboard は
-// 答えが Promise かもしれないので await する（readClipRows と同じ形）。空・読めないときは null
-async function readClipImage(clip) {
+// 0.20.0 IM-7（計画 docs/plans/2026-12-02-200.md の決めたこと 14-4・F313）: main が clipboard に呼ぶ口はこれだけ（Electron 45 の main の clipboard には
+// readImage・readHTML・availableFormats が無い: 計画 R18。テストと tools/electron-smoke の 21 がこの表を見る）
+const CLIP_CALLS = Object.freeze(['readText', 'writeText', 'read']);
+// 0.20.0 IM-2（計画の決めたこと 4・F307）・IM-7（決めたこと 14-2・F315）: 選んだ行・区切り線の行の Ctrl+V で貼る画像を読む（読むだけ）。
+// Electron 45 の形: read() は ClipboardItem の並びの Promise、getType は Blob の Promise（無い型は投げる）。image/png の最初の項目を読む。
+// 答えは { bytes }（読めた）・{ none: true }（画像が無い）・{ unreadable: true }（画像の型はあるのに空・max を超える・読めない）
+async function readClipImage(clip, max) {
+  let items;
+  try { items = await clip.read(); } catch (_) { return { unreadable: true }; }
+  const it = (Array.isArray(items) ? items : []).find((x) => x && Array.from(x.types || []).includes('image/png'));
+  if (!it) return { none: true };
   try {
-    const img = await clip.readImage();
-    return img && typeof img.isEmpty === 'function' && !img.isEmpty() ? img : null;
-  } catch (_) { return null; }
+    const blob = await it.getType('image/png');
+    const size = blob ? Number(blob.size) : 0;
+    if (!(size > 0) || size > max || typeof blob.arrayBuffer !== 'function') return { unreadable: true };
+    const bytes = Buffer.from(await blob.arrayBuffer());
+    return bytes.length ? { bytes } : { unreadable: true };
+  } catch (_) { return { unreadable: true }; }
 }
 // 0.20.0 IM-2（F307）: media:* の口に答えてよいか。頼んだのが主の窓のときだけ。focus が真なら窓が前にあるときだけ（Ctrl+V の media:from-clipboard だけ）
 function mainAsk(e, win, focus) {
@@ -2480,7 +2491,7 @@ module.exports = {
   registerHotkeys, hotkeyFailureMessage, hotkeyStatus, resolveStartupHotkeys, saveHotkeys,
   makeSummaryRunner, tickStep,
   pasterScript, copyCommand, parsePasterLine,
-  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX, readClipImage, mainAsk,
+  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX, CLIP_CALLS, readClipImage, mainAsk,
   engineFileIssue, engineIssueMessage, engineInAppDir, engineDirWarning, portInUseError,
   isAscii, engineSpawnPlan,
   peFileVersion, vcRuntimeVersions, vcRuntimeIssue, runtimeGate, engineExitHint, spawnErrorHint, speedLine,

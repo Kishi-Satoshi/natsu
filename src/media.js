@@ -120,12 +120,11 @@ function ingest(input, { dir, nativeImage, fs = nodeFs, note }) {
   return { ok: true, media, w: width, h: height };
 }
 
-// クリップボードの画像（nativeImage。開いてある）を取り込む。空なら no-image。縦横の上限は PNG にする前に見る
-function ingestImage(img, opts) {
-  if (!img || typeof img.isEmpty !== 'function' || img.isEmpty()) return { ok: false, code: 'no-image' };
-  const { width, height } = img.getSize();
-  if (width > MAX_DIM || height > MAX_DIM) return { ok: false, code: 'too-big' };
-  return ingest(img.toPNG(), opts);
+// 0.20.0 IM-7（計画の決めたこと 14-2・F315・F316）: mainlib.readClipImage の答えを口の答えにする。バイトは ingest（頭の印と縦横を見てから開く）へ。
+// 画像が無ければ no-image（画面は黙る）、画像の型はあるのに読めなければ clip-unreadable（画面は知らせる）
+function fromClip(c, opts) {
+  if (c && c.bytes) return ingest(c.bytes, opts);
+  return { ok: false, code: c && c.unreadable ? 'clip-unreadable' : 'no-image' };
 }
 
 // 選んだファイルを取り込む。読む前に大きさを見る（20 MB を超えるファイルをメモリへ読まない）
@@ -260,5 +259,5 @@ async function discardImages(names, { pending, purge, ...rest }) {
   return sweep(list, { pending, ...rest });
 }
 
-module.exports = { MAX_BYTES, MAX_DIM, AI_EDGE, AI_MAX_BYTES, mediaDir, sniff, ingest, ingestImage, ingestFile, pick, readOriginal, readAi, writeOnce,
+module.exports = { MAX_BYTES, MAX_DIM, AI_EDGE, AI_MAX_BYTES, mediaDir, sniff, ingest, fromClip, ingestFile, pick, readOriginal, readAi, writeOnce,
   pendingPath, makePending, imageNamesOf, usedIn, removeFiles, sweepTemps, sweep, discardImages };

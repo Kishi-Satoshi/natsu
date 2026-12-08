@@ -2105,6 +2105,8 @@ const IDS_200 = [
   'im-sum-same', 'im-sum-cap', 'im-sum-max', 'im-sum-bytes', 'im-sum-ai', 'im-sum-guards', 'im-sum-result', 'im-sum-retry', 'im-sum-rows', 'im-sum-label', 'im-sum-missing',
   // 0.20.0 Task IM-6（MCP）
   'im-mcp-block', 'im-mcp-notice', 'im-mcp-name', 'im-mcp-memo-hint', 'im-mcp-ai-only', 'im-mcp-switch',
+  // 0.20.0 Task IM-7（実機の直し: Electron 45 の main の clipboard）
+  'im-paste-file', 'im-paste-sync', 'im-paste-size', 'im-paste-html', 'im-clip-read', 'im-clip-png', 'im-clip-none', 'im-paste-msg',
 ];
 // CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の「変異の表」）。頭は cim（ci は ci-noon が使っている）
 const IDS_CI = [

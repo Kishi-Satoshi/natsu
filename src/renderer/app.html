@@ -15378,7 +15378,13 @@
     const cd = ev.clipboardData;
     const t = cd ? String(cd.getData('text/plain') || '').replace(/\r\n?/g, '\n') : '';
     // 0.20.0 IM-3（決めたこと 4・F287・F288）: メモの行で、中身のある字が無く画像があるときだけ画像を取り込む（字があれば今どおり字を貼る）
-    if (!t.trim() && isMemoKey(keyOfEl(el)) && clipHasImage(cd)) { imageFromClip(el, line ? { afterId: el._b.id } : imageSpotOf(el)); return; }
+    // 0.20.0 IM-7（決めたこと 14-1・F314）: 画像の項目のファイルは出来事の中で取り（後では取れない: 計画 R20）、画面から mediaPut で渡す。
+    // 字も HTML も画像の項目も無いときだけ main に読ませる（HTML だけなら今どおり HTML を貼る）
+    if (!t.trim() && isMemoKey(keyOfEl(el))) {
+      const where = line ? { afterId: el._b.id } : imageSpotOf(el);
+      if (clipHasImage(cd)) { imageFromPaste(el, where, clipImageFile(cd)); return; }
+      if (!(cd && String(cd.getData('text/html') || '').trim())) { imageFromClip(el, where); return; }
+    }
     // 決めたこと 26: Ctrl+Shift+V は素の文字だけ（改行は行の中の改行）。R126: 変換中（IME）の貼り付けも変換を決めない（素の文字を行の中に）。
     // EK-3 直し（R138）: リンクにする前に見る（Ctrl+Shift+V で URL を選んだ文字に貼っても、リンクにせず文字を置き換える）。区切り線の行は下に文の行として足す（R126 (5) と同じ）
     if (plain || txt._composing || ev.isComposing) { if (t && line) { if (t.length > ROW_TEXT_MAX) toast(PASTE_TOO_BIG); else pasteRows(el, [{ type: 'paragraph', rich: [{ t, m: [] }] }]); } else if (t) pasteText(txt, t); return; }
@@ -16863,6 +16869,7 @@
   const IMAGE_FORMAT = 'PNG か JPEG の画像（20 MB まで・縦横 8,000 画素まで）を貼ってください';
   const IMAGE_ONE = '1枚ずつ入れてください';
   const IMAGE_WRITE_FAILED = '画像を保存できませんでした';
+  const IMAGE_UNREADABLE = 'クリップボードの画像を読めませんでした。画像をファイルに保存して、/画像 で入れてください';   // 0.20.0 IM-7（決めたこと 14-3）
   const IMAGE_MISSING = '画像が見つかりません';
   const IMAGE_MAX_BYTES = 20 * 1024 * 1024;   // main の受け取りの上限（src/media.js の MAX_BYTES）。越えるファイルは読まずに断る
   const IMAGE_FILE_TYPES = ['image/png', 'image/jpeg'];
@@ -17003,6 +17010,7 @@
     const code = r && typeof r.code === 'string' ? r.code : '';
     if (code === 'too-big' || code === 'bad-format') toast(IMAGE_FORMAT);
     else if (code === 'write-failed') toast(IMAGE_WRITE_FAILED);
+    else if (code === 'clip-unreadable') toast(IMAGE_UNREADABLE);   // 0.20.0 IM-7（決めたこと 14-3・F316）: 画像はあるのに main が読めなかった
   }
   // 行に入れる所: 空のテキストの行（子も無い）はその行を画像に置き換え、ほかは行を分けずに下へ
   function imageSpotOf(el) {
@@ -17029,6 +17037,17 @@
     return items.some((it) => it && it.kind === 'file' && /^image\//.test(String(it.type || '')));
   }
   const imageFromClip = (el, where = imageSpotOf(el)) => imageInsertFrom(keyOfEl(el), where, () => window.koeApp.mediaFromClipboard(), el);
+  // 0.20.0 IM-7（決めたこと 14-1・F314）: 貼り付けの出来事の画像の項目のファイル（出来事の中ですぐ呼ぶ。後では null になる）
+  function clipImageFile(cd) {
+    const it = (cd && cd.items ? [...cd.items] : []).find((x) => x && x.kind === 'file' && /^image\//.test(String(x.type || '')));
+    try { return it && typeof it.getAsFile === 'function' ? it.getAsFile() || null : null; } catch (_) { return null; }
+  }
+  // 出来事の中で取ったファイルを、形と大きさを見てから読んで main へ渡す（落とすときと同じ道・同じ確かめ）。取れなければ知らせる（決めたこと 14-3）
+  function imageFromPaste(el, where, f) {
+    if (!f) { toast(IMAGE_UNREADABLE); return null; }
+    if (!IMAGE_FILE_TYPES.includes(f.type) || !(Number(f.size) <= IMAGE_MAX_BYTES)) { toast(IMAGE_FORMAT); return null; }
+    return imageInsertFrom(keyOfEl(el), where, async () => window.koeApp.mediaPut(new Uint8Array(await f.arrayBuffer())), el);
+  }
   // ファイルを落とす: メモの欄に、ほかの引っ張り（行・ページ）でないファイルを落とすときだけ
   const fileDrag = (box, ev) => Boolean(box && box._memoTg && !dragBlockId && !pageDrag && ev && ev.dataTransfer && [...(ev.dataTransfer.types || [])].includes('Files'));
   function imageDropSpot(box, clientY) {
