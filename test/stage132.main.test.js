@@ -222,15 +222,27 @@ test('LN-4・LR20: 自動の窓で --auto-login=ok → ログインでき、本�
 });
 
 // 0.13.2 点検の直し 2（LR37）: 起動の片付け（startupWork）が遅れて（DB の答えが遅い・移行の窓）会議の後に済んでも、録音中には起動の窓を開かない
-test('LN-4・点検の直し 2: 起動の片付けが遅れて（前回の下書きの復旧で DB の meeting.recover の答えが 4 秒遅い）オフラインモードの会議の途中に済んでも、ログインの窓は開かない（起動の窓を録音中に開かない）', T, async () => {
+// 揺れるテストの直し（計画 docs/plans/2026-12-08-flaky.md の決めたこと 1・AQFL-1・F322）で意図して変えた: DB の答えを本物の時間で 4 秒止める形（main は起動のとき
+// 片付けを最大 3 秒待つので、押せる窓は約 1 秒しか無く、混んだ作業機で赤になった: run 47997147995）から、場面が放すまで止める形（--hold-ack と release-ack）にした。
+// meeting:start は復旧を待つので、答えを待たずに頼み（ipc-later）、放してから答えを待つ（ipc-join）。確かめの中身は変えない
+test('LN-4・点検の直し 2: 起動の片付けが遅れて（前回の下書きの復旧で DB の meeting.recover の答えを場面が放すまで止める）オフラインモードの会議の途中に済んでも、ログインの窓は開かない（起動の窓を録音中に開かない）', T, async () => {
   // 録音の前のページの［オフラインモードで始める］を押したのは起動の片付けの途中（会議は前の下書きの復旧を待ってから始まる: 始めている間）
-  const o = await mic([['ipc', 'meeting:prepare'], ['snap', 'press'], ['ipc', 'meeting:start', { pcOnly: true }], ['wait-settled'], ['sleep', 200], ['snap', 'm'], ['stop']],
-    '--extra-queue=localonly', '--slow-ack=meeting.recover:4000');
+  const o = await mic([['ipc', 'meeting:prepare'], ['snap', 'press'], ['ipc-later', 'meeting:start', { pcOnly: true }], ['release-ack'], ['ipc-join'],
+    ['wait-settled'], ['sleep', 200], ['snap', 'm'], ['stop']],
+    '--extra-queue=localonly', '--hold-ack=meeting.recover');
   assert.strictEqual(o.snaps.press.settled, false, '会議を始める前に起動の片付けが済んだ（場面の作り違い）');
   assert.deepStrictEqual(o.ipc[1], ['meeting:start', { ok: true, localOnly: true }], JSON.stringify(o.ipc));
   assert.strictEqual(o.snaps.m.active, true, o.engineLog.join('\n'));
   assert.deepStrictEqual(o.loginWins, [], `録音中に起動の窓を開いた: ${o.engineLog.join('\n')}`);
   assert.ok(!o.engineLog.includes(AUTO('boot')), o.engineLog.join('\n'));
+});
+
+// 揺れるテストの直し（計画 docs/plans/2026-12-08-flaky.md の F323）: --hold-ack を放し忘れても、場面は ipc-join の見張り（10 秒）で決まった文の赤で終わる（30 秒の時間切れまで黙って止まらない）
+test('FL-1（F323）: --hold-ack を放さずに ipc-join すると、10 秒の見張りで決まった文を出して場面が赤で終わる', T, async () => {
+  const t0 = Date.now();
+  await assert.rejects(mic([['ipc-later', 'meeting:start', { pcOnly: true }], ['ipc-join']], '--extra-queue=localonly', '--hold-ack=meeting.recover'),
+    /ipc-join: 10 秒待っても meeting:start の答えが無い/);
+  assert.ok(Date.now() - t0 < 25000, `見張りが効かず、場面の時間切れまで止まった（${Date.now() - t0} ミリ秒）`);
 });
 
 test('LN-4・LR2・PQ5: ログインして始めた会議の録音中に中継が 401 を返しても窓は開かない（loginWins が []）。帯 login が先頭', T, async () => {

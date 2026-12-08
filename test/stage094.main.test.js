@@ -238,7 +238,9 @@ test('S4: 覚え（local-pace.json）にモデルの名前と大きさで書き�
   const pace = (model, at) => `--pace=${JSON.stringify({ schema: 1, model, stamp: 'same', rtf: 1.6, slow: true, at, from: 'live' })}`;
   const [first, saved, other, old] = await Promise.all([
     // 0.18.1 PF-3（決めたこと 6）で意図して変えた: 「遅い」と覚えるのは速さの数が 3 つ以上の会議だけなので、1 つ目は速く（0 ミリ秒）、2・3 つ目で遅い（two）にする（前は 3 区間とも 400 ミリ秒）
-    run(['delay', '--local-only', '--segs=4', '--seg-ms=15000'], { scale: '0.01', env: { FAKE_DELAY_SEQ: '0,400,400' } }),
+    // 揺れるテストの直し（計画 docs/plans/2026-12-08-flaky.md の決めたこと 2・AQFL-2・F324）で意図して変えた: 0,400,400 は 2 つ目が約 52 ミリ秒延びると 1.5 を越えて big になり、
+    // 後の区間を PC へ送らず速さの数が 2 つで止まって「遅い」と覚えなかった（run 47760602551）。1・2 つ目は速く、3 つ目で大きく遅い（big。延びても big のまま）にする
+    run(['delay', '--local-only', '--segs=4', '--seg-ms=15000'], { scale: '0.01', env: { FAKE_DELAY_SEQ: '0,0,900' } }),
     // 尺度 1（縮めない）: 偽のエンジンはすぐ答えるので、混んだ機械でも遅いに数えない
     run(['text', '--local-only', '--segs=2', '--seg-ms=15000', pace('same', 'now-1')], { scale: '1' }),
     run(['text', '--local-only', '--segs=2', '--seg-ms=15000', pace({ name: 'ggml-medium-q5_0.bin', size: 539212467 }, 'now-1')], { scale: '1' }),
@@ -246,7 +248,9 @@ test('S4: 覚え（local-pace.json）にモデルの名前と大きさで書き�
   ]);
   const j = JSON.parse(first.paceFile);
   assert.deepStrictEqual(Object.keys(j).sort(), ['at', 'from', 'model', 'rtf', 'schema', 'slow', 'stamp']);   // 0.18.1 PF-3 で印 stamp を足した
-  assert.deepStrictEqual([j.schema, j.slow, j.from, j.model.name, typeof j.model.size, j.rtf > 1], [1, true, 'live', 'ggml-fake.bin', 'number', true]);
+  const paceLines = (o) => o.engineLog.filter((l) => /速さ|遅い|理由|経路/.test(l)).join('\n');   // 揺れるテストの直し（F324）: 赤のときに1つ目の会議の速さと経路の行を出す
+  assert.deepStrictEqual([j.schema, j.slow, j.from, j.model.name, typeof j.model.size, j.rtf > 1], [1, true, 'live', 'ggml-fake.bin', 'number', true],
+    `1つ目の会議の覚え ${first.paceFile}・PC への要求 ${JSON.stringify((first.requests || []).length)}\n${paceLines(first)}`);
   assert.ok(!first.paceFile.includes('/') && !first.paceFile.includes('\\\\'), '覚えにパスを書いた');
   // 会議の後の文字起こし（残した区間を PC で）は議事録を写す前に進むことがあるので、要求の数でなく会議の中の記録の行で見る
   const keptSlow = (o) => o.engineLog.filter((l) => /^文字起こしの経路: 区間 s\d+ → 遅い PC のため音声を残した/.test(l)).length;

@@ -2108,6 +2108,23 @@ const IDS_200 = [
   // 0.20.0 Task IM-7（実機の直し: Electron 45 の main の clipboard）
   'im-paste-file', 'im-paste-sync', 'im-paste-size', 'im-paste-html', 'im-clip-read', 'im-clip-png', 'im-clip-none', 'im-paste-msg',
 ];
+// 揺れるテストを直す（計画 docs/plans/2026-12-08-flaky.md の「変異の表」）
+const IDS_FL = ['fl-hold-none', 'fl-join-watchdog'];
+test('G3・FL-1: 揺れるテストの直しの変異が一覧にそろい、IDS_FL は計画（2026-12-08-flaky.md）の「変異の表」の fl- の行とちょうど同じ', () => {
+  const byId = new Map(MUTANTS.map((m) => [m.id, m]));
+  assert.deepStrictEqual(IDS_FL.filter((id) => !byId.has(id)), [], 'IDS_FL の変異が一覧に無い');
+  assert.deepStrictEqual(MUTANTS.filter((m) => /^fl-/.test(m.id) && !IDS_FL.includes(m.id)).map((m) => m.id), [], 'IDS_FL に無い fl- の変異がある');
+  const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-12-08-flaky.md'), 'utf8');
+  const at = plan.search(/^## 変異の表（頭 `fl`/m);
+  assert.ok(at > 0, '計画の「変異の表」の節が無い');
+  const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
+  assert.deepStrictEqual([...table.matchAll(/^\| (fl-[a-z0-9-]+) \|/gm)].map((m) => m[1]), IDS_FL, 'IDS_FL が計画の「変異の表」の行とちょうど同じでない');
+  for (const id of IDS_FL) {
+    const m = byId.get(id);
+    assert.ok(Array.isArray(m.tests) && m.tests.length > 0 && typeof m.pattern === 'string' && m.pattern && m.why.startsWith('FL-1（'), id);
+  }
+});
+
 // CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の「変異の表」）。頭は cim（ci は ci-noon が使っている）
 const IDS_CI = [
   'cim-push-all', 'cim-no-dispatch', 'cim-full-mutate', 'cim-full-elnode', 'cim-over-gate', 'cim-release-full', 'cim-dispatch-default', 'cim-call-default',

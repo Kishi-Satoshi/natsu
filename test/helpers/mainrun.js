@@ -38,6 +38,10 @@ const { titleAt } = require('./titles');
 //     --slow-ack=<cmd>:<ms> … main の db.call(<cmd>) の答えを、DB が書き終えた後、main に返す前に ms だけ止める（CI の直し:
 //                     混んだ機械では、復旧のページが DB に入ってから main が recovery.json を書くまでに間が空く。その間に「待ち行列が無い」を
 //                     「済んだ」と読まないことを見る）
+//     --hold-ack=<cmd> … 揺れるテストの直し（計画 docs/plans/2026-12-08-flaky.md の決めたこと 1）: main の db.call(<cmd>) の答えを、DB が書き終えた後、
+//                     場面が手順 ["release-ack"] を呼ぶまで返さない（本物の時間で止める --slow-ack と違い、作業機の混み方に依らない）。一度放したら、
+//                     後の同じ命令は止めない。--mic-feed の手順に足す: ["release-ack"]・["ipc-later", 口, ...引数]（受け口を呼び、答えを待たずに持つ）・
+//                     ["ipc-join"]（持った答えを待って out.ipc に足す。10 秒来なければ決まった文を出して終了コード 4 で終わる）
 //     --no-vc-runtime … --managed と組み合わせる。Visual C++ ランタイムが無い PC にする（RF4）。whenReady の後で System32 を
 //                     空のフォルダに向け、Windows の外では process.platform を win32 と読ませる（main.js の engineRuntimeIssue は
 //                     Windows でだけ DLL を読む）。記録はせず、engine:status・起動テスト・記録の開始の答えを見る。
@@ -694,6 +698,19 @@ const recoverMode = flags.includes('--recover');
 const finalizeDelayMs = Number(flagVal('--finalize-delay')) || 0;
 const dbDelayFlag = Number(flagVal('--db-delay')) || 0;   // 0.13.2 点検の直し 5: 場面の dbDelayMs と同じ遅らせ方を --mic-feed の場面でも
 const slowAck = (() => { const m = /^([\w.]+):(\d+)$/.exec(flagVal('--slow-ack') || ''); return m ? { cmd: m[1], ms: Number(m[2]) } : null; })();
+// --hold-ack: 放すまで止める門（一度放したら開いたまま）
+const holdAck = (() => {
+  const cmd = flagVal('--hold-ack');
+  if (!cmd) return null;
+  let open = false;
+  const waiters = [];
+  return {
+    cmd,
+    wait: () => (open ? null : new Promise((r) => { waiters.push(r); })),
+    release() { open = true; for (const r of waiters.splice(0)) r(); },
+  };
+})();
+const JOIN_WAIT_MS = 10000;   // ipc-join の見張り
 const afterRetry = flags.includes('--after-retry');
 const noVcRuntime = flags.includes('--no-vc-runtime');
 const verifyThrows = flags.includes('--verify-throws');
@@ -2302,6 +2319,7 @@ process.on('exit', () => {
             if (finalizeDelayMs && cmd === 'meeting.finalize') await sleep(finalizeDelayMs);   // 0.13.2 LN-1: --finalize-delay
             const r = await c.call(cmd, args, o);
             if (slowAck && slowAck.cmd === cmd) await sleep(slowAck.ms);   // --slow-ack: DB は書き終えた・main はまだ答えを受けていない
+            if (holdAck && holdAck.cmd === cmd) { const w = holdAck.wait(); if (w) await w; }   // --hold-ack: 場面が放すまで
             trace.push({ kind: 'ack', cmd });
             return r;
           } catch (e) {
@@ -3302,9 +3320,27 @@ process.on('exit', () => {
     const overlayAsks = () => sent.filter(([ch]) => ch === 'overlay:level-ask').length;   // 0.9.3 M-5: 録音バーへ聞いた数
     // 0.13.2 点検の直し 2: 起動の片付け（startupWork）が済んだか。下書きの復旧（recoverDraftIfAny）が返ると、同じ手番で meeting.settle を頼む
     const settledNow = () => trace.some((t) => t.kind === 'call' && t.cmd === 'meeting.settle');
+    let later = null;   // --hold-ack の ipc-later が持つ答え
     for (const step of micSteps) {
       const [k, ...a] = step;
-      if (k === 'line') { const kid = lastKid(); if (kid) kid.stdout.emit('data', Buffer.from(`${a[0]}\n`)); await sleep(15); }
+      if (k === 'release-ack') { if (holdAck) holdAck.release(); await sleep(15); }
+      else if (k === 'ipc-later') {
+        // 受け口は同じ手番で呼ぶ（meeting:start は受け口から meetingStarting += 1 まで同期で進む）。答えは待たない
+        const [ch, ...args] = a;
+        later = handlers[ch] ? Promise.resolve(handlers[ch]({}, ...args)).then((r) => [ch, r]) : Promise.resolve([ch, 'no-such-channel']);
+        await sleep(15);
+      } else if (k === 'ipc-join') {
+        const ch = later ? null : 'なし';
+        const got = later ? await Promise.race([later, sleep(JOIN_WAIT_MS).then(() => null)]) : null;
+        if (!got) {
+          process.stderr.write(`mainrun: ipc-join: ${JOIN_WAIT_MS / 1000} 秒待っても ${ch || micSteps.find((x) => x[0] === 'ipc-later')[1]} の答えが無い（--hold-ack を放し忘れ？）\n`);
+          process.exit(4);
+        }
+        out.ipc.push(got);
+        later = null;
+        await sleep(30);
+      }
+      else if (k === 'line') { const kid = lastKid(); if (kid) kid.stdout.emit('data', Buffer.from(`${a[0]}\n`)); await sleep(15); }
       else if (k === 'sleep') await sleep(a[0]);
       else if (k === 'clock') advanceClock(a[0]);
       else if (k === 'exit') { const kid = lastKid(); if (kid) kid.emit('exit', a[0] === undefined ? 1 : a[0], null); await sleep(30); }
