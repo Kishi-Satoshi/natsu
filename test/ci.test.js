@@ -132,6 +132,8 @@ test('release.yml: ci を呼び、release は ci が緑のときだけ走る', (
   const j = jobsOf(rel());
   assert.deepStrictEqual(Object.keys(j), ['ci', 'release', 'installer', 'publish', 'help-redeploy']);   // help-redeploy は help-relnotes の Ruling R-RN3
   assert.match(j.ci, /^    uses: \.\/\.github\/workflows\/ci\.yml$/m);
+  // CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の決めたこと 2・F319）で意図して変えた: リリースは変異と Electron の Node の全部のテストも回す
+  assert.match(j.ci, /^    with:\n      full: true$/m, 'release.yml が ci を full で呼ばない');
   assert.match(j.release, /^    needs: ci$/m);
 });
 
@@ -342,6 +344,35 @@ test('ci.yml の electron-smoke: 小さなアプリと、テスト全部を Elec
     /electron-builder --win nsis/].map((re) => idxOf(st, re));
   assert.ok(i[0] >= 0 && i.every((v, k) => k === 0 || v > i[k - 1]), `順が違う: ${i.join(',')}`);
   assert.ok(st[i[2]].includes('# skipped') && st[i[2]].includes('-gt 1'), '飛ばしたテストの数を見ていない');
+  // CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の決めたこと 2・F318）で意図して変えた: Electron の Node の全部のテストは full のときだけ
+  assert.match(st[i[2]], /^\s+if: \$\{\{ inputs\.full \}\}$/m, 'Electron の Node の全部のテストの段が full のときだけになっていない');
+});
+
+// CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の決めたこと 1・F317）: 作業の枝の push では動かさない。main の push・PR・Run workflow・release.yml の呼び出しで動く
+test('CI-1（F317）: ci.yml は main の push・PR・Run workflow・release.yml からの呼び出しだけで動く（作業の枝の push では動かない）', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const on = ci.slice(ci.indexOf('\non:\n'), ci.indexOf('\npermissions:'));
+  assert.deepStrictEqual([...on.matchAll(/^  ([a-z_]+):/gm)].map((m) => m[1]), ['push', 'pull_request', 'workflow_dispatch', 'workflow_call']);
+  assert.match(on, /^  push:\n    branches: \['main'\]$/m, 'push が main だけになっていない');
+  assert.ok(!/'\*\*'/.test(on), 'すべての枝の push で動く');
+});
+
+// CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の決めたこと 2・F318）: 重い段は full のときだけ。full の既定は偽で、決めた4か所（変異の3つのジョブと Electron の Node の段）だけ
+test('CI-1（F318）: Run workflow と呼び出しの入力 full は真か偽で既定は偽。full のときだけ動くのは、変異の3つのジョブと Electron の Node の全部のテストの段だけ', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const on = ci.slice(ci.indexOf('\non:\n'), ci.indexOf('\npermissions:'));
+  for (const ev of ['workflow_dispatch', 'workflow_call']) {
+    assert.match(on, new RegExp(`^  ${ev}:\\n    inputs:\\n      full:\\n(?:        description: [^\\n]+\\n)?        type: boolean\\n        default: false$`, 'm'), `${ev} の full が真か偽・既定は偽でない`);
+  }
+  const jobs = jobsOf(ci);
+  const gated = [];
+  for (const [name, body] of Object.entries(jobs)) {
+    if (/^    if: \$\{\{ inputs\.full \}\}$/m.test(body)) gated.push(name);
+    for (const st of stepsOf(body)) if (/^\s+if: \$\{\{ inputs\.full \}\}$/m.test(st)) gated.push(`${name}: ${(st.match(/name: ([^\n]+)/) || [])[1]}`);
+  }
+  assert.deepStrictEqual(gated, ['electron-smoke: テスト全部を Electron の Node（ELECTRON_RUN_AS_NODE=1）でも回す', 'mutate-1', 'mutate-2', 'mutate-3']);
+  assert.strictEqual((ci.match(/inputs\.full/g) || []).length, 4, 'full を見る所が決めた4か所でない');
+  assert.ok(!/github\.event\.inputs/.test(ci), 'github.event.inputs を使っている（Run workflow では字、呼び出しでは呼んだ側の入力になる）');
 });
 
 // 0.9.0 O-2（RP4・F11）: 録音バーの窓の setBounds（17）を、拡大率 1.25 でもう一度本物の Electron で確かめる段が、ふだんの煙テストの後・画面を撮る前にある

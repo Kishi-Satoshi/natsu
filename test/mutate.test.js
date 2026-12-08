@@ -168,6 +168,8 @@ test('ci.yml: mutate-1・mutate-2・mutate-3 のジョブ（Linux）が node too
     assert.ok(j, `mutate-${k} のジョブが無い`);
     assert.match(j, /^    runs-on: ubuntu-latest$/m);
     assert.ok(stepsOf(j).some((s) => new RegExp(`^\\s*run: node tools/mutate\\.js --jobs 2 --part ${k}/3$`, 'm').test(s)), `mutate-${k} が --part ${k}/3 を回さない`);
+    // CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の決めたこと 2・F318）で意図して変えた: 変異確認は full のとき（リリース・頼んだとき）だけ
+    assert.match(j, /^    if: \$\{\{ inputs\.full \}\}$/m, `mutate-${k} が full のときだけになっていない`);
   }
   assert.ok(!jobs['mutate-4'], '4つ目の mutate のジョブがある');
   assert.match(fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8'), /^    uses: \.\/\.github\/workflows\/ci\.yml$/m);
@@ -2104,6 +2106,26 @@ const IDS_200 = [
   // 0.20.0 Task IM-6（MCP）
   'im-mcp-block', 'im-mcp-notice', 'im-mcp-name', 'im-mcp-memo-hint', 'im-mcp-ai-only', 'im-mcp-switch',
 ];
+// CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の「変異の表」）。頭は cim（ci は ci-noon が使っている）
+const IDS_CI = [
+  'cim-push-all', 'cim-no-dispatch', 'cim-full-mutate', 'cim-full-elnode', 'cim-over-gate', 'cim-release-full', 'cim-dispatch-default', 'cim-call-default',
+];
+test('G3・CI-1: CI の使う時間を減らす変異が一覧にそろい、IDS_CI は計画（2026-12-08-ci.md）の「変異の表」の cim- の行とちょうど同じ', () => {
+  const byId = new Map(MUTANTS.map((m) => [m.id, m]));
+  assert.deepStrictEqual(IDS_CI.filter((id) => !byId.has(id)), [], 'IDS_CI の変異が一覧に無い');
+  assert.deepStrictEqual(MUTANTS.filter((m) => /^cim-/.test(m.id) && !IDS_CI.includes(m.id)).map((m) => m.id), [], 'IDS_CI に無い cim- の変異がある');
+  const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-12-08-ci.md'), 'utf8');
+  const at = plan.search(/^## 変異の表（頭 `cim`/m);
+  assert.ok(at > 0, '計画の「変異の表」の節が無い');
+  const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
+  assert.deepStrictEqual([...table.matchAll(/^\| (cim-[a-z0-9-]+) \|/gm)].map((m) => m[1]), IDS_CI, 'IDS_CI が計画の「変異の表」の行とちょうど同じでない');
+  for (const id of IDS_CI) {
+    const m = byId.get(id);
+    assert.ok(Array.isArray(m.tests) && m.tests.length > 0 && m.tests.every((t) => /^test\/[^/]+\.test\.js$/.test(t)), `${id}: tests`);
+    assert.ok(typeof m.pattern === 'string' && m.pattern.length > 0, `${id}: pattern`);
+    assert.ok(typeof m.why === 'string' && m.why.startsWith('CI-1（'), `${id}: why`);
+  }
+});
 const ROW_200 = /^\| (im-[a-z0-9-]+) \|/gm;
 function planRows200() {
   const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-12-02-200.md'), 'utf8');

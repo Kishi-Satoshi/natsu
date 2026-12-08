@@ -749,7 +749,7 @@ Superpowers（公開のプラグイン。確かめた版 bb92a77）の進め方�
 4. **test-driven-development:** 本番のコードは、落ちるテストを先に書き、正しい理由で落ちるのを見てから書く。テストより先に書いたコードと、捨てる前提の下書きのコードは使わず、テストから書き直す（例外は利用者の許しがあるときだけ）。利用者の試作（PoC）のコードは、許しがあっても貼らない（「全体を通して守ること」）。
 5. **subagent-driven-development:** タスクごとに新しいエージェントが作り、別のエージェントが「計画どおりか」と「質」の2つを点検する。作り手は並べて走らせない。直しは1タスク5回まで（1〜3回目は同じ作り手、4〜5回目はより強いモデルの新しい作り手。直すたびに点検し直す）。進み具合と判断（Ruling: 何を・なぜ・外れたときの損）は台帳に書く。回の最後に、回全体をもっとも強いモデルで点検する。使うモデルはいつも名前で指定する。
 6. **requesting-code-review／receiving-code-review:** 点検はタスクごとと回の最後に、元と先の commit（BASE・HEAD）とタスクの文を渡して頼む。指摘はコードで確かめてから直す。重大と重要は次へ進む前に直し、軽いものは台帳に残す。間違った指摘には理由を添えて返し、利用者が決めたことと食い違う指摘は利用者に聞く。直しは1つずつ、テスト付きで行う。
-7. **verification-before-completion:** 「できた」「通った」と言う前に、その場で確かめる。`npm test` が `# fail 0`、`node tools/risk.js --staged` が BLOCK 0、CI が Linux と Windows の両方で緑、変異確認（直しを1つ戻すと決めたテストが赤、戻せば緑）。エージェントの「済み」は git の差分で確かめる。
+7. **verification-before-completion:** 「できた」「通った」と言う前に、その場で確かめる。`npm test` が `# fail 0`、`node tools/risk.js --staged` が BLOCK 0、CI が Linux と Windows の両方で緑（2026-12-08 から、作業の枝の push では CI は動かない。タスクの区切りで手で動かす CI（`full` なし）で緑、リリースは `full` で全部が緑。計画 `docs/plans/2026-12-08-ci.md`）、変異確認（直しを1つ戻すと決めたテストが赤、戻せば緑）。エージェントの「済み」は git の差分で確かめる。
 8. **systematic-debugging:** テストや CI が赤のときは、原因を突き止める前に直さない（記録を読む・再現する・最近の変更を見る・仮説を1つずつ最小の変更で試す）。直しが3回続けて外れたら止めて、作りを利用者と相談する。
 9. **finishing-a-development-branch:** 回の終わりに全部のテストを通してから、出し方（手元で merge／push して PR／そのまま残す）を利用者に選んでもらう。リリースは `release/natsu-v0.x.0` のブランチを push し、`release.yml` が両方の OS の CI が緑のときだけ出す（プロキシがタグの push を止めるため）。force-push と作業の破棄は、利用者が言ったときだけ行う。
 
@@ -862,7 +862,7 @@ Superpowers（公開のプラグイン。確かめた版 bb92a77）の進め方�
 
 | # | 内容 | 触るもの |
 | --- | --- | --- |
-| G1 | **GitHub Actions**: 今ある `release.yml` に加えて、プッシュごとの `ci.yml`（Windows と Linux）を作る。Linux では `npm test` とゲート、Windows ではそれに加えて PowerShell 5.1 の構文確認・BOM と CRLF の確認を回す。`release.yml` は `natsu-v*` で動くように直し、CI が緑の commit からだけ出す | `.github/workflows/` |
+| G1 | **GitHub Actions**: 今ある `release.yml` に加えて、プッシュごとの `ci.yml`（Windows と Linux）を作る **（2026-12-08: `main` の push・PR・手で動かす・`release.yml` からの呼び出しだけで動く形にした。変異確認と Electron の Node の全部のテストは `full` のときだけ。計画 `docs/plans/2026-12-08-ci.md`）**。Linux では `npm test` とゲート、Windows ではそれに加えて PowerShell 5.1 の構文確認・BOM と CRLF の確認を回す。`release.yml` は `natsu-v*` で動くように直し、CI が緑の commit からだけ出す | `.github/workflows/` |
 | R1 | **表示名**: 画面・ウィンドウ名・トレイ・通知・インストーラー・README・CHANGELOG の Listener を NaTsu に。アイコンは今の置き場所 `assets/icon.ico`（`package.json` の `build.win.icon`）のまま差し替える | `src/renderer/*.html`, `src/main.js`, `package.json`, `assets/` |
 | R2 | **保存先と識別子**: `name` を `natsu`、`productName` を `NaTsu`、`appId` を NaTsu のものに変える。`userData` が `%APPDATA%\natsu` になることを実装計画で確かめる（`productName` を足すと `userData` の名前が変わるため、どちらが効くかをテストで固定する）。Listener の古いフォルダは読まない。`Programs\Listener` を見ているテスト（`repo.test.js`）も直す | `package.json`, `src/main.js`, `test/repo.test.js` |
 | R5 | **名前の洗い出し**: セットアップスクリプト・エンジンの置き場所の説明・テストの文字列も全文検索で直す | `setup-*.ps1`, `test/` |

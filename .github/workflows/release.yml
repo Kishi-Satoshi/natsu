@@ -83,10 +83,12 @@ env:
   SOURCE_TOO: '0.19.0'
 
 jobs:
-  # その commit を Linux と Windows で検査する（ci.yml と同じ中身）。
+  # その commit を Linux と Windows で検査する（ci.yml の全部。full で呼ぶので、変異確認と Electron の Node の全部のテストも回す）。
   # 片方でも赤なら release に進まない。
   ci:
     uses: ./.github/workflows/ci.yml
+    with:
+      full: true
     permissions:
       contents: read
 
