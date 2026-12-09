@@ -633,7 +633,8 @@ test('IM-5「写しを送る」「無い画像は飛ばす」（F302）: main �
 test('Task G（F301）: 0.20.0 の natsu-update.json の electron（engines.electron の写し）は、0.19.0 の Electron 45.5.0 で入れ直しを求めない', () => {
   const upd = require('../src/updater');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.20.0', '45.5.0', '>=45.5.0']);
+  // 0.21.0 Task G で意図して変えた: 版は 0.21.0（Electron は 45.5.0 のまま。0.19.0・0.20.0 から［更新して再起動］で当たる）
+  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.21.0', '45.5.0', '>=45.5.0']);
   assert.strictEqual(upd.needsReinstall({ electron: pkg.engines.electron }, '45.5.0'), false, '0.19.0 の PC に入れ直しを求める');
   assert.strictEqual(upd.needsReinstall({ electron: pkg.engines.electron }, '44.9.0'), true, '0.18 までの PC の見分けが壊れた');
 });

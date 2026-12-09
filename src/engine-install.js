@@ -744,6 +744,7 @@ function makeRunner(deps = {}) {
   /**
    * start({ all, repair, user, auto }) → すぐに今の写し（取り込みは裏で進む）。
    *  user: ボタンから（押したことが同意）。consent: true・userPaused: false を書き、autoConsent・declined を消す（0.21.0 EA-1）。大きな取り込み直しも取る。
+   *    keep（0.21.0 AQEA-7）: 欄の続ける・試し直すボタンから。autoConsent を消さず、自動で同意した PC ではその仕事をボタンの仕事（userJob）に数えない。
    *  auto: 起動のとき。consent が偽か userPaused が真なら何もしない。大きな取り込み直しは取らない（RF13）。
    *    0.21.0 EA-1（決めたこと 2）: ただし記録が読めて、同意も一時停止も断り（declined）も手の組も無い PC は、consent・autoConsent を書いて始め、
    *    写しに autoBegan: true を付ける（main が1回だけ知らせる。次の起動は同意があるので付かない）。
@@ -751,10 +752,11 @@ function makeRunner(deps = {}) {
    *  動いていれば新しく始めず、頼みを今の仕事に足す（2回押しても二重にならない）。待っていれば、すぐ試す。
    */
   function start(o = {}) {
-    const { all = false, repair = [], user = false, auto = false } = o || {};
+    const { all = false, repair = [], user = false, auto = false, keep = false } = o || {};
     if (!root) return status();
-    if (user) writeFlags({ consent: true, userPaused: false, autoConsent: false, declined: false });
+    if (user) writeFlags({ consent: true, userPaused: false, declined: false, ...(keep ? {} : { autoConsent: false }) });
     let inst = readInst();
+    const byUser = Boolean(user) && !(keep && inst.autoConsent === true);   // ボタンの仕事か（自動で同意した PC の続けるボタンは数えない）
     let autoBegan = false;
     if (auto && !user && !inst.unreadable && !inst.consent && !inst.userPaused && !inst.declined && !GROUPS.some((g) => man(g))) {
       writeFlags({ consent: true, autoConsent: true });
@@ -773,12 +775,12 @@ function makeRunner(deps = {}) {
       const j = job;
       j.want.all = j.want.all || want.all; j.want.normal = j.want.normal || want.normal; j.want.big = j.want.big || want.big;
       for (const id of want.repair) j.want.repair.add(id);
-      if (user) { j.pauseWhy = null; j.user = true; }   // 止めている途中に押された: 止めるのをやめて続ける
+      if (user) { j.pauseWhy = null; if (byUser) j.user = true; }   // 止めている途中に押された: 止めるのをやめて続ける
       j.dirty = true; j.retryNow = true; j.wake();
       return status();
     }
     job = newJob(want);
-    job.user = Boolean(user);
+    job.user = byUser;
     say(`始めます（${user ? 'ボタンから' : auto ? '起動のとき' : '取り直し'}${want.all ? '・手の組も' : ''}${want.repair.size ? `・取り直し ${[...want.repair].join('・')}` : ''}）`);
     job.promise = run(job).catch((e) => say(`係が止まりました（${e && e.message}）`));
     setState('running');

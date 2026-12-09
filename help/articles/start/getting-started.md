@@ -1,7 +1,7 @@
 ---
 title: NaTsu のはじめかた
 description: 初めて使う人が、インストール・ログイン・要約の準備・相手の声を録る設定を順に進め、会議を記録して議事録を作るまでの手順
-updated: 2026-11-30
+updated: 2026-12-09
 sources: INSTALL.md, README.md, src/renderer/app.html, src/renderer/overlay.html, src/main.js, src/settings.js, tools/help-appshots.js, docs/plans/2026-10-24-130.md
 related: start/overview, record/start-stop, trouble/banners
 ---
@@ -144,7 +144,7 @@ PowerShell を打たなくても、サイドバーの ［設定］ を押し、�
 - ログインしていてインターネットにつながっているときは、会議の音声を、文字起こしの中継（音声を OpenAI へ取り次ぐ NaTsu のサーバー）を通して OpenAI に送って文字起こしします。中継は音声も文字も保存しません。
 - 要約は、ご自分の Claude Code で作ります。
 - 議事録は、この PC の中にだけ保存されます（[どこに保存されるか](start/overview.md#storage)）。
-- インターネットにつながっていないときも PC の中で文字起こしをしたいときだけ、［設定］→［ローカル AI］の ［ローカル AI を使う］ で取り込みます（任意・約 0.6GB。[ローカル AI](settings/offline.md)）。
+- インターネットにつながっていないときも PC の中で文字起こしができるよう、NaTsu は最初の起動でローカル AI（約 0.6GB）を自動で取り込みます（0.21.0 から）。要らないときは、［設定］→［ローカル AI］の ［取り込まない］ を押します（[ローカル AI](settings/offline.md)）。
 - 新しい版は、［設定］→［更新］の ［更新を確認］ で確かめ、［更新して再起動］ で更新します。録音中は、更新の再起動をしません（[インストールと更新](start/install-update.md#update)）。
 
 > [!WARNING]

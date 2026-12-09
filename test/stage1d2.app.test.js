@@ -18,9 +18,10 @@ const fmt = (e) => `${e.constructor.name}: ${e.message}`;
 // 計画「画面と知らせの文」の設定のカード「オフライン」（OFF1〜OFF5）
 // 0.10.0 LS-3（D59）で意図して変えた: 要約は PC の中で作らないので、頭の1行（OFF1_LEAD）と取り込みの欄の得るもの（OFF3）から「要約」を外し、
 // 取り込みの合計は文字起こしの組だけ（約 0.6GB・約 8 分）
-const OFF1_LEAD = 'PC の中で文字起こしをするための準備です（任意）。';
+// 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 7）で意図して変えた: 最初の起動で自動で取り込むので「（任意）」を外した
+const OFF1_LEAD = 'PC の中で文字起こしをするための準備です。まだなら起動時に自動で取り込みます。';
 const OFF1 = 'インターネットにつながっていないときと、オフラインモードの会議でも、この PC の中で文字起こしと要約ができるようにする準備です（任意）。準備しなくても、インターネットにつながっていてログインしていれば、会議と音声入力はそのまま使えます。';
-const OFF2 = 'PC の中の文字起こし：準備していません（任意）';
+const OFF2 = 'PC の中の文字起こし：まだ準備できていません';   // 0.21.0 Task G（EA-R6）で意図して変えた
 const OFF3 = '取り込むと: インターネットにつながっていないときやオフラインモードの会議でも、PC の中で文字起こしができます。要約は、インターネットにつながっているときに作ります。';
 const OFF4 = (need, free, min) => `かかるもの: ディスクの空き 約 ${need}（今の空き 約 ${free}）・取り込みの時間 10Mbps の回線で約 ${min} 分。議事録の記録中は、Web 会議の回線を守るため取り込みを止めます。`;
 // 0.10.0 LS-5（D59）で意図して変えた: 取り込みが約 0.6GB になり、ボタンの数は今の計算
@@ -45,7 +46,7 @@ const LIVE = (o = {}) => ({ active: true, finalizing: false, startedAt: T0 - 600
   resumeHint: false, localOnly: false, cloud: true, stt: null, ...o });
 const PROB = (code, action, text) => LIVE({ stt: { route: 'cloud', lastTextAt: T0 - 5000, segSec: 15, problem: { code, action, text } } });
 
-test('OF7・F4: chosen が偽なら、状態は『PC の中の文字起こし：準備していません（任意）』で赤くなく、詳細設定を開かず、［PC の中で試す］が無い', T, async () => {
+test('OF7・F4: chosen が偽なら、状態は『PC の中の文字起こし：まだ準備できていません』で赤くなく、詳細設定を開かず、［PC の中で試す］が無い', T, async () => {
   const l = await open({ getSettings: EMPTY });
   await l.drain();
   const st = $(l, 'engineState');

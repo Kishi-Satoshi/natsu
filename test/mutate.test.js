@@ -2129,7 +2129,8 @@ test('G3・BD-1: build の表示の変異が一覧にそろい、IDS_BD は計�
 
 // 0.21.0 ローカル AI を最初の起動で自動で取り込む（計画 docs/plans/2026-12-09-engine-auto.md の「変異の表」）
 const IDS_EA = ['ea-auto-consent', 'ea-unreadable', 'ea-manual', 'ea-declined', 'ea-decline-write', 'ea-decline-state', 'ea-decline-idle', 'ea-user-clear', 'ea-chosen-auto',
-  'ea-chosen-autofetch', 'ea-main-auto', 'ea-main-autofetch', 'ea-boot-auto', 'ea-notice-once', 'ea-note-decline', 'ea-decline-button'];
+  'ea-chosen-autofetch', 'ea-main-auto', 'ea-main-autofetch', 'ea-boot-auto', 'ea-notice-once', 'ea-note-decline', 'ea-decline-button',
+  'ea-keep-runner', 'ea-keep-write', 'ea-keep-button', 'ea-keep-main'];   // AQEA-7 で4つ足した
 test('G3・EA-1: 自動の取り込みの変異が一覧にそろい、IDS_EA は計画（2026-12-09-engine-auto.md）の「変異の表」の ea- の行とちょうど同じ', () => {
   const byId = new Map(MUTANTS.map((m) => [m.id, m]));
   assert.deepStrictEqual(IDS_EA.filter((id) => !byId.has(id)), [], 'IDS_EA の変異が一覧に無い');

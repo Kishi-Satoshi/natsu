@@ -298,7 +298,8 @@ test('取り込みは Electron の net.request で行い、ready の後に作る
 test('開始の受け口はすぐ返り（user: true）、ボタンの一時停止は利用者の一時停止', () => {
   const m = code(read('src/main.js'));
   // 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 1・Ruling EA-R2）で意図して変えた: 返った写しで「選んだ」の印を書き写す（noteFetchFlags）
-  assert.ok(m.includes("ipcMain.handle('engine:fetch-start', (_e, o) => { const s = getEngineFetch().start({ all: Boolean(o && o.all), user: true }); noteFetchFlags(s); return s; });"));
+  // 0.21.0 AQEA-7 で意図して変えた: 欄の続ける・試し直すボタンの印 keep を係へ渡す
+  assert.ok(m.includes("ipcMain.handle('engine:fetch-start', (_e, o) => { const s = getEngineFetch().start({ all: Boolean(o && o.all), keep: Boolean(o && o.keep), user: true }); noteFetchFlags(s); return s; });"));
   assert.ok(m.includes("ipcMain.handle('engine:fetch-pause', () => (engineFetch ? engineFetch.pause('user') : { ok: true }));"));
 });
 test('切り替えは 安い比べ → 照らす → もう一度暇かを見る → 替える → active を書く → 片付け の順。isBusy の中身は変えない。60 秒ごとにも拾う', () => {

@@ -235,7 +235,8 @@ test('INSTALL の手順3 と困ったときに引いた［ボタン］と、取�
   const sec = (h) => { const i = md.indexOf(`\n${h}`); assert.ok(i >= 0, h); const rest = md.slice(i + 1); const j = rest.indexOf('\n## ', 1); return j < 0 ? rest : rest.slice(0, j); };
   // 0.9.0 G-2（OF8）で意図して変えた: 手順3 の見出しは「（任意）オフラインでも使う（約 5.6GB を取り込む）」
   // 0.9.3 M-0（D54）で意図して変えた: 手順3 の見出しは「（任意）ローカル AI を使う（約 5.6GB を取り込む）」
-  const text = sec('## 手順3.（任意）ローカル AI を使う') + sec('## 困ったときは');
+  // 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 7）で意図して変えた: 手順3 の見出しは「ローカル AI の取り込み（約 0.6GB。最初の起動で自動）」
+  const text = sec('## 手順3. ローカル AI の取り込み') + sec('## 困ったときは');
   const buttons = [...new Set([...text.matchAll(/［([^］]+)］/g)].map((m) => m[1]))];
   assert.ok(buttons.length >= 8, `引いたボタンが少ない: ${buttons.join('・')}`);
   // 0.10.0 LS-5（D59）で意図して変えた: 取り込みのボタンの数は今の計算（画面の文は `約 ${fetchGB(need)}`）。INSTALL の「約 0.6GB」はその形で探す

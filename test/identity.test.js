@@ -74,9 +74,11 @@ test('表示名は NaTsu（画面・録音バー・ウィンドウ・トレイ�
 // 0.18.2 で意図して変えた: 版を 0.18.2 に（「タスク管理」データベースを初めからは作らず、［タスクにする］か Claude のタスクで作る直しの版。Electron は 44.9.0 のまま）
 // 0.19.0 Task G（計画 docs/plans/2026-11-28-190.md の Task G）で意図して変えた: 版を 0.19.0 に（配る物だけを置く公開のリポジトリへの切り替えと、Electron を 45.5.0 に入れ替える版。インストーラーで入れ直す）
 // 0.20.0 Task G（計画 docs/plans/2026-12-02-200.md の Task G）で意図して変えた: 版を 0.20.0 に（会議の［メモ］の画像。Electron は 45.5.0 のまま）
-test('識別子: name は natsu・版は 0.20.0・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
+// 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の EA-2・docs/plans/2026-12-08-build.md の BD-2）で意図して変えた: 版を 0.21.0 に
+//（ローカル AI を最初の起動で自動で取り込む・build の印。Electron は 45.5.0 のまま）
+test('識別子: name は natsu・版は 0.21.0・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
   assert.strictEqual(pkg.name, 'natsu');
-  assert.strictEqual(pkg.version, '0.20.0');
+  assert.strictEqual(pkg.version, '0.21.0');
   assert.strictEqual(pkg.productName, undefined, 'top-level の productName は userData の名前を変える');
   assert.strictEqual(pkg.build.productName, 'NaTsu');
   assert.strictEqual(pkg.build.appId, 'local.natsu.app');
@@ -316,8 +318,9 @@ test('2a1: 試作の名前を持ち込んでいない（listener.db・Listener D
 // 0.18.2 で意図して変えた: 版は 0.18.2（README の保存の説明は 0.7.0 のまま）
 // 0.19.0 Task G で意図して変えた: 版は 0.19.0（README の保存の説明は 0.7.0 のまま）
 // 0.20.0 Task G で意図して変えた: 版は 0.20.0（README の保存の説明は 0.7.0 のまま）
-test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2・0.19.0・0.20.0: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
-  assert.strictEqual(require('../package.json').version, '0.20.0');
+// 0.21.0 Task G で意図して変えた: 版は 0.21.0（README の保存の説明は 0.7.0 のまま）
+test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2・0.19.0・0.20.0・0.21.0: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
+  assert.strictEqual(require('../package.json').version, '0.21.0');
   const r = read('README.md');
   for (const w of ['natsu.db', 'data\\backup', '元の JSON', '古い版', '3 日', '2 週']) assert.ok(r.includes(w), w);
 });
@@ -375,8 +378,9 @@ const FETCH_BTN = 'ローカル AI を使う（約 0.6GB を取り込む）';
 test('0.9.0: README・INSTALL は手順3を任意と書き、ログインを先に書く。［ローカル AI を使う（約 …GB を取り込む）］は画面にある', () => {
   assert.ok(app.includes('ローカル AI を使う（約 ${fetchGB(need)} を取り込む）'), '画面に［ローカル AI を使う（約 …GB を取り込む）］が無い');
   // 0.9.3 M-0（D54）で意図して変えた: 手順3 の見出しと取り込みのボタンは「ローカル AI を使う」、PC の中だけの会議は「オフラインモード」
-  const step3 = '## 手順3.（任意）ローカル AI を使う（約 0.6GB を取り込む）';
-  assert.ok(install.includes(`\n${step3}\n`), 'INSTALL の手順3 の見出しが任意の形でない');
+  // 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 7）で意図して変えた: 手順3 は任意でなく、最初の起動で自動の取り込み（［取り込まない］で断れる）
+  const step3 = '## 手順3. ローカル AI の取り込み（約 0.6GB。最初の起動で自動）';
+  assert.ok(install.includes(`\n${step3}\n`), 'INSTALL の手順3 の見出しが自動の取り込みの形でない');
   const login = install.indexOf('\n## ログインする');
   assert.ok(login > 0 && login < install.indexOf(`\n${step3}`), 'INSTALL のログインの手順が手順3 の前に無い');
   assert.ok(!install.includes('この時点で起動はしますが、文字起こしと要約はまだ動きません。'), 'INSTALL に「まだ動きません」が残っている');
@@ -385,15 +389,18 @@ test('0.9.0: README・INSTALL は手順3を任意と書き、ログインを先�
   const s3 = secOf(install, step3);
   assert.ok(s3.includes(`［${FETCH_BTN}］`), 'INSTALL の手順3 に初めのボタンの名前が無い');
   // 0.15.1 ND-4（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 「音声入力はオフラインでは始めません」の文を消した
-  for (const w of ['オフラインの会議', '音声を残し', 'オフラインモード']) assert.ok(s3.includes(w), `INSTALL の手順3 に「${w}」が無い`);
+  for (const w of ['オフラインの会議', '音声を残し', 'オフラインモード', '［取り込まない］']) assert.ok(s3.includes(w), `INSTALL の手順3 に「${w}」が無い`);
   assert.ok(!s3.includes('音声入力'), 'INSTALL の手順3 に音声入力');
-  assert.ok(!/約\s*7\s*GB 必要です/.test(install.split('\n').slice(0, 20).join('\n')) || /ローカル AI を使うときだけ/.test(install.split('\n').slice(0, 20).join('\n')),
-    'INSTALL の前提の空きが「ローカル AI を使うときだけ」の書き方でない');
+  // 0.21.0 Task G で意図して変えた: 前提の空きは「ローカル AI の取り込みに約 2GB（［取り込まない］を押したときは要らない）」（点検で、係が求める空き 約 1.7GB に直した）
+  assert.ok(/ローカル AI の取り込みに \*\*約 2GB\*\* 必要です.*［取り込まない］を押したときは要りません/.test(install.split('\n').slice(0, 20).join('\n')),
+    'INSTALL の前提の空きが自動の取り込みの書き方でない');
   assert.ok(!install.includes('ふつうは手順3（［PC の中の文字起こしを取り込む］）で足ります。'), 'INSTALL の困ったときに手順3 が要る書き方が残っている');
-  assert.ok(readme.includes(`［${FETCH_BTN}］`) && readme.includes('任意'), 'README に任意の取り込みが無い');
+  // 0.21.0 Task G で意図して変えた: README は自動の取り込みと［取り込まない］
+  assert.ok(readme.includes(`［${FETCH_BTN}］`) && readme.includes('［取り込まない］') && readme.includes('最初の起動で自動'), 'README に自動の取り込みと［取り込まない］が無い');
   const ps = read('get-installer.ps1');
   assert.ok(ps.includes('インストールしたら NaTsu を起動し、［設定］→［アカウント］でログインしてください。'), 'get-installer.ps1 の終わりの案内がログインを先に言わない');
-  assert.ok(ps.includes(`ローカル AI を使うときは、［設定］→［ローカル AI］の［${FETCH_BTN}］を押します（途中で切れても続きから取ります）。要約は、つながっているときに Claude Code で作ります。`));
+  // 0.21.0 Task G で意図して変えた: 取り込みは最初の起動で自動。断るのは［取り込まない］、後で取り込むのは初めのボタン
+  assert.ok(ps.includes(`ローカル AI（PC の中の文字起こし。約 0.6GB）は、最初の起動で自動で取り込みます（途中で切れても続きから取ります）。要らないときは［設定］→［ローカル AI］の［取り込まない］を押します。後で取り込むときは、同じ所の［${FETCH_BTN}］を押します。要約は、つながっているときに Claude Code で作ります。`));
 });
 
 const SECS = (() => {
@@ -1172,6 +1179,41 @@ test('0.19.0: CHANGELOG の 0.19.0 の節は日付つきの見出しで CHANGELO
   assert.ok(at > 0 && !draft.includes('\n- ') && draft.includes('移した'), '計画に下書きの本文が残っている（移したら「移した」の1行にする）');
 });
 
+// 0.21.0（計画 docs/plans/2026-12-09-engine-auto.md の EA-2・docs/plans/2026-12-08-build.md の BD-2・Task G）: 版を 0.21.0 に上げる commit（Task G）で書いた。
+// 字は持ち主の OK 待ち（直したらここも直す）。見出しの日は今は Task G の日で、下書きの通しの commit で決める
+test('0.21.0: CHANGELOG の 0.21.0 の節は日付つきの見出しで CHANGELOG の頭（0.20.0 の節のすぐ上）にあり、自動の取り込みと build の印の箇条を Task G の字で書き、計画の番号と下書きの印を写さず、引いた［…］は src/ にある', () => {
+  const cl = read('CHANGELOG.md');
+  const lines = cl.replace(/\r\n?/g, '\n').split('\n');
+  assert.ok(lines.includes('## natsu-v0.21.0 （2026-12-09）'), 'CHANGELOG.md に「## natsu-v0.21.0 （2026-12-09）」の見出しが無い');
+  assert.ok(cl.indexOf('\n## natsu-v') === cl.indexOf('\n## natsu-v0.21.0'), '0.21.0 の節が CHANGELOG の頭に無い');
+  assert.ok(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.21.0') + 1) === cl.indexOf('\n## natsu-v0.20.0'), '0.21.0 の節のすぐ下が 0.20.0 の節でない');
+  const sec = secOf(cl, '## natsu-v0.21.0');
+  const body = sec.replace(/\r\n?/g, '\n').split('\n').slice(1).filter((l) => l.trim());
+  assert.deepStrictEqual(body, [
+    'アプリの中の［更新して再起動］で当てられます（インストーラーの入れ直しは要りません）。',
+    '- **ローカル AI（PC の中の文字起こし）を、最初の起動で自動で取り込むようにしました。** インターネットが切れても、その場で PC の中で文字起こしできるようにするためです。更新した後の最初の起動から約 10 秒で取り込みを始め、窓の下に1回だけ知らせを出します（数秒で消えます）。大きさは約 0.6GB で、50Mbps の回線で約 2 分、10Mbps で約 8 分かかります。ディスクの空きは約 2GB 要ります。',
+    '- テザリングなど通信量に限りのある回線では、Wi-Fi などにつないでから更新するか、起動してすぐ［設定］→［ローカル AI］の［取り込まない］か［一時停止］を押してください。',
+    '- 要らないときは、［設定］→［ローカル AI］の［取り込まない］を押してください。取り込みを止め、次の起動からも自動では取り込みません。後で取り込みたくなったら、同じ所の［ローカル AI を使う（約 0.6GB を取り込む）］を押します。',
+    '- 次の PC では、自動の取り込みは始まりません: もう取り込んでいる PC・［一時停止］している PC（［続きから取り込む］を押すまで、次の起動でも続きは取り込みません）・詳細設定にエンジンのパスを手で入れている PC。',
+    '- 取り込みが終わるまでは、0.20.0 までの「取り込んでいない PC」と同じ動きです（インターネットにつながっていないときの会議は、音声を残して、つながると文字起こしします）。議事録の記録中は取り込みを止め、記録が終わると続きから取り込みます。',
+    '- 取り込みの接続先は github.com と huggingface.co です。会社の通信の検査などで止まることがあります。止まったかどうかは［設定］→［ローカル AI］で見られます（理由と［もう一度］が出ます）。くわしくはヘルプセンターの「インストールと更新」を見てください。',
+    '- 設定の左下と［設定］→［更新］の版の後ろに、build の印（英数字 7 文字。例: 0.21.0（1a2b3c4））を出すようにしました。問い合わせのときは、版と一緒にこの印も伝えてください。'
+  ], '0.21.0 の節が Task G の字と違う');
+  assert.ok(!/（(?:CR|R|F|K|M)\d+）|AQ\w*\d|EA-\d|BD-\d|<!--|承認|下書き|YYYY|autoConsent|declined/.test(sec), '0.21.0 の節に計画の番号か下書きの印がある');
+  assert.ok(!/notion|aqua|typeless/i.test(sec), '0.21.0 の節に参考にしたアプリの名前がある');
+  assert.ok(!/<[a-z]/i.test(sec) && !sec.includes('`'), '0.21.0 の節に生の HTML か「`」がある');
+  const src = ['src/renderer/app.html', 'src/main.js'].map(read).join('\n');
+  // ボタンの数は画面では今の計算（`約 ${fetchGB(need)}`）。その形で探す（engine-app.test の INSTALL と同じ）
+  for (const m of sec.matchAll(/［([^］]+)］/g)) assert.ok(src.includes(m[1].replace(/約 \d+\.\dGB/, '約 ${fetchGB(need)}')), `0.21.0 の節の［${m[1]}］が src/ に無い`);
+  const help = read('help/articles/start/install-update.md');
+  assert.ok(sec.includes(`「${(help.match(/^title: (.+)$/m) || [])[1]}」`), '0.21.0 の節にヘルプの記事の題が無い');
+  assert.ok(help.includes('\n## ローカル AI の取り込み {#engine}\n'), 'ヘルプに自動の取り込みの節が無い');
+  // 知らせの字（main の ENGINE_AUTO_NOTICE）と取り込みの大きさは、ヘルプと同じ
+  // AQEA-8 で意図して変えた: 知らせの大きさは、ほかの所と同じ「約 0.6GB」
+  assert.ok(read('src/main.js').includes('ローカル AI（約 0.6GB）を取り込み始めました。設定の［ローカル AI］から止められます。'));
+  assert.strictEqual(pkg.devDependencies.electron, '45.5.0', 'Electron を入れ替えた（0.21.0 は入れ直しの要らない版）');
+});
+
 // 0.20.0（計画 docs/plans/2026-12-02-200.md の「CHANGELOG の節」・Task G）: 版を 0.20.0 に上げる commit（Task G）で、計画の下書きを持ち主の読む言葉に直し、
 // CHANGELOG.md の頭（0.19.0 の節の上）へ移した。字は持ち主の OK 待ち（直したらここも直す）。見出しの日は今は Task G の日で、下書きの通しの commit で決める
 test('0.20.0: CHANGELOG の 0.20.0 の節は日付つきの見出しで CHANGELOG の頭（0.19.0 の節のすぐ上）にあり、メモの画像の箇条を Task G の字で書き、計画の番号と下書きの印を写さず、引いた［…］は src/ にある', () => {
@@ -1179,7 +1221,8 @@ test('0.20.0: CHANGELOG の 0.20.0 の節は日付つきの見出しで CHANGELO
   const lines = cl.replace(/\r\n?/g, '\n').split('\n');
   // 0.20.0 の公開の日（2026-12-09。AQ200-25 の公開の答え）で意図して変えた: 見出しの日を 2026-12-07 から公開の日へ
   assert.ok(lines.includes('## natsu-v0.20.0 （2026-12-09）'), 'CHANGELOG.md に「## natsu-v0.20.0 （2026-12-09）」の見出しが無い');
-  assert.ok(cl.indexOf('\n## natsu-v') === cl.indexOf('\n## natsu-v0.20.0'), '0.20.0 の節が CHANGELOG の頭に無い');
+  // 0.21.0 Task G で意図して変えた: CHANGELOG の頭は 0.21.0 の節になった（0.20.0 の節はそのすぐ下: 下の 0.21.0 のテスト）
+  assert.ok(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.21.0') + 1) === cl.indexOf('\n## natsu-v0.20.0'), '0.20.0 の節が 0.21.0 の節のすぐ下に無い');
   assert.ok(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.20.0') + 1) === cl.indexOf('\n## natsu-v0.19.0'), '0.20.0 の節のすぐ下が 0.19.0 の節でない');
   const sec = secOf(cl, '## natsu-v0.20.0');
   const body = sec.replace(/\r\n?/g, '\n').split('\n').slice(1).filter((l) => l.trim());

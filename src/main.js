@@ -1250,7 +1250,7 @@ function readBuildFile() { try { return fs.readFileSync(path.join(__dirname, 'bu
 const BUILD_MARK = lib.buildMark(readBuildFile());
 const ENGINE_FETCH_AUTO_MS = 10000;   // 起動から、取り込みの続きを自動で始めるまで（窓とエンジンの起動を先に済ませる）
 // 0.21.0 EA-1（決めたこと 5）: 自動で取り込みを始めたときの知らせ（1回だけ。失敗は取り込みの欄と記録にだけ出す）
-const ENGINE_AUTO_NOTICE = 'インターネットが切れても PC の中で文字起こしできるよう、ローカル AI（約 600MB）を取り込み始めました。設定の［ローカル AI］から止められます。';
+const ENGINE_AUTO_NOTICE = 'インターネットが切れても PC の中で文字起こしできるよう、ローカル AI（約 0.6GB）を取り込み始めました。設定の［ローカル AI］から止められます。';
 const MANAGED_GROUPS = ['whisper'];   // 取り込む組（0.10.0 LS-3 で要約の組を外した）
 const MANAGED_NAMES = { whisper: '文字起こしエンジン' };
 const engOf = (_g) => whisperEng;
@@ -6440,7 +6440,8 @@ function setupIpc() {
   // 取り込みの開始（第0b回 Task 14）。押したことが同意。すぐに写しを返す（取り込みの終わりを待たない）。
   // 待っているときは、すぐ試す（［今すぐ試す］も同じ受け口）。動いていれば二重に始めない（係が束ねる）
   // 0.21.0 EA-1: 返った写しで「選んだ」の印を書き写す（自動の取り込みの途中に押されると、状態が替わらず知らせが来ない）
-  ipcMain.handle('engine:fetch-start', (_e, o) => { const s = getEngineFetch().start({ all: Boolean(o && o.all), user: true }); noteFetchFlags(s); return s; });
+  // 0.21.0 AQEA-7: 欄の続ける・試し直すボタンは keep を付けて頼む（自動で始めた PC を「選んだ」にしない）
+  ipcMain.handle('engine:fetch-start', (_e, o) => { const s = getEngineFetch().start({ all: Boolean(o && o.all), keep: Boolean(o && o.keep), user: true }); noteFetchFlags(s); return s; });
   // 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 3）: ［取り込まない］。取り込みを止め、断ったことを残す（自動では二度と始めない）
   ipcMain.handle('engine:fetch-decline', () => { const s = getEngineFetch().decline(); noteFetchFlags(s); return s; });
   // ボタンからの一時停止は利用者の一時停止（次の起動で自動で続けない）

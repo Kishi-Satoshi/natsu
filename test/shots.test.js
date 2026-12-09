@@ -642,8 +642,17 @@ test('G2・F14・RP9・G-3: 第1a回の録音バーの画面と基準は無い�
 // 取り直し待ちを空にする commit で、この許しの枝を外して「取り直し待ちが残る間は 0.20.0 のまま」に戻す
 // 0.20.0 で意図して変えた（取り直し待ちを空にする commit。Task G: AQ200-15・Task G-R2）: 持ち主が字と画面に OK と言ったので取り直し待ちを空にし、0.20.0 の許しの枝を外した。
 // 次の版も、取り直し待ちが残る間は 0.20.0 のまま
+// 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の EA-2）で意図して変えた: 版を 0.21.0 にした。取り直し待ちは 0.21.0 の画面（RETAKE_210: ローカル AI の欄の1枚）で、
+// 基準にするのは持ち主の OK の後（下書きの通しの前）。その間だけ、取り直し待ちが RETAKE_210 とちょうど同じなら 0.21.0 を許す（ほかの取り直し待ちが混じれば赤）。
+// 取り直し待ちを空にする commit で、この許しの枝を外して「取り直し待ちが残る間は 0.21.0 のまま」に戻す
 test('F14: 取り直し待ちが残っている間は、版を上げられない（取り直し待ちのまま次の版を出さない）', { timeout: 5000 }, () => {
-  if (SH.RETAKE.size) assert.strictEqual(JSON.parse(read('package.json')).version, '0.20.0', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
+  if (!SH.RETAKE.size) return;
+  const v = JSON.parse(read('package.json')).version;
+  if (v === '0.21.0') {
+    assert.deepStrictEqual([...SH.RETAKE], RETAKE_210, '0.21.0 の取り直し待ちに、0.21.0 の画面でないものが混じった');
+    return;
+  }
+  assert.strictEqual(v, '0.20.0', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
 });
 // Task G の後の点検（2026-11-30。計画 docs/plans/2026-11-28-190.md の「別のモデルの点検（Task G の後、2026-11-30）」の TG2・CR49）: 上の F14 の 0.19.0 の許し（CR44）は、
 // 取り直し待ちが撮る画面の全部の間だけのもの。基準にして RETAKE を空にする commit で許しの枝を外し忘れると、次に全部を取り直し待ちにしたときに
@@ -1567,7 +1576,9 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 偽の { version: '0.4.0', repo: '' }（build 無し）にしているので変わらない（R4）。RETAKE に足さない。値を今の app.html に合わせた（前の値は 3fa8b821…）
   // 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 3）で意図して変えた: ローカル AI の欄に［取り込まない］のボタンと、出す決まり・押したときの受け口。
   // 変わる画面はまだ取り込んでいない人の欄（settings-offline-light。RETAKE_210 に足した）。値を今の app.html に合わせた（前の値は 10603a59…）
-  assert.strictEqual(sha, 'bdc3d40a42ac35006b7e6767e27953d87b17dce169d7cad942dd3ab604344996',
+  // 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 7・EA-R6）で意図して変えた: カード「ローカル AI」の頭の1行・ⓘ の吹き出しの1行・選んでいない人の状態の行の字。
+  // 変わる画面は同じ settings-offline-light（RETAKE_210）。吹き出しを開いた画面は無い。値を今の app.html に合わせた（前の値は bdc3d40a…）。Task G の点検と AQEA-7 で字と続けるボタンの keep を直した（その間の値は 6958a837…・76b80981…）
+  assert.strictEqual(sha, '58a4d26935fdf29974a34856de1b3c9f1f8ed37018355094c964f5f904493cf0',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

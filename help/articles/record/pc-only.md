@@ -1,13 +1,13 @@
 ---
 title: ネットワークが不安定なときの会議（［オフラインモード］）
 description: ネットワークが不安定なとき・つながらないときに、その会議の文字起こしを PC の中に固定するボタン。押すときと、効く範囲（守秘の機能ではありません）
-updated: 2026-12-07
+updated: 2026-12-09
 sources: README.md, INSTALL.md, src/renderer/app.html, src/main.js, src/mainlib.js, docs/plans/2026-10-24-130.md
 related: start/what-natsu-does, record/start-stop, start/login
 ---
 
 **オフラインモード**は、1つの会議の文字起こしを PC の中に固定する印です（会議ごと）。ネットワークが不安定なときやつながらないときに、クラウドと PC を行ったり来たりしないためのものです。押した後のその会議の音声は中継（音声を OpenAI へ取り次ぐ NaTsu のサーバー）へ送らず、PC の中で文字起こしします。
-**ローカル AI**は、PC の上で動く文字起こしの準備です（NaTsu 全体の設定。任意。[ローカル AI](settings/offline.md)）。違うものです。
+**ローカル AI**は、PC の上で動く文字起こしの準備です（NaTsu 全体の設定。[ローカル AI](settings/offline.md)）。違うものです。
 オフラインモードの会議は、ローカル AI の準備をした PC では PC の中で文字起こしをし、準備をしていない PC では音声だけを残します。
 0.9.2 までは、このボタンを「この会議は PC の中だけ」と呼んでいました。
 

@@ -31,7 +31,8 @@ const fnBody = (src, from, to) => {
 };
 const T = { timeout: 20000 };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-EA𠮷-'));
-const EA_NOTICE = 'インターネットが切れても PC の中で文字起こしできるよう、ローカル AI（約 600MB）を取り込み始めました。設定の［ローカル AI］から止められます。';
+// AQEA-8（2026-12-09）で意図して変えた: 「約 600MB」を、ほかの所と同じ「約 0.6GB」に
+const EA_NOTICE = 'インターネットが切れても PC の中で文字起こしできるよう、ローカル AI（約 0.6GB）を取り込み始めました。設定の［ローカル AI］から止められます。';
 
 // ---------------------------------------------------------------- 係
 const homeOf = () => ({ supported: true, root: path.join(tmp(), 'engine') });
@@ -189,6 +190,45 @@ test('EA-1・F335: ボタンから始めると autoConsent を消す。自動で
   b.r.pause('quit'); await b.r.done();
 });
 
+test('EA-1・AQEA-7: 自動で始めた PC で、欄の続ける・試し直すボタン（keep）から頼むと、autoConsent を残し、その仕事をボタンの仕事に数えない。自動の印の無い PC では今どおり', T, async () => {
+  // 動いている自動の仕事に足す
+  const home = homeOf();
+  const a = runOf(home, {}, { hang: true });
+  a.r.start({ auto: true });
+  await until(() => a.got.length === 1);
+  const s = a.r.start({ user: true, keep: true });
+  assert.deepStrictEqual([s.consent, s.autoConsent], [true, true], '続けるボタンで自動の印を消した');
+  assert.strictEqual(a.r.userJob(), false, '続けるボタンの仕事をボタンの仕事に数えた');
+  a.r.pause('quit'); await a.r.done();
+  // 失敗して止まった後の［もう一度］: 新しい仕事もボタンの仕事に数えない
+  const h2 = homeOf();
+  const b = runOf(h2);
+  b.r.start({ auto: true }); await b.r.done();
+  const c = runOf(h2, {}, { hang: true });
+  c.r.start({ user: true, keep: true });
+  await until(() => c.got.length === 1);
+  assert.deepStrictEqual([rec(h2).consent, rec(h2).autoConsent], [true, true]);
+  assert.strictEqual(c.r.userJob(), false);
+  c.r.pause('quit'); await c.r.done();
+  // 一時停止の後の［続きから取り込む］: 一時停止を消し、自動の印は残す
+  const h3 = homeOf(); put(h3, { consent: true, autoConsent: true, userPaused: true });
+  const d = runOf(h3, {}, { hang: true });
+  d.r.start({ user: true, keep: true });
+  await until(() => d.got.length === 1);
+  assert.deepStrictEqual([rec(h3).userPaused, rec(h3).autoConsent], [false, true]);
+  d.r.pause('quit'); await d.r.done();
+  // 自動の印の無い（押して同意した）PC: keep でも今どおりボタンの仕事
+  const h4 = homeOf(); put(h4, { consent: true });
+  const e = runOf(h4, {}, { hang: true });
+  e.r.start({ user: true, keep: true });
+  assert.strictEqual(e.r.userJob(), true);
+  e.r.pause('quit'); await e.r.done();
+  // ［ローカル AI を使う］（keep なし）は今どおり autoConsent を消す
+  const f = runOf(h2);
+  f.r.start({ user: true }); await f.r.done();
+  assert.strictEqual(rec(h2).autoConsent, false);
+});
+
 test('EA-1: installed.json の記録の形に autoConsent・declined（どちらも真のときだけ真）。写し（statusOf）にも出す', () => {
   const d = tmp(); const f = path.join(d, 'installed.json');
   assert.deepStrictEqual(I.readInstalled(f), { schema: 1, consent: false, userPaused: false, autoConsent: false, declined: false, items: {}, active: { whisper: null } });
@@ -245,7 +285,8 @@ test('EA-1・F331: 起動のときの自動の開始は、係が自動で始め�
   assert.ok(m.includes(`const ENGINE_AUTO_NOTICE = '${EA_NOTICE}';`), '知らせの文が計画と違う');
   assert.strictEqual(m.split('noticeMainWin(ENGINE_AUTO_NOTICE)').length, 2, '知らせを出す所が1つでない');
   assert.ok(m.includes("ipcMain.handle('engine:fetch-decline', () => { const s = getEngineFetch().decline(); noteFetchFlags(s); return s; });"));
-  assert.ok(m.includes("ipcMain.handle('engine:fetch-start', (_e, o) => { const s = getEngineFetch().start({ all: Boolean(o && o.all), user: true }); noteFetchFlags(s); return s; });"));
+  // AQEA-7: 欄の続ける・試し直すボタンの印 keep を係へ渡す
+  assert.ok(m.includes("ipcMain.handle('engine:fetch-start', (_e, o) => { const s = getEngineFetch().start({ all: Boolean(o && o.all), keep: Boolean(o && o.keep), user: true }); noteFetchFlags(s); return s; });"));
   // 係の包み（画面へ返す写しの見え方）に decline も入る
   assert.ok(fnBody(m, 'function getEngineFetch()', '\n}').includes('decline: () => fetchView(r.decline())'));
   assert.ok(read('src/preload.js').includes("engineFetchDecline: () => ipcRenderer.invoke('engine:fetch-decline'),"));
@@ -295,6 +336,29 @@ test('EA-1・F333: ［取り込まない］を押すと engine:fetch-decline を
   assert.strictEqual($(l, 'engineFetchDecline').hidden, true);
   assert.strictEqual($(l, 'engineFetchBtn').textContent, 'ローカル AI を使う（約 0.6GB を取り込む）');
   assert.deepStrictEqual(l.errors.map(fmt), []);
+});
+
+test('EA-1・AQEA-7: 欄の続ける・試し直すボタン（［もう一度］・［続きから取り込む］・［今すぐ試す］・［PC の中の文字起こしを取り込む］）は keep を付けて頼む。［ローカル AI を使う］は今どおり何も付けない', T, async () => {
+  const cases = [
+    [FETCH({ state: 'error', consent: true, autoConsent: true, error: { code: 'net', message: 'つながりません' } }), 'もう一度'],
+    [FETCH({ state: 'paused', consent: true, autoConsent: true, userPaused: true }), '続きから取り込む'],
+    [FETCH({ state: 'waiting', consent: true, autoConsent: true }), '今すぐ試す'],
+    [FETCH({ state: 'missing', consent: true, autoConsent: true }), 'PC の中の文字起こしを取り込む'],
+  ];
+  for (const [st, label] of cases) {
+    const l = await open(st);
+    await l.drain();
+    assert.strictEqual($(l, 'engineFetchBtn').textContent, label);
+    $(l, 'engineFetchBtn').dispatchEvent({ type: 'click' });
+    await l.drain();
+    assert.deepStrictEqual(l.called('engineFetchStart').pop().args, [{ keep: true }], label);
+    assert.deepStrictEqual(l.errors.map(fmt), []);
+  }
+  const o = await open(FETCH({ state: 'missing', declined: true }));
+  await o.drain();
+  $(o, 'engineFetchBtn').dispatchEvent({ type: 'click' });
+  await o.drain();
+  assert.deepStrictEqual(o.called('engineFetchStart').pop().args, [], '［ローカル AI を使う］に keep を付けた');
 });
 
 // ---------------------------------------------------------------- 通し（main を偽の Electron で動かす）

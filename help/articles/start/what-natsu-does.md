@@ -1,7 +1,7 @@
 ---
 title: NaTsu でできること
 description: 会議の録音・文字起こし・要約・出典リンク。オンラインとオフラインで何が違うか
-updated: 2026-11-23
+updated: 2026-12-09
 sources: README.md, INSTALL.md, src/renderer/app.html, src/main.js, docs/plans/2026-10-24-130.md
 related: start/getting-started, start/install-update, start/login
 ---
@@ -35,7 +35,7 @@ NaTsu は、会議を録音して文字起こしし、要約まで作る Windows
 - **要約:** いつもご自分の Claude Code で作ります（0.10.0 から。PC の中では要約しません）。会議の終わりにつながっていなければ「要約待ち（つながったら作ります）」と出し、つながったら自動で作ります（[要約の作られ方](summary/how-summaries.md)）。
 - どこで処理したかは、議事録の上の行に「☁ 文字起こし: クラウド（OpenAI）」「✨ 要約: Claude Code」のように出ます。
 
-ローカル AI の準備は任意です。取り込みは ［設定］→［ローカル AI］の ［ローカル AI を使う］ から行います（[ローカル AI](settings/offline.md)）。
+ローカル AI は、最初の起動で自動で取り込みます（0.21.0 から）。要らないときは、［設定］→［ローカル AI］の ［取り込まない］ で止められます（[ローカル AI](settings/offline.md)）。
 
 > [!NOTE]
 > ネットワークが不安定な会議では、録音中に ［オフラインモード］ を押すと、その会議の文字起こしを PC の中に固定できます。守秘のためのボタンではありません（要約のときは文が Claude へ送られます）。くわしくは [ネットワークが不安定なときの会議](record/pc-only.md) を見てください。

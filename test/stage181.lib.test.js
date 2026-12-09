@@ -279,5 +279,6 @@ test('AQ181-15 字: 設定の吹き出しと README の「高速化」はスレ�
     ['help/articles/trouble/transcription-stops.md', stops], ['help/articles/trouble/slow-pc.md', read('help', 'articles', 'trouble', 'slow-pc.md')]]) {
     assert.ok(!/コア数 ?[−-] ?2/.test(t), `${f} に前の既定（コア数 − 2）の字が残っている`);
   }
-  for (const [f, t] of [['settings/offline.md', offline], ['trouble/transcription-stops.md', stops]]) assert.ok(/^updated: 2026-11-2[7-9]$/m.test(t), `${f}: PF-2 で変えたのに updated を直していない`);
+  // 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の Task G-R2）で意図して変えた: settings/offline.md はその後の版でも直すので、2026-11-27 より後の日ならよい
+  for (const [f, t] of [['settings/offline.md', offline], ['trouble/transcription-stops.md', stops]]) assert.ok(/^updated: 2026-(?:11-2[7-9]|11-30|12-\d\d)$/m.test(t), `${f}: PF-2 で変えたのに updated を直していない`);
 });
