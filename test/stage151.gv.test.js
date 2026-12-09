@@ -147,7 +147,9 @@ test('GV-1・F169・F170・F173・F175: 前から取り込んでいる PC（前�
 
 // ---------------------------------------------------------------- 片付け（決めたこと 47・F169）
 test('GV-1・F169: 片付け（GPU 版の組へ切り替えた後に前の CPU 版の置き場所を消す。GPU 版・モデルは残す。使っている間は消さない）', T, async () => {
-  const root = path.join(tmp(), 'engine'); const home = { supported: true, root };
+  // 揺れるテストの直し（計画 docs/plans/2026-12-08-flaky.md の第3版・FL-3・F330）で意図して変えた: 根をわざと「-vk」を含む所に置く（一時フォルダの乱数が vk で始まると、
+  // 道の字で見分ける前の形は誤って「使っていない」と読んだ: run 48218696434）。外さないこと
+  const root = path.join(tmp(), 'x-vk', 'engine'); const home = { supported: true, root };
   const put = (rel, text = 'x') => { const f = path.join(root, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
   put('whisper-1.9.5/whisper-server.exe'); put('whisper-1.9.5-vk/whisper-server.exe'); put('models/ggml-silero-v6.2.0.bin'); put('models/ggml-large-v3-turbo-q5_0.bin');
   const file = path.join(root, 'installed.json');
@@ -164,8 +166,8 @@ test('GV-1・F169: 片付け（GPU 版の組へ切り替えた後に前の CPU �
   assert.ok(!r.removed.includes('whisper-1.9.5') && fs.existsSync(path.join(root, 'whisper-1.9.5')));
   I.setActive(home, MANIFEST, 'whisper');
   // 使っている間は消さない
-  r = await I.cleanupOld(home, MANIFEST, I.readInstalled(file), { canDelete: () => true, inUse: (p) => p.includes('whisper-1.9.5') && !p.includes('-vk') });
-  assert.ok(r.kept.includes('whisper-1.9.5') && fs.existsSync(path.join(root, 'whisper-1.9.5')));
+  r = await I.cleanupOld(home, MANIFEST, I.readInstalled(file), { canDelete: () => true, inUse: (p) => path.relative(root, p).split(path.sep)[0] === 'whisper-1.9.5' });
+  assert.ok(r.kept.includes('whisper-1.9.5') && fs.existsSync(path.join(root, 'whisper-1.9.5')), `使っている前の組を消した（根 ${root}）`);
   r = await I.cleanupOld(home, MANIFEST, I.readInstalled(file), { canDelete: () => true });
   assert.deepStrictEqual(r.removed, ['whisper-1.9.5']);
   assert.ok(!fs.existsSync(path.join(root, 'whisper-1.9.5')));

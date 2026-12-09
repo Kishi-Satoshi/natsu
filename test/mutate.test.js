@@ -2111,7 +2111,7 @@ const IDS_200 = [
   'im-dib-event', 'im-dib-main',
 ];
 // 揺れるテストを直す（計画 docs/plans/2026-12-08-flaky.md の「変異の表」）
-const IDS_FL = ['fl-hold-none', 'fl-join-watchdog'];
+const IDS_FL = ['fl-hold-none', 'fl-join-watchdog', 'fl-gv-inuse'];   // 第3版（FL-3）で fl-gv-inuse を足した
 test('G3・FL-1: 揺れるテストの直しの変異が一覧にそろい、IDS_FL は計画（2026-12-08-flaky.md）の「変異の表」の fl- の行とちょうど同じ', () => {
   const byId = new Map(MUTANTS.map((m) => [m.id, m]));
   assert.deepStrictEqual(IDS_FL.filter((id) => !byId.has(id)), [], 'IDS_FL の変異が一覧に無い');
@@ -2123,7 +2123,7 @@ test('G3・FL-1: 揺れるテストの直しの変異が一覧にそろい、IDS
   assert.deepStrictEqual([...table.matchAll(/^\| (fl-[a-z0-9-]+) \|/gm)].map((m) => m[1]), IDS_FL, 'IDS_FL が計画の「変異の表」の行とちょうど同じでない');
   for (const id of IDS_FL) {
     const m = byId.get(id);
-    assert.ok(Array.isArray(m.tests) && m.tests.length > 0 && typeof m.pattern === 'string' && m.pattern && m.why.startsWith('FL-1（'), id);
+    assert.ok(Array.isArray(m.tests) && m.tests.length > 0 && typeof m.pattern === 'string' && m.pattern && /^FL-\d+（/.test(m.why), id);
   }
 });
 
