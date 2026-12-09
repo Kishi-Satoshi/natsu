@@ -2107,6 +2107,8 @@ const IDS_200 = [
   'im-mcp-block', 'im-mcp-notice', 'im-mcp-name', 'im-mcp-memo-hint', 'im-mcp-ai-only', 'im-mcp-switch',
   // 0.20.0 Task IM-7（実機の直し: Electron 45 の main の clipboard）
   'im-paste-file', 'im-paste-sync', 'im-paste-size', 'im-paste-html', 'im-clip-read', 'im-clip-png', 'im-clip-none', 'im-paste-msg',
+  // 0.20.0 Task IM-8（ビットマップだけのクリップボードの確かめ: electron-smoke の 22）
+  'im-dib-event', 'im-dib-main',
 ];
 // 揺れるテストを直す（計画 docs/plans/2026-12-08-flaky.md の「変異の表」）
 const IDS_FL = ['fl-hold-none', 'fl-join-watchdog'];

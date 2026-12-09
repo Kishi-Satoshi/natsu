@@ -3,7 +3,7 @@
  *
  * 走らせ方（Electron の main として。窓は見せない）:
  *   node_modules/electron/dist/electron.exe tools/electron-smoke
- * 次の 21 を確かめる（CHECKS）。
+ * 次の 22 を確かめる（CHECKS）。
  *   1〜4. utilityProcess と MessageChannelMain の口で、sandbox の隠れた窓（preload）と往復する。子を落として起こし直す。
  *         子の中で node:sqlite を開く。kill() の終わりの番号を見る
  *   5・6. mainlib の copyPrivate を本物の clipboard で動かす（44 では Promise を返す。C1）。6 は 0.15.0 まで音声入力の貼り付け（deliverText）の
@@ -57,8 +57,12 @@
  *         （名前は中身の SHA-256 と .png・.jpg）と Claude に渡す写し（.ai。PNG は長い辺 2576 に縮める）が置かれ、原本は開き直せ、GIF は断るかを見る
  *   21.   0.20.0 IM-7（計画の決めたこと 14-4・F313。clipCheck。判定は純粋な clipResults）: 本物の main の clipboard に mainlib.CLIP_CALLS の口が
  *         関数としてそろい（Electron 45 で readImage が無くなったのを捕まえられなかった: 計画 R18・R19）、ClipboardItem で書いた 16×16 の PNG を
- *         本物の mainlib.readClipImage と media.fromClip で取り込めるか。CF_DIB だけのクリップボード（切り取り＆スケッチ）は見ない（実機で見る）
- * 結果は 1 行ずつ OK／NG で出す。21 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
+ *         本物の mainlib.readClipImage と media.fromClip で取り込めるか（PNG の形の無いクリップボードは 22 で見る）
+ *   22.   0.20.0 IM-8（計画の決めたこと 15-1・F329。dibCheck。判定は純粋な dibResults）: Windows だけ（ほかは OK）。PowerShell（-STA）の SetImage で
+ *         PNG の形の無いビットマップだけのクリップボード（System.Drawing.Bitmap・Bitmap・CF_BITMAP・CF_DIB・CF_DIBV5。計画 R25 の C の形）を作り、
+ *         画面の道（隠した窓の文の欄に webContents.paste() で貼り、出来事のファイルを media.ingest）と main の道（readClipImage と media.fromClip）の
+ *         両方で 16×16 として取り込めるか。先に PNG の ClipboardItem で貼って、出来事に image/png のファイルが出ること（陽性の対照）を見る
+ * 結果は 1 行ずつ OK／NG で出す。22 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
  * どこかで止まっても、90 秒の見張りで 1 で終わる。
  *
  * Electron を読むのは、Electron の main として動いたときだけ（下の boot。tools/net-smoke.js と同じ形）。
@@ -107,6 +111,7 @@ const CHECKS = [
   [19, 'ロゴの形（0.11.1 LG-7・RF-LG1）: Chromium が assets/icon.svg を 256px で描いた画像と、tools/icon-render.js の assets/icon.png（白い地に置いた色）の違う画素が 1% 未満'],
   [20, 'メモの画像（0.20.0 IM-2）: 本物の nativeImage で PNG と JPEG を1枚ずつ書き直し、SHA-256 の名前の原本と縮めた .ai の写しを置き、GIF は断る'],
   [21, 'main の clipboard（0.20.0 IM-7）: main が呼ぶ口（mainlib.CLIP_CALLS）がそろい、ClipboardItem で書いた PNG を readClipImage と media.fromClip で取り込める'],
+  [22, 'ビットマップだけのクリップボード（0.20.0 IM-8）: Windows で SetImage の画像（PNG の形が無い）を、画面の貼り付けと main の読みの両方で 16×16 として取り込める'],
 ];
 // 17 で当てる大きさ（横の記録中・縦の記録中・文を伸ばした横。どれも panelBounds の答えの形）
 const PANEL_SIZES = [[252, 56], [56, 252], [436, 56]];
@@ -473,6 +478,7 @@ function boot() {
     results.push(...await iconCheck({ BrowserWindow }));
     results.push(...mediaCheck({ nativeImage: require('electron').nativeImage }));
     results.push(...await clipCheck({ clipboard, ClipboardItem: require('electron').ClipboardItem, nativeImage: require('electron').nativeImage }));
+    results.push(...await dibCheck({ BrowserWindow, clipboard, ClipboardItem: require('electron').ClipboardItem, nativeImage: require('electron').nativeImage }));
     finish(app, results);
   }, die('起動の失敗'));
 }
@@ -1234,6 +1240,118 @@ function clipResults(o) {
   return [{ n: 21, ok, note: `足りない口 ${JSON.stringify(o && o.missing)}・読み ${o && o.read}・取り込み ${o && o.ok}（${o && o.w}×${o && o.h}${o && o.code ? `・${o.code}` : ''}）${o && o.error ? `・失敗 ${o.error}` : ''}` }];
 }
 
+// 22: Windows で、PNG の形の無いビットマップだけのクリップボード（0.20.0 IM-8）
+const DIB_PS = [
+  "$ErrorActionPreference = 'Stop'",
+  'Add-Type -AssemblyName System.Windows.Forms',
+  'Add-Type -AssemblyName System.Drawing',
+  '$b = New-Object System.Drawing.Bitmap 16, 16',
+  '$g = [System.Drawing.Graphics]::FromImage($b)',
+  '$g.Clear([System.Drawing.Color]::FromArgb(255, 40, 120, 200))',
+  '$g.Dispose()',
+  '$b.SetPixel(3, 5, [System.Drawing.Color]::FromArgb(255, 250, 10, 10))',
+  '[System.Windows.Forms.Clipboard]::SetImage($b)',
+  "Write-Output ('FORMATS ' + ([System.Windows.Forms.Clipboard]::GetDataObject().GetFormats() -join '|'))",
+].join('; ');
+const powershellSta = (command, ms) => new Promise((resolve, reject) => {
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', command],
+    { timeout: ms, windowsHide: true }, (err, stdout) => (err ? reject(err) : resolve(String(stdout))));
+});
+// 隠した窓の文の欄に貼り、出来事の有無・項目・画像のファイルのバイト（base64）を返す
+const PASTE_PAGE = 'data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><meta charset="utf-8"><div id="e" contenteditable="true" style="width:200px;height:100px"></div>');
+const PASTE_HOOK = `(() => {
+  window.__p = null;
+  const e = document.getElementById('e');
+  e.focus();
+  e.onpaste = (ev) => {
+    ev.preventDefault();
+    const cd = ev.clipboardData;
+    const all = cd ? [...cd.items] : [];
+    const it = all.find((i) => i.kind === 'file' && /^image\\//.test(i.type));
+    const f = it ? it.getAsFile() : null;
+    const out = { fired: true, items: all.map((i) => ({ kind: i.kind, type: i.type })), size: f ? f.size : 0, b64: '' };
+    if (!f) { window.__p = out; return; }
+    f.arrayBuffer().then((ab) => { const u = new Uint8Array(ab); let s = ''; for (let i = 0; i < u.length; i += 1) s += String.fromCharCode(u[i]); out.b64 = btoa(s); window.__p = out; },
+      () => { window.__p = out; });
+  };
+  return true;
+})()`;
+async function pasteInto(win) {
+  await win.webContents.executeJavaScript(PASTE_HOOK);
+  win.webContents.focus();
+  win.webContents.paste();
+  for (const end = Date.now() + 5000; Date.now() < end; await wait(50)) {
+    const p = await win.webContents.executeJavaScript('window.__p');
+    if (p) return p;
+  }
+  return { fired: false, items: [], size: 0, b64: '' };
+}
+async function dibCheck({ BrowserWindow, clipboard, ClipboardItem, nativeImage }) {
+  if (process.platform !== 'win32') return dibResults({}, process.platform);
+  const lib = require('../../src/mainlib');
+  const media = require('../../src/media');
+  const { encodePng } = require('../png.js');
+  const o = {};
+  let win = null;
+  let root = '';
+  try {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-dib-smoke-'));
+    const dir = media.mediaDir(root);
+    win = new BrowserWindow({ show: false, width: 300, height: 200, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    await within(win.loadURL(PASTE_PAGE), 15000, '貼る窓を開く');
+    // 陽性の対照: PNG の ClipboardItem を貼ると、出来事に image/png のファイルが出る
+    const data = Buffer.alloc(16 * 16 * 4);
+    for (let i = 0; i < 256; i++) { data[i * 4] = i; data[i * 4 + 1] = 90; data[i * 4 + 2] = 255 - i; data[i * 4 + 3] = 255; }
+    await clipboard.write([new ClipboardItem({ 'image/png': encodePng({ width: 16, height: 16, data }) })]);
+    const c = await within(pasteInto(win), 10000, '対照を貼る');
+    o.ctrl = { fired: c.fired === true, image: (c.items || []).some((i) => i.kind === 'file' && i.type === 'image/png') && c.size > 0 };
+    // ビットマップだけの形を作る（前提: Bitmap があり、PNG が無い）
+    const ps = await within(powershellSta(DIB_PS, 25000), 30000, 'SetImage');
+    const line = ps.split(/\r?\n/).find((l) => l.startsWith('FORMATS ')) || '';
+    o.formats = line ? line.slice('FORMATS '.length).trim().split('|').filter(Boolean) : [];
+    // main の道
+    const items = await clipboard.read();
+    o.main = { types: (items || []).map((x) => Array.from(x.types || [])).flat() };
+    try { o.main.hasPng = Boolean(await clipboard.has('image/png')); } catch (e) { o.main.hasPng = `失敗 ${msgOf(e)}`; }
+    o.main.raw = {};
+    for (const f of ['CF_DIB', 'PNG', 'DeviceIndependentBitmap']) {
+      try { o.main.raw[f] = Boolean(await clipboard.has(`electron application/osclipboard;format="${f}"`)); } catch (e) { o.main.raw[f] = `失敗 ${msgOf(e)}`; }
+    }
+    const got = await lib.readClipImage(clipboard, media.MAX_BYTES);
+    o.main.answer = got.bytes ? 'bytes' : got.none ? 'none' : 'unreadable';
+    const rm = media.fromClip(got, { dir, nativeImage });
+    Object.assign(o.main, { ok: rm.ok === true, w: rm.w, h: rm.h, code: rm.code });
+    // 画面の道
+    const e = await within(pasteInto(win), 10000, 'ビットマップを貼る');
+    o.event = { fired: e.fired === true, items: e.items || [], size: e.size || 0 };
+    if (e.b64) {
+      const re = media.ingest(Buffer.from(e.b64, 'base64'), { dir, nativeImage });
+      Object.assign(o.event, { ok: re.ok === true, w: re.w, h: re.h, code: re.code });
+    } else o.event.ok = false;
+  } catch (e) {
+    o.error = msgOf(e);
+  } finally {
+    try { clipboard.clear(); } catch (_) { /* 片付けの失敗は判定に入れない */ }
+    try { if (win && !win.isDestroyed()) win.destroy(); } catch (_) { /* 同上 */ }
+    try { if (root) fs.rmSync(root, { recursive: true, force: true }); } catch (_) { /* 一時フォルダは残っても判定は出す */ }
+  }
+  return dibResults(o, process.platform);
+}
+// 22 の判定（純粋）。Windows のほかは見ない（OK）。前提・陽性の対照・画面の道・main の道の4つがそろったときだけ OK
+function dibResults(o, platform) {
+  if (platform !== 'win32') return [{ n: 22, ok: true, note: `Windows のほか（${platform}）は見ない` }];
+  const f = o && Array.isArray(o.formats) ? o.formats : null;
+  const shapeOk = Boolean(f) && f.includes('Bitmap') && !f.includes('PNG');
+  const ctrlOk = Boolean(o && o.ctrl && o.ctrl.fired === true && o.ctrl.image === true);
+  const dibOk = (x) => Boolean(x && x.ok === true && x.w === 16 && x.h === 16);
+  const eventOk = dibOk(o && o.event);
+  const mainOk = dibOk(o && o.main);
+  const ok = Boolean(o) && !o.error && shapeOk && ctrlOk && eventOk && mainOk;
+  const j = (v) => JSON.stringify(v === undefined ? null : v);
+  return [{ n: 22, ok, note: `画面の道 ${eventOk ? 'OK' : 'NG'}・main の道 ${mainOk ? 'OK' : 'NG'}・形 ${j(f)}（前提 ${shapeOk ? 'OK' : 'NG'}）・対照 ${j(o && o.ctrl)}`
+    + `・出来事 ${j(o && o.event)}・main ${j(o && o.main)}${o && o.error ? `・失敗 ${o.error}` : ''}` }];
+}
+
 if (process.versions.electron && process.type === 'browser') boot();
 else if (require.main === module) {
   console.error('electron-smoke は Electron の main として動かす: <electron の実行ファイル> tools/electron-smoke');
@@ -1241,4 +1359,4 @@ else if (require.main === module) {
 }
 
 module.exports = { CHECKS, SMOKE_STT, SMOKE_DB, exitCodeOf, clipboardChecks, securityResults, onlineResults, dbResults, accessResults, reEncryptCheck, finish,
-  PANEL_SIZES, panelResults, checksFor, scaleFor, protocolResults, regDefaultValue, iconDiff, iconResults, mediaResults, clipResults };
+  PANEL_SIZES, panelResults, checksFor, scaleFor, protocolResults, regDefaultValue, iconDiff, iconResults, mediaResults, clipResults, dibResults };

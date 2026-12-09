@@ -32,8 +32,9 @@ const clipOf = (promise, { dropAbc = false, drop = null } = {}) => {
 // 0.11.1 LG-7 で直した（意図: assets/icon.png と Chromium が描いた assets/icon.svg の違う画素が 1% 未満か（19）を足して 19。RF-LG1）
 // 0.20.0 IM-2 で直した（意図: 本物の nativeImage で src/media.js の書き直しと .ai の写しを動かす（20）を足して 20。計画 docs/plans/2026-12-02-200.md の Ruling IM-2-R2）
 // 0.20.0 IM-7 で直した（意図: 本物の main の clipboard に main が呼ぶ口がそろい、PNG を書いて readClipImage と media.fromClip で取り込めるか（21）を足して 21。計画 docs/plans/2026-12-02-200.md の決めたこと 14-4）
-test('electron-smoke: 21 の確かめ。終了コードは 21 件そろって全部 OK のときだけ 0', { timeout: 5000 }, () => {
-  assert.deepStrictEqual(S.CHECKS.map(([n]) => n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
+// 0.20.0 IM-8 で直した（意図: PNG の形の無いビットマップだけのクリップボード（SetImage）の画像を、画面の道と main の道の両方で取り込めるか（22）を足して 22。計画 docs/plans/2026-12-02-200.md の決めたこと 15-1）
+test('electron-smoke: 22 の確かめ。終了コードは 22 件そろって全部 OK のときだけ 0', { timeout: 5000 }, () => {
+  assert.deepStrictEqual(S.CHECKS.map(([n]) => n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
   const all = S.CHECKS.map(([n]) => ({ n, ok: true }));
   assert.strictEqual(S.exitCodeOf(all), 0);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 10 ? { ...r, ok: false } : r))), 1);
@@ -45,18 +46,19 @@ test('electron-smoke: 21 の確かめ。終了コードは 21 件そろって全
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 19 ? { ...r, ok: false } : r))), 1);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 20 ? { ...r, ok: false } : r))), 1);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 21 ? { ...r, ok: false } : r))), 1);
-  assert.strictEqual(S.exitCodeOf(all.slice(0, 20)), 1);
+  assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 22 ? { ...r, ok: false } : r))), 1);
+  assert.strictEqual(S.exitCodeOf(all.slice(0, 21)), 1);
   assert.strictEqual(S.exitCodeOf([]), 1);
   const lines = [];
   S.finish({ exit: () => {} }, all, { log: (l) => lines.push(l), flush: (cb) => cb() });
-  assert.strictEqual(lines[lines.length - 1], '結果: 21 件とも OK');
-  assert.match(read('tools/electron-smoke/main.js'), /次の 21 を確かめる/);
+  assert.strictEqual(lines[lines.length - 1], '結果: 22 件とも OK');
+  assert.match(read('tools/electron-smoke/main.js'), /次の 22 を確かめる/);
 });
 
 // 第2a1回 Task P-2（ST5・ST7）: 本物の Electron で、本物の server.js（utilityProcess）と本物の preload（sandbox の窓）を往復する
 test('P-2: 15 番目の確かめ（本物の server.js と本物の preload）が一覧にあり、判定は純粋な dbResults', () => {
   const S = require('../tools/electron-smoke/main.js');
-  assert.strictEqual(S.CHECKS.length, 21);   // 第1d回 A-10 で 16、0.9.0 O-2 で 17、0.10.0 LN-3 で 18、0.11.1 LG-7 で 19、0.20.0 IM-2 で 20、0.20.0 IM-7 で 21 を足した（15 の場所は変えない）
+  assert.strictEqual(S.CHECKS.length, 22);   // 第1d回 A-10 で 16、0.9.0 O-2 で 17、0.10.0 LN-3 で 18、0.11.1 LG-7 で 19、0.20.0 IM-2 で 20、0.20.0 IM-7 で 21、0.20.0 IM-8 で 22 を足した（15 の場所は変えない）
   assert.match(S.CHECKS[14][1], /src\/db\/server\.js.*src\/preload\.js/);
   const good = { got: { title: S.SMOKE_DB.title, routeText: [] }, portOnWindow: false, rejectedWhileDown: true, titleAfter: '直した', oplogRows: 1, killCode: 0, resendOk: true };
   assert.strictEqual(S.dbResults(good)[0].ok, true);
@@ -424,7 +426,7 @@ test('electron-smoke: 17 は本物の録音バーと同じ作りの窓（transpa
   assert.ok(boot.indexOf('accessChecks(') < boot.lastIndexOf('panelCheck(') && boot.lastIndexOf('panelCheck(') < boot.indexOf('finish(app, results)'), '17 の場所');
   assert.ok(boot.indexOf('versionGate(') < boot.indexOf('panelCheck('), '--only=17 の起動で版を確かめていない');
   assert.ok(boot.indexOf("appendSwitch('force-device-scale-factor'") >= 0 && boot.indexOf("appendSwitch('force-device-scale-factor'") < boot.indexOf('app.whenReady()'), '拡大率のスイッチを ready の前に当てていない');
-  assert.match(m, /次の 21 を確かめる/);   // 0.10.0 LN-3 で 18 を足した（17 の後に natsu:// の登録）。0.11.1 LG-7 で 19（ロゴの形）。0.20.0 IM-2 で 20（メモの画像）。0.20.0 IM-7 で 21（main の clipboard）
+  assert.match(m, /次の 22 を確かめる/);   // 0.20.0 IM-8 で 22（ビットマップだけのクリップボード）。0.10.0 LN-3 で 18 を足した（17 の後に natsu:// の登録）。0.11.1 LG-7 で 19（ロゴの形）。0.20.0 IM-2 で 20（メモの画像）。0.20.0 IM-7 で 21（main の clipboard）
   // 統合（CI run 39474527787 の electron-smoke「NG 17 … 結果が無い」）で足した: panelCheck は panelResults の配列を返すので、ふだんの起動では
   // 広げて足し、--only=17 の起動ではそのまま finish に渡す（配列を配列で包むと 17 の結果が見つからず、Windows の CI で NG になる）
   assert.ok(boot.includes('results.push(...await panelCheck('), 'ふだんの起動で panelCheck の配列を広げずに足した');
@@ -508,4 +510,33 @@ test('IM-7「呼ぶ口」（F313）: 21 の判定（clipResults）は、口が�
   assert.ok(boot.indexOf('mediaCheck(') < boot.indexOf('clipCheck(') && boot.indexOf('clipCheck(') < boot.indexOf('finish(app, results)'), '21 の場所（20 の後・finish の前）');
   const fn = m.slice(m.indexOf('async function clipCheck('), m.indexOf('\n}\n', m.indexOf('async function clipCheck(')));
   assert.ok(fn.includes('lib.CLIP_CALLS') && fn.includes('lib.readClipImage(clipboard, media.MAX_BYTES)') && fn.includes('media.fromClip(') && fn.includes('new ClipboardItem('), '本物の mainlib と media を動かしていない');
+});
+
+// 0.20.0 IM-8（計画 docs/plans/2026-12-02-200.md の決めたこと 15-1・F329）: 22 は Windows で、PNG の形の無いビットマップだけのクリップボード（PowerShell の SetImage）の画像を、
+// 画面の道（貼り付けの出来事のファイル）と main の道（readClipImage）の両方で 16×16 として取り込めるか。前提（Bitmap があり PNG が無い）と陽性の対照（PNG の ClipboardItem で
+// 出来事に image/png のファイルが出る）も見る。Windows のほかは見ない（OK）。判定は純粋な dibResults
+test('IM-8「22 の判定」（F329）: dibResults は前提・対照・画面の道・main の道がそろったときだけ OK。Windows のほかは OK。21 の後・finish の前', { timeout: 5000 }, () => {
+  const good = {
+    formats: ['System.Drawing.Bitmap', 'Bitmap'], ctrl: { fired: true, image: true },
+    event: { fired: true, items: [{ kind: 'file', type: 'image/png' }], size: 120, ok: true, w: 16, h: 16 },
+    main: { answer: 'bytes', types: ['image/png'], ok: true, w: 16, h: 16 },
+  };
+  assert.deepStrictEqual(S.dibResults(good, 'win32').map((r) => [r.n, r.ok]), [[22, true]]);
+  const bads = [
+    { formats: ['System.Drawing.Bitmap', 'Bitmap', 'PNG'] }, { formats: ['UnicodeText'] }, { formats: undefined },
+    { ctrl: { fired: false, image: false } }, { ctrl: { fired: true, image: false } },
+    { event: { ...good.event, ok: false } }, { event: { ...good.event, w: 15 } }, { event: { fired: false, items: [], size: 0 } },
+    { main: { ...good.main, ok: false } }, { main: { answer: 'none', types: [] } }, { main: { ...good.main, h: 8 } },
+    { error: 'x' },
+  ];
+  for (const bad of bads) assert.strictEqual(S.dibResults({ ...good, ...bad }, 'win32')[0].ok, false, JSON.stringify(bad));
+  assert.match(S.dibResults({ ...good, main: { answer: 'none', types: [] } }, 'win32')[0].note, /画面の道 OK・main の道 NG/);
+  assert.deepStrictEqual(S.dibResults({}, 'linux').map((r) => [r.n, r.ok]), [[22, true]]);
+  const m = read('tools/electron-smoke/main.js');
+  const boot = m.slice(m.indexOf('function boot()'), m.indexOf('\n}\n', m.indexOf('function boot()')));
+  assert.ok(boot.indexOf('clipCheck(') < boot.indexOf('dibCheck(') && boot.indexOf('dibCheck(') < boot.indexOf('finish(app, results)'), '22 の場所（21 の後・finish の前）');
+  const fn = m.slice(m.indexOf('async function dibCheck('), m.indexOf('\n}\n', m.indexOf('async function dibCheck(')));
+  for (const k of ['powershellSta(DIB_PS', 'lib.readClipImage(clipboard, media.MAX_BYTES)', 'media.fromClip(', 'media.ingest(', 'pasteInto(win)', 'new ClipboardItem(']) assert.ok(fn.includes(k), k);
+  assert.ok(/'-STA'/.test(m.slice(m.indexOf('const powershellSta'), m.indexOf('const powershellSta') + 400)), 'SetImage の PowerShell に -STA が無い');
+  assert.ok(/SetImage/.test(m) && /GetFormats/.test(m) && /webContents\.paste\(\)/.test(m), 'SetImage・GetFormats・webContents.paste() が無い');
 });
