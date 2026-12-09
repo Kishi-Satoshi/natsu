@@ -19943,8 +19943,9 @@
     }
     try {
       const v = await window.koeApp.appVersion();
-      $('verNow').textContent = `現在のバージョン: ${v.version}`;
-      if (v && typeof v.version === 'string' && v.version) $('setVer').textContent = `NaTsu ${v.version}`;   // 0.9.0 U-4（SP7）: 設定の左の列の下
+      const mark = v && typeof v.build === 'string' && /^[0-9a-f]{7}$/.test(v.build) ? `（${v.build}）` : '';   // 0.21.0 BD-1（F327）: どの build か
+      $('verNow').textContent = `現在のバージョン: ${v.version}${mark}`;
+      if (v && typeof v.version === 'string' && v.version) $('setVer').textContent = `NaTsu ${v.version}${mark}`;   // 0.9.0 U-4（SP7）: 設定の左の列の下
     } catch (_) { /* noop */ }
     await refreshList();
     await refreshTrash();   // 0.15.0 PH-6: ゴミ箱に何かあれば［ゴミ箱］

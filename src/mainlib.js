@@ -395,6 +395,16 @@ async function readClipImage(clip, max) {
     return bytes.length ? { bytes } : { unreadable: true };
   } catch (_) { return { unreadable: true }; }
 }
+// 0.21.0 BD-1（計画 docs/plans/2026-12-08-build.md の決めたこと 2・F326）: src/build.json の字から、画面に出す build の印（commit の頭の7文字）。
+// commit が 40 文字の小文字の16進のときだけ。無い・壊れた・形の違いは ''（版はいつもどおり出す）。頭の BOM は外す
+function buildMark(text) {
+  if (typeof text !== 'string' || !text) return '';
+  try {
+    const o = JSON.parse(text.replace(/^\ufeff/, ''));
+    const c = o && typeof o === 'object' && !Array.isArray(o) ? o.commit : null;
+    return typeof c === 'string' && /^[0-9a-f]{40}$/.test(c) ? c.slice(0, 7) : '';
+  } catch (_) { return ''; }
+}
 // 0.20.0 IM-2（F307）: media:* の口に答えてよいか。頼んだのが主の窓のときだけ。focus が真なら窓が前にあるときだけ（Ctrl+V の media:from-clipboard だけ）
 function mainAsk(e, win, focus) {
   if (!win || win.isDestroyed() || !e || e.sender !== win.webContents) return false;
@@ -2491,7 +2501,7 @@ module.exports = {
   registerHotkeys, hotkeyFailureMessage, hotkeyStatus, resolveStartupHotkeys, saveHotkeys,
   makeSummaryRunner, tickStep,
   pasterScript, copyCommand, parsePasterLine,
-  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX, CLIP_CALLS, readClipImage, mainAsk,
+  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX, CLIP_CALLS, readClipImage, mainAsk, buildMark,
   engineFileIssue, engineIssueMessage, engineInAppDir, engineDirWarning, portInUseError,
   isAscii, engineSpawnPlan,
   peFileVersion, vcRuntimeVersions, vcRuntimeIssue, runtimeGate, engineExitHint, spawnErrorHint, speedLine,

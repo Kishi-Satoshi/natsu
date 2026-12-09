@@ -1558,7 +1558,9 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.20.0 IM-7（計画 docs/plans/2026-12-02-200.md の決めたこと 14-1・14-3）で意図して変えた: <script> の中だけ（字の行の Ctrl+V の画像を出来事の中のファイルで
   // 受ける道と、クリップボードの画像を読めなかったときの知らせの字）。撮る画面は貼り付けをしないので変わらない見込み（CI の shots の比べで確かめる）。
   // RETAKE に足さない。値を今の app.html に合わせた（前の値は d022f739…）
-  assert.strictEqual(sha, '3fa8b821060ce7fb4420d50101ef42a44819c2543f5e057044f491d9eb474510',
+  // 0.21.0 BD-1（計画 docs/plans/2026-12-08-build.md の決めたこと 3）で意図して変えた: <script> の中だけ（版の後ろに build の印を付ける）。撮る画面は appVersion を
+  // 偽の { version: '0.4.0', repo: '' }（build 無し）にしているので変わらない（R4）。RETAKE に足さない。値を今の app.html に合わせた（前の値は 3fa8b821…）
+  assert.strictEqual(sha, '10603a59a600d14572a1abfb0ab17c1a9839893ea6a1b36d00fd0f45342b717e',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

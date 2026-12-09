@@ -730,7 +730,9 @@ test('F6: 中継と出し方はアプリに入らない（インストーラー�
   const cps = [...zip.matchAll(/^\s*cp (?:-a )?(\S+) release\/_stage\//gm)].map((m) => m[1]);
   assert.deepStrictEqual(cps.sort(), ['package.json', 'src']);
   assert.match(zip, /zip -q -r -X "\.\.\/natsu-src-\$\{VER\}\.zip" src package\.json\)/);
-  assert.ok(!/relay|tools\//.test(zip), zip);
+  // 0.21.0 BD-1（計画 docs/plans/2026-12-08-build.md・Ruling BD-R1）で意図して変えた: 「配布zipを作る」は tools/write-build.js を走らせて印を書く（tools を詰めるのではない）。
+  // その1行だけを除いて、relay と tools/ の字が無いことを見る（詰める cp と zip の行は上で固定している）
+  assert.ok(!/relay|tools\//.test(zip.replace(/^\s*node tools\/write-build\.js release\/_stage\/src\/build\.json$/m, '')), zip);
   // make-release.ps1 も同じ
   const ps = read('make-release.ps1');
   const copies = [...ps.matchAll(/^Copy-Item (.+)$/gm)].map((m) => m[1].trim());

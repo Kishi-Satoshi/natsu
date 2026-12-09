@@ -226,6 +226,8 @@ jobs:
           mkdir -p release/_stage
           cp -a src release/_stage/src
           cp package.json release/_stage/package.json
+          # 0.21.0 BD-1（計画 docs/plans/2026-12-08-build.md）: どの build かを画面に出すための印（今の commit）。zip の写しだけに書く
+          node tools/write-build.js release/_stage/src/build.json
           (cd release/_stage && zip -q -r -X "../natsu-src-${VER}.zip" src package.json)
           rm -rf release/_stage
           unzip -l "release/natsu-src-${VER}.zip"
@@ -353,6 +355,12 @@ jobs:
       # --publish never を渡す。CI では electron-builder が自分で
       # GitHub へ publish しようとして GH_TOKEN を要求し、失敗する。
       # 添付は publish の仕事で行う（リリースの作り方を握っておきたい）。
+      # 0.21.0 BD-1（計画 docs/plans/2026-12-08-build.md）: どの build かを画面に出すための印（今の commit）を、詰める前に書く
+      - name: build の印を書く
+        if: steps.exists.outputs.skip == 'false'
+        shell: bash
+        run: node tools/write-build.js src/build.json
+
       - name: インストーラーを作る
         if: steps.exists.outputs.skip == 'false'
         run: npm run dist:installer -- --publish never

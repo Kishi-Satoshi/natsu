@@ -768,6 +768,22 @@ test('SP7: 左の列の下に「NaTsu {版}」（appVersion の答え）。答�
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 
+// 0.21.0 BD-1（計画 docs/plans/2026-12-08-build.md の決めたこと 3・F327）: 印（build。7 文字の小文字の16進）があるときだけ、設定の左下と更新の欄の版の後ろに「（7文字）」
+test('BD-1「出す」（F327）: appVersion の build が 7 文字の16進のときだけ、左の列の下と「現在のバージョン」の後ろに（7文字）。無い・形が違えば今と同じ字', T, async () => {
+  const l = await open({ appVersion: () => ({ version: '0.21.0', repo: '', build: '3003e2f' }) });
+  await l.drain();
+  assert.strictEqual($(l, 'setVer').textContent, 'NaTsu 0.21.0（3003e2f）');
+  assert.strictEqual($(l, 'verNow').textContent, '現在のバージョン: 0.21.0（3003e2f）');
+  assert.deepStrictEqual(l.errors.map(fmt), []);
+  for (const build of [undefined, '', '3003e2', '3003E2F', '3003e2fa', 7, '<b>x</b>']) {
+    const n = await open({ appVersion: () => ({ version: '0.21.0', repo: '', build }) });
+    await n.drain();
+    assert.strictEqual($(n, 'setVer').textContent, 'NaTsu 0.21.0', JSON.stringify(build));
+    assert.strictEqual($(n, 'verNow').textContent, '現在のバージョン: 0.21.0', JSON.stringify(build));
+    assert.deepStrictEqual(n.errors.map(fmt), []);
+  }
+});
+
 // ---------------------------------------------------------------- 0.9.0 見た目の直し（利用者に見せる前の見直し。CI run 39477163013 の撮った画面）
 // 設定のポップアップの4つの不具合（捲り棒が角の丸みにかかる・検索の結果に［データ保存先を開く］・項目で中身が約 7px ずれる・
 // 「オフライン」が2回）と、OK をもらったモック 案C に合わせる所（検索の虫めがね・名前が左で入力が右の行・キーの形の箱のホットキー・項目の見出しの大きさ）

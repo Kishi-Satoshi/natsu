@@ -1244,6 +1244,10 @@ async function engineFetchStatus() {
 }
 
 // ---------------------------------------------------------------- 取り込みの係と切り替え（第0b回 Task 14・RF3・RF8・RF13）
+// 0.21.0 BD-1（計画 docs/plans/2026-12-08-build.md の決めたこと 2）: どの build か（リリースの仕事が src/build.json に書いた commit の頭の7文字）。
+// 起動で1回読む。手元とテストには無く ''（画面は版だけを出す）。読めなくても落ちない
+function readBuildFile() { try { return fs.readFileSync(path.join(__dirname, 'build.json'), 'utf8'); } catch (_) { return ''; } }
+const BUILD_MARK = lib.buildMark(readBuildFile());
 const ENGINE_FETCH_AUTO_MS = 10000;   // 起動から、取り込みの続きを自動で始めるまで（窓とエンジンの起動を先に済ませる）
 const MANAGED_GROUPS = ['whisper'];   // 取り込む組（0.10.0 LS-3 で要約の組を外した）
 const MANAGED_NAMES = { whisper: '文字起こしエンジン' };
@@ -6460,7 +6464,7 @@ function setupIpc() {
   // 0.14.0 EB-5（決めたこと 20・33）: 行の飾りのリンクを開く（照らし直してから。答えは開いたか）
   // 0.14.0 EB-5 直し（R209）: 本体の窓の画面から来たときだけ受ける（録音バー・ログインの窓・ヘルプの窓から既定のブラウザやページを開かせない。ほかは false）
   ipcMain.handle('app:open-link', (e, url) => (fromMainWin(e) ? openRowLink(url) : false));
-  ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO }));
+  ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK }));
   ipcMain.handle('update:check', async () => {
     const r = await updater.check(app.getVersion(), app.getPath('userData'));
     // 画面側が「更新して再起動」を出すか「ダウンロード」を出すかの判断に使う（文とボタンは notice）

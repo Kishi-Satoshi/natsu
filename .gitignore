@@ -13,3 +13,5 @@ src.backup-*/
 
 # tools/icon-render.js の書き出しの一時ファイルと控え（0.11.1 点検の直し 1。落ちても消すが、念のため）
 *.rendering-*
+# 0.21.0 BD-1: リリースの仕事だけが書く build の印（計画 docs/plans/2026-12-08-build.md）
+/src/build.json

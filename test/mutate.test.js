@@ -2110,6 +2110,23 @@ const IDS_200 = [
   // 0.20.0 Task IM-8（ビットマップだけのクリップボードの確かめ: electron-smoke の 22）
   'im-dib-event', 'im-dib-main',
 ];
+// 0.21.0 どの build かを画面に出す（計画 docs/plans/2026-12-08-build.md の「変異の表」）
+const IDS_BD = ['bd-zip-file', 'bd-installer-file', 'bd-sha-check', 'bd-commit-check', 'bd-show', 'bd-ignore'];
+test('G3・BD-1: build の表示の変異が一覧にそろい、IDS_BD は計画（2026-12-08-build.md）の「変異の表」の bd- の行とちょうど同じ', () => {
+  const byId = new Map(MUTANTS.map((m) => [m.id, m]));
+  assert.deepStrictEqual(IDS_BD.filter((id) => !byId.has(id)), [], 'IDS_BD の変異が一覧に無い');
+  assert.deepStrictEqual(MUTANTS.filter((m) => /^bd-/.test(m.id) && !IDS_BD.includes(m.id)).map((m) => m.id), [], 'IDS_BD に無い bd- の変異がある');
+  const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-12-08-build.md'), 'utf8');
+  const at = plan.search(/^## 変異の表（頭 `bd`/m);
+  assert.ok(at > 0, '計画の「変異の表」の節が無い');
+  const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
+  assert.deepStrictEqual([...table.matchAll(/^\| (bd-[a-z0-9-]+) \|/gm)].map((m) => m[1]), IDS_BD, 'IDS_BD が計画の「変異の表」の行とちょうど同じでない');
+  for (const id of IDS_BD) {
+    const m = byId.get(id);
+    assert.ok(Array.isArray(m.tests) && m.tests.length > 0 && typeof m.pattern === 'string' && m.pattern && m.why.startsWith('0.21.0 BD-1（'), id);
+  }
+});
+
 // 揺れるテストを直す（計画 docs/plans/2026-12-08-flaky.md の「変異の表」）
 const IDS_FL = ['fl-hold-none', 'fl-join-watchdog', 'fl-gv-inuse'];   // 第3版（FL-3）で fl-gv-inuse を足した
 test('G3・FL-1: 揺れるテストの直しの変異が一覧にそろい、IDS_FL は計画（2026-12-08-flaky.md）の「変異の表」の fl- の行とちょうど同じ', () => {
