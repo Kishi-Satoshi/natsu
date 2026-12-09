@@ -1577,8 +1577,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 3）で意図して変えた: ローカル AI の欄に［取り込まない］のボタンと、出す決まり・押したときの受け口。
   // 変わる画面はまだ取り込んでいない人の欄（settings-offline-light。RETAKE_210 に足した）。値を今の app.html に合わせた（前の値は 10603a59…）
   // 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 7・EA-R6）で意図して変えた: カード「ローカル AI」の頭の1行・ⓘ の吹き出しの1行・選んでいない人の状態の行の字。
-  // 変わる画面は同じ settings-offline-light（RETAKE_210）。吹き出しを開いた画面は無い。値を今の app.html に合わせた（前の値は bdc3d40a…）。Task G の点検と AQEA-7 で字と続けるボタンの keep を直した（その間の値は 6958a837…・76b80981…）
-  assert.strictEqual(sha, '58a4d26935fdf29974a34856de1b3c9f1f8ed37018355094c964f5f904493cf0',
+  // 変わる画面は同じ settings-offline-light（RETAKE_210）。吹き出しを開いた画面は無い。値を今の app.html に合わせた（前の値は bdc3d40a…）。Task G の点検と AQEA-7 で字と続けるボタンの keep を直した（その間の値は 6958a837…・76b80981…・58a4d269…。AQEA-10 で欄の空きの数を係と同じにした）
+  assert.strictEqual(sha, '58969352a2d2011a22ce196e0939b69dac866fe8b3212ff21628fb40c231061b',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

@@ -123,6 +123,17 @@ function layout(root, manifest, p = path) {
   return out;
 }
 
+/**
+ * 取り込みに要る空き（0.21.0 AQEA-10。係の spaceShort と写しの spaceBytes が同じこの計算を使う）:
+ * 残りのバイト（held は取り込み途中の分）＋zip を開いた後の大きさ＋ゆとり（1GB か残りの 5% の大きい方）。項目が無ければ 0
+ */
+function spaceNeedBytes(items, heldOf) {
+  if (!items.length) return 0;
+  const rem = items.reduce((a, it) => a + Math.max(0, it.size - (Number(heldOf(it)) || 0)), 0);
+  const unz = items.reduce((a, it) => a + (it.kind === 'zip' ? it.files.reduce((b, f) => b + f.size, 0) : 0), 0);
+  return rem + unz + Math.max(1e9, rem * 0.05);
+}
+
 // ---------------------------------------------------------------- installed.json
 
 // 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 1〜3）: autoConsent は起動のときの自動の開始が書いた同意（押していない。
@@ -560,6 +571,9 @@ function statusOf({ home, manifest, plan = null, candidates = null, runner = nul
   const needBytes = totalBytes - doneBytes;
   const whisperBytes = sum(items.filter((i) => i.group === 'whisper'), (i) => i.size);
   const updateBytes = sum(targets.filter((i) => i.state === 'update'), (i) => i.size - i.done);
+  // 0.21.0 AQEA-10: 取り込む前に要る空き（係の spaceShort と同じ計算。取り込むのは missing・update の項目）
+  const spaceBytes = spaceNeedBytes(manifest.items.filter((it) => !man[it.group] && ['missing', 'update'].includes((stepOf.get(it.id) || { state: 'missing' }).state)),
+    (it) => (stepOf.get(it.id) || {}).held);
 
   const using = {};
   for (const g of GROUPS) using[g] = cands[g] ? (cands[g].current ? 'current' : 'previous') : null;
@@ -607,7 +621,7 @@ function statusOf({ home, manifest, plan = null, candidates = null, runner = nul
     ok: true, supported, root,
     mode: byGroup((g) => (man[g] ? 'manual' : 'managed')),
     using, state, items,
-    totalBytes, doneBytes, needBytes, whisperBytes, updateBytes, freeBytes: num(freeBytes),
+    totalBytes, doneBytes, needBytes, whisperBytes, updateBytes, spaceBytes, freeBytes: num(freeBytes),
     current: (r && r.current) || null, bytesPerSec, etaSec,
     error, askIt: Boolean(error && askIt(error.code)), report: lines.join('\n'),
     runtime: runtime && isObj(runtime) ? { level: runtime.level, message: runtime.message } : null,
@@ -871,9 +885,7 @@ function makeRunner(deps = {}) {
    */
   async function spaceShort(items, plan) {
     if (!items.length) return 0;
-    const rem = items.reduce((a, it) => a + Math.max(0, it.size - ((plan.get(it.id) || {}).held || 0)), 0);
-    const unz = items.reduce((a, it) => a + (it.kind === 'zip' ? it.files.reduce((b, f) => b + f.size, 0) : 0), 0);
-    const need = rem + unz + Math.max(1e9, rem * 0.05);
+    const need = spaceNeedBytes(items, (it) => (plan.get(it.id) || {}).held);
     const free = await freeBytesOf(root, async (p) => {
       try { return await statfs(p); } catch (e) { say(`空きを測れませんでした（${e && (e.code || e.message)}）。測らずに続けます`); throw e; }
     });
@@ -1317,4 +1329,4 @@ function writeNotices(home, manifest) {
 }
 
 module.exports = { engineRoot, layout, readInstalled, writeInstalled, planInstall, managedCandidates, freeBytesOf, statusOf,
-  sha256File, installZip, recordInstalled, verifyCandidates, makeRunner, setActive, cleanupOld, writeNotices, RETIRED, retireSum };
+  sha256File, installZip, recordInstalled, verifyCandidates, makeRunner, setActive, cleanupOld, writeNotices, RETIRED, retireSum, spaceNeedBytes };

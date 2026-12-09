@@ -22,6 +22,7 @@
 const path = require('path');
 const mtype = require('../../src/meetingType');
 const { MANIFEST } = require('../../src/engine-manifest');
+const { spaceNeedBytes } = require('../../src/engine-install');   // 0.21.0 AQEA-10: 欄の「ディスクの空き」は係と同じ計算
 const lib = require('../../src/mainlib');
 const memoTypes = require('../../src/memoTypes');
 const memoDoc = require('../../src/memoDoc');
@@ -1150,7 +1151,7 @@ function offlineAnswers() {
     // 0.10.0 LS-3（D59）: 組は文字起こしだけ（要約のエンジンの欄 sum・sumReady を外した）
     'koeApp.engineStatus': { ok: true, whisper: 'PC の中の文字起こしはまだ取り込んでいません。', chosen: false },
     'koeApp.engineFetchStatus': { ok: true, supported: true, mode: { whisper: 'managed' }, state: 'missing', totalBytes: total, doneBytes: 0,
-      needBytes: total, whisperBytes, freeBytes: 20e9, whisperReady: false, runtime: null, askIt: false, report: '', consent: false, userPaused: false,
+      needBytes: total, whisperBytes, spaceBytes: spaceNeedBytes(MANIFEST.items, () => 0), freeBytes: 20e9, whisperReady: false, runtime: null, askIt: false, report: '', consent: false, userPaused: false,
       items: MANIFEST.items.map((i) => ({ id: i.id, group: i.group, label: i.label, version: i.version, file: (i.dest || i.dir).split('/').pop(), url: i.url,
         host: new URL(i.url).hostname, sha256: i.sha256, size: i.size, done: 0, state: 'missing', license: i.license, place: '%LOCALAPPDATA%\\natsu\\engine\\…' })),
       error: null },

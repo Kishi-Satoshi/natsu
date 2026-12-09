@@ -19328,7 +19328,9 @@
       // 得るもの（OFF3）とかかるもの（OFF4。数は下の今の計算と同じ）を書き、ボタンは［オフラインでも使う（数 GB を取り込む）］（OFF5。0.9.3 から［ローカル AI を使う…］、0.10.0 LS-5 から数は今の計算）。押したことが同意
       const free = s.freeBytes !== null && s.freeBytes !== undefined && Number.isFinite(Number(s.freeBytes)) ? `（今の空き 約 ${fetchGB(s.freeBytes)}）` : '';
       lines.push(['取り込むと: インターネットにつながっていないときやオフラインモードの会議でも、PC の中で文字起こしができます。要約は、インターネットにつながっているときに作ります。']);
-      lines.push([`かかるもの: ディスクの空き 約 ${fetchGB(need)}${free}・取り込みの時間 10Mbps の回線で約 ${fetchMinutes(need)} 分。議事録の記録中は、Web 会議の回線を守るため取り込みを止めます。`]);
+      // 0.21.0 AQEA-10: 空きは、係が取り込む前に求める空き（写しの spaceBytes。ゆとりを含む）。無い古い写しは取り込む大きさ
+      const space = Number(s.spaceBytes) > 0 ? Number(s.spaceBytes) : need;
+      lines.push([`かかるもの: ディスクの空き 約 ${fetchGB(space)}${free}・取り込みの時間 10Mbps の回線で約 ${fetchMinutes(need)} 分。議事録の記録中は、Web 会議の回線を守るため取り込みを止めます。`]);
       btn = `ローカル AI を使う（約 ${fetchGB(need)} を取り込む）`;   // 0.10.0 LS-5: 要約の組を外して約 0.6GB になった。数は今の計算
       offer = true;
     } else {   // missing・partial

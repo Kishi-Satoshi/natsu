@@ -240,6 +240,20 @@ test('EA-1: installed.json の記録の形に autoConsent・declined（どちら
   assert.deepStrictEqual([s.consent, s.autoConsent, s.declined], [true, true, true]);
 });
 
+test('EA-1・AQEA-10: 係の写しの spaceBytes は、係が取り込む前に求める空き（spaceShort と同じ: 残り＋zip を開いた後＋ゆとり 1GB か残りの 5%）。取り込み済みなら 0', T, async () => {
+  const home = homeOf();
+  const s = runOf(home).r.status();
+  const zipUnpacked = MANIFEST.items.reduce((a, it) => a + (it.kind === 'zip' ? it.files.reduce((b, f) => b + f.size, 0) : 0), 0);
+  const total = MANIFEST.items.reduce((a, it) => a + it.size, 0);
+  assert.strictEqual(s.spaceBytes, total + zipUnpacked + Math.max(1e9, total * 0.05));
+  assert.strictEqual(I.spaceNeedBytes(MANIFEST.items, () => 0), s.spaceBytes, '係の計算と写しの数が違う');
+  assert.ok(s.spaceBytes > 1.6e9 && s.spaceBytes < 1.8e9, String(s.spaceBytes));
+  assert.strictEqual(I.spaceNeedBytes([], () => 0), 0);
+  // 取り込み途中の分（held）は残りから引く
+  const eng = MANIFEST.items.find((i) => i.id === 'whisper-model');
+  assert.strictEqual(I.spaceNeedBytes([eng], () => 1000), eng.size - 1000 + Math.max(1e9, (eng.size - 1000) * 0.05));
+});
+
 // ---------------------------------------------------------------- 判断
 test('EA-1・F332: offlineChosen — 自動の同意（autoConsent）は数えない（候補の組も、照らし終えるまで数えない）。自動の取り込みの途中も数えない。照らし終えた組（managedOk）・手の組・押した同意・ボタンの取り込みは今どおり', () => {
   const none = { manual: false, managedCand: false, managedOk: false, consent: false, autoConsent: false, fetching: false, autoFetch: false };
@@ -359,6 +373,18 @@ test('EA-1・AQEA-7: 欄の続ける・試し直すボタン（［もう一度�
   $(o, 'engineFetchBtn').dispatchEvent({ type: 'click' });
   await o.drain();
   assert.deepStrictEqual(o.called('engineFetchStart').pop().args, [], '［ローカル AI を使う］に keep を付けた');
+});
+
+test('EA-1・AQEA-10: まだ押していない人の欄の「かかるもの: ディスクの空き」は写しの spaceBytes（無い古い写しは今どおり needBytes）。ボタンの数は取り込む大きさのまま', T, async () => {
+  const l = await open(FETCH({ spaceBytes: 1.66e9, freeBytes: 20e9 }));
+  await l.drain();
+  const lines = $(l, 'engineFetchSummary').children.map((d) => d.textContent);
+  assert.strictEqual(lines[1], 'かかるもの: ディスクの空き 約 1.7GB（今の空き 約 20.0GB）・取り込みの時間 10Mbps の回線で約 8 分。議事録の記録中は、Web 会議の回線を守るため取り込みを止めます。');
+  assert.strictEqual($(l, 'engineFetchBtn').textContent, 'ローカル AI を使う（約 0.6GB を取り込む）');
+  const o = await open(FETCH({ freeBytes: 20e9 }));
+  await o.drain();
+  assert.match($(o, 'engineFetchSummary').children[1].textContent, /^かかるもの: ディスクの空き 約 0\.6GB（/);
+  assert.deepStrictEqual([...l.errors, ...o.errors].map(fmt), []);
 });
 
 // ---------------------------------------------------------------- 通し（main を偽の Electron で動かす）
