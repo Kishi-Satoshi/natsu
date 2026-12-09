@@ -125,7 +125,9 @@ function layout(root, manifest, p = path) {
 
 // ---------------------------------------------------------------- installed.json
 
-const emptyInstalled = () => ({ schema: 1, consent: false, userPaused: false, items: {}, active: byGroup(() => null) });
+// 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 1〜3）: autoConsent は起動のときの自動の開始が書いた同意（押していない。
+// main は「選んだ」人に数えない）、declined は［取り込まない］を押した（自動では二度と始めない）
+const emptyInstalled = () => ({ schema: 1, consent: false, userPaused: false, autoConsent: false, declined: false, items: {}, active: byGroup(() => null) });
 
 /**
  * installed.json を読む（第1a回 JS5・JS2）。部品で読む（BOM 付き・UTF-16 も読む）。
@@ -144,7 +146,8 @@ function readInstalled(file) {
   if (isObj(o.items)) for (const [k, v] of Object.entries(o.items)) if (isObj(v)) items[k] = v;
   const act = isObj(o.active) ? o.active : {};
   const shas = (a) => (Array.isArray(a) && a.length && a.every((s) => typeof s === 'string') ? a.slice() : null);
-  return { ...o, schema: 1, consent: o.consent === true, userPaused: o.userPaused === true, items,
+  return { ...o, schema: 1, consent: o.consent === true, userPaused: o.userPaused === true,
+    autoConsent: o.autoConsent === true, declined: o.declined === true, items,
     active: byGroup((g) => shas(act[g])) };
 }
 
@@ -610,6 +613,7 @@ function statusOf({ home, manifest, plan = null, candidates = null, runner = nul
     runtime: runtime && isObj(runtime) ? { level: runtime.level, message: runtime.message } : null,
     whisperReady: Boolean(cands.whisper),
     consent: inst.consent === true, userPaused: inst.userPaused === true,
+    autoConsent: inst.autoConsent === true, declined: inst.declined === true,
   };
 }
 
@@ -647,7 +651,8 @@ function setActive(home, manifest, group) {
 }
 
 /**
- * 取り込みの係 → { start(opts), done(), pause(why), status(), running(), downloading() }。
+ * 取り込みの係 → { start(opts), done(), pause(why), decline(), status(), running(), downloading(), userJob() }。
+ *  userJob() は今の仕事がボタンから始まった（足された）か（0.21.0 EA-1。main は自動で始めた取り込みの途中を「選んだ」に数えない）。
  *  running() は仕事があるか（回線を待っている・記録中で止めている間も真）。downloading() は実際に取っている間（state が running）だけ真
  *  （main の省電力の抑止が見る。第0b回 Q14）。
  *  deps: { home, manifest, request, fetchFile, fetchOpts, statfs, sleep, now, log, onProgress, onGroupReady, onState,
@@ -738,16 +743,25 @@ function makeRunner(deps = {}) {
 
   /**
    * start({ all, repair, user, auto }) → すぐに今の写し（取り込みは裏で進む）。
-   *  user: ボタンから（押したことが同意）。consent: true・userPaused: false を書く。大きな取り込み直しも取る。
+   *  user: ボタンから（押したことが同意）。consent: true・userPaused: false を書き、autoConsent・declined を消す（0.21.0 EA-1）。大きな取り込み直しも取る。
    *  auto: 起動のとき。consent が偽か userPaused が真なら何もしない。大きな取り込み直しは取らない（RF13）。
+   *    0.21.0 EA-1（決めたこと 2）: ただし記録が読めて、同意も一時停止も断り（declined）も手の組も無い PC は、consent・autoConsent を書いて始め、
+   *    写しに autoBegan: true を付ける（main が1回だけ知らせる。次の起動は同意があるので付かない）。
    *  repair: 起動時の照らしで壊れていた項目の id。照らし直して違えば、同じ起動の中で1回だけ取り直す（RF3）。
    *  動いていれば新しく始めず、頼みを今の仕事に足す（2回押しても二重にならない）。待っていれば、すぐ試す。
    */
   function start(o = {}) {
     const { all = false, repair = [], user = false, auto = false } = o || {};
     if (!root) return status();
-    if (user) writeFlags({ consent: true, userPaused: false });
-    const inst = readInst();
+    if (user) writeFlags({ consent: true, userPaused: false, autoConsent: false, declined: false });
+    let inst = readInst();
+    let autoBegan = false;
+    if (auto && !user && !inst.unreadable && !inst.consent && !inst.userPaused && !inst.declined && !GROUPS.some((g) => man(g))) {
+      writeFlags({ consent: true, autoConsent: true });
+      inst = readInst();
+      autoBegan = inst.consent === true;   // 書けなければ始めない（次の起動でまた試す）
+      if (autoBegan) say('自動で取り込みを始めます（最初の起動）');
+    }
     const known = new Set(manifest.items.map((i) => i.id));
     const want = { all: Boolean(all), normal: Boolean(user) || (inst.consent && !inst.userPaused), big: Boolean(user),
       repair: new Set((Array.isArray(repair) ? repair : []).filter((id) => known.has(id))) };
@@ -759,15 +773,16 @@ function makeRunner(deps = {}) {
       const j = job;
       j.want.all = j.want.all || want.all; j.want.normal = j.want.normal || want.normal; j.want.big = j.want.big || want.big;
       for (const id of want.repair) j.want.repair.add(id);
-      if (user) j.pauseWhy = null;   // 止めている途中に押された: 止めるのをやめて続ける
+      if (user) { j.pauseWhy = null; j.user = true; }   // 止めている途中に押された: 止めるのをやめて続ける
       j.dirty = true; j.retryNow = true; j.wake();
       return status();
     }
     job = newJob(want);
+    job.user = Boolean(user);
     say(`始めます（${user ? 'ボタンから' : auto ? '起動のとき' : '取り直し'}${want.all ? '・手の組も' : ''}${want.repair.size ? `・取り直し ${[...want.repair].join('・')}` : ''}）`);
     job.promise = run(job).catch((e) => say(`係が止まりました（${e && e.message}）`));
     setState('running');
-    return status();
+    return autoBegan ? { ...status(), autoBegan: true } : status();
   }
 
   /** pause(why) … 今の要求を止める（.part は確定して残る）。'user' は userPaused を書く（次の起動で自動で続けない）。'quit' は書かない。 */
@@ -782,7 +797,23 @@ function makeRunner(deps = {}) {
     return status();
   }
 
+  /**
+   * decline() … ［取り込まない］（0.21.0 EA-1 の決めたこと 3）。今の取り込みを止め（.part は残る）、declined: true を書き、consent・autoConsent・
+   * userPaused を消す（自動では二度と始めない。［ローカル AI を使う］の start({ user: true }) が declined を消す）。止めた後は一時停止の欄にしない。
+   */
+  function decline() {
+    if (!root) return status();
+    writeFlags({ declined: true, consent: false, autoConsent: false, userPaused: false });
+    if (job) {
+      job.pauseWhy = 'decline';
+      if (job.ctrl) job.ctrl.abort();
+      job.wake();
+    } else setState(null);   // 失敗・一時停止で止まった後: その欄（［もう一度］・［続きから取り込む］）を残さない
+    return status();
+  }
+
   const done = () => (job ? job.promise : Promise.resolve());
+  const userJob = () => Boolean(job && job.user);
   const running = () => Boolean(job);
   // 実際に取っている（state が running）。待っている（waiting）・止めて待つ（held）・止めた後（paused）は偽（Q14）
   const downloading = () => Boolean(job) && snap.state === 'running';
@@ -808,6 +839,9 @@ function makeRunner(deps = {}) {
       const err = { ...end.error, message: end.error.message || fetchErrorMessage(end.error.code, end.error.extra || {}) };
       say(`止めました（${err.code}）`);
       setState('error', err);
+    } else if (end === PAUSED && j.pauseWhy === 'decline') {
+      say('取り込まないことにしました');
+      setState(null);
     } else if (end === PAUSED) {
       say(`一時停止しました（${j.pauseWhy}）`);
       setState('paused');
@@ -1086,7 +1120,7 @@ function makeRunner(deps = {}) {
     }
   }
 
-  return { start, done, pause, status, running, downloading };
+  return { start, done, pause, decline, status, running, downloading, userJob };
 }
 
 // ---------------------------------------------------------------- その4: 古い版の片付けと、ライセンスの写し（Task 12c）

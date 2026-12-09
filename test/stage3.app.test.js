@@ -277,7 +277,8 @@ test('設定: エンジンの細かい設定は閉じた「詳細設定」の中
   const outside = desc(card).filter((e) => e.id && !e.closest('#engineAdv')).map((e) => e.id);
   // engineNote はモデルの勧め（kotoba のとき。0.1.1）。注意の一つ。engineFetch… と engineDirBtn は取り込みの欄（第0b回 Task 15）
   // 0.9.2 I-3 で意図して変えた: カードの頭の説明の ⓘ の吹き出し（setPopOffline）も外にある（説明なので、閉じた詳細設定の中に入れない）
-  assert.deepStrictEqual(outside.sort(), ['engineDirBtn', 'engineFetch', 'engineFetchBar', 'engineFetchBtn', 'engineFetchCopy', 'engineFetchList',
+  // 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 3・Ruling EA-R2）で意図して変えた: 取り込みの欄の［取り込まない］（engineFetchDecline）
+  assert.deepStrictEqual(outside.sort(), ['engineDirBtn', 'engineFetch', 'engineFetchBar', 'engineFetchBtn', 'engineFetchCopy', 'engineFetchDecline', 'engineFetchList',
     'engineFetchMsg', 'engineFetchPause', 'engineFetchRows', 'engineFetchSummary', 'engineFetchSwitch', 'engineNote', 'engineState', 'setPopOffline', 'testBtn', 'testMsg']);
   assert.ok(card.querySelectorAll('.lockNote').some((n) => !n.closest('#engineAdv')), '記録中の理由が閉じた中にしか無い');
 });

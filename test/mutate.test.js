@@ -2127,6 +2127,24 @@ test('G3・BD-1: build の表示の変異が一覧にそろい、IDS_BD は計�
   }
 });
 
+// 0.21.0 ローカル AI を最初の起動で自動で取り込む（計画 docs/plans/2026-12-09-engine-auto.md の「変異の表」）
+const IDS_EA = ['ea-auto-consent', 'ea-unreadable', 'ea-manual', 'ea-declined', 'ea-decline-write', 'ea-decline-state', 'ea-decline-idle', 'ea-user-clear', 'ea-chosen-auto',
+  'ea-chosen-autofetch', 'ea-main-auto', 'ea-main-autofetch', 'ea-boot-auto', 'ea-notice-once', 'ea-note-decline', 'ea-decline-button'];
+test('G3・EA-1: 自動の取り込みの変異が一覧にそろい、IDS_EA は計画（2026-12-09-engine-auto.md）の「変異の表」の ea- の行とちょうど同じ', () => {
+  const byId = new Map(MUTANTS.map((m) => [m.id, m]));
+  assert.deepStrictEqual(IDS_EA.filter((id) => !byId.has(id)), [], 'IDS_EA の変異が一覧に無い');
+  assert.deepStrictEqual(MUTANTS.filter((m) => /^ea-/.test(m.id) && !IDS_EA.includes(m.id)).map((m) => m.id), [], 'IDS_EA に無い ea- の変異がある');
+  const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-12-09-engine-auto.md'), 'utf8');
+  const at = plan.search(/^## 変異の表（頭 `ea`/m);
+  assert.ok(at > 0, '計画の「変異の表」の節が無い');
+  const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
+  assert.deepStrictEqual([...table.matchAll(/^\| (ea-[a-z0-9-]+) \|/gm)].map((m) => m[1]), IDS_EA, 'IDS_EA が計画の「変異の表」の行とちょうど同じでない');
+  for (const id of IDS_EA) {
+    const m = byId.get(id);
+    assert.ok(Array.isArray(m.tests) && m.tests.length > 0 && typeof m.pattern === 'string' && m.pattern && m.why.startsWith('0.21.0 EA-1（'), id);
+  }
+});
+
 // 揺れるテストを直す（計画 docs/plans/2026-12-08-flaky.md の「変異の表」）
 const IDS_FL = ['fl-hold-none', 'fl-join-watchdog', 'fl-gv-inuse'];   // 第3版（FL-3）で fl-gv-inuse を足した
 test('G3・FL-1: 揺れるテストの直しの変異が一覧にそろい、IDS_FL は計画（2026-12-08-flaky.md）の「変異の表」の fl- の行とちょうど同じ', () => {

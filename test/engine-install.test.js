@@ -69,7 +69,8 @@ test('並び: エンジンは版ごとのフォルダ、モデルは models の�
 });
 test('installed.json: 一時ファイル経由で書く。知らない schema は「入っていない」とし、ファイルは消さない', () => {
   const d = tmp(); const f = path.join(d, 'installed.json');
-  assert.deepStrictEqual(I.readInstalled(f), { schema: 1, consent: false, userPaused: false, items: {}, active: { whisper: null } });   // 0.10.0 LS-3 で sum を外した
+  // 0.10.0 LS-3 で sum を外した。0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 1・3）で意図して変えた: autoConsent・declined を足した
+  assert.deepStrictEqual(I.readInstalled(f), { schema: 1, consent: false, userPaused: false, autoConsent: false, declined: false, items: {}, active: { whisper: null } });
   I.writeInstalled(f, { ...I.readInstalled(f), consent: true });
   assert.strictEqual(I.readInstalled(f).consent, true);
   assert.deepStrictEqual(fs.readdirSync(d), ['installed.json']);

@@ -85,6 +85,11 @@ const { titleAt } = require('./titles');
 //                     （取り込みのボタンを押したが、まだ何も取り込めていない PC。「選んだ」人）
 //   第1d2回 M-1〜M-5 の点検で足した:
 //     --installed-unreadable … --no-engine=fetchable と組む。installed.json を読めない（ウイルス対策が掴んでいる）PC にする
+//   0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md）:
+//     --auto-fetch  … --no-engine=fetchable と組む。会議を始める前に、起動のときの自動の取り込み（10 秒後の時計。どの場面でも走らせずに覚える）を
+//                     2回呼ぶ（2回目は次の起動の開始の形）。取り込みは通信せず、止められるまで待つ偽物にする。out.autoFetch に
+//                     installed.json（installed）と取り込みの欄の写し（status）
+//     --fetch-auto-consent … --no-engine=fetchable と組む。installed.json を consent・autoConsent が真（組は無い）で置く（前の起動で自動で始めた PC）
 //                     （engine-install の readInstalled が印 unreadable の空の記録を返す。jsonfile の待ちは通さない）
 //     --local-only-at-retry=<n> … --relay-seq と組む。n 区間目（1 から）の答え方を中継の前で 800 ミリ秒止め（delay-stt）、その区間が中継で
 //                     文字になって並べ直した最初の残した区間の要求を main が出したところで（2つ目の並べ直しは segChain で待っている）
@@ -106,7 +111,7 @@ const { titleAt } = require('./titles');
 //     --old-set     … --managed と組む。前のピンの組（印の無い engine-small）だけがそろった PC。main のピンは GPU 版の組（エンジンだけ違う）。
 //                     engine-small の GPU 版の偽のサーバーは開いたまま。起動のときの自動の取り込み（10 秒後の時計）は走らせずに覚え、会議を始めた直後に呼ぶ
 //                     （記録中は係が待つ）。写した後に、切り替えて GPU 版の組を起こすのを待ち、トレイの［エンジンを停止］と見回りで片付けを回して out.oldSet に
-//     --old-consent=yes|none|paused … --old-set の installed.json の同意（既定 yes）
+//     --old-consent=yes|none|paused|declined … --old-set の installed.json の同意（既定 yes。declined は 0.21.0 EA-1: 同意なしで断った PC）
 //     --win32       … whenReady の後で process.platform を win32 と読ませ、System32 を 14.51 の偽の DLL のある一時フォルダに向ける
 //                     （--gpu-set・--old-set は既定で付く）。終わりの片付けの前に元に戻す
 //     --seg-settle  … 0.15.1 GV-2b: 区間（最後を除く）を送るたびに、片付く（meeting:status の pending が 0）のを待ってから 300 ミリ秒置く
@@ -691,7 +696,7 @@ const win32Flag = flags.includes('--win32') || gpuSet || oldSet;
 const segSettle = flags.includes('--seg-settle');   // 0.15.1 GV-2b（頭の注釈）
 const backSettle = flags.includes('--back-settle');   // 0.15.1 GV-2b（頭の注釈）
 const warmSettle = flags.includes('--warm-settle');   // 0.15.1 rv52 の直し（R51。頭の注釈）
-let autoFetchFn = null;   // --old-set: 起動のときの自動の取り込みの時計（走らせずに覚える）
+let autoFetchFn = null;   // 起動のときの自動の取り込みの時計（走らせずに覚える。--old-set・--auto-fetch が呼ぶ）
 const recoverMode = flags.includes('--recover');
 // 0.13.2 LN-1（LR14）: --finalize-delay=<ms> … 偽の DB の締め（meeting.finalize）の答えだけを ms 遅らせる（呼んだ印 call を残した後、DB へ渡す前に待つ。
 // CI が混んで DB の書き込みが遅れた形。試験の台の中だけで、src/ には足さない）
@@ -717,6 +722,9 @@ const verifyThrows = flags.includes('--verify-throws');
 const noEngine = (flags.find((f) => f.startsWith('--no-engine=')) || '').slice(12);
 const fetchConsent = flags.includes('--fetch-consent');   // 第1d2回 M-1
 const installedUnreadable = flags.includes('--installed-unreadable');   // 第1d2回 M-1 の点検
+const autoFetchFlag = flags.includes('--auto-fetch');   // 0.21.0 EA-1（頭の注釈）
+const fetchAutoConsent = flags.includes('--fetch-auto-consent');   // 0.21.0 EA-1（頭の注釈）
+let autoFetchRoot = null;   // --auto-fetch: 取り込み先（installed.json を読む）
 const killMainAfterKept = flags.includes('--kill-main-after-kept');   // 第1d2回 M-2
 // 第1d2回 M-3
 const backAfter = flags.includes('--back-after');
@@ -1290,7 +1298,8 @@ process.on('exit', () => {
       managedExes.add(path.join(managedRoot, 'whisper-1.0.0-vk', 'whisper-server.exe'));
       const instFile = path.join(managedRoot, 'installed.json');
       I.setActive(home, { schema: 1, items }, 'whisper');
-      I.writeInstalled(instFile, { ...I.readInstalled(instFile), consent: oldConsent !== 'none', userPaused: oldConsent === 'paused' });
+      I.writeInstalled(instFile, { ...I.readInstalled(instFile), consent: !['none', 'declined'].includes(oldConsent), userPaused: oldConsent === 'paused',
+        declined: oldConsent === 'declined' });   // 0.21.0 EA-1: declined（［取り込まない］を押した PC）
     }
     const tamper = (dir, name) => {
       const dll = path.join(managedRoot, dir, name);
@@ -1345,10 +1354,19 @@ process.on('exit', () => {
     // 第1d2回 M-1 の点検: installed.json を読めない（掴まれている）PC。readInstalled と同じ形（印 unreadable の空の記録）を返す
     if (installedUnreadable) managedMods.install.readInstalled = (f) => Object.defineProperty(I.readInstalled(path.join(f, '..', 'なし𠮷.json')), 'unreadable', { value: true });
     // 第1d2回 M-1: 取り込みのボタンを押した（同意）が、まだ何も取り込めていない
-    if (fetchConsent && home.supported) {
+    if ((fetchConsent || fetchAutoConsent) && home.supported) {
       const instFile = I.layout(home.root, managedMods.manifest.MANIFEST).installed;
       fs.mkdirSync(path.dirname(instFile), { recursive: true });
-      I.writeInstalled(instFile, { ...I.readInstalled(instFile), consent: true });
+      I.writeInstalled(instFile, { ...I.readInstalled(instFile), consent: true, ...(fetchAutoConsent ? { autoConsent: true } : {}) });
+    }
+    // 0.21.0 EA-1（--auto-fetch）: 取り込みは通信せず、止められる（終了の一時停止）まで待つ
+    if (autoFetchFlag) {
+      const mk = managedMods.install.makeRunner;
+      managedMods.install.makeRunner = (deps) => mk({ ...deps, fetchFile: (_it, o) => new Promise((_, rej) => {
+        const stop = () => rej(Object.assign(new Error('試験: 止めた'), { code: 'cancelled' }));
+        if (o.signal.aborted) stop(); else o.signal.addEventListener('abort', stop, { once: true });
+      }) });
+      autoFetchRoot = home.root;
     }
   }
   // 取り込みを押す PC（--fetch）。置き場所だけを決め、フォルダは作らない（作るのは main の取り込みの係）。
@@ -2393,8 +2411,10 @@ process.on('exit', () => {
   };
   let keptTicksCalled = 0;
   const keptTick = async () => { keptTicksCalled += 1; for (const t of keptTicks) await t(); };
-  // 0.15.1 GV-2（--old-set）: 起動のときの自動の取り込み（main の 10 秒後の時計）は走らせずに覚える（会議を始めた直後に呼ぶ）
-  if (oldSet) {
+  // 0.15.1 GV-2（--old-set）: 起動のときの自動の取り込み（main の 10 秒後の時計）は走らせずに覚える（会議を始めた直後に呼ぶ）。
+  // 0.21.0 EA-1 で意図して変えた: どの場面でも覚える（自動の開始が何も取り込んでいない PC でも同意を書いて取り込むようになったので、
+  // 10 秒を超えた場面が時間の具合で取り込みを始めない）。呼ぶのは --old-set と --auto-fetch だけ
+  {
     const st3 = global.setTimeout;
     global.setTimeout = function (fn, ms, ...a) {
       if (fn && String(fn).includes('start({ auto: true })')) { autoFetchFn = fn; return st3.call(this, () => {}, 0); }
@@ -3553,6 +3573,13 @@ process.on('exit', () => {
   };
   if (warmSettle) { await settleWarm(1); out.warmSpawns = [spawns.length]; }
   if (startWhenRecovering) await waitFor(() => fs.readFileSync(flog, 'utf8').split('\n').some((l) => l.startsWith('served ')), 15000);   // 0.18.1 PF-4
+  // 0.21.0 EA-1（--auto-fetch）: 起動のときの自動の開始を2回（2回目は次の起動の形）。係が状態を知らせ、main が書き写すのを少し待つ
+  if (autoFetchFlag) {
+    await waitFor(() => autoFetchFn, 5000);
+    autoFetchFn(); autoFetchFn();
+    await sleep(100);
+    out.autoFetch = { installed: JSON.parse(fs.readFileSync(path.join(autoFetchRoot, 'installed.json'), 'utf8')), status: await handlers['engine:fetch-status']() };
+  }
   out.start = await handlers['meeting:toggle']();
   if (warmSettle) { await settleWarm(out.warmSpawns[0] + 1); out.warmSpawns.push(spawns.length); }
   if (oldSet && autoFetchFn) { autoFetchFn(); await sleep(50); }   // 0.15.1 GV-2: 記録中に起動のときの自動の取り込みを始める（係は記録が終わるまで待つ）

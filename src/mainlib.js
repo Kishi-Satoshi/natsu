@@ -992,10 +992,12 @@ function cloudLikely({ signedIn, hold, netOnline, peekUp } = {}) {
 }
 /**
  * オフラインの準備を「選んだ」か: 手のパスがある・取り込んだ組の候補がある・取り込みのボタンを押した（installed.json の consent）・
- * 取り込み中のどれか1つ。選んだ人はエンジンの誤りの扱い（帯 B1・「未設定」の案内・始めないこと）を 0.8.0 のまま残す（RF49）
+ * 取り込み中のどれか1つ。選んだ人はエンジンの誤りの扱い（帯 B1・「未設定」の案内・始めないこと）を 0.8.0 のまま残す（RF49）。
+ * 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 1）: 起動のときの自動の開始が書いた同意（autoConsent）の PC では、
+ * 同意と照らす前の候補の組を数えず、照らし終えた組（managedOk）だけを数える。自動で始めた取り込みの途中（autoFetch）も数えない
  */
-function offlineChosen({ manual, managedCand, consent, fetching } = {}) {
-  return Boolean(manual) || Boolean(managedCand) || Boolean(consent) || Boolean(fetching);
+function offlineChosen({ manual, managedCand, managedOk, consent, autoConsent, fetching, autoFetch } = {}) {
+  return Boolean(manual) || Boolean(managedOk) || (!autoConsent && (Boolean(managedCand) || Boolean(consent))) || (Boolean(fetching) && !autoFetch);
 }
 /**
  * 会議の始め方。localUsable（手元が使える）・chosen（準備を選んだ）・cloud（cloudLikely）・problem（whisperProblem の文）・

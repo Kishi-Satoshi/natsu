@@ -178,7 +178,9 @@ test('GV-1・F169: 片付け（GPU 版の組へ切り替えた後に前の CPU �
 });
 
 // ---------------------------------------------------------------- 係（D21・RF13・決めたこと 45・F170）
-test('GV-1・F170: 係（前から取り込んだ PC の起動の自動の開始はエンジンだけを取る（約 20MB は 100MB 以下）。同意なし・一時停止は何も取らない。記録中は待つ）', T, async () => {
+// 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 2）で意図して変えた: 同意の無い PC も、起動のときの自動の開始で同意（autoConsent）を書いて取る。
+// 何も取らないのは、断った（declined）PC と一時停止の PC
+test('GV-1・F170: 係（前から取り込んだ PC の起動の自動の開始はエンジンだけを取る（約 20MB は 100MB 以下）。同意の無い PC も自動の同意で取る。断った・一時停止は何も取らない。記録中は待つ）', T, async () => {
   const setup = (flags) => {
     const root = path.join(tmp(), 'engine'); const home = { supported: true, root };
     const file = path.join(root, 'installed.json');
@@ -208,7 +210,10 @@ test('GV-1・F170: 係（前から取り込んだ PC の起動の自動の開始
     ['update', 'ready', 'ready']);
   a.r.start({ auto: true }); await a.r.done();
   assert.deepStrictEqual(a.got, ['whisper-engine'], '前から取り込んだ PC の起動のときに GPU 版だけを取らない');
-  for (const flags of [{ consent: false, userPaused: false }, { consent: true, userPaused: true }]) {
+  const n = runOf(setup({ consent: false, userPaused: false }));
+  n.r.start({ auto: true }); await n.r.done();
+  assert.deepStrictEqual(n.got, ['whisper-engine'], '同意の無い PC が自動の同意で取らない');
+  for (const flags of [{ consent: false, userPaused: false, declined: true }, { consent: true, userPaused: true }]) {
     const b = runOf(setup(flags));
     b.r.start({ auto: true }); await b.r.done();
     assert.deepStrictEqual(b.got, [], `取った: ${JSON.stringify(flags)}`);
@@ -347,7 +352,8 @@ const SCENES = {
   downBack: () => runG([...G, '--segs=3', '--relay-seq=cnn', '--back-after', '--back-settle'], { FAKE_GPU: 'exit-before-ready', NATSU_TEST_ONLINE_MEMO_SCALE: '0.001' }),
   crashOk: () => runG([...G, '--crash-ok']),
   oldYes: () => runG(['text', '--managed', '--old-set'], { FAKE_GPU: 'gpu' }),
-  oldNone: () => runG(['text', '--managed', '--old-set', '--old-consent=none'], { FAKE_GPU: 'gpu' }),
+  // 0.21.0 EA-1（Ruling EA-R1）で意図して変えた: 同意の無い PC は自動の同意で取るようになったので、何も取らない場面は断った PC（--old-consent=declined）
+  oldDeclined: () => runG(['text', '--managed', '--old-set', '--old-consent=declined'], { FAKE_GPU: 'gpu' }),
   oldPaused: () => runG(['text', '--managed', '--old-set', '--old-consent=paused'], { FAKE_GPU: 'gpu' }),
   rtGpu: () => runG([...G, '--no-vc-runtime'], { FAKE_GPU: 'gpu' }),
   rtOld: () => runG(['text', '--managed', '--old-set', '--no-vc-runtime'], { FAKE_GPU: 'gpu' }),
@@ -475,7 +481,7 @@ test('GV-2b・F169・F170・F173: 前から取り込んだ PC（記録中は係�
   assert.deepStrictEqual(r.oldSet.hits, ['whisper-engine']);
   assert.deepStrictEqual([r.oldSet.oldDir, r.oldSet.newDir], [false, true]);
   assert.deepStrictEqual(r.oldSet.engineLog.filter((l) => l.startsWith('文字起こしの計算:')), [GPU_LINE]);
-  for (const k of ['oldNone', 'oldPaused']) {
+  for (const k of ['oldDeclined', 'oldPaused']) {
     const o = await scene(k);
     assert.deepStrictEqual(o.oldSet.hits, [], k);
     assert.ok(o.oldSet.spawns.length >= 1 && o.oldSet.spawns.every((x) => x.dir === 'whisper-1.0.0' && !x.ng), k);

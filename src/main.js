@@ -1249,6 +1249,8 @@ async function engineFetchStatus() {
 function readBuildFile() { try { return fs.readFileSync(path.join(__dirname, 'build.json'), 'utf8'); } catch (_) { return ''; } }
 const BUILD_MARK = lib.buildMark(readBuildFile());
 const ENGINE_FETCH_AUTO_MS = 10000;   // 起動から、取り込みの続きを自動で始めるまで（窓とエンジンの起動を先に済ませる）
+// 0.21.0 EA-1（決めたこと 5）: 自動で取り込みを始めたときの知らせ（1回だけ。失敗は取り込みの欄と記録にだけ出す）
+const ENGINE_AUTO_NOTICE = 'インターネットが切れても PC の中で文字起こしできるよう、ローカル AI（約 600MB）を取り込み始めました。設定の［ローカル AI］から止められます。';
 const MANAGED_GROUPS = ['whisper'];   // 取り込む組（0.10.0 LS-3 で要約の組を外した）
 const MANAGED_NAMES = { whisper: '文字起こしエンジン' };
 const engOf = (_g) => whisperEng;
@@ -1266,7 +1268,7 @@ function getEngineFetch() {
     hold: () => Boolean(meeting), isManual: (g) => manualGroup(engOf(g)),
     userAgent: `NaTsu/${app.getVersion()}` });
   // 画面へ返す写し（start・pause の戻り）も、進み具合の知らせと同じ見え方にする
-  engineFetch = { ...r, start: (o) => fetchView(r.start(o)), pause: (why) => fetchView(r.pause(why)) };
+  engineFetch = { ...r, start: (o) => fetchView(r.start(o)), pause: (why) => fetchView(r.pause(why)), decline: () => fetchView(r.decline()) };
   return engineFetch;
 }
 // 取り込みが動いているか（待っている・記録中で止めている間も含む）。忙しさ（isBusy）には数えない
@@ -1275,9 +1277,22 @@ function engineFetchRunning() { return Boolean(engineFetch && engineFetch.runnin
 // 取り込みのボタンを押したか（installed.json の consent。第1d2回 M-1）。起動で1回読み、取り込みの係の状態の知らせ（onEngineFetchState）で
 // 真にする（区間ごとにファイルを読まない）
 let offlineConsent = false;
+// 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 1）: その同意が起動のときの自動の開始が書いたもの（installed.json の autoConsent）か。
+// 真の間は、照らし終えた組ができるまで「選んでいない」。読み方は offlineConsent と同じ
+let offlineAuto = false;
 // オフラインの準備を選んだか（第1d2回 M-1・D21。判断は mainlib.offlineChosen）。選んだ人はエンジンの誤りの扱いを 0.8.0 のまま残す（RF49）
 function isOfflineChosen() {
-  return offlineChosen({ manual: manualGroup(whisperEng), managedCand: Boolean(managedCands.whisper), consent: offlineConsent, fetching: engineFetchRunning() });
+  return offlineChosen({ manual: manualGroup(whisperEng), managedCand: Boolean(managedCands.whisper), managedOk: Boolean(managed.whisper),
+    consent: offlineConsent, autoConsent: offlineAuto, fetching: engineFetchRunning(), autoFetch: !engineFetchByUser() });
+}
+// 今の取り込みがボタンから始まった（足された）か（0.21.0 EA-1。自動で始めた取り込みの途中は「選んだ」に数えない）
+function engineFetchByUser() { return Boolean(engineFetch && engineFetch.userJob()); }
+// 係の写しから、同意と断りを書き写す（0.21.0 EA-1）。押した同意は真にし、断ったら（declined）同意も自動の印も消す
+function noteFetchFlags(s) {
+  if (!s || typeof s !== 'object') return;
+  if (s.declined === true) { offlineConsent = false; offlineAuto = false; return; }
+  if (s.consent === true) offlineConsent = true;
+  offlineAuto = s.autoConsent === true;
 }
 // 実際に取っているか（係の state が running）。省電力の抑止が見る（待っている・止めている間は眠らせてよい。Q14）
 function engineFetchDownloading() { return Boolean(engineFetch && engineFetch.downloading()); }
@@ -1298,8 +1313,9 @@ function fetchView(s) {
 let updateNoticeSent = false;
 function onEngineFetchState(s) {
   updatePowerBlock();
-  // 取り込みのボタンを押したことが同意（係が installed.json に consent を書いてから、状態が替わったこの写しで知らせる）。第1d2回 M-1: 選んだ人になる
-  if (s && s.consent === true) offlineConsent = true;
+  // 取り込みのボタンを押したことが同意（係が installed.json に consent を書いてから、状態が替わったこの写しで知らせる）。第1d2回 M-1: 選んだ人になる。
+  // 0.21.0 EA-1: 自動の同意（autoConsent）と断り（declined）も書き写す
+  noteFetchFlags(s);
   if (!updateNoticeSent && s && s.state === 'update' && s.updateBytes > 100e6) {
     updateNoticeSent = true;
     noticeMainWin(`新しい版のエンジン（約 ${(s.updateBytes / 1e9).toFixed(1)} GB）があります。設定タブの［新しい版を取り込む］から取り込めます。今のエンジンはそのまま使えます。`);
@@ -6423,7 +6439,10 @@ function setupIpc() {
   ipcMain.handle('engine:fetch-status', () => engineFetchStatus());
   // 取り込みの開始（第0b回 Task 14）。押したことが同意。すぐに写しを返す（取り込みの終わりを待たない）。
   // 待っているときは、すぐ試す（［今すぐ試す］も同じ受け口）。動いていれば二重に始めない（係が束ねる）
-  ipcMain.handle('engine:fetch-start', (_e, o) => getEngineFetch().start({ all: Boolean(o && o.all), user: true }));
+  // 0.21.0 EA-1: 返った写しで「選んだ」の印を書き写す（自動の取り込みの途中に押されると、状態が替わらず知らせが来ない）
+  ipcMain.handle('engine:fetch-start', (_e, o) => { const s = getEngineFetch().start({ all: Boolean(o && o.all), user: true }); noteFetchFlags(s); return s; });
+  // 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 3）: ［取り込まない］。取り込みを止め、断ったことを残す（自動では二度と始めない）
+  ipcMain.handle('engine:fetch-decline', () => { const s = getEngineFetch().decline(); noteFetchFlags(s); return s; });
   // ボタンからの一時停止は利用者の一時停止（次の起動で自動で続けない）
   ipcMain.handle('engine:fetch-pause', () => (engineFetch ? engineFetch.pause('user') : { ok: true }));
   // ［取り込み先を開く］。まだ無ければ何もしない（フォルダは作らない）
@@ -6854,6 +6873,8 @@ if (!gotLock) {
     // 取り込みのボタンを押したか（第1d2回 M-1）。読めなかった（掴まれている）ときは押したものとして扱う（0.8.0 の動きに倒す）。
     // 取り込めない PC（置き場所が無い）には記録が無い
     offlineConsent = Boolean(ENGINE_HOME.supported && (installedRec.consent || installedRec.unreadable));
+    // 0.21.0 EA-1: 自動で同意した PC は、照らし終えた組ができるまで「選んでいない」（読めなかったときは今どおり「選んだ」に倒す）
+    offlineAuto = Boolean(ENGINE_HOME.supported && installedRec.autoConsent === true && !installedRec.unreadable);
     engineLog(`起動: オフラインの準備 ${isOfflineChosen() ? '選んだ' : '選んでいない'}`);
     // 起動の片付け（どれも DB の用意を待つ。投げない）: 1. 前に消しきれなかった取り消しを、下書きの復旧と写しの片付けより先に送る（第2a1回
     // RF16）。2. 下書きの復旧（復旧のページは db.call で作る）。待ってから待ち行列と掃除を決める（復旧中のフォルダを消さない）。
@@ -6947,10 +6968,14 @@ if (!gotLock) {
     syncMicWatch();
     app.on('activate', () => createMainWindow());
     // 取り込みの続きを自動で始める（第0b回 Task 14）。係は同意済みで利用者が一時停止していないときだけ動き、
-    // 大きな取り込み直しは始めない（押されるまで待つ。RF13）。窓とエンジンの起動を先に済ませてから
+    // 大きな取り込み直しは始めない（押されるまで待つ。RF13）。窓とエンジンの起動を先に済ませてから。
+    // 0.21.0 EA-1（決めたこと 2・5）: まだ押していず断ってもいない PC は、係が自動の同意を書いて始める（autoBegan）。そのときだけ1回知らせる
     setTimeout(() => {
       if (quitting) return;   // 終了が始まっていたら始めない（before-quit の一時停止の後に係を作り直さない）
-      try { getEngineFetch().start({ auto: true }); } catch (e) { engineLog(`取り込みの続きを始められません: ${e && e.message}`); }
+      try {
+        const s = getEngineFetch().start({ auto: true });
+        if (s && s.autoBegan === true) noticeMainWin(ENGINE_AUTO_NOTICE);
+      } catch (e) { engineLog(`取り込みの続きを始められません: ${e && e.message}`); }
     }, ENGINE_FETCH_AUTO_MS);
 
     // 起動から少し置いて更新確認。オフラインなら黙って諦める

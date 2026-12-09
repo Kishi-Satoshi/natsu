@@ -285,6 +285,8 @@ const NEW_200 = ['memo-image-light', 'memo-image-dark', 'memo-image-viewer-light
 // 0.20.0 Task G（計画の「撮る画面」の取り直す画面）: 設定の［要約（Claude Code）］の ⓘ の吹き出しに1文を足したので取り直す1枚（今の基準がある）。取り直し待ちは RETAKE_200
 const RETAKEN_200 = ['settings-info-claude-light'];
 const RETAKE_200 = [...NEW_200, ...RETAKEN_200];
+// 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の「意図して変えるテスト」）: ローカル AI の欄に［取り込まない］が出る1枚（今の基準がある）。基準にするのは EA-2（Task G）
+const RETAKE_210 = ['settings-offline-light'];
 // 0.20.0 で意図して変えた（取り直し待ちを空にする commit。Task G: 計画の AQ200-15）: 持ち主が字と4つの画面に「この字と画面で出す（おすすめ）」（2026-12-07）と答えたので、
 // CI run 47760602551（f10f121）の artifact 16034492515 の .after.png（4 枚）をバイトのまま基準にし、取り直し待ちを空に戻した（RETAKE_200 の 4 枚はどれも基準がある）
 const SIDE_180 = SH.SCREENS.filter((s) => s.page === 'app' && !NEW_200.includes(s.name)).map((s) => s.name);   // 0.20.0 IM-3: NEW_200 は数えない
@@ -868,7 +870,8 @@ test('U-3・G-3: settings-offline-light は基準の PNG と比べる（取り�
   // 0.10.0 で意図して変えた（版を 0.10.0 に上げる commit）: 持ち主が OK と言った CI の画像を基準にしたので、また取り直し待ちではない
   // 0.11.1 LG-4 で意図して変えた: 0.11.1 の表（ADDED_LOGO）にあるときだけ取り直し待ちでよい（ポップアップの後ろのサイドバーの頭のロゴ）
   // 0.11.1 で意図して変えた（版を 0.11.1 に上げる commit）: 持ち主が OK と言った CI の画像を基準にしたので、また取り直し待ちではない
-  assert.ok(!SH.RETAKE.has('settings-offline-light') || ADDED_LOGO.includes('settings-offline-light'), '準備を選んでいない人のカードの画面が取り直し待ちに残っている');
+  // 0.21.0 EA-1 で意図して変えた: 0.21.0 の表（RETAKE_210）にあるときだけ取り直し待ちでよい（［取り込まない］のボタン）
+  assert.ok(!SH.RETAKE.has('settings-offline-light') || ADDED_LOGO.includes('settings-offline-light') || RETAKE_210.includes('settings-offline-light'), '準備を選んでいない人のカードの画面が取り直し待ちに残っている');
   assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', 'settings-offline-light.png')), '準備を選んでいない人のカードの画面の基準が無い');
   const s = SH.SCREENS.find((x) => x.name === 'settings-offline-light');
   assert.ok(s, '撮る画面に無い');
@@ -944,12 +947,14 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の「撮る画面」・Ruling IM-3-R2）で意図して変えた: 取り直し待ちは 0.20.0 で足した画面（NEW_200）とちょうど同じ
   // 0.20.0 Task G で意図して変えた: 設定の吹き出しの1枚（RETAKEN_200）も足して RETAKE_200 とちょうど同じ
   // 0.20.0 で意図して変えた（取り直し待ちを空にする commit。Task G: AQ200-15）: 取り直し待ちを空に戻した（ファイルの頭の注）。0.20.0 の画面（RETAKE_200）の 4 枚はどれも基準がある
-  assert.deepStrictEqual([...SH.RETAKE], []);
+  // 0.21.0 EA-1 で意図して変えた: 取り直し待ちは 0.21.0 の表の画面（RETAKE_210）とちょうど同じ（どれも今の基準がある）
+  assert.deepStrictEqual([...SH.RETAKE], RETAKE_210);
+  for (const n of RETAKE_210) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.21.0 の ${n} の基準が無い`);
   for (const n of RETAKE_200) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.20.0 の ${n} の基準が無い`);
   assert.deepStrictEqual([RETAKE_190.length, ADDED_190.length, SAME_190.length], [245, 1, 244]);
   assert.ok(ADDED_190.every((n) => RETAKE_190.includes(n)), '0.19.0 で基準にした画面が撮る画面に無い');
   for (const n of RETAKE_190) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.19.0 の ${n} の基準が無い`);
-  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\[\]\);$/m, '取り直し待ちを空の形に戻していない（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
+  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\['settings-offline-light'\]\);$/m, '取り直し待ちの形が 0.21.0 の表と違う（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
   assert.deepStrictEqual([RETAKE_180.length, ADDED_180.length, NEW_180.length], [159, 144, 10]);
   assert.ok(ADDED_180.every((n) => SH.SCREENS.find((x) => x.name === n).page === 'app'), '録音バーかパネルの画面が 0.18.0 の画面にある');
   const plan180 = read('docs/plans/2026-11-18-180.md');
@@ -1560,7 +1565,9 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // RETAKE に足さない。値を今の app.html に合わせた（前の値は d022f739…）
   // 0.21.0 BD-1（計画 docs/plans/2026-12-08-build.md の決めたこと 3）で意図して変えた: <script> の中だけ（版の後ろに build の印を付ける）。撮る画面は appVersion を
   // 偽の { version: '0.4.0', repo: '' }（build 無し）にしているので変わらない（R4）。RETAKE に足さない。値を今の app.html に合わせた（前の値は 3fa8b821…）
-  assert.strictEqual(sha, '10603a59a600d14572a1abfb0ab17c1a9839893ea6a1b36d00fd0f45342b717e',
+  // 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 3）で意図して変えた: ローカル AI の欄に［取り込まない］のボタンと、出す決まり・押したときの受け口。
+  // 変わる画面はまだ取り込んでいない人の欄（settings-offline-light。RETAKE_210 に足した）。値を今の app.html に合わせた（前の値は 10603a59…）
+  assert.strictEqual(sha, 'bdc3d40a42ac35006b7e6767e27953d87b17dce169d7cad942dd3ab604344996',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

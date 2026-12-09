@@ -199,6 +199,7 @@ contextBridge.exposeInMainWorld('koeApp', {
   engineFetchStatus: () => ipcRenderer.invoke('engine:fetch-status'),
   engineFetchStart: (o) => ipcRenderer.invoke('engine:fetch-start', o),
   engineFetchPause: () => ipcRenderer.invoke('engine:fetch-pause'),
+  engineFetchDecline: () => ipcRenderer.invoke('engine:fetch-decline'),   // 0.21.0 EA-1: ［取り込まない］
   openEngineDir: () => ipcRenderer.invoke('engine:open-dir'),
   vadStatus: () => ipcRenderer.invoke('app:vad-status'),
   promptInfo: () => ipcRenderer.invoke('prompt:info'),

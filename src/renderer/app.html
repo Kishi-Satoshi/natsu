@@ -2078,6 +2078,7 @@
               <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
                 <button class="ghost" id="engineFetchBtn" type="button">PC の中の文字起こしを取り込む</button>
                 <button class="ghost" id="engineFetchPause" type="button" hidden>一時停止</button>
+                <button class="ghost" id="engineFetchDecline" type="button" hidden>取り込まない</button>
                 <button class="ghost" id="engineFetchSwitch" type="button" hidden>アプリの取り込みに切り替える</button>
                 <button class="ghost" id="engineDirBtn" type="button" hidden>取り込み先を開く</button>
                 <button class="ghost" id="engineFetchCopy" type="button" hidden>担当に渡す内容を写す</button>
@@ -19336,6 +19337,9 @@
       btn = state === 'partial' ? '続きから取り込む' : 'PC の中の文字起こしを取り込む';
       sw = manual.length > 0;
     }
+    // 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 3）: ［取り込まない］は、取り込み済みでない間いつでも出す
+    //（動いている・待っている・止めている・一時停止・失敗・まだ取り込んでいない）。断った後（declined）と、全部が手の組のときは出さない
+    const decline = !s.declined && ['running', 'waiting', 'held', 'paused', 'error', 'missing', 'partial'].includes(state) && manual.length < FETCH_GROUP_IDS.length;
     // 取り込む組の Visual C++ ランタイムが無い・古い: 取り込む前にも出す（数 GB を落としてから知らせない。RF4）
     const rt = s.runtime && (s.runtime.level === 'missing' || s.runtime.level === 'old') ? s.runtime.message : '';
     if (!msg && rt && fetching.length && state !== 'unsupported') { msg = rt; ng = true; }
@@ -19354,6 +19358,7 @@
     if (btn) b.textContent = btn;
     box.dataset.row = offer ? 'ローカル AI を使う' : 'PC の中の文字起こしを取り込む';   // 検索の行の名前は、出ているボタンの文の頭（0.9.0 U-2・U-3）
     $('engineFetchPause').hidden = !pause;
+    $('engineFetchDecline').hidden = !decline;
     const swb = $('engineFetchSwitch');
     swb.hidden = !sw;
     swb.textContent = imported ? '取り込んだ PC の中の文字起こしに切り替える' : 'アプリの取り込みに切り替える';
@@ -19388,6 +19393,13 @@
   $('engineFetchPause').onclick = async () => {
     let s;
     try { s = await window.koeApp.engineFetchPause(); } catch (_) { return; }
+    renderEngineFetch(s);
+  };
+  // 0.21.0 EA-1: ［取り込まない］。取り込みを止め、自動では二度と始めない（後で［ローカル AI を使う］を押せば取り込む）
+  $('engineFetchDecline').onclick = async () => {
+    if (typeof window.koeApp.engineFetchDecline !== 'function') return;   // 古い preload
+    let s;
+    try { s = await window.koeApp.engineFetchDecline(); } catch (_) { return; }
     renderEngineFetch(s);
   };
   // まだ取り込んでいなければ、手の設定の組も含めて全部取り込む。取り込み済みなら、詳細設定の3つのパスを空にして保存する
