@@ -719,11 +719,11 @@ test('SP6・F15: HELP_SITE_LIVE が偽なら、openHelp があっても［ヘル
   const l = await openHelpApp(false, P_HELP);
   await l.drain();
   assert.ok(l.apis.koeApp.includes('openHelp'), '前提: 偽の preload に openHelp が無い');
-  await click(l, 'tabBtnSettings');
-  const b = $(l, 'setHelpLink');
+  // 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 7）で意図して変えた: ［ヘルプ］は設定の左の列の下でなく、サイドバーの［ゴミ箱］の下（tabBtnHelp）。出し方（HELP_SITE_LIVE と openHelp）と押したときの openHelp は同じ
+  const b = $(l, 'tabBtnHelp');
   assert.ok(b, '［ヘルプ］の要素が無い');
   assert.strictEqual(b.hidden, true, 'サイトが出る前に［ヘルプ］を出した');
-  assert.ok(b.closest('.setfoot') && b.closest('.setnav'), '［ヘルプ］が左の列の下に無い');
+  assert.ok(b.closest('aside') && !b.closest('.setnav'), '［ヘルプ］がサイドバーに無い');
   await click(l, b);
   assert.deepStrictEqual(l.called('openHelp'), [], '隠した［ヘルプ］で openHelp を呼んだ');
   assert.deepStrictEqual(l.errors.map(fmt), []);
@@ -732,20 +732,20 @@ test('SP6・F15: HELP_SITE_LIVE が真でも openHelp が無ければ hidden', T
   const l = await openHelpApp(true, P_NOHELP);
   await l.drain();
   assert.ok(!l.apis.koeApp.includes('openHelp'), '前提: preload に openHelp がある');
-  await click(l, 'tabBtnSettings');
-  assert.strictEqual($(l, 'setHelpLink').hidden, true, '押しても何も起きない［ヘルプ］を出した');
+  // 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 7）で意図して変えた: ［ヘルプ］は設定の左の列の下でなく、サイドバーの［ゴミ箱］の下（tabBtnHelp）。出し方（HELP_SITE_LIVE と openHelp）と押したときの openHelp は同じ
+  assert.strictEqual($(l, 'tabBtnHelp').hidden, true, '押しても何も起きない［ヘルプ］を出した');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 test('SP6・F15: HELP_SITE_LIVE が真で openHelp があれば出て、押すと openHelp が引数なしで1回呼ばれ、ポップアップは開いたまま', T, async () => {
   const l = await openHelpApp(true, P_HELP);
   await l.drain();
-  await click(l, 'tabBtnSettings');
-  const b = $(l, 'setHelpLink');
-  assert.strictEqual(b.hidden, false);
+  // 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 7）で意図して変えた: ［ヘルプ］は設定の左の列の下でなく、サイドバーの［ゴミ箱］の下（tabBtnHelp）。出し方（HELP_SITE_LIVE と openHelp）と押したときの openHelp は同じ
+  const b = $(l, 'tabBtnHelp');
+  assert.ok(!b.hidden);
   assert.strictEqual(b.textContent.trim(), 'ヘルプ');
   await click(l, b);
   assert.deepStrictEqual(l.called('openHelp').map((c) => c.args), [[]], 'openHelp を引数なしで1回呼んでいない（URL を渡した）');
-  assert.ok(isOpen(l), '［ヘルプ］でポップアップが閉じた');
+  assert.ok(!isOpen(l), '［ヘルプ］で設定のポップアップが開いた');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 test('F15: app.html にヘルプのサイトの住所を書かない（https://natsu-help の字面が無い。http の住所は 0.8.0 の Claude Code の入れ方の1つだけ）', T, () => {

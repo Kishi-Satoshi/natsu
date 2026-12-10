@@ -1062,7 +1062,9 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // その1枚を取り直す（今の基準がある）。基準にするのは EA-2（Task G。欄の字も直す）
 // 0.21.0（取り直し待ちを空にする commit。Task G: AQEA-9・AQEA-10）: 持ち主が字と画面に「この字と画面で出す（おすすめ）」（2026-12-09）と答え、欄の空きの数を直したので、
 // CI run 48301672574（c43b584）の artifact 16284238298 の .after.png（settings-offline-light）をバイトのまま基準にし、空に戻した
-const RETAKE = new Set([]);
+// 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 7）: サイドバーの［ゴミ箱］の下に［ヘルプ］が出て、設定の左下が［状態をコピー］になるので、
+// アプリの画面の全部（サイドバーか設定が写る）を取り直し待ちにする（RETAKE_220。録音バーと会議の知らせのパネルは変わらない）。基準にするのは Task G（持ち主の OK の後）
+const RETAKE = new Set([...SCREENS.filter((s) => s.page === 'app').map((s) => s.name)]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）

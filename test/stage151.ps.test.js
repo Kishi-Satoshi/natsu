@@ -418,9 +418,10 @@ test('PS-2・F157・F161: 見出しは「プライベート」と印 ⌄（#tabB
 test('PS-2・F157（決めたこと 26）: Tab の並びは［検索］→［新しい議事録］→ 見出し → ↗・［＋］・［···］→ 木の行1つ →［もっと見る］→［設定］。畳んでいるときは木の行と［もっと見る］に届かない', T, async () => {
   const l = await bootUi({ ui: { sections: { private: { open: true, sort: 'manual', show: 5 } } } });
   const seg = (xs) => xs.slice(xs.indexOf('sideSearch'), xs.indexOf('tabBtnSettings') + 1);
-  assert.deepStrictEqual(seg(tabStops(l)), ['sideSearch', 'mtToggleBtn', 'privHead', 'privLib', 'newPageBtn', 'privMore', 'row:pg7', 'sideMore', 'tabBtnSettings']);
+  // 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 7）で意図して変えた: ［設定］の前に［ヘルプ］（ヘルプのサイトが使えるとき）
+  assert.deepStrictEqual(seg(tabStops(l)), ['sideSearch', 'mtToggleBtn', 'privHead', 'privLib', 'newPageBtn', 'privMore', 'row:pg7', 'sideMore', 'tabBtnHelp', 'tabBtnSettings']);
   await press(l, $(l, 'privHead'));
-  assert.deepStrictEqual(seg(tabStops(l)), ['sideSearch', 'mtToggleBtn', 'privHead', 'privLib', 'newPageBtn', 'privMore', 'tabBtnSettings']);
+  assert.deepStrictEqual(seg(tabStops(l)), ['sideSearch', 'mtToggleBtn', 'privHead', 'privLib', 'newPageBtn', 'privMore', 'tabBtnHelp', 'tabBtnSettings']);
   // 見出しの右の3つは、見出しの行に乗せたとき・その中にフォーカスがあるときだけ見える（PQ6）
   const css = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>'));
   assert.match(css, /\.ph-btn \{[^}]*opacity: 0;/, '見出しの右のボタンがふだんから見えている');

@@ -60,7 +60,8 @@ test('ND-3: サイドバーの一覧の下の行は［🗑️ ゴミ箱］（ゴ
   const side = $(l, 'side');
   const kids = side.children;
   const after = kids.slice(kids.indexOf($(l, 'plist')) + 1).filter((e) => e.classList.contains('side-row'));
-  assert.deepStrictEqual(after.map((e) => e.id), ['tabBtnTrash', 'tabBtnSettings']);
+  // 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 7）で意図して変えた: ［ゴミ箱］と［設定］の間に［ヘルプ］
+  assert.deepStrictEqual(after.map((e) => e.id), ['tabBtnTrash', 'tabBtnHelp', 'tabBtnSettings']);
   assert.strictEqual($(l, 'tabBtnTrash').hidden, true, 'ゴミ箱が空なのに［ゴミ箱］が出ている');
   for (const id of ['tabBtnDictation', 'tabDictation', 'histList', 'recBtn', 'histSearch', 'clearBtn', 'stToday', 'stTotal', 'stSaved']) {
     assert.strictEqual(l.root.querySelectorAll(`#${id}`).length, 0, `#${id} が残っている`);

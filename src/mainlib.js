@@ -405,6 +405,69 @@ function buildMark(text) {
     return typeof c === 'string' && /^[0-9a-f]{40}$/.test(c) ? c.slice(0, 7) : '';
   } catch (_) { return ''; }
 }
+// 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 7、形は docs/plans/2026-12-09-1.0.0.md の「［状態をコピー］の形」）:
+// ［状態をコピー］の字。値を受けて字を返すだけ（投げない）。使うのは形の決まった値だけ（版・符号・数・日時）で、形が違えば「分からない」。
+// メール・ログインの cookie・パス・誤りの文・題名・本文・記録の行は、渡されても使わない（AQV1-11・F336）
+const SC_UNKNOWN = '分からない';
+const SC_LOGIN = Object.freeze({ in: 'している', out: 'していない', expired: '期限切れ', unreadable: '読めない' });
+const SC_ROUTE = Object.freeze({ cloud: 'クラウド', local: 'この PC', keep: '音声を残す' });
+const SC_CAP = Object.freeze({ none: '届いていない', user: 'その人の上限に届いた', all: '全体の上限に届いた' });
+const SC_AI = Object.freeze({ ready: '準備済み', waiting: '待っている', held: '止めている（録音中）', paused: '一時停止', missing: 'まだ取り込んでいない', partial: '途中まで',
+  update: '取り込み直しがある', declined: '取り込まない', manual: '手で設定', unsupported: '使えない PC' });
+const SC_DB = Object.freeze({ starting: '起動中', migrating: '移し替え中', ready: '正常', 'read-only': '読み取り専用（新しい版）', down: '使えない' });
+const SC_CODE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const SC_VER = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+function statusCopyText(v) {
+  const o = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  const has = (t, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(t, k);
+  const tz = Number.isInteger(o.tzMin) && Math.abs(o.tzMin) <= 14 * 60 ? o.tzMin : null;
+  const p2 = (n) => String(n).padStart(2, '0');
+  // 時刻 t（ミリ秒）を o.tzMin の時差の暦で読む（PC の時差を渡す。分からなければ null）
+  const cal = (ms) => {
+    if (tz === null || !Number.isFinite(ms)) return null;
+    const d = new Date(ms + tz * 60000);
+    return Number.isNaN(d.getTime()) ? null : { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes() };
+  };
+  const md = (c) => `${c.mo}/${c.d}`;
+  const hm = (c) => `${p2(c.h)}:${p2(c.mi)}`;
+  const msOf = (x) => (x instanceof Date ? x.getTime() : typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(x) ? Date.parse(x) : typeof x === 'number' ? x : NaN);
+  const lines = [];
+  const ver = typeof o.version === 'string' && SC_VER.test(o.version) ? o.version : '';
+  const build = typeof o.build === 'string' && /^[0-9a-f]{7}$/.test(o.build) ? o.build : '';
+  lines.push(`NaTsu ${ver || SC_UNKNOWN}${ver && build ? `（build ${build}）` : ''}`);
+  lines.push(`Windows ${typeof o.os === 'string' && /^\d{1,3}(\.\d{1,6}){1,3}$/.test(o.os) ? o.os : SC_UNKNOWN}`);
+  const now = cal(msOf(o.now));
+  const off = tz === null ? '' : `${tz < 0 ? '-' : '+'}${p2(Math.floor(Math.abs(tz) / 60))}:${p2(Math.abs(tz) % 60)}`;
+  lines.push(`コピーした時刻: ${now ? `${now.y}-${p2(now.mo)}-${p2(now.d)} ${hm(now)}（${off}）` : SC_UNKNOWN}`);
+  const login = obj(o.login);
+  const until = login.state === 'in' && Number.isFinite(login.until) ? cal(login.until * 1000) : null;
+  lines.push(`ログイン: ${has(SC_LOGIN, login.state) ? SC_LOGIN[login.state] : SC_UNKNOWN}${until ? `（期限 ${md(until)}）` : ''}`);
+  const band = typeof o.band === 'string' && SC_CODE.test(o.band) ? o.band : '';
+  lines.push(`文字起こしの経路: ${has(SC_ROUTE, o.route) ? SC_ROUTE[o.route] : SC_UNKNOWN}${band ? `（帯: ${band}）` : ''}`);
+  lines.push(`今日の上限: ${has(SC_CAP, o.cap) ? SC_CAP[o.cap] : SC_UNKNOWN}`);
+  const ai = obj(o.ai);
+  let aiText = SC_UNKNOWN;
+  if (ai.state === 'running') aiText = Number.isInteger(ai.pct) && ai.pct >= 0 && ai.pct <= 100 ? `取り込み中（${ai.pct}%）` : '取り込み中';
+  else if (ai.state === 'error') aiText = typeof ai.code === 'string' && SC_CODE.test(ai.code) ? `止まった（${ai.code}）` : '止まった';
+  else if (has(SC_AI, ai.state)) aiText = SC_AI[ai.state];
+  lines.push(`ローカル AI: ${aiText}`);
+  const dbv = obj(o.db);
+  const snap = cal(msOf(dbv.lastSnapshotAt));
+  const dbVer = Number.isInteger(dbv.version) && dbv.version >= 0 && dbv.version < 1000 ? String(dbv.version) : SC_UNKNOWN;
+  lines.push(`保存: ${has(SC_DB, dbv.state) ? SC_DB[dbv.state] : SC_UNKNOWN}（DB の版 ${dbVer}・最後のバックアップ ${snap ? md(snap) : SC_UNKNOWN}）`);
+  const up = obj(o.update);
+  const uver = typeof up.version === 'string' && SC_VER.test(up.version) ? up.version : '';
+  const upAt = cal(msOf(up.at));
+  let upText = SC_UNKNOWN;
+  if (up.kind === 'latest') upText = '最新';
+  else if (up.kind === 'newer') upText = `新しい版あり${uver ? `（${uver}）` : ''}`;
+  else if (up.kind === 'reinstall') upText = `入れ直しが要る${uver ? `（${uver}）` : ''}`;
+  else if (up.kind === 'failed') upText = '確かめられない';
+  else if (up.kind === 'never') upText = 'まだ確かめていない';
+  lines.push(`更新: ${upText}${upAt && up.kind !== 'never' ? `（${md(upAt)} ${hm(upAt)} に確かめた）` : ''}`);
+  return lines.join('\n');
+}
 // 0.20.0 IM-2（F307）: media:* の口に答えてよいか。頼んだのが主の窓のときだけ。focus が真なら窓が前にあるときだけ（Ctrl+V の media:from-clipboard だけ）
 function mainAsk(e, win, focus) {
   if (!win || win.isDestroyed() || !e || e.sender !== win.webContents) return false;
@@ -2503,7 +2566,7 @@ module.exports = {
   registerHotkeys, hotkeyFailureMessage, hotkeyStatus, resolveStartupHotkeys, saveHotkeys,
   makeSummaryRunner, tickStep,
   pasterScript, copyCommand, parsePasterLine,
-  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX, CLIP_CALLS, readClipImage, mainAsk, buildMark,
+  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX, CLIP_CALLS, readClipImage, mainAsk, buildMark, statusCopyText,
   engineFileIssue, engineIssueMessage, engineInAppDir, engineDirWarning, portInUseError,
   isAscii, engineSpawnPlan,
   peFileVersion, vcRuntimeVersions, vcRuntimeIssue, runtimeGate, engineExitHint, spawnErrorHint, speedLine,

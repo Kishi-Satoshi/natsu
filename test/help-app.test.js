@@ -79,18 +79,17 @@ test('I2: preload の openHelp は app:open-help へ文字だけを渡す（文�
 });
 
 // 本物の preload（openHelp がある）で、左の列の下の［ヘルプ］
-test('I2: 左の列の下の［ヘルプ］は出ていて、押すと openHelp を引数なしで1回。ポップアップは開いたまま', T, async () => {
+test('I2: ［ヘルプ］は出ていて、押すと openHelp を引数なしで1回（0.22.0 HB-1 からサイドバー）', T, async () => {
   const l = await load(APP, { preloadSrc: read('src/preload.js'), returns: { openHelp: () => true } });
   await l.drain();
   assert.ok(l.apis.koeApp.includes('openHelp'), '前提: preload に openHelp が無い');
-  l.byId.get('tabBtnSettings').dispatchEvent({ type: 'click' }); await l.drain();
-  const b = l.document.getElementById('setHelpLink');
-  assert.strictEqual(b.hidden, false, '［ヘルプ］が出ていない（HELP_SITE_LIVE が偽か、口が無い）');
+  // 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 7）で意図して変えた: ［ヘルプ］は設定の左の列の下でなく、サイドバーの［ゴミ箱］の下（tabBtnHelp）。出し方（HELP_SITE_LIVE と openHelp）と押したときの openHelp は同じ
+  const b = l.document.getElementById('tabBtnHelp');
+  assert.ok(!b.hidden, '［ヘルプ］が出ていない（HELP_SITE_LIVE が偽か、口が無い）');
   assert.strictEqual(b.textContent.trim(), 'ヘルプ');
-  assert.ok(b.closest('.setfoot'), '［ヘルプ］が左の列の下に無い');
+  assert.ok(b.closest('aside'), '［ヘルプ］がサイドバーに無い');
   b.dispatchEvent({ type: 'click' }); await l.drain();
   assert.deepStrictEqual(l.called('openHelp').map((c) => c.args), [[]], 'openHelp を引数なしで1回呼んでいない');
-  assert.strictEqual(l.document.getElementById('settingsModal').hidden, false, '［ヘルプ］でポップアップが閉じた');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 

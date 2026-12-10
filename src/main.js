@@ -372,11 +372,19 @@ function quitWhenRecordingEnds() {
   }
   setTimeout(quitWhenRecordingEnds, QUIT_AFTER_RECORDING_POLL_MS);
 }
+// 0.22.0 HB-1（決めたこと 7）: DB の版と最後に確かめた控えの時刻を覚える（［状態をコピー］の「保存」の行。コピーのときに DB のプロセスへ聞かない: F337）
+const dbSeen = { version: null, lastSnapshotAt: null };
+function noteDbStatus(s) {
+  if (!s || typeof s !== 'object') return;
+  if (Number.isInteger(s.version)) dbSeen.version = s.version;
+  if (s.lastSnapshot && typeof s.lastSnapshot.at === 'string') dbSeen.lastSnapshotAt = s.lastSnapshot.at;
+}
 // 最初の用意の後に1回: この起動で起きたこと（移した・取り込んだ・戻した・新しい版・ネットワークの場所）を知らせる（D2・D3・D5〜D8）。投げない
 async function noticeDbStartup() {
   let s;
   try { s = await db.call('db.status', {}); } catch (e) { engineLog(`DB: 起動の様子を読めませんでした（${errCode(e)}）`); return; }
   if (!s) return;
+  noteDbStatus(s);
   const st = s.startup || {};
   const n = (o, k) => (o && Number.isFinite(o[k]) ? o[k] : 0);
   if (st.restored) laterNotice(NOTICE.restored(localStamp(st.restored.from)));
@@ -437,12 +445,13 @@ async function checkDailySnapshot() {
   try {
     if (dailyDoneDay !== today) {
       const s = await db.call('db.status', {});
+      noteDbStatus(s);
       const last = s && s.lastSnapshot;
       if (last && last.kind === 'daily' && localDateISO(new Date(last.at)) === today) dailyDoneDay = today;
       else if (handsBusy()) { setTimeout(checkDailySnapshot, DAILY_BUSY_MS); return; }   // 録音・締めの返事待ち・要約・復旧の間は取らない
       else {
         const r = await db.call('snapshot.take', { kind: 'daily' });
-        if (r && r.ok) dailyDoneDay = today;
+        if (r && r.ok) { dailyDoneDay = today; const s2 = await db.call('db.status', {}); noteDbStatus(s2); }
       }
     }
   } catch (e) {
@@ -6063,11 +6072,46 @@ function makeTrayIcon(recording) {
   return fallback.isEmpty() ? fallback : fallback.resize({ width: 16, height: 16 });
 }
 
+// 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 7）: 更新の確かめはこの1か所を通し、最後の結果と時刻を覚える（［状態をコピー］の「更新」の行。
+// コピーのときに確かめ直さない）。覚えるのは種類と版の字だけ（URL・本文は覚えない）
+let updateSeen = null;   // { at, kind: 'latest' | 'newer' | 'reinstall' | 'failed', version }
+async function checkUpdateNow() {
+  const r = await updater.check(app.getVersion(), app.getPath('userData'));
+  updateSeen = { at: Date.now(), kind: !r || !r.ok ? 'failed' : !r.update ? 'latest' : r.reinstall ? 'reinstall' : 'newer', version: r && r.ok && typeof r.version === 'string' ? r.version : '' };
+  return r;
+}
+// 0.22.0 HB-1（決めたこと 7・1.0.0 の計画の「各行の元」の表）: ［状態をコピー］の値。main が覚えている値だけで作る（ネットワーク・更新の確かめ・
+// DB のプロセスへ新しく聞かない。sttRoute は通知やログインの片付けを起こすので呼ばない: F340）。使う値だけを選んで渡す（メール・cookie を混ぜない: F336）
+async function statusCopyValues() {
+  const inNow = hasRelayLogin();
+  const login = accessState.state === 'unreadable' ? 'unreadable' : inNow ? 'in' : loginExpired ? 'expired' : 'out';
+  const h = holdNow();
+  let route = 'unknown';
+  try {
+    const d = await decideStt({ localOnly: false, signedIn: inNow, hold: h ? h.why : '', up: async () => (netOnline() ? { up: true, why: 'ok' } : { up: false, why: 'offline' }) });
+    route = d.route === 'cloud' ? 'cloud' : isOfflineChosen() ? 'local' : 'keep';
+  } catch (_) { route = 'unknown'; }
+  const p = meeting ? sttProblemOf(meeting.problems) : null;
+  let ai = { state: 'unknown' };
+  try {
+    const f = await engineFetchStatus();
+    const pct = f.totalBytes > 0 ? Math.floor((f.doneBytes * 100) / f.totalBytes) : null;
+    ai = { state: manualGroup(whisperEng) ? 'manual' : f.declined ? 'declined' : f.state, pct, code: f.error && typeof f.error.code === 'string' ? f.error.code : '' };
+  } catch (_) { ai = { state: 'unknown' }; }
+  const now = new Date();
+  return {
+    version: app.getVersion(), build: BUILD_MARK, os: os.release(), now, tzMin: -now.getTimezoneOffset(),
+    login: { state: login, until: inNow ? accessState.until : null },
+    route, band: p && typeof p.code === 'string' ? p.code : '', cap: h && h.why === 'daily-cap' ? (h.scope === 'all' ? 'all' : 'user') : 'none',
+    ai, db: { state: db.state(), version: dbSeen.version, lastSnapshotAt: dbSeen.lastSnapshotAt },
+    update: updateSeen || { kind: 'never' },
+  };
+}
 // トレイからの更新確認。画面を経由しないので、レンダラーが壊れていても動く。
 // 文とボタンは設定の画面・起動時の告知と同じ（withNotice → updater.updateNotice。第0c回 EL4）
 async function checkUpdateFromTray() {
   const target = updateTarget();
-  const r = await updater.check(app.getVersion(), app.getPath('userData'));
+  const r = await checkUpdateNow();
   if (!r.ok) {
     dialog.showMessageBox({ title: APP_TITLE, type: 'error', message: '更新を確認できませんでした', detail: r.error || '' });
     return;
@@ -6384,6 +6428,11 @@ function setupIpc() {
   });
 
   ipcMain.handle('clipboard:copy', async (_e, t) => { await copyPrivate(String(t ?? '')); return true; });
+  // 0.22.0 HB-1（決めたこと 7）: 設定の左下の［状態をコピー］。本体の窓からだけ受け、字は lib.statusCopyText で作り、履歴に残さない形で写す
+  ipcMain.handle('app:status-copy', async (e) => {
+    if (!fromMainWin(e)) return { ok: false };
+    try { await copyPrivate(lib.statusCopyText(await statusCopyValues())); return { ok: true }; } catch (_) { return { ok: false }; }
+  });
   // 0.14.0 EK-4 直し（R153）: 要約の欄の選んだ行・区切り線の行への貼り付けのために、クリップボードの文字と HTML を読む（読むだけ。本体の窓にフォーカスがあるときだけ答える）
   ipcMain.handle('clipboard:read-rows', async (e) => {
     if (!mainWin || mainWin.isDestroyed() || e.sender !== mainWin.webContents || !mainWin.isFocused()) return { text: '', html: '' };
@@ -6486,7 +6535,7 @@ function setupIpc() {
   ipcMain.handle('app:open-link', (e, url) => (fromMainWin(e) ? openRowLink(url) : false));
   ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK }));
   ipcMain.handle('update:check', async () => {
-    const r = await updater.check(app.getVersion(), app.getPath('userData'));
+    const r = await checkUpdateNow();
     // 画面側が「更新して再起動」を出すか「ダウンロード」を出すかの判断に使う（文とボタンは notice）
     return withNotice(r);
   });
@@ -6981,7 +7030,7 @@ if (!gotLock) {
 
     // 起動から少し置いて更新確認。オフラインなら黙って諦める
     setTimeout(async () => {
-      const r = await updater.check(app.getVersion(), app.getPath('userData'));
+      const r = await checkUpdateNow();
       if (r.ok && r.update) sendToMainWin('update:available', withNotice(r));
     }, 8000);
   });
