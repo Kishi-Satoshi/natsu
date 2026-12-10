@@ -1686,9 +1686,11 @@ test('0.10.0 G-1: README と INSTALL に、入れ直し・アンインストー�
   const i = read('INSTALL.md');
   assert.ok(mdSection(i, '## 入れ直し（0.3.0 から）').includes(QUIT), 'INSTALL の入れ直しに Claude を終了する文が無い');
   const cc = i.indexOf('\n## Claude Code を入れる（オンラインの要約）\n');
-  const mcp = i.indexOf('\n## （任意）Claude から議事録を読む\n');
+  // 0.22.0 Task G（計画 docs/plans/2026-12-09-1.0.0.md の「字の直し」を 0.22.0 の決めたこと 1 で移した）で意図して変えた: 節の名前は 0.18.0 からの書き戻しに合わせて「読む・書き戻す」
+  const mcp = i.indexOf('\n## （任意）Claude から議事録を読む・書き戻す\n');
   assert.ok(cc > 0 && mcp > cc, 'INSTALL の「Claude Code を入れる」の後に Claude から読む任意の手順が無い');
-  const s = mdSection(i, '## （任意）Claude から議事録を読む');
+  const s = mdSection(i, '## （任意）Claude から議事録を読む・書き戻す');
+  assert.ok(!s.includes('Claude は読むだけで、議事録を書き換えません'), 'INSTALL に 0.18.0 より前の「読むだけ」が残っている');
   for (const w of ['［設定］→［要約］', '［Claude デスクトップに登録］', 'Claude（Anthropic）へ送られます', '終了']) assert.ok(s.includes(w), `INSTALL の任意の手順に「${w}」が無い`);
 });
 

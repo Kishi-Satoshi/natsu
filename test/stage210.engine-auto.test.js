@@ -352,12 +352,13 @@ test('EA-1・F333: ［取り込まない］を押すと engine:fetch-decline を
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 
-test('EA-1・AQEA-7: 欄の続ける・試し直すボタン（［もう一度］・［続きから取り込む］・［今すぐ試す］・［PC の中の文字起こしを取り込む］）は keep を付けて頼む。［ローカル AI を使う］は今どおり何も付けない', T, async () => {
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
+test('EA-1・AQEA-7: 欄の続ける・試し直すボタン（［もう一度］・［続きから取り込む］・［今すぐ試す］・［ローカル AI を取り込む］）は keep を付けて頼む。［ローカル AI を使う］は今どおり何も付けない', T, async () => {
   const cases = [
     [FETCH({ state: 'error', consent: true, autoConsent: true, error: { code: 'net', message: 'つながりません' } }), 'もう一度'],
     [FETCH({ state: 'paused', consent: true, autoConsent: true, userPaused: true }), '続きから取り込む'],
     [FETCH({ state: 'waiting', consent: true, autoConsent: true }), '今すぐ試す'],
-    [FETCH({ state: 'missing', consent: true, autoConsent: true }), 'PC の中の文字起こしを取り込む'],
+    [FETCH({ state: 'missing', consent: true, autoConsent: true }), 'ローカル AI を取り込む'],
   ];
   for (const [st, label] of cases) {
     const l = await open(st);

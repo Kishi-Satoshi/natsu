@@ -179,6 +179,7 @@ test('#58 lastUsed は起動時と推論のたびに更新し、60 秒ごとに�
   assert.ok(fnBody(m, 'app.whenReady().then(', '\n  });').includes('setInterval(releaseIdleEngines, ENGINE_IDLE_CHECK_MS)'), '60 秒ごとに見ていない');
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('#58 トレイに「エンジンを停止（メモリを解放）」があり、起動中かつ手が空いているときだけ押せる', () => {
   const m = code(main);
   const tray = fnBody(m, 'function updateTray()', '\nfunction createTray');
@@ -192,7 +193,7 @@ test('#58 トレイに「エンジンを停止（メモリを解放）」があ�
   assert.strictEqual((fnBody(m, 'function startEngine(eng)', '\nfunction stopEngine').match(/engineChanged\(\)/g) || []).length, 2, '起動と exit でトレイを更新していない');
 });
 
-// ---------------------------------------------------------------- 「エンジン：正常」（第0a回 R6。第1d回 A-13・D19 で画面の文は「PC の中の文字起こし：使えます」。main の答えの形は変えない）
+// ---------------------------------------------------------------- 「エンジン：正常」（第0a回 R6。第1d回 A-13・D19 で画面の文は「ローカル AI：使えます」。main の答えの形は変えない）
 // 第1d2回 M-1（D21）で意図して変えた: 答えに準備を選んだか（chosen: isOfflineChosen()。設定のカード「オフライン」の形を決める: U-3）を足した。
 // 選んだかは覚えた値だけで決める（エンジンを起動しない・ファイルを読まない）
 test('engine:status は engineCheck の結果（とモデルの勧め・準備を選んだか）を返すだけで、エンジンを起動しない', () => {

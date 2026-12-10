@@ -1660,7 +1660,7 @@
                       <li>［ログイン］を押すと、ログインの画面が別の窓で開きます。</li>
                       <li>会社のメールアドレスを入れて［Send login code］を押し、届いたメール（差出人は Cloudflare。英語）の 6 けたのコードを入れて［Sign in］を押してください。ログインできると、窓は自動で閉じます。</li>
                       <li>コードのメールが届かないときは、迷惑メールのフォルダも見てください。「already been used」と出たら、［Request new code］でコードを頼み直してください（会社のメールの検査が、先にコードを使ってしまうことがあります）。</li>
-                      <li>ログインしていて、インターネットにつながっているときは、会議の音声を文字起こしの中継に送り、OpenAI で文字起こしします。ログインしていないときと、つながっていないときは、PC の中で文字起こしします。</li>
+                      <li>ログインしていて、インターネットにつながっているときは、会議の音声を文字起こしの中継に送り、OpenAI で文字起こしします。ログインしていないときと、つながっていないときは、PC の中（ローカル AI）で文字起こしします（ローカル AI が無い PC は音声を残し、ログインしてつながると文字起こしします）。</li>
                     </ul>
                   </div>
                   <div class="setpop-foot"><button type="button" class="setpop-help" data-help="start/login">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
@@ -2083,7 +2083,7 @@
             <h2 hidden>ローカル AI</h2>
             <!-- 0.9.2 I-3: 見出しを隠したカードなので、ⓘ は頭の説明の行の終わり。長い文はカードの吹き出し（カードの直の子） -->
             <div class="field setlead">
-              <div class="desc">PC の中で文字起こしをするための準備です。まだなら起動時に自動で取り込みます。<button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopOffline" aria-label="「ローカル AI」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></div>
+              <div class="desc">文字起こしを PC の中でする AI です。まだなら起動時に自動で取り込みます。<button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopOffline" aria-label="「ローカル AI」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></div>
             </div>
             <div class="setpop" id="setPopOffline" hidden>
               <span class="setpop-arrow" aria-hidden="true"></span>
@@ -2096,21 +2096,21 @@
               </div>
               <div class="setpop-foot"><button type="button" class="setpop-help" data-help="settings/offline">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
             </div>
-            <div class="field lockNote" hidden><div class="desc ng">記録中は PC の中の文字起こしの設定を変更できません</div>
+            <div class="field lockNote" hidden><div class="desc ng">記録中はローカル AI の項目を変更できません</div>
           </div>
-            <div class="row eng-row" data-row="PC の中の文字起こし">
+            <div class="row eng-row" data-row="ローカル AI">
               <span class="eng-state" id="engineState"></span>
-              <button class="ghost" id="testBtn" type="button">PC の中で試す</button>
+              <button class="ghost" id="testBtn" type="button">ローカル AI で試す</button>
             </div>
             <div class="row eng-msgs">
               <span class="desc save-msg" id="testMsg"></span>
             </div>
             <div class="desc" id="engineNote" hidden></div>
-            <div class="field" id="engineFetch" data-row="PC の中の文字起こしを取り込む" hidden>
+            <div class="field" id="engineFetch" data-row="ローカル AI を取り込む" hidden>
               <div class="desc" id="engineFetchSummary"></div>
               <progress id="engineFetchBar" max="1000" value="0" hidden></progress>
               <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-                <button class="ghost" id="engineFetchBtn" type="button">PC の中の文字起こしを取り込む</button>
+                <button class="ghost" id="engineFetchBtn" type="button">ローカル AI を取り込む</button>
                 <button class="ghost" id="engineFetchPause" type="button" hidden>一時停止</button>
                 <button class="ghost" id="engineFetchDecline" type="button" hidden>取り込まない</button>
                 <button class="ghost" id="engineFetchSwitch" type="button" hidden>アプリの取り込みに切り替える</button>
@@ -2148,7 +2148,7 @@
                   <div class="setpop-body">
                     <ul>
                       <li>スレッド数は文字起こしに使う CPU の数です（初期値は 4。CPU の数が 4 以下の PC では 2。増やすと速くなりますが、他の作業が重くなります）。</li>
-                      <li>ポートはこの PC の中だけで使う通信の番号です。他のソフトと番号がぶつかって PC の中の文字起こしが起動できないときだけ変えてください。</li>
+                      <li>ポートはこの PC の中だけで使う通信の番号です。他のソフトと番号がぶつかってローカル AI が起動できないときだけ変えてください。</li>
                     </ul>
                   </div>
                   <div class="setpop-foot"><button type="button" class="setpop-help" data-help="settings/offline">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
@@ -2175,7 +2175,7 @@
                 <label for="segmentSec">議事録の文字起こし間隔（秒）</label>
                 <input type="text" id="segmentSec" />
                 <div class="desc">短いほど早く画面に出ますが、文の切れ目が増えます（既定30秒。最初の1回は20秒）。</div>
-                <div class="desc ng lockNote" hidden>記録中は PC の中の文字起こしの設定を変更できません</div>
+                <div class="desc ng lockNote" hidden>記録中はローカル AI の項目を変更できません</div>
               </div>
               <div class="field">
                 <label for="engineIdleMin">使わないエンジンを止めるまで（分）</label>
@@ -2201,7 +2201,7 @@
             <div class="setpop" id="setPopUpdate" hidden>
               <span class="setpop-arrow" aria-hidden="true"></span>
               <div class="setpop-body">
-                <p class="setpop-head">更新はアプリ本体（数百KB）のみを取得します。</p>
+                <p class="setpop-head">更新はアプリ本体（約 1.5MB）のみを取得します。</p>
                 <ul>
                   <li>エンジンやモデル、保存済みの議事録はそのままです。</li>
                   <li>更新前のバージョンは <code>src.backup-*</code> として1世代だけ残ります。</li>
@@ -18830,8 +18830,8 @@
     note.hidden = !on;
     // 0.9.0 U-3（OF4・D21）: PC の中の文字起こしが使えない（needsSetup）なら、音声だけを残していることと準備で文字起こしすることを書く
     // 0.10.0 LS-5（D59・D62・決めたこと 112）: 守秘の約束（外へ送らない）にしない。要約はつながっているときに Claude Code で作る
-    note.textContent = !on ? '' : st.needsSetup ? 'オフラインモードです。音声だけを PC に残しています。ローカル AI の準備が済むと文字起こしします（要約はつながっているときに Claude Code で作ります）'
-      : 'オフラインモードです。文字起こしを PC の中で行います（要約はつながっているときに Claude Code で作ります）';
+    note.textContent = !on ? '' : st.needsSetup ? 'オフラインモードです。音声だけを PC に残しています。ローカル AI の準備が済むと文字起こしします（要約はつながっているときに作ります）'
+      : 'オフラインモードです。文字起こしを PC の中で行います（要約はつながっているときに作ります）';
   }
   // 記録の行の文。括弧の中は「相手の声も」（相手の声も録っている）・「録音していません」（一時停止）と「オフライン」（D55）を「・」でつなぐ。区間の待ちは後ろの括弧のまま
   function liveTitleText(st) {
@@ -19305,7 +19305,7 @@
   let lastTestError = '';   // 最後にカードの［起動テスト］が失敗したときの理由。通れば ''
   function setEngineState(ok, why) {
     const el = $('engineState');
-    el.textContent = ok ? 'PC の中の文字起こし：使えます' : `PC の中の文字起こし：使えません（${why}）`;
+    el.textContent = ok ? 'ローカル AI：使えます' : `ローカル AI：使えません（${why}）`;
     el.className = ok ? 'eng-state ok' : 'eng-state ng';
     // 直す欄を見せる。取り込める PC でまだ取り込んでいなければ、直す欄は取り込みの欄（詳細設定は開かない）。
     // 起動のときに取り込んだ組を確かめている間（数秒）も開かない。確かめ終えた知らせで聞き直す
@@ -19322,7 +19322,7 @@
     $('testBtn').hidden = !engineChosen;
     if (!engineChosen) {
       // 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 7・EA-R6）: 自動の取り込みの途中も「選んでいない」ので、取り込み中にも断った後にも合う字
-      $('engineState').textContent = 'PC の中の文字起こし：まだ準備できていません';
+      $('engineState').textContent = 'ローカル AI：まだ準備できていません';
       $('engineState').className = 'eng-state';
     } else {
       // lastTestError は答えの後で読む。保存のときに聞いた分の答えが起動テストの後に届いても、
@@ -19403,13 +19403,13 @@
       copyIt = Boolean(s.askIt);
       dir = Boolean(s.error && FETCH_RF3.includes(s.error.code));
     } else if (manual.length === FETCH_GROUP_IDS.length) {
-      lines.push(['手で設定した PC の中の文字起こしを使っています（詳細設定のパス）。']);
+      lines.push(['手で設定したローカル AI を使っています（詳細設定のパス）。']);
       sw = true;
     } else if (state === 'update') {
-      lines.push([`${handPrefix}新しい版の PC の中の文字起こし（約 ${fetchSize(s.updateBytes)}）があります。今のものはそのまま使えます。`]);
+      lines.push([`${handPrefix}新しい版のローカル AI（約 ${fetchSize(s.updateBytes)}）があります。今のものはそのまま使えます。`]);
       btn = '新しい版を取り込む'; sw = manual.length > 0;
     } else if (state === 'ready') {
-      lines.push([`${handPrefix}${manual.length ? `${FETCH_GROUPS[fetching[0]].name}は取り込み済みです` : 'PC の中の文字起こしは取り込み済みです'}（${versions(fetching)}）。`]);
+      lines.push([`${handPrefix}${manual.length ? `${FETCH_GROUPS[fetching[0]].name}は取り込み済みです` : 'ローカル AI は取り込み済みです'}（${versions(fetching)}）。`]);
       dir = true; sw = manual.length > 0;
     } else if (state === 'missing' && s.consent === false && !manual.length && !s.whisperReady) {
       // 0.9.0 U-3（OF7・D21・決めたこと 10）: まだ取り込んでいず、押したことも無い（consent が偽）・手の組も無い: 任意の選択として、
@@ -19422,11 +19422,11 @@
       btn = `ローカル AI を使う（約 ${fetchGB(need)} を取り込む）`;   // 0.10.0 LS-5: 要約の組を外して約 0.6GB になった。数は今の計算
       offer = true;
     } else {   // missing・partial
-      const what = manual.length ? `${handPrefix}${FETCH_GROUPS[fetching[0]].name}を` : 'PC の中の文字起こしを';
+      const what = manual.length ? `${handPrefix}${FETCH_GROUPS[fetching[0]].name}を` : 'ローカル AI を';
       const free = s.freeBytes !== null && s.freeBytes !== undefined && Number.isFinite(Number(s.freeBytes)) ? `・空き 約 ${fetchGB(s.freeBytes)}` : '';
       lines.push([`${what}、この PC に取り込みます（${done > 0 ? '残り' : '合計'} 約 ${fetchGB(need)}・10Mbps の回線で約 ${fetchMinutes(need)} 分${free}）。音声は外に送りません。`]);
       lines.push(['議事録の記録中は、Web 会議（Teams など）の回線を守るため取り込みを止めます。', true]);
-      btn = state === 'partial' ? '続きから取り込む' : 'PC の中の文字起こしを取り込む';
+      btn = state === 'partial' ? '続きから取り込む' : 'ローカル AI を取り込む';
       sw = manual.length > 0;
     }
     // 0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 3）: ［取り込まない］は、取り込み済みでない間いつでも出す
@@ -19448,12 +19448,12 @@
     const b = $('engineFetchBtn');
     b.hidden = !btn;
     if (btn) b.textContent = btn;
-    box.dataset.row = offer ? 'ローカル AI を使う' : 'PC の中の文字起こしを取り込む';   // 検索の行の名前は、出ているボタンの文の頭（0.9.0 U-2・U-3）
+    box.dataset.row = offer ? 'ローカル AI を使う' : 'ローカル AI を取り込む';   // 検索の行の名前は、出ているボタンの文の頭（0.9.0 U-2・U-3）
     $('engineFetchPause').hidden = !pause;
     $('engineFetchDecline').hidden = !decline;
     const swb = $('engineFetchSwitch');
     swb.hidden = !sw;
-    swb.textContent = imported ? '取り込んだ PC の中の文字起こしに切り替える' : 'アプリの取り込みに切り替える';
+    swb.textContent = imported ? '取り込んだローカル AI に切り替える' : 'アプリの取り込みに切り替える';
     $('engineDirBtn').hidden = !dir;
     $('engineFetchCopy').hidden = !copyIt;
     const m = $('engineFetchMsg');

@@ -414,14 +414,14 @@ const RETRY = '［要約を生成］を押してください。';
 const MESSAGES = {
   'auth-expired': 'Claude Code のログインが切れています。設定の［Claude Code にログイン］を押してください。',
   // 入れる・ログインは設定のボタンへ案内する（第1b回の続き Lane F-c・F-d。利用者にターミナルを打たせない。入れる命令は見せる）
-  'not-found': `Claude Code が見つからないため、要約を作れませんでした。設定の「オンライン」の［Claude Code を入れる］で入れ（PowerShell の窓で \`${INSTALL_CMD}\` を実行します）、［Claude Code にログイン］でログインしてから、${RETRY}`,
-  'cmd-only': `Claude Code が \`claude.cmd\` の形（npm 版など）でしか見つからないため、NaTsu から呼べません。設定の「オンライン」の［Claude Code を入れる］で入れ直すか（PowerShell の窓で \`${INSTALL_CMD}\` を実行します）、設定の「Claude Code の場所」に \`claude.exe\` を指定してから、${RETRY}`,
-  'not-logged-in': `Claude Code にログインしていないか、ログインが切れています。設定の「オンライン」の［Claude Code にログイン］でログインしてから、${RETRY}`,
+  'not-found': `Claude Code が見つからないため、要約を作れませんでした。［設定］→［要約］の［Claude Code を入れる］で入れ（PowerShell の窓で \`${INSTALL_CMD}\` を実行します）、［Claude Code にログイン］でログインしてから、${RETRY}`,
+  'cmd-only': `Claude Code が \`claude.cmd\` の形（npm 版など）でしか見つからないため、NaTsu から呼べません。［設定］→［要約］の［Claude Code を入れる］で入れ直すか（PowerShell の窓で \`${INSTALL_CMD}\` を実行します）、同じ所の「Claude Code の場所」に \`claude.exe\` を指定してから、${RETRY}`,
+  'not-logged-in': `Claude Code にログインしていないか、ログインが切れています。［設定］→［要約］の［Claude Code にログイン］でログインしてから、${RETRY}`,
   'api-billing': `Claude Code が API キー（従量課金）で動く設定になっているため、要約を作りませんでした（NaTsu は各自の Claude のプランだけを使います）。ターミナルで \`claude auth status\` を実行して確かめ、\`claude auth login\` で claude.ai のアカウントにログインしてから、${RETRY}`,
   overloaded: `Claude が混み合っているため、要約を作れませんでした。少し待ってから${RETRY}`,
   account: 'Claude のアカウントか組織の設定で Claude Code が使えません。Claude の管理者に確かめてください。',
   timeout: 'Claude Code が 15 分たっても要約を返さなかったため、止めました。［要約を生成］でもう一度試せます。',
-  'too-large': '文字起こしが長すぎるため、Claude Code に渡せませんでした（9MB まで）。',
+  'too-large': '文字起こしが長すぎるため、Claude Code に渡せませんでした（9MB まで。文字起こしは保存してあります）。長い会議は途中で区切って録ってください。',
   'old-version': `Claude Code が古いため、NaTsu から呼べませんでした。ターミナルで \`claude update\` を実行してから、${RETRY}`,
   'too-long': '文字起こしが長すぎるため、Claude Code で一度に要約できませんでした（文字起こしは保存してあります）。長い会議は途中で区切って録ってください。',
   other: 'Claude Code で要約を作れませんでした。［要約を生成］でもう一度試せます。続くときは、理由の記録を見てください。理由の記録: %APPDATA%\\natsu\\engine.log',

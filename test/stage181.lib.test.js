@@ -225,7 +225,8 @@ test('PF-5 ヘルプ: trouble/slow-pc は「3 回まで試して」が時間内�
   assert.ok(!what.includes('判断は使っている文字起こしのモデルごとに 14 日覚え'), '前の覚えの形が残っている');
   const after = sec('after');
   assert.ok(after.includes('録音を始めたときに文字起こししていた区間は、録音が終わってからもう一度文字起こしします。'), after);
-  assert.ok(/^updated: 2026-11-2[5-9]$/m.test(t), 'updated を直していない');
+  // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: 「PC の中の文字起こし」を「ローカル AI の文字起こし」に直したので、後の版の日も許す
+  assert.ok(/^updated: 2026-(?:11-2[5-9]|12-\d\d)$/m.test(t), 'updated を直していない');
   // 画面に無い言葉の［…］を足さない（設定の場所は「…」で書く）
   assert.ok(!/［詳細設定］|［スレッド数］|［ローカル AI］/.test(t), '［…］に画面のボタンでない言葉');
 });
@@ -257,7 +258,7 @@ test('PF-6 字: ヘルプ（record/status-line・summary/how-summaries）と REA
   assert.ok(status.includes(ex) && status.includes(old), 'record/status-line.md');
   assert.ok(how.includes('「✨ 要約: Claude Code」のように出ます') && how.includes(old), 'summary/how-summaries.md');
   assert.ok(readme.includes(ex) && readme.includes(old), 'README.md');
-  for (const [f, t] of [['record/status-line.md', status], ['summary/how-summaries.md', how]]) assert.ok(/^updated: 2026-11-2[6-9]$/m.test(t), `${f}: updated を直していない`);
+  for (const [f, t] of [['record/status-line.md', status], ['summary/how-summaries.md', how]]) assert.ok(/^updated: 2026-(?:11-2[6-9]|12-\d\d)$/m.test(t), `${f}: updated を直していない`);   // 0.22.0 Task G（決めたこと 4）で意図して変えた: how-summaries に ChatGPT（Codex）を足したので、後の版の日も許す
   for (const [f, t] of [['record/status-line.md', status], ['summary/how-summaries.md', how], ['README.md', readme]]) {
     assert.ok(!/文字起こし: PC|・PC \d|要約: PC/.test(t), `${f} に前の名前が残っている`);
   }

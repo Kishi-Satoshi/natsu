@@ -265,7 +265,7 @@ async function check(currentVersion, userDataPath, opts = {}) {
       signal: AbortSignal.timeout(15000),
     });
     if (res.status === 404) return { ok: false, error: 'リリースが見つかりません（まだ公開されていない可能性があります）' };
-    if (!res.ok) return { ok: false, error: `更新情報を取得できません (${res.status})` };
+    if (!res.ok) return { ok: false, error: `更新情報を取得できません（${res.status}）。少し待ってから［更新を確認］を押してください。続くときは、会社の通信の検査で api.github.com が止められていないかを情報システムに確かめてください` };
     const data = await res.json();
     const tag = String(data.tag_name || '');
     if (!tag) return { ok: false, error: 'リリースにバージョン情報がありません' };
@@ -321,7 +321,7 @@ async function check(currentVersion, userDataPath, opts = {}) {
       ok: false,
       offline,
       error: offline
-        ? 'ネットワークに接続できません（データ保存先の update.log に詳細が残ります）'
+        ? 'ネットワークに接続できません（理由は %APPDATA%\\natsu\\update.log に残ります）'
         : e.message,
     };
   }

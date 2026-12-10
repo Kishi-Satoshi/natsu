@@ -146,6 +146,7 @@ test('OL6: ページのプロパティの行に経路が出る（古いページ
   assert.deepStrictEqual(rows.filter((r) => /文字起こし|要約/.test(r[0])), [['☁ 文字起こし', 'クラウド（Groq（無料枠））2'], ['✨ 要約', 'Claude Code']]);
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('RF28: 会議中の［この会議は PC の中だけ］を押すと main に伝わり、押した後は戻すボタンが無い', async () => {
   const calls = [];
   const l = await load(APP, { returns: { meetingStatus: () => ({ active: true, segments: [], localOnly: false, cloud: true }), meetingSetLocalOnly: (on) => { calls.push(on); return { ok: true, localOnly: true }; } } });
@@ -157,7 +158,7 @@ test('RF28: 会議中の［この会議は PC の中だけ］を押すと main �
   assert.deepStrictEqual(calls, [true]);
   assert.strictEqual(l.byId.get('meetingLocalOnly').hidden, true);
   // 0.10.0 LS-5（D59・D62）で意図して変えた: 守秘の約束にしない
-  assert.match(l.byId.get('meetingLocalOnlyNote').textContent, /オフラインモードです。文字起こしを PC の中で行います（要約はつながっているときに Claude Code で作ります）/);
+  assert.match(l.byId.get('meetingLocalOnlyNote').textContent, /オフラインモードです。文字起こしを PC の中で行います（要約はつながっているときに作ります）/);
   // 0.9.3 持ち主の答え D55 で足した: ボタンのあった所に押せない札「オフラインモード中」、記録の行の括弧に「オフライン」（戻すボタンは今どおり無い）
   assert.strictEqual(l.byId.get('meetingLocalOnlyState').hidden, false, '押した後に札「オフラインモード中」が無い');
   assert.strictEqual(l.byId.get('meetingLocalOnlyStateText').textContent, 'オフラインモード中');

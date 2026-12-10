@@ -148,6 +148,7 @@ test('make-release.ps1 は開発者が開いた窓で使うので、待たない
   assert.ok(!/NoPause|Read-Host|trap\s*\{/.test(s));
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('setup-local-engine.ps1: 既定のモデルと「指定できる値」の名前に、どれも取得の分岐がある。設定の勧めのコマンドの -Model も通る', () => {
   const ps = read('setup-local-engine.ps1');
   const d = /^\s*\[string\]\$Model = "([^"]+)",?$/m.exec(ps);
@@ -173,12 +174,13 @@ function section(md, heading) {
   return j < 0 ? rest : rest.slice(0, j);
 }
 
-// 第1d回 A-13（D19）で意図して変えた: 設定のカード「エンジン」は「オフライン」、ボタンは［PC の中の文字起こしを取り込む］（前の［エンジンを取り込む］）。案内も画面の名前に合わせる
+// 第1d回 A-13（D19）で意図して変えた: 設定のカード「エンジン」は「オフライン」、ボタンは［ローカル AI を取り込む］（前の［エンジンを取り込む］）。案内も画面の名前に合わせる
 // 0.9.3 M-0（D54）で意図して変えた: 項目「オフライン」は「ローカル AI」
 // 0.10.0 LS-5（D59）で意図して変えた: 取り込みは文字起こしの組だけ（約 0.6GB）。要約のスクリプトは消した
-test('INSTALL: 手順は［設定］→［ローカル AI］の［PC の中の文字起こしを取り込む］（約 0.6GB）。置き場所は %LOCALAPPDATA%\\natsu\\engine。スクリプトは詳しい人向けの節に残す', () => {
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
+test('INSTALL: 手順は［設定］→［ローカル AI］の［ローカル AI を取り込む］（約 0.6GB）。置き場所は %LOCALAPPDATA%\\natsu\\engine。スクリプトは詳しい人向けの節に残す', () => {
   const s = read('INSTALL.md');
-  assert.ok(s.includes('［設定］→［ローカル AI］の［PC の中の文字起こしを取り込む］') && s.includes('%LOCALAPPDATA%\\natsu\\engine') && s.includes('約 0.6GB'));
+  assert.ok(s.includes('［設定］→［ローカル AI］の［ローカル AI を取り込む］') && s.includes('%LOCALAPPDATA%\\natsu\\engine') && s.includes('約 0.6GB'));
   assert.ok(!s.includes('［エンジンを取り込む］') && !s.includes('［設定］→［エンジン］'), '前の名前（［エンジンを取り込む］・［設定］→［エンジン］）が残っている');
   const adv = section(s, '## 手で入れる（詳しい人向け）');
   assert.ok(adv && adv.includes('setup-local-engine.ps1') && !adv.includes('setup-summarizer.ps1'));

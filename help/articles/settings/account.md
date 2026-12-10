@@ -1,7 +1,7 @@
 ---
 title: アカウントとログアウト
 description: ［設定］の「アカウント」で、ログインしているメールアドレスと期限を見る。ログアウトと、出る文ごとの対処
-updated: 2026-11-07
+updated: 2026-12-10
 sources: README.md, src/renderer/app.html, src/main.js, src/mainlib.js
 related: start/login, record/pc-only, settings/offline
 ---
@@ -17,7 +17,7 @@ related: start/login, record/pc-only, settings/offline
 ## ログアウトする {#logout}
 
 1. 「アカウント」の ［ログアウト］ を押します。
-2. 「ログアウトしました。これからは PC の中で文字起こしします。」と出れば済みです。
+2. 「ログアウトしました。これからは、PC の中（ローカル AI）で文字起こしします（…）。」と出れば済みです。
 
 ローカル AI の準備をしていない PC では、ログアウトした後の会議は、音声を PC に残し、もう一度ログインすると文字起こしします。
 

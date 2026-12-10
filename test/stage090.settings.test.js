@@ -375,6 +375,7 @@ const runMain = (args) => new Promise((resolve, reject) => {
     });
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('SP2・RF9（場面 esc-focus）・0.15.1 ND-2: 会議の録音中に本体の窓へフォーカスが来ても離れても、Escape を全体のホットキーにしない（録音の始めにも終わりにも付いていない）', { timeout: sceneTimeout(20000) }, async () => {
   const steps = [['sleep', 200], ['start'], ['snap', 'start'], ['focus-main'], ['snap', 'focus'], ['blur-main'], ['snap', 'blur'], ['stop'], ['snap', 'end']];
   const o = await runMain(['text', `--mic-feed=${JSON.stringify(steps)}`, '--main-unfocused']);
@@ -408,7 +409,8 @@ const CARDS = [
   // 0.11.0 V-3（QM6）で意図して足した: Claude との連携（MCP）の次にカード「打ち合わせの質」（行は1つ）
   ['summary', '打ち合わせの質', ['打ち合わせの質の点数']],
   // 0.9.3 M-0（D54）で意図して変えた: カードの名前は「ローカル AI」
-  ['offline', 'ローカル AI', ['PC の中の文字起こし', 'PC の中の文字起こしを取り込む', '詳細設定']],
+  // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」の行の名前「PC の中の文字起こし」を「ローカル AI」に
+  ['offline', 'ローカル AI', ['ローカル AI', 'ローカル AI を取り込む', '詳細設定']],
   ['update', 'アップデート', ['更新を確認']],
 ];
 // 行の名前 → その行にある入力の id（今の id のまま動かしたことを見る）
@@ -421,8 +423,8 @@ const ROW_IDS = {
   話し声が無いときに自動で止める: ['autoStopQuiet'], 知らせるまでの時間: ['autoStopMin'],
   フィラー除去: ['removeFillers'],   // 0.15.1 ND-3 で自動貼り付けの行を外した
   ユーザー辞書: ['dictionary', 'dictWarn'], 業務でよく使う言葉のヒントも渡す: ['useBuiltinTerms'],
-  'Claude Code': ['claudeState', 'claudeTest', 'claudeLogin', 'claudeInstall', 'claudeHelp'], 'Claude Code の場所': ['claudeExe'], 'Claude デスクトップから読む': ['mcpDesktopState', 'mcpRegister', 'mcpUnregister'], 'PC の中の文字起こし': ['engineState', 'testBtn'],
-  'PC の中の文字起こしを取り込む': ['engineFetchBtn', 'engineFetchSummary'], 詳細設定: ['localServerExe', 'localThreads', 'engineIdleMin'],   // 0.10.0 LS-3 で要約の文脈長（sumCtx）の欄を外した
+  'Claude Code': ['claudeState', 'claudeTest', 'claudeLogin', 'claudeInstall', 'claudeHelp'], 'Claude Code の場所': ['claudeExe'], 'Claude デスクトップから読む': ['mcpDesktopState', 'mcpRegister', 'mcpUnregister'], 'ローカル AI': ['engineState', 'testBtn'],   // 0.22.0 Task G（決めたこと 6）で意図して変えた: 行の名前は「ローカル AI」
+  'ローカル AI を取り込む': ['engineFetchBtn', 'engineFetchSummary'], 詳細設定: ['localServerExe', 'localThreads', 'engineIdleMin'],   // 0.10.0 LS-3 で要約の文脈長（sumCtx）の欄を外した
   更新を確認: ['verNow', 'chkUpdBtn', 'applyUpdBtn', 'updMsg'],
   打ち合わせの質の点数: ['qualityScore'],   // 0.11.0 V-3 で意図して足した
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: 要約に使う AI と ChatGPT（Codex）の2行
@@ -481,7 +483,8 @@ test('SP4: カードの data-sec と見出しの並びが「設定の項目と�
 //（説明の数は 20 のまま。前の値は 9e021856…。点検の直しの間の値は 8ffb2b70…）
 // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: カード「要約（Claude Code）」に「要約に使う AI」・
 // 「要約（ChatGPT（Codex））」・「ChatGPT（Codex）の場所」の label を3つ（34 → 37。前の値は 0e4752f8…）と、説明を2つ（要約に使う AI と Codex の行。20 → 22。前の値は d0dc5bcb…）足した
-const TEXTS_080 = { labels: [37, '82f26b23e40c58da368e483fb3cf51c12ab721dcc8cd91f23e86cad60b090a89'], descs: [22, '3bf29d78019f0765bd6fa34918aee3d31c5f10d5e82fc20f1e585dd00f2f4f9a'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」の頭の1行を「文字起こしを PC の中でする AI です。…」に（説明の数は 22 のまま。前の値は 3bf29d78…）
+const TEXTS_080 = { labels: [37, '82f26b23e40c58da368e483fb3cf51c12ab721dcc8cd91f23e86cad60b090a89'], descs: [22, 'd2433b32457d55f4959904c5c119af81130f0ba934505fd54231d90317c8ea12'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
 test('SP4: 動かした入力の id が全部あり、その行の中にある。文が 0.8.0 と同じ（label の文・.check の文・説明の文）', T, () => {
   const sec = doc.querySelector('#tabSettings');
   for (const [name, ids] of Object.entries(ROW_IDS)) {

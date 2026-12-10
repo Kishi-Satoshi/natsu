@@ -2,14 +2,14 @@
 # make-release.ps1 — 配布用の更新パッケージを作る
 #
 # アプリ本体（src と package.json）だけを固めた軽量zipを生成します。
-# 数百KBなので、大容量ダウンロードが切断される回線でも確実に届きます。
+# 約 1.5MB なので、大容量ダウンロードが切断される回線でも届きやすい大きさです。
 #
 # 使い方:
 #   powershell -ExecutionPolicy Bypass -File .\make-release.ps1 -Version 0.7.0
 #
 # 生成物: release\natsu-src-<Version>.zip
-# これを GitHub の Releases 画面にドラッグして公開すれば、
-# 各PCのNaTsuが「更新を確認」で検出します。
+# 配る物は .github/workflows/release.yml が作って配る側へ出します（README の「リリースの手順」）。
+# このzipは中身を手元で確かめるためのもので、手で Releases に載せません。
 # =====================================================================
 param(
     [Parameter(Mandatory=$true)][string]$Version

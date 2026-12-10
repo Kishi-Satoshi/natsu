@@ -85,7 +85,8 @@ const fmt = (e) => `${e.constructor.name}: ${e.message}`;
 // テストのファイルにメールアドレスの形の文字を書かない（公開前の確認）
 const mail = (local) => local + String.fromCharCode(64) + 'example.com';
 const M = mail('kaigi');
-const R1 = '会社のメールアドレスでログインすると、インターネットにつながっているときに、会議と音声入力の音声を文字起こしの中継に送り、OpenAI で文字起こしします。ログインしていないときと、つながっていないときは、PC の中で文字起こしします。';
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の総点検の A5-1）で意図して変えた: ローカル AI が無い PC は PC の中で文字起こしせず音声を残すので、その場合を書き添えた
+const R1 = '会社のメールアドレスでログインすると、インターネットにつながっているときに、会議と音声入力の音声を文字起こしの中継に送り、OpenAI で文字起こしします。ログインしていないときと、つながっていないときは、PC の中（ローカル AI）で文字起こしします（ローカル AI が無い PC は音声を残し、ログインしてつながると文字起こしします）。';
 // 0.10.0 LS-5（D62）で意図して変えた: オフラインモードは守秘のボタンでない
 // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 「会議と音声入力の音声」は「会議の音声」
 const ONLINE = 'ログインしていて、インターネットにつながっているときは、会議の音声を文字起こしの中継に送り、OpenAI（gpt-4o-transcribe）で文字起こしします。中継も OpenAI も、音声と文字を保存しません。つながっていないときは、いつも PC の中で文字起こしします。ネットワークが不安定なときは、議事録の画面の［オフラインモード］で、その会議の文字起こしを PC の中で行います。';
@@ -434,6 +435,7 @@ test('D17: ［もう一度］は meetingRetry を1回だけ呼び、返事まで
 });
 
 // 第1d回 A-12 で意図して変えた: フォーカスの行き先は［ログイン］
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('D17: ［ログインし直す］は設定の『アカウント』を開いて［ログイン］にフォーカス。［エンジンを確かめる］は詳細設定の『文字起こし』を開く', { timeout: 5000 }, async () => {
   const l = await load(APP, { now: T0, returns: fakeMain().returns });
   l.fire('onMeetingUpdate', PROB('login', 'account', 'ログインが切れたため、この PC で文字起こしを続けていますが、精度が落ちます。［ログインし直す］を押して、もう一度ログインしてください。')); await l.drain();
@@ -446,7 +448,7 @@ test('D17: ［ログインし直す］は設定の『アカウント』を開い
   assert.ok(l.document.activeElement === l.byId.get('accountSignIn'), '［ログイン］にフォーカスが行かない');
   assert.strictEqual(l.called('meetingRetry').length, 0);
   const e = await load(APP, { now: T0 });
-  e.fire('onMeetingUpdate', PROB('engine-down', 'engine', 'PC の中の文字起こしエンジンが動いていません（音声は残してあります）。［エンジンを確かめる］を押してください。')); await e.drain();
+  e.fire('onMeetingUpdate', PROB('engine-down', 'engine', 'ローカル AI が動いていません（音声は残してあります）。［エンジンを確かめる］を押してください。')); await e.drain();
   assert.strictEqual(e.byId.get('engineAdv').open, undefined, '押す前に詳細設定が開いている');
   await click(e, 'liveSttBannerBtn');
   assert.ok(e.byId.get('tabSettings').classList.contains('active'), '設定が開かない');
@@ -490,6 +492,7 @@ test('D17: 帯は録音中のタブだけのもの。ほかのページのタブ
 });
 
 // ---------------------------------------------------------------- A-8（RL15・D17・F15）: 録音中のページが見えているかを main へ知らせる
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('D17: 録音中のタブを開くと meetingLiveShown(true)、ほかのタブ・ページへ移ると false、visibilitychange で隠れると false。onShowLive で録音中のタブが開く', { timeout: 5000 }, async () => {
   const PAGES = [{ id: 'pa1', title: titleAt('2026-10-16T01:00:00.000Z'), date: '10/16', durationSec: 1800, hasSummary: true }];
   const pageGet = (id) => ({ page: { id, title: titleAt('2026-10-16T01:00:00.000Z'), createdAt: '2026-10-16T01:00:00.000Z', durationSec: 1800, blocks: [], memo: '', meetingType: 'general' }, segments: [] });
@@ -548,9 +551,9 @@ test('D17: 録音中のタブを開くと meetingLiveShown(true)、ほかのタ�
 // 0.9.2 I-3（計画 docs/plans/2026-10-21-092.md）で意図して変えた: 頭の説明は1行。前の D21 の文（OFFLINE_D21）は頭の説明の ⓘ の吹き出し（#setPopOffline）にある
 // 0.10.0 LS-3（D59）で意図して変えた: 要約は PC の中で作らないので、頭の1行から「要約」を外した
 // 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 7）で意図して変えた: 「（任意）」を外し、最初の起動で自動で取り込むと書く
-const OFFLINE_LEAD = 'PC の中で文字起こしをするための準備です。まだなら起動時に自動で取り込みます。';
+const OFFLINE_LEAD = '文字起こしを PC の中でする AI です。まだなら起動時に自動で取り込みます。';
 const OFFLINE_D21 = 'インターネットにつながっていないときと、オフラインモードの会議でも、この PC の中で文字起こしと要約ができるようにする準備です（任意）。準備しなくても、インターネットにつながっていてログインしていれば、会議と音声入力はそのまま使えます。';
-const LOCK_OFFLINE = '記録中は PC の中の文字起こしの設定を変更できません';
+const LOCK_OFFLINE = '記録中はローカル AI の項目を変更できません';
 const { MANIFEST } = require('../src/engine-manifest');
 // 取り込みの欄の写し（engine-app.test.js の ST と同じ形。main の engine:fetch-status の答え）
 // 0.10.0 LS-3（D59）で意図して直した: 取り込む組は文字起こしだけ
@@ -571,7 +574,8 @@ const outsideSummaryText = (l) => {
   return t.slice(0, k);
 };
 
-test('D19: 設定のカードの見出しが『オフライン』で、すぐ下に決めた説明の文。状態は『PC の中の文字起こし：使えます』、ボタンは［PC の中で試す］。カードの中に『エンジン』の語が残らない（0.10.0 LS-3 で詳細設定の要約の欄を外した）', { timeout: 5000 }, async () => {
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
+test('D19: 設定のカードの見出しが『オフライン』で、すぐ下に決めた説明の文。状態は『ローカル AI：使えます』、ボタンは［ローカル AI で試す］。カードの中に『エンジン』の語が残らない（0.10.0 LS-3 で詳細設定の要約の欄を外した）', { timeout: 5000 }, async () => {
   let fetch = FETCH();
   const l = await load(APP, { returns: { engineStatus: () => ({ ok: true, whisper: '', sum: '' }), engineFetchStatus: () => fetch } });
   const card = offlineCard(l);
@@ -587,10 +591,10 @@ test('D19: 設定のカードの見出しが『オフライン』で、すぐ下
   for (const w of ['準備しなくても、インターネットにつながっていてログインしていれば、会議はそのまま使えます。', 'インターネットにつながっていないときと、オフラインモードの会議でも、この PC の中で文字起こしが']) {
     assert.ok(offPop.textContent.includes(w), `吹き出しに「${w}」が無い（前の文 ${OFFLINE_D21.length} 字の芯）`);
   }
-  assert.strictEqual(l.byId.get('engineState').textContent, 'PC の中の文字起こし：使えます');
-  assert.strictEqual(l.byId.get('testBtn').textContent, 'PC の中で試す');
-  assert.strictEqual(l.byId.get('engineFetchBtn').textContent, 'PC の中の文字起こしを取り込む');
-  assert.ok(l.byId.get('engineFetchSummary').textContent.startsWith('PC の中の文字起こしを、この PC に取り込みます（合計 約 0.6GB'), l.byId.get('engineFetchSummary').textContent);
+  assert.strictEqual(l.byId.get('engineState').textContent, 'ローカル AI：使えます');
+  assert.strictEqual(l.byId.get('testBtn').textContent, 'ローカル AI で試す');
+  assert.strictEqual(l.byId.get('engineFetchBtn').textContent, 'ローカル AI を取り込む');
+  assert.ok(l.byId.get('engineFetchSummary').textContent.startsWith('ローカル AI を、この PC に取り込みます（合計 約 0.6GB'), l.byId.get('engineFetchSummary').textContent);
   // 記録中の理由（カードの頭と詳細設定の中）。カードの外（動作の「認識言語」）は今のまま
   const notes = card.querySelectorAll('.lockNote');
   assert.strictEqual(notes.length, 2);
@@ -617,10 +621,10 @@ test('D19: 設定のカードの見出しが『オフライン』で、すぐ下
     seen[when] = l.byId.get('engineFetchSummary').textContent;
     if (when === '両方とも手の設定') seen.switch = l.byId.get('engineFetchSwitch').textContent;
   }
-  assert.strictEqual(seen['新しい版'], '新しい版の PC の中の文字起こし（約 40MB）があります。今のものはそのまま使えます。');
-  assert.strictEqual(seen['取り込み済み'], 'PC の中の文字起こしは取り込み済みです（whisper.cpp 1.9.5）。');
-  assert.strictEqual(seen['両方とも手の設定'], '手で設定した PC の中の文字起こしを使っています（詳細設定のパス）。');
-  assert.strictEqual(seen.switch, '取り込んだ PC の中の文字起こしに切り替える');
+  assert.strictEqual(seen['新しい版'], '新しい版のローカル AI（約 40MB）があります。今のものはそのまま使えます。');
+  assert.strictEqual(seen['取り込み済み'], 'ローカル AI は取り込み済みです（whisper.cpp 1.9.5）。');
+  assert.strictEqual(seen['両方とも手の設定'], '手で設定したローカル AI を使っています（詳細設定のパス）。');
+  assert.strictEqual(seen.switch, '取り込んだローカル AI に切り替える');
   // 記録中（理由が出る）も同じ
   l.fire('onMeetingUpdate', LIVE(undefined)); await l.drain();
   assert.ok(notes.every((n) => !n.hidden), '記録中の理由が出ない');
@@ -630,16 +634,17 @@ test('D19: 設定のカードの見出しが『オフライン』で、すぐ下
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 
-test('D19: 問題があれば『PC の中の文字起こし：使えません（{理由}）』（理由は main の文のまま）。［PC の中で試す］が失敗しても同じ形', { timeout: 5000 }, async () => {
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
+test('D19: 問題があれば『ローカル AI：使えません（{理由}）』（理由は main の文のまま）。［ローカル AI で試す］が失敗しても同じ形', { timeout: 5000 }, async () => {
   const WHY = '文字起こしエンジンの実行ファイルまたはモデルが見つかりません';
   let st = { ok: true, whisper: WHY, sum: '' };
   const l = await load(APP, { returns: { engineStatus: () => st, testApi: () => ({ ok: false, error: '起動に失敗しました' }) } });
-  assert.strictEqual(l.byId.get('engineState').textContent, `PC の中の文字起こし：使えません（${WHY}）`);
+  assert.strictEqual(l.byId.get('engineState').textContent, `ローカル AI：使えません（${WHY}）`);
   assert.strictEqual(l.byId.get('engineState').className, 'eng-state ng');
   st = { ok: true, whisper: '', sum: '' };
   await l.byId.get('testBtn').onclick();
   await l.drain();
-  assert.strictEqual(l.byId.get('engineState').textContent, 'PC の中の文字起こし：使えません（起動に失敗しました）');
+  assert.strictEqual(l.byId.get('engineState').textContent, 'ローカル AI：使えません（起動に失敗しました）');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 

@@ -354,10 +354,12 @@ test('Lane F-c: 窓を開いて閉じるまで待つ。隠した PowerShell を 
   assert.ok(K.OPEN_TIMEOUT_MS >= 10 * 60 * 1000, '窓を待つ時間が短すぎる（ログインや入れるのに数分かかる）');
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の総点検の A5-2）で意図して変えた: 0.9.0 で無くなった設定の「オンライン」でなく、今の［設定］→［要約］を指す
 test('Lane F-c・F-d: 要約の欄の文は、入れる・ログインを設定のボタンへ案内し、ターミナルを打たせない（入れる命令は見せる）', () => {
   const nf = K.claudeMessage({ code: 'not-found' });
-  assert.match(nf, /^Claude Code が見つからないため、要約を作れませんでした。設定の「オンライン」の［Claude Code を入れる］で入れ（PowerShell の窓で `irm https:\/\/claude\.ai\/install\.ps1 \| iex` を実行します）、［Claude Code にログイン］でログインしてから、［要約を生成］を押してください。$/);
+  assert.match(nf, /^Claude Code が見つからないため、要約を作れませんでした。［設定］→［要約］の［Claude Code を入れる］で入れ（PowerShell の窓で `irm https:\/\/claude\.ai\/install\.ps1 \| iex` を実行します）、［Claude Code にログイン］でログインしてから、［要約を生成］を押してください。$/);
   assert.match(K.claudeMessage({ code: 'cmd-only' }), /npm 版.*［Claude Code を入れる］.*`irm https:\/\/claude\.ai\/install\.ps1 \| iex`.*「Claude Code の場所」に `claude\.exe`/);
-  assert.strictEqual(K.claudeMessage({ code: 'not-logged-in' }), 'Claude Code にログインしていないか、ログインが切れています。設定の「オンライン」の［Claude Code にログイン］でログインしてから、［要約を生成］を押してください。');
+  assert.strictEqual(K.claudeMessage({ code: 'not-logged-in' }), 'Claude Code にログインしていないか、ログインが切れています。［設定］→［要約］の［Claude Code にログイン］でログインしてから、［要約を生成］を押してください。');
   for (const c of ['not-found', 'cmd-only', 'not-logged-in', 'auth-expired']) assert.ok(!/ターミナル/.test(K.claudeMessage({ code: c })), c);
+  for (const c of ['not-found', 'cmd-only', 'not-logged-in']) assert.ok(!/「オンライン」/.test(K.claudeMessage({ code: c })), `${c}: 無くなった設定の「オンライン」`);
 });

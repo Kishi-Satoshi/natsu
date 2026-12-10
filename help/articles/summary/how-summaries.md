@@ -1,18 +1,20 @@
 ---
 title: 要約の作られ方
-description: 要約はいつもご自分の Claude Code で作る。つながっていないときは要約待ちにして、つながったら自動で作る。作り直すときと、上限のとき
-updated: 2026-11-26
-sources: README.md, CHANGELOG.md, src/renderer/app.html, src/main.js, src/claude-cli.js
+description: 要約はご自分の Claude Code で作る（試しの機能として ChatGPT（Codex）も選べる）。つながっていないときは要約待ちにして、つながったら自動で作る。作り直すときと、上限のとき
+updated: 2026-12-10
+sources: README.md, CHANGELOG.md, src/renderer/app.html, src/main.js, src/claude-cli.js, src/codex-cli.js
 related: summary/summary-types, summary/edit-summary, summary/citations
 ---
 
 録音を止めると、文字起こしとメモから要約を作ります。
 どこで作ったかは、議事録の上の行に「✨ 要約: Claude Code」のように出ます（0.9.x で PC の中で作った要約は「🖥 要約: オフライン」と出ます）。
+ChatGPT（Codex）で作った要約は「✨ 要約: ChatGPT（Codex）」と出ます（0.22.0 から。下の「ChatGPT（Codex）で作る」）。
 
 ## どこで作るか {#where}
 
-- **いつも:** ご自分の Claude Code に、文字起こしの文・メモ・会議の種類から決まるメモの型の指示を渡して作ります。Claude Code はそれを Claude（Anthropic）へ送ります。要約は中継（音声を OpenAI へ取り次ぐ NaTsu のサーバー）を通りません。
-- **［オフラインモード］ を押した会議:** ほかの会議と同じく Claude Code で作ります（0.10.0 から。0.9.x までは PC の中で作っていました）。
+- **既定（Claude Code）:** ご自分の Claude Code に、文字起こしの文・メモ・会議の種類から決まるメモの型の指示を渡して作ります。Claude Code はそれを Claude（Anthropic）へ送ります。要約は中継（音声を OpenAI へ取り次ぐ NaTsu のサーバー）を通りません。
+- **ChatGPT（Codex）を選んだとき（0.22.0 から。試しの機能）:** ご自分の ChatGPT（Codex）に、同じ文字起こしの文・メモの字・指示を渡して作ります。Codex はそれを OpenAI へ送ります。メモの画像は渡しません。
+- **［オフラインモード］ を押した会議:** ほかの会議と同じく、選んだ AI（既定は Claude Code）で作ります（0.10.0 から。0.9.x までは PC の中で作っていました）。
 - PC の中では要約しません（0.10.0 から）。
 
 ## 要約の組み立て {#structure}
@@ -30,7 +32,7 @@ related: summary/summary-types, summary/edit-summary, summary/citations
 
 会議の終わりにインターネットにつながっていないときは、要約を作らずに、要約の欄に「要約待ち（つながったら作ります）」と出します。
 つながったら、NaTsu が自動で1回作ります（［要約を生成］ を押して先に作ることもできます）。
-Claude が混み合っていて断ったときは要約待ちのまま、次につながったときにもう一度試します。Claude Code が入っていない・ログインが切れたなど、ほかの理由で作れなかったときは、要約の欄に理由と直し方を出します。
+Claude（ChatGPT（Codex）を選んだときは ChatGPT）が混み合っていて断ったときは要約待ちのまま、つながっている間は 15 分ごとにもう一度試します（0.22.0 から。つながり直したときは、すぐ試します）。Claude Code（か ChatGPT（Codex））が入っていない・ログインが切れたなど、ほかの理由で作れなかったときは、要約の欄に理由と直し方を出します。
 
 録音中・要約を作っている間・要約待ちの間は、要約の欄を直せません（欄の上に理由が出ます）。書きたいことはメモに書いてください。要約ができると直せます。
 
@@ -45,9 +47,32 @@ Claude が混み合っていて断ったときは要約待ちのまま、次に�
 
 要約のモデルは、Claude の Sonnet の最新版に固定しています。選べません。新しい Sonnet が出ると、自動で切り替わります。
 要約は、ご自分の Claude のプランの上限を使います（下の「上限」）。
+ChatGPT（Codex）を選んだときは、NaTsu はモデルを選ばず、ご自分のプランの既定のモデルで作ります。
 
 ## 上限 {#limits}
 
 要約は、ご自分の Claude のプランの上限（5時間ごと・週ごと。Claude のチャットと同じ上限）を使います。
 上限に達すると、戻る時刻を要約の欄に出します。戻ってから ［要約を生成］ を押してください。
 Claude Code が 15 分たっても要約を返さないときは止めます。［要約を生成］ でもう一度試せます。
+ChatGPT（Codex）を選んだときは、ご自分の ChatGPT のプランの上限を使います（止めるまでの 15 分は同じです）。
+
+## ChatGPT（Codex）で作る（試しの機能） {#codex}
+
+0.22.0 から、［設定］→［要約］の「要約に使う AI」で、Claude Code（既定）の代わりに ChatGPT（Codex）を選べます。
+選んだ方だけを使います。うまくいかなくても、もう一方には回しません。
+
+> [!NOTE]
+> ChatGPT（Codex）の要約は試しの機能で、守り（PC を操作させない・従量課金にしない）がすべて効くかは、まだ確かめていません。
+
+**選ぶ前に:** 議事録の文を OpenAI へ送ってよいかを、会社の情報システムの担当に確かめてください（承認）。下の入れ方（インターネットから取った PowerShell の台本を会社の PC で動かす）も、同じく確かめてください。OpenAI の利用の決まり（規約）も、選ぶ前に確かめてください。
+
+1. 「要約に使う AI」で「ChatGPT（Codex）」を選びます。初めて選んだときに1回、知らせが出ます。
+2. ChatGPT（Codex）が見つからないときは ［ChatGPT（Codex）を入れる］ が出ます。押すと PowerShell の窓が開き、OpenAI の公式の入れ方 `irm https://chatgpt.com/codex/install.ps1 | iex` を実行します。終わったら窓を閉じてください。NaTsu が確かめ直します。
+3. ［ChatGPT（Codex）にログイン］ を押すと、ログインの窓が開きます。案内に従って ChatGPT のアカウントでログインし、終わったら窓を閉じます。
+4. ［ChatGPT（Codex）を確かめる］ を押します。「ChatGPT（Codex）：使えます（確かめました）」と出れば使えます（決まった短い要求を1つ送ります。文字起こしは送りません）。
+
+- npm で入れた Codex（`codex.cmd`）は、NaTsu から呼べません。［ChatGPT（Codex）を入れる］ で入れ直すか、「ChatGPT（Codex）の場所」に `codex.exe` を入れてください。
+- API キー（従量課金）でログインした Codex と分かったときは、要約を作りません（見分けられるかは、まだ確かめていません）。
+- 個人のプラン（Free・Plus・Pro）は、既定で会話が学習に使われます。ChatGPT の設定で止めてください。
+- ChatGPT（Codex）の要約は、メモの画像を読みません（メモの字は読みます）。
+- 「要約待ち」の議事録は、作るときに選んでいる方で作ります。

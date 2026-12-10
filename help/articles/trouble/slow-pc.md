@@ -1,7 +1,7 @@
 ---
 title: 文字起こしが遅い・「文字起こし待ち」が出る
-description: PC の中の文字起こしが録音に追いつかないとき。会議中は音声を残し、会議が終わってから PC で文字起こしする仕組みと、帯・区間の文の意味
-updated: 2026-11-26
+description: ローカル AI の文字起こしが録音に追いつかないとき。会議中は音声を残し、会議が終わってから PC で文字起こしする仕組みと、帯・区間の文の意味
+updated: 2026-12-10
 sources: src/main.js, src/mainlib.js, src/renderer/app.html
 related: trouble/transcription-stops, record/status-line, settings/offline
 ---
@@ -51,6 +51,6 @@ related: trouble/transcription-stops, record/status-line, settings/offline
 
 ## PC 全体が重いとき {#heavy}
 
-PC の中の文字起こしは、会議のアプリや画面の操作より後に回し（優先度を「通常より低い」にします）、使うスレッド（同時に計算する CPU の数）は既定で 4 までにしています。
+ローカル AI の文字起こしは、会議のアプリや画面の操作より後に回し（優先度を「通常より低い」にします）、使うスレッド（同時に計算する CPU の数）は既定で 4 までにしています。
 それでも会議中に PC 全体が重い・会議のアプリの声が途切れるときは、［設定］の「ローカル AI」の「詳細設定」にある「スレッド数」を下げてください（例: 4 → 2）。下げると PC は軽くなりますが、文字起こしは遅くなります。
 

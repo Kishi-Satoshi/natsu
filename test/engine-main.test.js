@@ -247,10 +247,11 @@ test('RF3: whenReady は 候補を読む → 今の起動の行（managed は空
   const i1 = v.indexOf('await engineInstall.verifyCandidates(managedCands)'); const i2 = v.indexOf('managed = { whisper: v.whisper };'); const i3 = v.indexOf('restartEnginesIfNeeded();');
   assert.ok(i1 > 0 && i1 < i2 && i2 < i3, '照らす → 入れる → 起動し直す の順でない');
 });
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の総点検の A5-3）で意図して変えた: 無くなった「設定タブ」と、出ていないことがあるボタンの名前でなく「［設定］→［ローカル AI］から取り込んで」を指す
 test('managedIssue: 確かめ中・壊れた・ランタイムで止める・まだ無い を返し、engineCheck の頭で見る', () => {
   const m = code(read('src/main.js'));
   const f = fnBody(m, 'function managedIssue(eng)', '\n}');
-  for (const k of ["'checking'", "'broken'", 'runtimeGate(engineRuntimeIssue(eng), { managed: true })', '［PC の中の文字起こしを取り込む］']) assert.ok(f.includes(k), k);
+  for (const k of ["'checking'", "'broken'", 'runtimeGate(engineRuntimeIssue(eng), { managed: true })', '［設定］→［ローカル AI］から取り込んで']) assert.ok(f.includes(k), k);
   assert.ok(fnBody(m, 'function engineCheck(eng)', '\n}').includes('if (!manualGroup(eng) && ENGINE_HOME.supported) { const m = managedIssue(eng); if (m) return m; }'));
 });
 test('engine:fetch-status は読むだけ（通信しない・フォルダを作らない）。preload の名前がそろう', () => {
@@ -261,6 +262,7 @@ test('engine:fetch-status は読むだけ（通信しない・フォルダを作
   assert.ok(f.includes('engineInstall.statusOf(') && f.includes('engineInstall.freeBytesOf('));
   assert.ok(read('src/preload.js').includes("  engineFetchStatus: () => ipcRenderer.invoke('engine:fetch-status'),"));
 });
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('RF4: 2 つの［起動テスト］は、engineCheck の前に覚えたランタイムの版を忘れて読み直す（担当が入れた後に起動し直さなくてよい。統合）', () => {
   const m = code(read('src/main.js'));
   for (const ch of ['app:test']) {   // 0.10.0 LS-3 で app:test-sum を外した
@@ -270,10 +272,13 @@ test('RF4: 2 つの［起動テスト］は、engineCheck の前に覚えたラ�
   }
   assert.ok(fnBody(m, 'function forgetRuntimeIssues()', '\n}').includes('runtimeIssueCache.clear();'));
 });
-// 第1d回 A-13（D19）で意図して変えた: 設定のボタンの名前が［エンジンを取り込む］から［PC の中の文字起こしを取り込む］になったので、指す名前も変えた（理由の文の言い方は変えない）
-test('未設定の文は、取り込める PC では［PC の中の文字起こしを取り込む］を指し、「未設定」の語は残す', () => {
+// 第1d回 A-13（D19）で意図して変えた: 設定のボタンの名前が［エンジンを取り込む］から［ローカル AI を取り込む］になったので、指す名前も変えた（理由の文の言い方は変えない）
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の総点検の A5-3・決めたこと 6）で意図して変えた: 無くなった「設定タブ」と、出ていないことがあるボタン（まだ押していない PC は［ローカル AI を使う（…）］）の
+// 名前でなく、カード（［設定］→［ローカル AI］）を指す。「設定タブ」の字は残さない
+test('未設定の文は、取り込める PC では［設定］→［ローカル AI］を指し、「未設定」の語は残す', () => {
   const w = fnBody(code(read('src/main.js')), 'function whisperProblem()', '\n}');
-  assert.ok(w.includes('［PC の中の文字起こしを取り込む］') && (w.match(/未設定/g) || []).length >= 2);
+  assert.ok(w.includes('［設定］→［ローカル AI］から取り込んでください') && (w.match(/未設定/g) || []).length >= 2);
+  assert.ok(!w.includes('設定タブ'), '「設定タブ」が残っている');
 });
 test('mainrun は main.js を読む前に LOCALAPPDATA を一時フォルダ（日本語と 𠮷 の名前）に向ける（Windows の CI で本当のプロファイルの natsu\\engine を見ない）', () => {
   const r = code(read('test/helpers/mainrun.js'));

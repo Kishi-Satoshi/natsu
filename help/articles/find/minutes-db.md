@@ -1,7 +1,7 @@
 ---
 title: 「議事録」データベース
 description: 録音した議事録が入る「議事録」データベース。0.17.0 の移し替え・表の列・ロック・前の版に戻したとき
-updated: 2026-11-15
+updated: 2026-12-10
 sources: src/db/commands.js, src/db/server.js, src/renderer/app.html, src/main.js
 related: find/database, find/tasks, record/start-stop
 ---
@@ -9,6 +9,8 @@ related: find/database, find/tasks, record/start-stop
 録音した議事録は、サイドバーのいちばん上の「議事録」データベースに入ります。
 
 0.17.0 に更新して初めて起動したときに、それまでの議事録をまとめて移しました（ページの中に置いた議事録はそのままです）。移す前に控えを取っています。
+
+「議事録」の表の行を開くと、議事録は新しいタブで開きます（0.22.0 から。[議事録は新しいタブで開く](find/page-tree.md#minutes-tab)）。
 
 「議事録」の表の列は、名前・日付・作成者・参加者・要約です。日付・作成者・要約は議事録から自動で入り、表では変えられません。要約の列には、AI の要約の最初の要点が出ます。
 

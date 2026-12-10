@@ -903,6 +903,7 @@ test('promptInfo の無い古い preload と組んでも、設定画面は生き
 const ENGINE_FIELDS = ['language', 'segmentSec', 'localServerExe', 'localModelPath', 'localThreads', 'localPort',
   'vadModelPath', 'useVad', 'suppressNst'];
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('記録中はエンジンの設定欄が触れなくなり理由が出る。記録が終わると戻る', async () => {
   const l = await load(APP);
   const lang = l.byId.get('language');
@@ -921,7 +922,7 @@ test('記録中はエンジンの設定欄が触れなくなり理由が出る�
   // 0.9.3 M-0（D54）で意図して変えた: カードの名前は「ローカル AI」
   const inOffline = (n) => n.closest('.card').querySelector('h2').textContent === 'ローカル AI';
   assert.ok(notes.filter(inOffline).length === 2 && notes.some((n) => !inOffline(n)), '前提: 理由の欄の置き場所が違う');
-  assert.ok(notes.every((n) => n.textContent.trim() === (inOffline(n) ? '記録中は PC の中の文字起こしの設定を変更できません' : '記録中はエンジンの設定を変更できません')), '文言が違う');
+  assert.ok(notes.every((n) => n.textContent.trim() === (inOffline(n) ? '記録中はローカル AI の項目を変更できません' : '記録中はエンジンの設定を変更できません')), '文言が違う');
   l.fire('onMeetingUpdate', { active: false });
   await l.drain();
   for (const id of ENGINE_FIELDS) assert.strictEqual(l.byId.get(id).disabled, false, `${id} が記録後も触れない`);

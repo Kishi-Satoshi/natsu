@@ -1,7 +1,7 @@
 ---
 title: 議事録を探す
 description: ［検索］か Ctrl+P で開く検索の窓で、議事録と白紙のページの題名・本文・メモ・文字起こしと、データベースの行を探す。中のページと行には場所が出る。済んでいないアクションの一覧も見られる
-updated: 2026-11-24
+updated: 2026-12-10
 sources: src/renderer/app.html, src/db/search.js, src/cite.js, CHANGELOG.md, README.md
 related: find/page-tree, find/delete-and-backups, summary/citations
 ---
@@ -12,7 +12,7 @@ related: find/page-tree, find/delete-and-backups, summary/citations
 
 - サイドバーの ［検索］ を押すか、NaTsu の窓で [[Ctrl+P]] を押します。
 - 打つと、すぐに結果が変わります。
-- [[↑]]・[[↓]] で選び、[[Enter]] で今のタブに開きます（検索の窓は閉じます）。[[Ctrl+Enter]] で新しいタブに開きます（後ろに開き、見ているページと検索の窓はそのままです）。結果を Ctrl を押しながらクリックしても、同じです。
+- [[↑]]・[[↓]] で選び、[[Enter]] で今のタブに開きます（検索の窓は閉じます。議事録は新しいタブに開きます: [議事録は新しいタブで開く](find/page-tree.md#minutes-tab)）。[[Ctrl+Enter]] で新しいタブに開きます（後ろに開き、見ているページと検索の窓はそのままです）。結果を Ctrl を押しながらクリックしても、同じです。
 - [[Esc]] か、窓の外を押すと閉じます。
 
 ## 探す範囲 {#scope}

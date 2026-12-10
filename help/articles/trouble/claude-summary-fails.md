@@ -1,12 +1,12 @@
 ---
 title: Claude Code の要約ができない
 description: 要約の欄に出る文ごとの対処。Claude Code が入っていない・ログイン切れ・上限・API キー・古い版・時間切れ
-updated: 2026-10-23
+updated: 2026-12-10
 sources: src/claude-cli.js, src/main.js, src/renderer/app.html, README.md
 related: start/claude-code, summary/how-summaries, trouble/banners
 ---
 
-要約は、いつもご自分の Claude Code で作ります（0.10.0 から。PC の中では要約しません）。
+要約は、ご自分の Claude Code で作ります（0.10.0 から。PC の中では要約しません。［設定］→［要約］で ChatGPT（Codex）を選んだときは、[ChatGPT（Codex）を選んでいるとき](#codex)）。
 作れないときは、要約の欄に理由と直し方を出します。文字起こしとメモは残っています。
 会議の終わりにつながっていないときは「要約待ち（つながったら作ります）」と出し、つながったら自動で作ります（[要約の作られ方](summary/how-summaries.md#wait)）。
 
@@ -26,6 +26,12 @@ related: start/claude-code, summary/how-summaries, trouble/banners
 | Claude が混み合っているため、要約を作れませんでした。 | 少し待ってから作り直します |
 | Claude Code が 15 分たっても要約を返さなかったため、止めました。 | もう一度作り直します |
 | Claude のアカウントか組織の設定で Claude Code が使えません。 | Claude の管理者に確かめます |
+| 文字起こしが長すぎるため、Claude Code に渡せませんでした（9MB まで。…）。 | 文字起こしは保存してあります。長い会議は、途中で区切って録ります |
+| Claude Code で要約を作れませんでした。 | ［要約を生成］ でもう一度試します。続くときは、理由の記録（`%APPDATA%\natsu\engine.log`）を Teams の NaTsu のチャンネルで担当に渡します |
+
+## ChatGPT（Codex）を選んでいるとき {#codex}
+
+要約に使う AI で ChatGPT（Codex）を選んでいるときは、同じ形の文が「ChatGPT（Codex）が…」で出ます。ボタンは ［ChatGPT（Codex）を入れる］・［ChatGPT（Codex）にログイン］・［ChatGPT（Codex）を確かめる］ です（[要約の作られ方](summary/how-summaries.md#codex)）。
 
 ## 確かめる {#check}
 

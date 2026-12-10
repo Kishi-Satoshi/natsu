@@ -379,6 +379,7 @@ test('あとの直し (c): 記録の符号は英大文字と _ の 2〜40 文字
 
 // あとの直し (c): 区間の番号（opts.seg）を渡すのは、議事録の区間・［もう一度］・復旧の3か所（0.15.1 ND-2 で音声入力を外した）
 // （［もう一度］と復旧の失敗の行は場面の照らしに出ないので、呼び出しの字面で見る）
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('あとの直し (c): transcribeAuto に区間の番号を渡すのは議事録の区間・［もう一度］・復旧の3か所', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8').replace(/^[ \t]*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   const body = (from) => {
@@ -536,7 +537,7 @@ sceneTest('RF3: 大きさと更新時刻が同じでも中身の違う DLL の�
 sceneTest('RF3: 壊れた組は、取り直されるか触られるまで、60 秒ごとの見回りで照らし直さず、同じ知らせを繰り返さない。同意が無ければ取らずに案内する（第0b回 Task 14）', async (need) => {
   await need('managedTamper');
   const r = results.managedTamper;
-  const broken = '文字起こしエンジンのファイルが消えたか変わっていました。ウイルス対策が消した可能性があります（Windows セキュリティ → ウイルスと脅威の防止 → 保護の履歴）。設定タブの［PC の中の文字起こしを取り込む］から取り込み直してください。';
+  const broken = '文字起こしエンジンのファイルが消えたか変わっていました。ウイルス対策が消した可能性があります（Windows セキュリティ → ウイルスと脅威の防止 → 保護の履歴）。［設定］→［ローカル AI］から取り込み直してください。';
   // 起動のときの照らしの途中に見回りが来ても、照らしの結果を待つ（二重に照らさない・知らせを 2 回出さない）。
   // 画面の読み込みが照らしより遅くても、知らせは読み終えてから送る（読み込み中に送ると消える）
   assert.strictEqual(r.ticksDuringCheck, 1, '照らしの途中の見回りを呼べていない');
@@ -602,7 +603,7 @@ sceneTest('何も取り込んでいない・ログインしていない PC: 記�
   await need('noEngineFetchable', 'noEngineUnsupported');
   const f = results.noEngineFetchable;
   assert.strictEqual(f.start.ok, true, JSON.stringify(f.start));
-  assert.strictEqual(f.engineStatus.whisper, '文字起こしエンジンはまだ取り込んでいません。設定タブの［PC の中の文字起こしを取り込む］を押してください');
+  assert.strictEqual(f.engineStatus.whisper, '文字起こしエンジンはまだ取り込んでいません。［設定］→［ローカル AI］から取り込んでください');
   assert.deepStrictEqual([f.engineFetchStatus.supported, f.engineFetchStatus.state], [true, 'missing']);
   const u = results.noEngineUnsupported;
   assert.strictEqual(u.start.ok, true, JSON.stringify(u.start));
@@ -616,12 +617,12 @@ sceneTest('何も取り込んでいない・ログインしていない PC: 記�
   }
 });
 
-sceneTest('［PC の中の文字起こしを取り込む］: net.request で取り込み、組がそろうたびに照らして切り替える。文字起こしが使えるようになったら知らせる。取り込み中は眠らせない（第0b回 Task 14。0.10.0 LS-3 で要約の組を外した）', async (need) => {
+sceneTest('［ローカル AI を取り込む］: net.request で取り込み、組がそろうたびに照らして切り替える。文字起こしが使えるようになったら知らせる。取り込み中は眠らせない（第0b回 Task 14。0.10.0 LS-3 で要約の組を外した）', async (need) => {
   await need('fetch');
   const r = results.fetch;
   const W = r.managedRoot;
   // 押す前: まだ取り込んでいない
-  assert.strictEqual(r.statusBefore.whisper, '文字起こしエンジンはまだ取り込んでいません。設定タブの［PC の中の文字起こしを取り込む］を押してください');
+  assert.strictEqual(r.statusBefore.whisper, '文字起こしエンジンはまだ取り込んでいません。［設定］→［ローカル AI］から取り込んでください');
   // 押すとすぐ返る（取り込みの終わりを待たない）。押したことが同意
   assert.deepStrictEqual([r.fetchStart.state, r.fetchStart.consent, r.fetchStart.userPaused], ['running', true, false]);
   // 取り込みの途中で記録を始めようとした: 「未設定」の語を残し、取り込み中であることを添える（速さはまだ分からない）
@@ -680,7 +681,7 @@ sceneTest('RF3: 起動のときの照らしで壊れていた組は、同意済�
   assert.deepStrictEqual(r.atReady, settled(r));
 });
 
-sceneTest('要約を手で設定していた PC（0.9.x の設定のキーが残る）で［PC の中の文字起こしを取り込む］: 文字起こしの組だけを取り、main が照らして切り替える前に進み具合で「使える」と言わない（第0b回 Task 14・15）', async (need) => {
+sceneTest('要約を手で設定していた PC（0.9.x の設定のキーが残る）で［ローカル AI を取り込む］: 文字起こしの組だけを取り、main が照らして切り替える前に進み具合で「使える」と言わない（第0b回 Task 14・15）', async (need) => {
   await need('fetchSum');
   const r = results.fetchSum;
   assert.deepStrictEqual([...new Set(r.hits)], ['whisper-engine', 'whisper-vad', 'whisper-model']);

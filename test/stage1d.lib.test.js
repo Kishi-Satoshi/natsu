@@ -27,7 +27,8 @@ test('RL10: ログインの答えの符号ごとの文は計画「作り替え�
   assert.strictEqual(M('cancel'), 'ログインの窓を閉じたため、ログインしていません。もう一度［ログイン］を押してください。');
   for (const c of ['login', 'no-cookie']) assert.strictEqual(M(c), 'ログインを確かめられませんでした。もう一度［ログイン］を押してください。', c);
   assert.strictEqual(M('denied'), 'このメールアドレスでは文字起こしの中継を使えません。管理者に知らせてください。');
-  assert.strictEqual(M('logout'), 'ログアウトしました。これからは PC の中で文字起こしします。');
+  // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の総点検の A5-1）で意図して変えた: ローカル AI が無い PC は PC の中で文字起こしせず音声を残すので、R12 の字を今の動きに
+  assert.strictEqual(M('logout'), 'ログアウトしました。これからは、PC の中（ローカル AI）で文字起こしします（ローカル AI が無い PC は音声を残し、ログインすると文字起こしします）。');
   for (const c of ['offline', 'net', 'timeout']) assert.strictEqual(M(c), '文字起こしの中継につながりませんでした。インターネットにつながっているかを確かめてください。', c);
   for (const c of ['cert', 'proxy']) assert.strictEqual(M(c), `文字起こしの中継につながりません（会社の通信の検査で止められている可能性があります）。続くときは情報システムに ${host} への通信の許可を頼んでください。`, c);
   assert.strictEqual(M('store'), 'この PC ではログインの情報をしまえません（暗号にする仕組みが使えません）。管理者に知らせてください。');

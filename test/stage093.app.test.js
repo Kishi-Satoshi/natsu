@@ -384,6 +384,7 @@ test('D55: 札の見た目は安全の色（--ok の文字と枠・地なし・�
   assert.deepStrictEqual(S.declsFor(rules, '.offpill[hidden]', { at: '' }).display, 'none');
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('D55: ［オフラインモード］を押すと、ボタンは消え、同じ所に札「オフラインモード中」・記録の行は「議事録を記録中（オフライン）」（相手の声もなら「（相手の声も・オフライン）」）。灰色の説明の行は今のまま', T, async () => {
   const l = await offOpen();
   assert.strictEqual(OFF_TITLE(l), '議事録を記録中');
@@ -394,7 +395,7 @@ test('D55: ［オフラインモード］を押すと、ボタンは消え、同
   assert.strictEqual(OFF_TITLE(l), '議事録を記録中（オフライン）');
   assert.strictEqual($(l, 'meetingLocalOnlyNote').hidden, false);
   // 0.10.0 LS-5（D59・D62）で意図して変えた: 守秘の約束にしない
-  assert.strictEqual($(l, 'meetingLocalOnlyNote').textContent, 'オフラインモードです。文字起こしを PC の中で行います（要約はつながっているときに Claude Code で作ります）');
+  assert.strictEqual($(l, 'meetingLocalOnlyNote').textContent, 'オフラインモードです。文字起こしを PC の中で行います（要約はつながっているときに作ります）');
   const s = await offOpen({ systemAudio: true });
   assert.strictEqual(OFF_TITLE(s), '議事録を記録中（相手の声も）');
   await click(s, 'meetingLocalOnly');
@@ -402,6 +403,7 @@ test('D55: ［オフラインモード］を押すと、ボタンは消え、同
   assert.deepStrictEqual([...l.errors, ...s.errors], []);
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('D55: はじめからオフラインモードの会議（パネルの「オフラインモードで始める」・ほかの道で localOnly）は、押さなくても札と「・オフライン」。一時停止・区間の待ち・作成中もそろい、準備の無い PC の説明の行も出る', T, async () => {
   const l = await offOpen({ localOnly: true, systemAudio: true });
   assert.ok(pillShown(l), 'はじめからオフラインモードなのに札が無い（st.localOnly を見ていない）');
@@ -418,7 +420,7 @@ test('D55: はじめからオフラインモードの会議（パネルの「オ
   const n = await offOpen({ localOnly: true, cloud: false, needsSetup: true });
   assert.ok(pillShown(n), 'クラウドで処理しない PC のオフラインモードの会議に札が無い');
   assert.strictEqual(OFF_TITLE(n), '議事録を記録中（オフライン）');
-  assert.strictEqual($(n, 'meetingLocalOnlyNote').textContent, 'オフラインモードです。音声だけを PC に残しています。ローカル AI の準備が済むと文字起こしします（要約はつながっているときに Claude Code で作ります）');   // 0.10.0 LS-5（D62）で意図して変えた
+  assert.strictEqual($(n, 'meetingLocalOnlyNote').textContent, 'オフラインモードです。音声だけを PC に残しています。ローカル AI の準備が済むと文字起こしします（要約はつながっているときに作ります）');   // 0.10.0 LS-5（D62）で意図して変えた
   assert.deepStrictEqual([...l.errors, ...n.errors], []);
 });
 

@@ -283,6 +283,7 @@ test('設定: エンジンの細かい設定は閉じた「詳細設定」の中
   assert.ok(card.querySelectorAll('.lockNote').some((n) => !n.closest('#engineAdv')), '記録中の理由が閉じた中にしか無い');
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('engineStatus がモデルの勧め（whisperNote）を返すと、エンジン欄の外に出す。無ければ隠す（0.1.1）', async () => {
   let st = { ok: true, whisper: '', sum: '', whisperNote: '文字起こしのモデルが kotoba-whisper です。' };
   const l = await load(APP, { returns: { engineStatus: () => st } });
@@ -290,7 +291,7 @@ test('engineStatus がモデルの勧め（whisperNote）を返すと、エン�
   assert.ok(note && !note.hidden, '勧めが出ない');
   assert.strictEqual(note.textContent, '文字起こしのモデルが kotoba-whisper です。');
   assert.ok(!note.closest('#engineAdv'), '閉じた詳細設定の中にある');
-  assert.strictEqual(l.byId.get('engineState').textContent, 'PC の中の文字起こし：使えます', '勧めで「使えません」にしてはいけない');
+  assert.strictEqual(l.byId.get('engineState').textContent, 'ローカル AI：使えます', '勧めで「使えません」にしてはいけない');
   st = { ok: true, whisper: '', sum: '' };
   l.byId.get('testBtn').onclick && await l.byId.get('testBtn').onclick();
   await l.drain();
@@ -299,34 +300,38 @@ test('engineStatus がモデルの勧め（whisperNote）を返すと、エン�
 });
 
 // ================= 設定: 「エンジン：正常／要確認」と起動テスト（第0a回 R6） =================
-// 第1d回 A-13（D19）で意図して変えた: 文は「PC の中の文字起こし：使えます／使えません（…）」、カードのボタンは［PC の中で試す］（同じ意図を新しい文で見る）
+// 第1d回 A-13（D19）で意図して変えた: 文は「ローカル AI：使えます／使えません（…）」、カードのボタンは［ローカル AI で試す］（同じ意図を新しい文で見る）
 // 「正常」= 置き場所のファイルがそろっていて（engine:status）、最後の起動テストが失敗していないこと。
 // カードの［起動テスト］は要約エンジンを起動しない（約 3GB が居座る: #58）。要約は engine:status でファイルを見るだけ。
-test('起動すると engineStatus を聞き、問題が無ければ「PC の中の文字起こし：使えます」で詳細設定は閉じたまま', async () => {
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
+test('起動すると engineStatus を聞き、問題が無ければ「ローカル AI：使えます」で詳細設定は閉じたまま', async () => {
   const l = await load(APP);
   assert.strictEqual(l.called('engineStatus').length, 1);
-  assert.strictEqual(l.byId.get('engineState').textContent, 'PC の中の文字起こし：使えます');
+  assert.strictEqual(l.byId.get('engineState').textContent, 'ローカル AI：使えます');
   const adv = l.byId.get('engineAdv');
   // simdom は open の属性を .open に映さないので、属性も見る
   assert.ok(!adv.open && !adv.hasAttribute('open'), '詳細設定が開いている');
 });
 
-test('engineStatus が問題を返すと「PC の中の文字起こし：使えません（…）」になり、詳細設定が開く', async () => {
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
+test('engineStatus が問題を返すと「ローカル AI：使えません（…）」になり、詳細設定が開く', async () => {
   const l = await load(APP, { returns: { engineStatus: () => ({ ok: true, whisper: '文字起こしエンジンの実行ファイルまたはモデルが見つかりません', sum: '' }) } });
-  assert.strictEqual(l.byId.get('engineState').textContent, 'PC の中の文字起こし：使えません（文字起こしエンジンの実行ファイルまたはモデルが見つかりません）');
+  assert.strictEqual(l.byId.get('engineState').textContent, 'ローカル AI：使えません（文字起こしエンジンの実行ファイルまたはモデルが見つかりません）');
   assert.strictEqual(l.byId.get('engineAdv').open, true);
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('詳細設定にパスを貼って保存すると、状態を聞き直し、「要確認」が「正常」に戻る', async () => {
   let st = { ok: true, whisper: '文字起こしエンジンの実行ファイルまたはモデルが見つかりません', sum: '' };
   const l = await load(APP, { returns: { engineStatus: () => st } });
-  assert.match(l.byId.get('engineState').textContent, /^PC の中の文字起こし：使えません/);
+  assert.match(l.byId.get('engineState').textContent, /^ローカル AI：使えません/);
   st = { ok: true, whisper: '', sum: '' };
   l.byId.get('tabSettings').dispatchEvent({ type: 'change' });   // 自動保存
   await l.drain();
-  assert.strictEqual(l.byId.get('engineState').textContent, 'PC の中の文字起こし：使えます');
+  assert.strictEqual(l.byId.get('engineState').textContent, 'ローカル AI：使えます');
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('起動テストは testApi の後に engineStatus を聞く。要約エンジン（約 3GB）は起動しない。失敗したら状態も要確認になる', async () => {
   const l = await load(APP, { returns: { testApi: () => ({ ok: false, error: '起動に失敗しました' }) } });
   const from = l.calls.length;
@@ -337,7 +342,7 @@ test('起動テストは testApi の後に engineStatus を聞く。要約エン
   assert.strictEqual(seq.filter((m) => m === 'testApi').length, 1);
   assert.strictEqual(seq[seq.length - 1], 'engineStatus', '起動テストの後に状態を聞き直していない');
   assert.ok(seq.indexOf('testApi') < seq.lastIndexOf('engineStatus'));
-  assert.strictEqual(l.byId.get('engineState').textContent, 'PC の中の文字起こし：使えません（起動に失敗しました）');
+  assert.strictEqual(l.byId.get('engineState').textContent, 'ローカル AI：使えません（起動に失敗しました）');
 });
 
 test('engineStatus の無い古い preload でも、設定画面は落ちない', async () => {

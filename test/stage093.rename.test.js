@@ -46,6 +46,7 @@ test('D54: 利用者に見える文（app.html・main.js と mainlib.js の文�
   assert.deepStrictEqual(bad, []);
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
 test('D54: 録音中のページのボタン #meetingLocalOnly は［オフラインモード］、設定の左の列 #setNavOffline と項目の名前は「ローカル AI」、帯と知らせの行動 offline は［ローカル AI の準備］、取り込みのボタンは［ローカル AI を使う（数 GB を取り込む）］', T, () => {
   const html = read('src/renderer/app.html');
   assert.ok(html.includes('<button class="ghost" id="meetingLocalOnly" type="button" hidden>オフラインモード</button>'), 'ボタンの文が［オフラインモード］でない');
@@ -61,8 +62,8 @@ test('D54: 録音中のページのボタン #meetingLocalOnly は［オフラ�
   assert.ok(html.includes("btn = `ローカル AI を使う（約 ${fetchGB(need)} を取り込む）`;"), '取り込みのボタンが［ローカル AI を使う（約 …GB を取り込む）］でない');
   assert.ok(html.includes("box.dataset.row = offer ? 'ローカル AI を使う' :"), '検索の行の名前が「ローカル AI を使う」でない');
   assert.ok(html.includes("toast('オフラインモードにできませんでした（会議が終わっているか、記録していません）')"), 'できなかったときのトーストが古い');
-  assert.ok(html.includes("'オフラインモードです。文字起こしを PC の中で行います（要約はつながっているときに Claude Code で作ります）'"), '押した後の行が古い');
-  assert.ok(html.includes("'オフラインモードです。音声だけを PC に残しています。ローカル AI の準備が済むと文字起こしします（要約はつながっているときに Claude Code で作ります）'"), '準備の無い PC の行が古い');
+  assert.ok(html.includes("'オフラインモードです。文字起こしを PC の中で行います（要約はつながっているときに作ります）'"), '押した後の行が古い');
+  assert.ok(html.includes("'オフラインモードです。音声だけを PC に残しています。ローカル AI の準備が済むと文字起こしします（要約はつながっているときに作ります）'"), '準備の無い PC の行が古い');
   const main = read('src/main.js');
   assert.ok(main.includes("ネットワークが不安定なときは、議事録の画面の［オフラインモード］を押すと、この会議の文字起こしを PC の中で行います。'"), '会議の始めの知らせ（M1）が古い');   // 0.10.0 LS-5（D62）で意図して変えた
   assert.ok(main.includes("'kept-local': () => 'この会議はオフラインモードです。"), '帯 kept-local が古い');
@@ -88,7 +89,8 @@ test('D54: 記事 settings/offline の題名は「ローカル AI」、record/pc
   assert.strictEqual(parseFrontMatter(pc, { file: 'pc-only.md' }).meta.title, 'ネットワークが不安定なときの会議（［オフラインモード］）');
   for (const [name, text, link] of [['settings/offline', off, '(record/pc-only.md)'], ['record/pc-only', pc, '(settings/offline.md)']]) {
     const body = text.slice(text.indexOf('\n---', 3) + 4);
-    assert.ok(body.includes('**ローカル AI**は、PC の上で動く文字起こしの準備'), `${name}: ローカル AIの説明が無い`);
+    // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: ローカル AI の説明はカードの頭の1行と同じ「文字起こしを PC の中でする AI」
+    assert.ok(body.includes('**ローカル AI**は、文字起こしを PC の中でする AI'), `${name}: ローカル AIの説明が無い`);
     assert.ok(body.includes('**オフラインモード**は、1つの会議の文字起こしを PC の中に固定する印'), `${name}: オフラインモードの説明が無い`);
     assert.ok(body.includes('違うものです'), `${name}: 違うと書いていない`);
     assert.ok(body.includes(link), `${name}: もう1つの記事へのリンクが無い`);
