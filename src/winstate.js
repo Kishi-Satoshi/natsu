@@ -137,16 +137,26 @@ function tabKeyOk(k) {
 // 鍵の形・重なり・数で照らす。exists が渡れば、ページのタブはそのページが在るときだけ残す
 function filterTabs(tabs, exists) {
   if (!isObj(tabs) || !Array.isArray(tabs.open)) return { tabs: { open: [], active: '' }, dropped: 0 };
-  const open = [];
+  let open = [];
   let dropped = 0;
   for (const k of tabs.open) {
     if (TAB_RETIRED.includes(k)) continue;
-    let keep = tabKeyOk(k) && !open.includes(k) && open.length < MAX_TABS;
+    let keep = tabKeyOk(k) && !open.includes(k);
     if (keep && exists && k.startsWith('page:')) {
       try { keep = Boolean(exists(k.slice('page:'.length))); } catch (_) { keep = false; }
     }
     if (keep) open.push(k);
     else dropped += 1;
+  }
+  // 0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 5・T6）: 数が MAX_TABS を越えたら、古い（先の）方から捨てる。見ているタブは残す
+  if (open.length > MAX_TABS) {
+    const act = open.includes(tabs.active) ? tabs.active : '';
+    const others = open.filter((k) => k !== act);
+    const kept = new Set(others.slice(others.length - (MAX_TABS - (act ? 1 : 0))));
+    if (act) kept.add(act);
+    const next = open.filter((k) => kept.has(k));
+    dropped += open.length - next.length;
+    open = next;
   }
   const active = open.includes(tabs.active) ? tabs.active : (open.length ? open[open.length - 1] : '');
   return { tabs: { open, active }, dropped };

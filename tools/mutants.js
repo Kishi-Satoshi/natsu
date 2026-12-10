@@ -282,8 +282,9 @@ module.exports = [
     tests: ['test/winstate.test.js', 'test/stage1b.main.test.js'], why: 'N6: タブの鍵は形の正しいものだけ（page:../x を捨てる）' },
   { id: 'ws-tab-drop', file: 'src/winstate.js', from: '      try { keep = Boolean(exists(k.slice(\'page:\'.length))); } catch (_) { keep = false; }', to: '      try { keep = true; } catch (_) { keep = false; }',
     tests: ['test/winstate.test.js', 'test/stage1b.main.test.js'], why: 'F7: 無いページのタブは戻さない' },
-  { id: 'ws-tab-max', file: 'src/winstate.js', from: '    let keep = tabKeyOk(k) && !open.includes(k) && open.length < MAX_TABS;', to: '    let keep = tabKeyOk(k) && !open.includes(k);',
-    tests: ['test/winstate.test.js'], why: 'N6: 覚えるタブは MAX_TABS まで' },
+  // 0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 5・T6）で意図して変えた: 数の上限は、照らした後に古い方から捨てる形
+  { id: 'ws-tab-max', file: 'src/winstate.js', from: '  if (open.length > MAX_TABS) {', to: '  if (false) {',
+    tests: ['test/winstate.test.js', 'test/stage220.tab.app.test.js'], why: 'N6: 覚えるタブは MAX_TABS まで' },
   { id: 'mw-batch', file: 'src/main.js', from: '  winStateWriter.set(JSON.parse(text));', to: '  winStateWriter.now(JSON.parse(text));',
     tests: ['test/stage1b.main.test.js'], why: 'RF21・JS7: 窓の合図のたびにすぐ書かず、まとめ書きにする' },
   { id: 'mw-unreadable', file: 'src/main.js', from: '  if (winStateState === \'unreadable\') return;\n  const text = JSON.stringify(winState);', to: '  const text = JSON.stringify(winState);',
@@ -3870,4 +3871,10 @@ module.exports = [
   {"id": "ea-keep-main", "file": "src/main.js", "from": "keep: Boolean(o && o.keep), ", "to": "", "tests": ["test/stage210.engine-auto.test.js"], "pattern": "^EA-1・F331: 起動のときの自動の開始は", "why": "0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の「変異の表」）: main が keep を係へ渡さない（AQEA-7）"},
   {"id": "ea-space-status", "file": "src/engine-install.js", "from": "needBytes, whisperBytes, updateBytes, spaceBytes, freeBytes", "to": "needBytes, whisperBytes, updateBytes, freeBytes", "tests": ["test/stage210.engine-auto.test.js"], "pattern": "^EA-1・AQEA-10: 係の写し", "why": "0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の「変異の表」）: 写しに要る空き（spaceBytes）を出さない（AQEA-10）"},
   {"id": "ea-space-show", "file": "src/renderer/app.html", "from": "ディスクの空き 約 ${fetchGB(space)}", "to": "ディスクの空き 約 ${fetchGB(need)}", "tests": ["test/stage210.engine-auto.test.js"], "pattern": "^EA-1・AQEA-10: まだ押していない", "why": "0.21.0 EA-1（計画 docs/plans/2026-12-09-engine-auto.md の「変異の表」）: 欄の空きが取り込む大きさのまま（AQEA-10）"},
+  {"id": "nt-meeting", "file": "src/renderer/app.html", "from": "      else if (isMeetingPage(id)) openTabs.push({ key });", "to": "      else if (false) openTabs.push({ key });", "tests": ["test/stage220.tab.app.test.js"], "why": "0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「変異の表」）: 議事録をクリックで今のタブに開く"},
+  {"id": "nt-blank", "file": "src/renderer/app.html", "from": "return Boolean(p) && p.kind !== 'blank' && p.kind !== 'database'", "to": "return Boolean(p) && p.kind !== 'database'", "tests": ["test/stage220.tab.app.test.js"], "why": "0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「変異の表」）: 白紙のページもクリックで新しいタブ"},
+  {"id": "nt-unknown", "file": "src/renderer/app.html", "from": "return Boolean(p) && p.kind !== 'blank'", "to": "return !p || p.kind !== 'blank'", "tests": ["test/stage220.tab.app.test.js"], "why": "0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「変異の表」）: 一覧に無いページを議事録とみなす"},
+  {"id": "nt-dup", "file": "src/renderer/app.html", "from": "    const before = { tabs: openTabs.slice(), active: activeTab };\n    if (!hasTab(key)) {", "to": "    const before = { tabs: openTabs.slice(), active: activeTab };\n    if (!hasTab(key) || isMeetingPage(id)) {", "tests": ["test/stage220.tab.app.test.js"], "why": "0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「変異の表」）: 同じ議事録のタブがあっても足す"},
+  {"id": "nt-live", "file": "src/renderer/app.html", "from": "      if (o.replaceLive && live >= 0) openTabs[live] = { key };\n      else if (isMeetingPage(id)) openTabs.push({ key });", "to": "      if (isMeetingPage(id)) openTabs.push({ key });\n      else if (o.replaceLive && live >= 0) openTabs[live] = { key };", "tests": ["test/stage220.tab.app.test.js"], "why": "0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「変異の表」）: 録音の後の議事録を新しいタブにする（録音のタブを議事録に替えない）"},
+  {"id": "nt-cap-active", "file": "src/winstate.js", "from": "    if (act) kept.add(act);", "to": "", "tests": ["test/stage220.tab.app.test.js"], "why": "0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「変異の表」）: 覚えるタブが多いとき、見ているタブを捨てる"},
 ];

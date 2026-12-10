@@ -88,23 +88,26 @@ test('N3: 一覧を押すと今のページのタブで開き、Ctrl+クリッ�
   row(l, 0).dispatchEvent({ type: 'click' });
   await l.drain();
   assert.deepStrictEqual(keysOf(l), ['page:pa1']);
+  // 0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 5）で意図して変えた: 一覧の行（ここでは全部が議事録）は
+  // 普通のクリックでも新しいタブで開いて移る（白紙のページの今のタブは test/stage220.tab.app.test.js）。同じページは1つ（そのタブへ移る）は同じ
   row(l, 1).dispatchEvent({ type: 'click' });
   await l.drain();
-  assert.deepStrictEqual(keysOf(l), ['page:pb2'], '普通のクリックでタブが増えた');
-  row(l, 0).dispatchEvent({ type: 'click', ctrlKey: true });
-  await l.drain();
-  assert.deepStrictEqual(keysOf(l), ['page:pb2', 'page:pa1']);
+  assert.deepStrictEqual(keysOf(l), ['page:pa1', 'page:pb2'], '議事録の普通のクリックが新しいタブにならない');
   assert.strictEqual(tabs(l)[1].getAttribute('aria-selected'), 'true');
   assert.ok(l.byId.get('tabNotes').className.includes('active'));
-  assert.deepStrictEqual(l.called('pageGet').map((c) => c.args[0]), ['pa1', 'pb2', 'pa1']);
+  row(l, 0).dispatchEvent({ type: 'click', ctrlKey: true });
+  await l.drain();
+  assert.deepStrictEqual(keysOf(l), ['page:pa1', 'page:pb2'], '同じページのタブを2つ作った（そのタブに移るはず）');
+  assert.strictEqual(tabs(l)[0].getAttribute('aria-selected'), 'true');
+  assert.deepStrictEqual(l.called('pageGet').map((c) => c.args[0]).slice(0, 2), ['pa1', 'pb2']);
   row(l, 2).dispatchEvent({ type: 'auxclick', button: 1 });
   await l.drain();
-  assert.deepStrictEqual(keysOf(l), ['page:pb2', 'page:pa1', 'page:pc3'], '中クリックで新しいタブにならない');
+  assert.deepStrictEqual(keysOf(l), ['page:pa1', 'page:pb2', 'page:pc3'], '中クリックで新しいタブにならない');
   assert.strictEqual(tabs(l)[2].getAttribute('aria-selected'), 'true');
   row(l, 1).dispatchEvent({ type: 'auxclick', button: 1 });
   await l.drain();
-  assert.deepStrictEqual(keysOf(l), ['page:pb2', 'page:pa1', 'page:pc3'], '同じページのタブを2つ作った（そのタブに移るはず）');
-  assert.strictEqual(tabs(l)[0].getAttribute('aria-selected'), 'true');
+  assert.deepStrictEqual(keysOf(l), ['page:pa1', 'page:pb2', 'page:pc3'], '同じページのタブを2つ作った（そのタブに移るはず）');
+  assert.strictEqual(tabs(l)[1].getAttribute('aria-selected'), 'true');
 });
 
 // 0.9.0 U-1（SP1・D24）で意図して変えた: 設定はタブでなく、今のページの上に開くポップアップ（上の帯に足さない・今のタブを替えない）。

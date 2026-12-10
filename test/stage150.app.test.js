@@ -1669,7 +1669,8 @@ test('PH-5・H3: パンくずが根から今まで（祖先の段はアイコン
   crumbBtn(l, 'up', 'pa2').dispatchEvent({ type: 'click' });
   await l.drain();
   assert.deepStrictEqual(l.called('pageGet').slice(n0).map((c) => c.args[0]), ['pa2'], '祖先の段を押してもそのページを開かない');
-  assert.deepStrictEqual(tabKeys150(l), ['page:pa2'], '祖先の段は今のタブで開かない');
+  // 0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 5）で意図して変えた: 祖先が議事録（pa2）なら新しいタブで開く（白紙の祖先は今のタブのまま）
+  assert.deepStrictEqual(tabKeys150(l), ['page:g1', 'page:pa2'], '議事録の祖先の段が新しいタブで開かない');
   assert.deepStrictEqual(crumbOf(l), [['now', TT('pa2')]], '最上位のページに祖先の段が残る');
   // 6 段
   const deep = DEEP();
@@ -1691,7 +1692,8 @@ test('PH-5・H3: パンくずが根から今まで（祖先の段はアイコン
   crumbBtn(d, 'more').dispatchEvent({ type: 'click' });
   menuOf().querySelectorAll('.mitem')[1].dispatchEvent({ type: 'click' });
   await d.drain();
-  assert.deepStrictEqual(tabKeys150(d), ['page:d2'], '隠れた段を押してもそのページを今のタブで開かない');
+  // 0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 5）で意図して変えた: この木の段は全部が議事録なので、隠れた段を押すと新しいタブ
+  assert.deepStrictEqual(tabKeys150(d), ['page:d5', 'page:d2'], '隠れた段を押してもそのページを開かない');
   assert.deepStrictEqual(crumbOf(d), [['up', TT('d0', deep)], ['up', TT('d1', deep)], ['now', TT('d2', deep)]]);
   // 5 段（祖先 4 と今のページ）は全部の段
   d.fire('onPageOpen', 'd4'); await d.drain();
@@ -1907,11 +1909,12 @@ test('PH-5・F117: Ctrl+Shift+U で開いているページの親へ（今のタ
   assert.deepStrictEqual(l.called('pageGet').slice(n0).map((c) => c.args[0]), ['k1'], '親（k1）でなく、ほかのページへ移った');
   assert.deepStrictEqual(tabKeys150(l), ['page:k1'], '今のタブで開かない');
   l.key(CU); await l.drain();
-  assert.deepStrictEqual(tabKeys150(l), ['page:pa2']);
+  // 0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 5）で意図して変えた: 親が議事録（pa2）なら新しいタブで開く（白紙の親 k1 は上のとおり今のタブ）
+  assert.deepStrictEqual(tabKeys150(l), ['page:k1', 'page:pa2']);
   n0 = l.called('pageGet').length;
   l.key(CU); await l.drain();
   assert.strictEqual(l.called('pageGet').length, n0, '最上位で何かを開いた');
-  assert.deepStrictEqual(tabKeys150(l), ['page:pa2']);
+  assert.deepStrictEqual(tabKeys150(l), ['page:k1', 'page:pa2']);
   // 設定の間は何もしない
   l.fire('onPageOpen', 'k2'); await l.drain();
   $(l, 'tabBtnSettings').dispatchEvent({ type: 'click' }); await l.drain();

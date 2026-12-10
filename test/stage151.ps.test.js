@@ -1160,12 +1160,18 @@ test('PS-4: 行の動き（押す・Enter で今のタブ（ライブラリの�
   libRow(l, 'pg3').dispatchEvent({ type: 'click', ctrlKey: true }); await l.drain();
   assert.deepStrictEqual(tabKeysOf(l), ['library', 'page:pg4', 'page:pg3'], 'Ctrl+押すで新しいタブに開かない');
   // 押す・Enter は今のタブ（ライブラリのタブがページに替わる）
+  // 0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 5・T4）で意図して変えた: 議事録（pg2・pg1）は押す・Enter でも新しいタブ（ライブラリのタブは残る）。白紙のページ（k1）は今どおりライブラリのタブがページに替わる
   $(l, 'tabbar').querySelector('[data-key="library"]').dispatchEvent({ type: 'click' }); await l.drain();
   await k('pg2', { key: 'Enter' });
-  assert.deepStrictEqual(tabKeysOf(l), ['page:pg2', 'page:pg4', 'page:pg3'], 'Enter でライブラリのタブがページに替わらない');
+  assert.deepStrictEqual(tabKeysOf(l), ['library', 'page:pg4', 'page:pg3', 'page:pg2'], 'Enter で議事録が新しいタブに開かない');
   await openLib(l);
   libRow(l, 'pg1').dispatchEvent({ type: 'click' }); await l.drain();
-  assert.deepStrictEqual(tabKeysOf(l), ['page:pg2', 'page:pg4', 'page:pg3', 'page:pg1'], '押すとライブラリのタブがページに替わらない');
+  assert.deepStrictEqual(tabKeysOf(l), ['library', 'page:pg4', 'page:pg3', 'page:pg2', 'page:pg1'], '押すと議事録が新しいタブに開かない');
+  await openLib(l);
+  if (!libRow(l, 'k1')) { libRow(l, 'pg6').focus(); await k('pg6', { key: 'ArrowRight' }); }
+  libRow(l, 'k1').focus();
+  await k('k1', { key: 'Enter' });
+  assert.deepStrictEqual(tabKeysOf(l), ['page:k1', 'page:pg4', 'page:pg3', 'page:pg2', 'page:pg1'], 'Enter で白紙のページがライブラリのタブに替わらない');
   assert.strictEqual(l.called('pageMove').length, 0);
   assert.ok(libRows(l).length === 0 || libRows(l).every((r) => !r.draggable), 'ライブラリの行を引っ張れる');
   assert.deepStrictEqual(l.errors.map(fmt), []);
@@ -1332,7 +1338,8 @@ test('PS-4 直し・F164（R44）: ライブラリでも同じ（名前を変え
   assert.deepStrictEqual(l.called('pageSetTitle').map((c) => c.args), [['pg5', 'ライブラリで押している間の名前']]);
   assert.ok(libRow(l, 'pg4') === row4 && row4.parentNode === $(l, 'libRows'), '押している間にライブラリの行を作り直した');
   await pressUp(l, row4);
-  assert.deepStrictEqual(tabKeysOf(l), ['page:pg4'], '押した行がライブラリのタブに開かない');
+  // 0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 5・T4）で意図して変えた: 議事録（pg4）は新しいタブで開く（ライブラリのタブは残る）。意図（押している間は作り直さず、押した行が開く）は同じ
+  assert.deepStrictEqual(tabKeysOf(l), ['library', 'page:pg4'], '押した行が開かない');
   await l.clock.advance(0); await l.drain();
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
@@ -1363,19 +1370,20 @@ test('PS-4 直し・F164（R44）: ライブラリの行から開くと（押す
   const tabEl = (key) => $(l, 'tabbar').querySelector(`[data-key="${key}"]`);
   libRow(l, 'pg3').focus();
   l.key({ key: 'Enter' }, libRow(l, 'pg3')); await l.drain();
-  assert.deepStrictEqual(tabKeysOf(l), ['page:pg3']);
+  // 0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 5・T4）で意図して変えた: 議事録は Enter・押すでも新しいタブ（ライブラリのタブは残る）。意図（フォーカスは開いたページのタブ）は同じ
+  assert.deepStrictEqual(tabKeysOf(l), ['library', 'page:pg3']);
   assert.ok(l.document.activeElement === tabEl('page:pg3'), 'Enter で開いたページのタブにフォーカスが無い');
   await openLib(l);
   libRow(l, 'pg2').dispatchEvent({ type: 'click' }); await l.drain();
-  assert.deepStrictEqual(tabKeysOf(l), ['page:pg3', 'page:pg2']);
+  assert.deepStrictEqual(tabKeysOf(l), ['library', 'page:pg3', 'page:pg2']);
   assert.ok(l.document.activeElement === tabEl('page:pg2'), '押して開いたページのタブにフォーカスが無い');
   await openLib(l);
   l.key({ key: 'Enter', ctrlKey: true }, libRow(l, 'pg1')); await l.drain();
-  assert.deepStrictEqual(tabKeysOf(l), ['page:pg3', 'page:pg2', 'library', 'page:pg1']);
+  assert.deepStrictEqual(tabKeysOf(l), ['library', 'page:pg3', 'page:pg2', 'page:pg1']);
   assert.ok(l.document.activeElement === tabEl('page:pg1'), 'Ctrl+Enter で開いたページのタブにフォーカスが無い');
   tabEl('library').dispatchEvent({ type: 'click' }); await l.drain();
   libRow(l, 'pg4').dispatchEvent({ type: 'auxclick', button: 1, preventDefault() {} }); await l.drain();
-  assert.deepStrictEqual(tabKeysOf(l), ['page:pg3', 'page:pg2', 'library', 'page:pg1', 'page:pg4'], '中クリックが新しいタブに開かない（ライブラリのタブを替えた）');
+  assert.deepStrictEqual(tabKeysOf(l), ['library', 'page:pg3', 'page:pg2', 'page:pg1', 'page:pg4'], '中クリックが新しいタブに開かない（ライブラリのタブを替えた）');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 

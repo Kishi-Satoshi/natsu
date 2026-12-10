@@ -3114,6 +3114,12 @@
   //（今のタブがページのタブでなければページのタブを足す）。同じページのタブがあればそこへ移る
   // 0.18.0 XE-4（計画 docs/plans/2026-11-18-180.md の決めたこと 60・AQ26 (a)・F248）: back なら新しいタブを後ろに開く（タブの帯の末に足すだけで、見ているページは
   // 替えない・前に出さない・ページはまだ読まない。前に出したときに activateTab が読む: CR31）。同じページのタブがもうあれば何もしない（そのタブも前に出さない: M18）
+  // 0.22.0 NT-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 5・T2）: 議事録は、サイドバーの一覧 pages にあり、白紙でもデータベースでもないページ。
+  // 一覧に無いもの（データベースの行・作った直後でまだ一覧に無いページ・古いリンク）は議事録とみなさない（今のタブのまま）
+  function isMeetingPage(id) {
+    const p = pages.find((x) => x && x.id === id);
+    return Boolean(p) && p.kind !== 'blank' && p.kind !== 'database' && p.kind !== 'row';
+  }
   function openPageTab(id, o = {}) {
     tabsTouched = true;
     const key = `page:${id}`;
@@ -3129,6 +3135,7 @@
       const live = openTabs.findIndex((t) => t.key === 'live');
       const rep = o.replaceKey ? openTabs.findIndex((t) => t.key === o.replaceKey) : -1;   // 0.15.1 PS-4: ライブラリの行は、ライブラリのタブをそのページに替える
       if (o.replaceLive && live >= 0) openTabs[live] = { key };
+      else if (isMeetingPage(id)) openTabs.push({ key });   // 0.22.0 NT-1（決めたこと 5）: 議事録はどこから開いても新しいタブ（録音のタブを替えるときは上で今のまま）
       else if (rep >= 0) openTabs[rep] = { key };
       else if (!o.newTab && at >= 0 && isPageKey(activeTab)) openTabs[at] = { key };
       else openTabs.push({ key });
