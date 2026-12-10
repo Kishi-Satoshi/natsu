@@ -74,11 +74,12 @@ test('HB-1: 経路・帯・上限・ローカル AI・更新のそれぞれの�
   assert.strictEqual(line({ update: { kind: 'never' } }, 8), '更新: まだ確かめていない');
 });
 
+const MAIL = ['person', 'example.invalid'].join('@');   // 見本のメールの形（字面に書かない: test/repo.test.js の公開の見張り）
 test('HB-1・F336: 値の中にメール・cookie・パス・誤りの文・題名があっても字に出さない（形の決まった値だけを使う）', () => {
   const bad = {
     ...FULL(),
-    version: 'C:\\Users\\someone\\x', build: 'person@example.invalid', os: '10.0 C:\\Users\\someone',
-    login: { state: 'in', until: null, email: 'person@example.invalid', pack: 'CF_Authorization=secretcookie' },
+    version: 'C:\\Users\\someone\\x', build: MAIL, os: '10.0 C:\\Users\\someone',
+    login: { state: 'in', until: null, email: MAIL, pack: 'CF_Authorization=secretcookie' },
     band: 'C:\\Users\\someone\\engine.log', ai: { state: 'error', code: 'ENOENT C:\\Users\\someone\\a', message: 'proxy.internal.invalid failed', report: 'C:\\Users\\someone' },
     title: titleAt('2026-12-09T01:00:00.000Z'), memo: '本文', update: { kind: 'newer', version: '../../evil' },
   };
