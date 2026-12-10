@@ -380,6 +380,7 @@ test('あとの直し (c): 記録の符号は英大文字と _ の 2〜40 文字
 // あとの直し (c): 区間の番号（opts.seg）を渡すのは、議事録の区間・［もう一度］・復旧の3か所（0.15.1 ND-2 で音声入力を外した）
 // （［もう一度］と復旧の失敗の行は場面の照らしに出ないので、呼び出しの字面で見る）
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R12。持ち主の答え「「ローカル AI」と「取り込んでいない」にそろえる（おすすめ）」）で意図して変えた: 字を今の言い方に
 test('あとの直し (c): transcribeAuto に区間の番号を渡すのは議事録の区間・［もう一度］・復旧の3か所', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8').replace(/^[ \t]*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   const body = (from) => {
@@ -603,7 +604,7 @@ sceneTest('何も取り込んでいない・ログインしていない PC: 記�
   await need('noEngineFetchable', 'noEngineUnsupported');
   const f = results.noEngineFetchable;
   assert.strictEqual(f.start.ok, true, JSON.stringify(f.start));
-  assert.strictEqual(f.engineStatus.whisper, '文字起こしエンジンはまだ取り込んでいません。［設定］→［ローカル AI］から取り込んでください');
+  assert.strictEqual(f.engineStatus.whisper, 'ローカル AI を取り込んでいません。［設定］→［ローカル AI］から取り込んでください');
   assert.deepStrictEqual([f.engineFetchStatus.supported, f.engineFetchStatus.state], [true, 'missing']);
   const u = results.noEngineUnsupported;
   assert.strictEqual(u.start.ok, true, JSON.stringify(u.start));
@@ -622,11 +623,12 @@ sceneTest('［ローカル AI を取り込む］: net.request で取り込み、
   const r = results.fetch;
   const W = r.managedRoot;
   // 押す前: まだ取り込んでいない
-  assert.strictEqual(r.statusBefore.whisper, '文字起こしエンジンはまだ取り込んでいません。［設定］→［ローカル AI］から取り込んでください');
+  assert.strictEqual(r.statusBefore.whisper, 'ローカル AI を取り込んでいません。［設定］→［ローカル AI］から取り込んでください');
   // 押すとすぐ返る（取り込みの終わりを待たない）。押したことが同意
   assert.deepStrictEqual([r.fetchStart.state, r.fetchStart.consent, r.fetchStart.userPaused], ['running', true, false]);
   // 取り込みの途中で記録を始めようとした: 「未設定」の語を残し、取り込み中であることを添える（速さはまだ分からない）
-  assert.deepStrictEqual([r.startDuring.ok, r.startDuring.error], [false, '文字起こしエンジンが未設定です（取り込み中）。取り込みが済むと使えるようになります。']);
+  // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R12）で意図して変えた: 未設定の文は「ローカル AI を…」で始める（画面の連れて行きのため「未設定」の語は残す）
+  assert.deepStrictEqual([r.startDuring.ok, r.startDuring.error], [false, 'ローカル AI を取り込み中です（未設定）。取り込みが済むと使えるようになります。']);
   // 3 つとも 127.0.0.1 の偽のサーバーから取った（MANIFEST の順。0.10.0 LS-3 で要約の組を外した）
   assert.deepStrictEqual([...new Set(r.hits)], ['whisper-engine', 'whisper-vad', 'whisper-model']);
   // 組がそろったら照らして切り替え、知らせる

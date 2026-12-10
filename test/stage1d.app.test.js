@@ -6,7 +6,7 @@
  * ［ログインし直す］、0.7.0 の管理者用の鍵の欄が無いこと。main の答えは偽物（preload.js の名前から作る）。文は main が返す message を
  * そのまま出すので、試験の文は本物の文（mainlib.accountMessage）と、画面が作れない印の文の両方で見る。
  * A-7（RL14・D17・F14）: 録音中のページの文字起こしの状態の行（#liveStt）と頭の帯（#liveSttBanner）。main の meetingStatus().stt を
- * そのまま描く（帯の文は main の text）。ボタンは［もう一度］（meetingRetry を1回）・［ログインし直す］・［エンジンを確かめる］。
+ * そのまま描く（帯の文は main の text）。ボタンは［もう一度］（meetingRetry を1回）・［ログインし直す］・［ローカル AI を確かめる］。
  */
 'use strict';
 const { titleAt } = require('./helpers/titles');
@@ -86,7 +86,8 @@ const fmt = (e) => `${e.constructor.name}: ${e.message}`;
 const mail = (local) => local + String.fromCharCode(64) + 'example.com';
 const M = mail('kaigi');
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の総点検の A5-1）で意図して変えた: ローカル AI が無い PC は PC の中で文字起こしせず音声を残すので、その場合を書き添えた
-const R1 = '会社のメールアドレスでログインすると、インターネットにつながっているときに、会議と音声入力の音声を文字起こしの中継に送り、OpenAI で文字起こしします。ログインしていないときと、つながっていないときは、PC の中（ローカル AI）で文字起こしします（ローカル AI が無い PC は音声を残し、ログインしてつながると文字起こしします）。';
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R12。持ち主の答え「「ローカル AI」と「取り込んでいない」にそろえる（おすすめ）」）で意図して変えた: 字を今の言い方に
+const R1 = '会社のメールアドレスでログインすると、インターネットにつながっているときに、会議と音声入力の音声を文字起こしの中継に送り、OpenAI で文字起こしします。ログインしていないときと、つながっていないときは、PC の中（ローカル AI）で文字起こしします（ローカル AI を取り込んでいない PC は音声を残し、ログインしてつながると文字起こしします）。';
 // 0.10.0 LS-5（D62）で意図して変えた: オフラインモードは守秘のボタンでない
 // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 「会議と音声入力の音声」は「会議の音声」
 const ONLINE = 'ログインしていて、インターネットにつながっているときは、会議の音声を文字起こしの中継に送り、OpenAI（gpt-4o-transcribe）で文字起こしします。中継も OpenAI も、音声と文字を保存しません。つながっていないときは、いつも PC の中で文字起こしします。ネットワークが不安定なときは、議事録の画面の［オフラインモード］で、その会議の文字起こしを PC の中で行います。';
@@ -376,6 +377,7 @@ test('D17: 録音中のページの状態の行（クラウド・この PC・最
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R12。持ち主の答え「「ローカル AI」と「取り込んでいない」にそろえる（おすすめ）」）で意図して変えた: 字を今の言い方に
 test('D17: 帯は #liveBar の上に1つ。文は main の text のまま、ボタンは action ごとに1つ。problem が null になると消える', { timeout: 5000 }, async () => {
   const l = await load(APP, { now: T0 });
   l.fire('onMeetingUpdate', PROB('relay-down', '', 'NaTsu のサーバーにつながりません。この PC で文字起こしを続けていますが、精度が落ちます。録音はそのまま続けてください。')); await l.drain();
@@ -391,7 +393,7 @@ test('D17: 帯は #liveBar の上に1つ。文は main の text のまま、ボ�
   const kids = l.byId.get('liveSttBannerText').childNodes;
   l.fire('onMeetingUpdate', { ...PROB('relay-down', '', 'NaTsu のサーバーにつながりません。この PC で文字起こしを続けていますが、精度が落ちます。録音はそのまま続けてください。'), segments: [{ atMs: 0, text: '区間', failed: false }] }); await l.drain();
   assert.strictEqual(l.byId.get('liveSttBannerText').childNodes, kids, '同じ帯の文を区間の知らせのたびに書き直した');
-  for (const [action, label] of [['retry', 'もう一度'], ['account', 'ログインし直す'], ['engine', 'エンジンを確かめる']]) {
+  for (const [action, label] of [['retry', 'もう一度'], ['account', 'ログインし直す'], ['engine', 'ローカル AI を確かめる']]) {
     l.fire('onMeetingUpdate', PROB('x', action, '文')); await l.drain();
     assert.strictEqual(l.byId.get('liveSttBannerBtn').textContent, label, action);
     assert.strictEqual(l.byId.get('liveSttBannerBtn').hidden, false, action);
@@ -436,7 +438,8 @@ test('D17: ［もう一度］は meetingRetry を1回だけ呼び、返事まで
 
 // 第1d回 A-12 で意図して変えた: フォーカスの行き先は［ログイン］
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
-test('D17: ［ログインし直す］は設定の『アカウント』を開いて［ログイン］にフォーカス。［エンジンを確かめる］は詳細設定の『文字起こし』を開く', { timeout: 5000 }, async () => {
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R12。持ち主の答え「「ローカル AI」と「取り込んでいない」にそろえる（おすすめ）」）で意図して変えた: 字を今の言い方に
+test('D17: ［ログインし直す］は設定の『アカウント』を開いて［ログイン］にフォーカス。［ローカル AI を確かめる］は詳細設定の『文字起こし』を開く', { timeout: 5000 }, async () => {
   const l = await load(APP, { now: T0, returns: fakeMain().returns });
   l.fire('onMeetingUpdate', PROB('login', 'account', 'ログインが切れたため、この PC で文字起こしを続けていますが、精度が落ちます。［ログインし直す］を押して、もう一度ログインしてください。')); await l.drain();
   assert.ok(!l.byId.get('tabSettings').classList.contains('active'));
@@ -448,7 +451,7 @@ test('D17: ［ログインし直す］は設定の『アカウント』を開い
   assert.ok(l.document.activeElement === l.byId.get('accountSignIn'), '［ログイン］にフォーカスが行かない');
   assert.strictEqual(l.called('meetingRetry').length, 0);
   const e = await load(APP, { now: T0 });
-  e.fire('onMeetingUpdate', PROB('engine-down', 'engine', 'ローカル AI が動いていません（音声は残してあります）。［エンジンを確かめる］を押してください。')); await e.drain();
+  e.fire('onMeetingUpdate', PROB('engine-down', 'engine', 'ローカル AI が動いていません（音声は残してあります）。［ローカル AI を確かめる］を押してください。')); await e.drain();
   assert.strictEqual(e.byId.get('engineAdv').open, undefined, '押す前に詳細設定が開いている');
   await click(e, 'liveSttBannerBtn');
   assert.ok(e.byId.get('tabSettings').classList.contains('active'), '設定が開かない');

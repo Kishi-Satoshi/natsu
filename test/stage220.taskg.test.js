@@ -56,14 +56,15 @@ test('決めたこと 6: カード「ローカル AI」の頭の1行は「文字
   assert.ok(app.includes("const head = `文字起こし中（${s.route === 'cloud' ? 'クラウド' : 'この PC'}）`;"), '録音中の状態の行を変えた');
 });
 
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R12。持ち主の答え「「ローカル AI」と「取り込んでいない」にそろえる（おすすめ）」）で意図して変えた: 字を今の言い方に
 test('総点検の字: 無くなった「設定タブ」と設定の「オンライン」を指さない（A5-2・A5-3）。ログインしていないときの説明はローカル AI が無い PC の動きも書く（A5-1）', T, () => {
   const main = code(read('src/main.js'));
   assert.ok(!main.includes('設定タブ'), 'main の文に「設定タブ」が残っている');
   assert.ok(!code(read('src/claude-cli.js')).includes('設定の「オンライン」'), 'Claude Code の文に設定の「オンライン」が残っている');
   const app = read('src/renderer/app.html');
-  const NOLOGIN = 'ログインしていないときと、つながっていないときは、PC の中（ローカル AI）で文字起こしします（ローカル AI が無い PC は音声を残し、ログインしてつながると文字起こしします）。';
+  const NOLOGIN = 'ログインしていないときと、つながっていないときは、PC の中（ローカル AI）で文字起こしします（ローカル AI を取り込んでいない PC は音声を残し、ログインしてつながると文字起こしします）。';
   assert.ok(app.includes(NOLOGIN), 'ログインの ⓘ');
-  assert.strictEqual(require('../src/mainlib').accountMessage('logout'), 'ログアウトしました。これからは、PC の中（ローカル AI）で文字起こしします（ローカル AI が無い PC は音声を残し、ログインすると文字起こしします）。');
+  assert.strictEqual(require('../src/mainlib').accountMessage('logout'), 'ログアウトしました。これからは、PC の中（ローカル AI）で文字起こしします（ローカル AI を取り込んでいない PC は音声を残し、ログインすると文字起こしします）。');
   assert.ok(read('README.md').includes('ログインしていないときと、つながっていないときは、PC の中（ローカル AI）で文字起こしします（ローカル AI を取り込んでいない PC は音声を残し、ログインしてつながると文字起こしします）。'), 'README');
 });
 
@@ -108,4 +109,49 @@ test('設計書: 0.22.0 の節に D216〜D219 がちょうど1つずつ（D214 �
   const plan = read('docs/plans/2026-12-09-0.22.0.md');
   assert.ok(!plan.split('\n')[2].includes('次は NT-1'), '0.22.0 の計画の今の状態が古い');
   assert.ok(plan.includes('\n## Task G の字の一覧（持ち主の OK 待ち）\n'), '0.22.0 の計画に字の一覧が無い');
+});
+
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R9。持ち主の答え「0.22.0 で直す（おすすめ）」）: ［参照…］で選んだパスは、欄の値を書き替えるだけで
+// change の事象が来ない（自動の保存は change で動く）。選んで値が変わったら、その場で保存する（A5-5 の議事録ホットキーと同じ形）
+test('TG-R9: ［設定］→［ローカル AI］の詳細設定の［参照…］で選ぶと、その場で1回保存する。同じパス・選ばなかったときは保存しない', { timeout: 20000 }, async () => {
+  const { load } = require('./helpers/simrun.js');
+  const APP = path.join(ROOT, 'src', 'renderer', 'app.html');
+  const picked = { exe: 'C:\\x\\whisper-server.exe', model: 'C:\\x\\ggml-model.bin' };
+  const l = await load(APP, { returns: { pickFile: (kind) => picked[kind] } });
+  await l.drain();
+  for (const [btn, key] of [['pickExeBtn', 'localServerExe'], ['pickModelBtn', 'localModelPath'], ['pickVadBtn', 'vadModelPath']]) {
+    const n0 = l.called('saveSettings').length;
+    l.byId.get(btn).dispatchEvent({ type: 'click' });
+    await l.drain();
+    const saved = l.called('saveSettings').slice(n0);
+    assert.strictEqual(saved.length, 1, `${btn}: 選んでも保存しない`);
+    assert.strictEqual(saved[0].args[0][key], l.byId.get(key).value, `${btn}: 選んだパスを保存しない`);
+    assert.ok(l.byId.get(key).value.startsWith('C:\\x\\'), btn);
+    l.byId.get(btn).dispatchEvent({ type: 'click' });
+    await l.drain();
+    assert.strictEqual(l.called('saveSettings').length, n0 + 1, `${btn}: 同じパスで保存した`);
+  }
+  const l2 = await load(APP, { returns: { pickFile: () => null } });
+  await l2.drain();
+  const m0 = l2.called('saveSettings').length;
+  l2.byId.get('pickExeBtn').dispatchEvent({ type: 'click' });
+  await l2.drain();
+  assert.strictEqual(l2.called('saveSettings').length, m0, '選ばなかった（取り消した）のに保存した');
+  assert.ok(read('INSTALL.md').includes('［参照…］からファイルを選んでも構いません（選んだときに保存されます）。'), 'INSTALL の［参照…］の保存の案内');
+});
+
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R11・TG-R12。持ち主の答え「説明に条件とヘルプを足す（おすすめ）」「「ローカル AI」と「取り込んでいない」にそろえる（おすすめ）」）
+test('TG-R11・TG-R12: Codex の行の ⓘ に条件とヘルプ。帯のボタンは［ローカル AI を確かめる］、ローカル AI の無い PC は「取り込んでいない」、未設定の文は「ローカル AI …」で始め「未設定」の語を残す', T, () => {
+  const app = read('src/renderer/app.html');
+  assert.ok(app.includes('aria-controls="codexHelp"') && app.includes('<div class="setpop" id="codexHelp" hidden>'), 'Codex の行に ⓘ が無い');
+  assert.ok(app.includes("engine: 'ローカル AI を確かめる'"), '帯のボタン');
+  const main = code(read('src/main.js'));
+  for (const s of ["'ローカル AI を取り込んでいません（未設定）。［設定］→［ローカル AI］から取り込んでください。'",
+    "'ローカル AI の場所が未設定です。［設定］→［ローカル AI］の詳細設定でパスを指定してください。'",
+    "'ローカル AI を取り込んでいません。［設定］→［ローカル AI］から取り込んでください'",
+    '新しい版のローカル AI（約 ${(s.updateBytes / 1e9).toFixed(1)} GB）があります。［設定］→［ローカル AI］の［新しい版を取り込む］から取り込めます。今のローカル AI はそのまま使えます。',
+    "'ローカル AI を取り込んでいないので、音声を残しています。", 'ローカル AI も取り込んでいないため、']) assert.ok(main.includes(s), s);
+  for (const [f, t] of [['src/main.js', main], ['src/mainlib.js', code(read('src/mainlib.js'))], ['src/renderer/app.html', code(app)], ['README.md', read('README.md')]]) {
+    assert.ok(!/ローカル AI が無い|ローカル AI が入っていない|ローカル AI も準備していない|エンジンを確かめる|新しい版のエンジン|文字起こしエンジンが未設定/.test(t), `${f} に前の言い方が残っている`);
+  }
 });

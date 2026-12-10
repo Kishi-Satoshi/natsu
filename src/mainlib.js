@@ -469,6 +469,8 @@ const SC_ROUTE = Object.freeze({ cloud: 'クラウド', local: 'この PC', keep
 const SC_CAP = Object.freeze({ none: '届いていない', user: 'その人の上限に届いた', all: '全体の上限に届いた' });
 const SC_AI = Object.freeze({ ready: '準備済み', waiting: '待っている', held: '止めている（録音中）', paused: '一時停止', missing: 'まだ取り込んでいない', partial: '途中まで',
   update: '取り込み直しがある', declined: '取り込まない', manual: '手で設定', unsupported: '使えない PC' });
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R10。持ち主の答え「足す（おすすめ）」）: 要約に使う AI（設定 summaryAi の2つの値だけ）
+const SC_SUMMARY = Object.freeze({ claude: 'Claude Code', codex: 'ChatGPT（Codex）' });
 const SC_DB = Object.freeze({ starting: '起動中', migrating: '移し替え中', ready: '正常', 'read-only': '読み取り専用（新しい版）', down: '使えない' });
 const SC_CODE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SC_VER = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
@@ -507,6 +509,7 @@ function statusCopyText(v) {
   else if (ai.state === 'error') aiText = typeof ai.code === 'string' && SC_CODE.test(ai.code) ? `止まった（${ai.code}）` : '止まった';
   else if (has(SC_AI, ai.state)) aiText = SC_AI[ai.state];
   lines.push(`ローカル AI: ${aiText}`);
+  lines.push(`要約に使う AI: ${has(SC_SUMMARY, o.summaryAi) ? SC_SUMMARY[o.summaryAi] : SC_UNKNOWN}`);
   const dbv = obj(o.db);
   const snap = cal(msOf(dbv.lastSnapshotAt));
   const dbVer = Number.isInteger(dbv.version) && dbv.version >= 0 && dbv.version < 1000 ? String(dbv.version) : SC_UNKNOWN;
@@ -1774,7 +1777,7 @@ function chooseDraftName({ existing, startedAt, park }) {
 // code: ログインの窓の符号・通信の符号・main の符号（store・logout）。o.host は中継（か Cloudflare のログイン）のホスト。
 // 知らない符号（中継の形でない答え server・約束の形でない答え bad-reply・not-ready・前の確認コードの符号など）は R15（管理者へ）。符号の文字は文に入れない
 const ACCOUNT_TEXT = {
-  logout: () => 'ログアウトしました。これからは、PC の中（ローカル AI）で文字起こしします（ローカル AI が無い PC は音声を残し、ログインすると文字起こしします）。',
+  logout: () => 'ログアウトしました。これからは、PC の中（ローカル AI）で文字起こしします（ローカル AI を取り込んでいない PC は音声を残し、ログインすると文字起こしします）。',
   offline: () => '文字起こしの中継につながりませんでした。インターネットにつながっているかを確かめてください。',
   cert: (o) => `文字起こしの中継につながりません（会社の通信の検査で止められている可能性があります）。続くときは情報システムに ${o.host} への通信の許可を頼んでください。`,
   'not-ready': () => '文字起こしの中継の準備ができていません。管理者に知らせてください。',

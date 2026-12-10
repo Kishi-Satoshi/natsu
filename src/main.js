@@ -893,10 +893,10 @@ function whisperProblem() {
     // 取り込みが動いているときは、そのことと、文字起こしの組のあと何分か（速さが分かれば）を添える（第0b回 Task 14）
     if (fetchable && engineFetchRunning()) {
       const min = fetchMinutesLeft(engineFetch.status(), 'whisper');
-      return `文字起こしエンジンが未設定です（取り込み中${min ? `・あと約 ${min} 分` : ''}）。取り込みが済むと使えるようになります。`;
+      return `ローカル AI を取り込み中です（未設定${min ? `・あと約 ${min} 分` : ''}）。取り込みが済むと使えるようになります。`;
     }
-    return fetchable ? '文字起こしエンジンが未設定です。［設定］→［ローカル AI］から取り込んでください。'
-      : '文字起こしエンジンが未設定です。［設定］→［ローカル AI］の詳細設定でパスを指定してください。';
+    return fetchable ? 'ローカル AI を取り込んでいません（未設定）。［設定］→［ローカル AI］から取り込んでください。'
+      : 'ローカル AI の場所が未設定です。［設定］→［ローカル AI］の詳細設定でパスを指定してください。';
   }
   return engineCheck(whisperEng);
 }
@@ -909,7 +909,7 @@ function managedIssue(eng) {
   }
   // 取り込んだ組だけ、Visual C++ ランタイムが無い・古いなら起動しない（RF4。手で設定した組は記録だけ: Task 10）
   if (managed[g]) return runtimeGate(engineRuntimeIssue(eng), { managed: true }) === 'block' ? engineRuntimeIssue(eng).message : '';
-  return `${eng.name}はまだ取り込んでいません。［設定］→［ローカル AI］から取り込んでください`;
+  return 'ローカル AI を取り込んでいません。［設定］→［ローカル AI］から取り込んでください';
 }
 
 // Visual C++ ランタイムの版（RF4。判断は mainlib.vcRuntimeIssue）。Windows のときだけ、exe のフォルダを先に、
@@ -1363,7 +1363,7 @@ function onEngineFetchState(s) {
   noteFetchFlags(s);
   if (!updateNoticeSent && s && s.state === 'update' && s.updateBytes > 100e6) {
     updateNoticeSent = true;
-    noticeMainWin(`新しい版のエンジン（約 ${(s.updateBytes / 1e9).toFixed(1)} GB）があります。［設定］→［ローカル AI］の［新しい版を取り込む］から取り込めます。今のエンジンはそのまま使えます。`);
+    noticeMainWin(`新しい版のローカル AI（約 ${(s.updateBytes / 1e9).toFixed(1)} GB）があります。［設定］→［ローカル AI］の［新しい版を取り込む］から取り込めます。今のローカル AI はそのまま使えます。`);
   }
 }
 
@@ -1806,7 +1806,7 @@ const noticeFor = (why, scope) => {
 const STT_BANNER = {
   // 0.13.2 LN-3（持ち主の答え LA2。前半は持ち主の答えの文・後半はほかの帯と同じく行動の文）: ログインしていない・しまったログインを読めない間。ボタンは［ログイン］
   'no-login': () => 'ログインしていないため PC で文字起こししています。［ログイン］を押してログインすると、クラウドで文字起こしします。',
-  'engine-down': () => 'ローカル AI が動いていません（音声は残してあります）。［エンジンを確かめる］を押してください。',
+  'engine-down': () => 'ローカル AI が動いていません（音声は残してあります）。［ローカル AI を確かめる］を押してください。',
   stall: (d) => `文字起こしが止まっているかもしれません（音はあるのに、約 ${d.sec} 秒文字が出ていません）。［もう一度］で、その区間を送り直してください。`,
   login: () => 'ログインが切れたため、この PC で文字起こしを続けていますが、精度が落ちます。［ログインし直す］を押して、もう一度ログインしてください。',
   'seg-failed': (d) => `${d.n} 区間の文字起こしに失敗しました（音声は残してあります）。［もう一度］を押してください。`,
@@ -1817,10 +1817,10 @@ const STT_BANNER = {
   'relay-busy': () => '文字起こしの中継が混み合っているため、この PC で文字起こしを続けていますが、精度が落ちます。録音はそのまま続けてください。',
   wait: (d) => `OpenAI が混み合っているため、${d.sec} 秒待ってから送り直しています。録音はそのまま続けてください。`,
   // 第1d2回 M-2（D21。計画「画面と知らせの文」の B11〜B14）: 準備を選んでいない PC で、区間の音声を残している。Windows の知らせにはしない
-  'kept-wait': () => 'ローカル AI が入っていないので、音声を残しています。オンラインに戻ると文字起こしします。録音はそのまま続けてください。',
+  'kept-wait': () => 'ローカル AI を取り込んでいないので、音声を残しています。オンラインに戻ると文字起こしします。録音はそのまま続けてください。',
   'kept-relay': () => '文字起こしの中継が今は使えないため、音声を残しています。使えるようになると自動で文字起こしします。録音はそのまま続けてください。',
   'kept-login': () => 'ログインしていないため、音声を残しています。［ログイン］を押してログインすると、文字起こしします。',
-  'kept-local': () => 'この会議はオフラインモードです。ローカル AI が入っていないので、音声だけを PC に残しています。［ローカル AI の準備］から取り込むと、文字起こしします。',
+  'kept-local': () => 'この会議はオフラインモードです。ローカル AI を取り込んでいないので、音声だけを PC に残しています。［ローカル AI の準備］から取り込むと、文字起こしします。',
   // 0.9.4 S-2（決めたこと 18）: PC の文字起こしが間に合わない（時間切れ）・遅い PC で音声を残している。ボタン無し。Windows の知らせにはしない
   'kept-late': (d) => (d && d.offline
     ? 'オフラインモードです。この PC の文字起こしが録音に追いつかないため、音声を残しています。会議が終わったら PC の中で文字起こしします。'   // 0.9.4 O-1: オフラインモードは外へ送らない約束でなくなる（0.10.0 の持ち主の決定）ので「（外には送りません）」を外した
@@ -1890,7 +1890,7 @@ const DOWN_SEG_TEXT = '（文字起こし待ち: PC の文字起こしエンジ�
 const SLOW_SEG_TEXT = '（文字起こし待ち: 会議の後で文字起こしします）';
 const SLOW_NOTICE = 'この PC の文字起こしが録音に追いつかないため、会議中は音声を残し、会議が終わってから文字起こしします（クラウドで文字起こしできるときはクラウドで続けます）。';
 // その区間の Error の文（会議の区間は KEPT_SEG_TEXT にする。音声入力は M-5 が残す）
-const KEPT_ERROR_TEXT = 'クラウドで文字起こしできず、ローカル AI も準備していないため、文字起こしできませんでした';
+const KEPT_ERROR_TEXT = 'クラウドで文字起こしできず、ローカル AI も取り込んでいないため、文字起こしできませんでした';
 // ［この会議は PC の中だけ］を押したが PC の中の文字起こしが使えない（計画の P1。準備を選んでいない PC だけ。ボタン［オフラインの準備］: 第1d2回 M-4）
 const LOCAL_SETUP_NOTICE = 'この会議をオフラインモードにしました。PC の中で文字起こしするには、設定の「ローカル AI」の準備（文字起こしのエンジンの取り込み）が要ります。今は音声だけをこの PC に残します。準備が済むと文字起こしします。';
 // 会議の中の左下の知らせ（計画「画面と知らせの文」の K1〜K4。準備を選んでいない PC だけ。今の L2〜L8 の代わりに、残し始めたときの1回）
@@ -6366,7 +6366,7 @@ async function statusCopyValues() {
     version: app.getVersion(), build: BUILD_MARK, os: os.release(), now, tzMin: -now.getTimezoneOffset(),
     login: { state: login, until: inNow ? accessState.until : null },
     route, band: p && typeof p.code === 'string' ? p.code : '', cap: h && h.why === 'daily-cap' ? (h.scope === 'all' ? 'all' : 'user') : 'none',
-    ai, db: { state: db.state(), version: dbSeen.version, lastSnapshotAt: dbSeen.lastSnapshotAt },
+    ai, summaryAi: summaryAiOf(), db: { state: db.state(), version: dbSeen.version, lastSnapshotAt: dbSeen.lastSnapshotAt },   // 0.22.0 Task G TG-R10: 要約に使う AI
     update: updateSeen || { kind: 'never' },
   };
 }

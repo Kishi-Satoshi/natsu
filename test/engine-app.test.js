@@ -39,7 +39,8 @@ const ST = (o = {}) => ({ ok: true, supported: true, mode: { whisper: 'managed' 
 // パスが空の設定（simrun の既定の getSettings はパスが埋まっているので、初めての PC の形を自分で作る）
 const SET_EMPTY = () => ({ hotkey: 'Control+Shift+Space', meetingHotkey: 'Alt+M', language: 'ja', segmentSec: 75, pillPos: 'bottom',
   theme: 'system', dictionary: [], useBuiltinTerms: true, localPort: 8990, localThreads: 4, useVad: true, ...EMPTY });
-const NOTSET = '文字起こしエンジンが未設定です。［設定］→［ローカル AI］から取り込んでください。';
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R12。持ち主の答え「「ローカル AI」と「取り込んでいない」にそろえる（おすすめ）」）で意図して変えた: 字を今の言い方に
+const NOTSET = 'ローカル AI を取り込んでいません（未設定）。［設定］→［ローカル AI］から取り込んでください。';
 const base = (st, extra = {}) => load(APP, { returns: { engineFetchStatus: () => st,
   engineStatus: () => ({ ok: true, whisper: NOTSET, sum: '' }), ...extra } });
 

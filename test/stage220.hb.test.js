@@ -28,12 +28,13 @@ const FULL = () => ({
   version: '0.22.0', build: '1234abc', os: '10.0.26100', now: NOW, tzMin: 540,
   login: { state: 'in', until: Date.parse('2026-12-16T03:00:00.000Z') / 1000 },
   route: 'cloud', band: '', cap: 'none',
-  ai: { state: 'ready' },
+  ai: { state: 'ready' }, summaryAi: 'claude',
   db: { state: 'ready', version: 2, lastSnapshotAt: '2026-12-09T23:30:00.000Z' },
   update: { kind: 'latest', at: Date.parse('2026-12-10T01:05:00.000Z') },
 });
 
-test('HB-1: statusCopyText は決まった形の字（版と build・Windows・時刻（時差つき）・ログイン・経路・今日の上限・ローカル AI・保存・更新）', () => {
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R10・持ち主の答え「足す（おすすめ）」）で意図して変えた: ローカル AI の行の次に「要約に使う AI」の行を足した（9 → 10 行。保存と更新の行は1つ後ろ）
+test('HB-1: statusCopyText は決まった形の字（版と build・Windows・時刻（時差つき）・ログイン・経路・今日の上限・ローカル AI・要約に使う AI・保存・更新）', () => {
   assert.strictEqual(lib.statusCopyText(FULL()), [
     'NaTsu 0.22.0（build 1234abc）',
     'Windows 10.0.26100',
@@ -42,6 +43,7 @@ test('HB-1: statusCopyText は決まった形の字（版と build・Windows・�
     '文字起こしの経路: クラウド',
     '今日の上限: 届いていない',
     'ローカル AI: 準備済み',
+    '要約に使う AI: Claude Code',
     '保存: 正常（DB の版 2・最後のバックアップ 12/10）',
     '更新: 最新（12/10 10:05 に確かめた）',
   ].join('\n'));
@@ -51,7 +53,7 @@ test('HB-1: ログインは4つ（している・していない・期限切れ�
   const login = (state) => lib.statusCopyText({ ...FULL(), login: { state, until: null } }).split('\n')[3];
   assert.deepStrictEqual(['in', 'out', 'expired', 'unreadable', 'weird'].map(login),
     ['ログイン: している', 'ログイン: していない', 'ログイン: 期限切れ', 'ログイン: 読めない', 'ログイン: 分からない']);
-  const dbl = (state) => lib.statusCopyText({ ...FULL(), db: { state, version: 2, lastSnapshotAt: '2026-12-09T23:30:00.000Z' } }).split('\n')[7];
+  const dbl = (state) => lib.statusCopyText({ ...FULL(), db: { state, version: 2, lastSnapshotAt: '2026-12-09T23:30:00.000Z' } }).split('\n')[8];   // 0.22.0 Task G（TG-R10）で意図して変えた: 保存の行は 8 番目
   assert.deepStrictEqual(['starting', 'migrating', 'ready', 'read-only', 'down'].map(dbl), [
     '保存: 起動中（DB の版 2・最後のバックアップ 12/10）', '保存: 移し替え中（DB の版 2・最後のバックアップ 12/10）', '保存: 正常（DB の版 2・最後のバックアップ 12/10）',
     '保存: 読み取り専用（新しい版）（DB の版 2・最後のバックアップ 12/10）', '保存: 使えない（DB の版 2・最後のバックアップ 12/10）']);
@@ -68,10 +70,19 @@ test('HB-1: 経路・帯・上限・ローカル AI・更新のそれぞれの�
   assert.strictEqual(line({ ai: { state: 'declined' } }, 6), 'ローカル AI: 取り込まない');
   assert.strictEqual(line({ ai: { state: 'manual' } }, 6), 'ローカル AI: 手で設定');
   assert.strictEqual(line({ ai: { state: 'waiting' } }, 6), 'ローカル AI: 待っている');
-  assert.strictEqual(line({ update: { kind: 'newer', version: '0.22.1', at: null } }, 8), '更新: 新しい版あり（0.22.1）');
-  assert.strictEqual(line({ update: { kind: 'reinstall', version: '0.23.0', at: null } }, 8), '更新: 入れ直しが要る（0.23.0）');
-  assert.strictEqual(line({ update: { kind: 'failed', at: null } }, 8), '更新: 確かめられない');
-  assert.strictEqual(line({ update: { kind: 'never' } }, 8), '更新: まだ確かめていない');
+  assert.strictEqual(line({ update: { kind: 'newer', version: '0.22.1', at: null } }, 9), '更新: 新しい版あり（0.22.1）');
+  assert.strictEqual(line({ update: { kind: 'reinstall', version: '0.23.0', at: null } }, 9), '更新: 入れ直しが要る（0.23.0）');
+  assert.strictEqual(line({ update: { kind: 'failed', at: null } }, 9), '更新: 確かめられない');
+  assert.strictEqual(line({ update: { kind: 'never' } }, 9), '更新: まだ確かめていない');
+});
+
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R10。持ち主の答え「足す（おすすめ）」）: 要約に使う AI（Codex の試しの声を受けるため）
+test('TG-R10: 要約に使う AI の行は Claude Code・ChatGPT（Codex）・分からない の3つだけ。main は summaryAiOf() の値を渡す', () => {
+  const line = (v) => lib.statusCopyText({ ...FULL(), summaryAi: v }).split('\n')[7];
+  assert.deepStrictEqual(['claude', 'codex', 'gpt', undefined, 'C:\\Users\\x'].map(line),
+    ['要約に使う AI: Claude Code', '要約に使う AI: ChatGPT（Codex）', '要約に使う AI: 分からない', '要約に使う AI: 分からない', '要約に使う AI: 分からない']);
+  const fn = MAIN.slice(MAIN.indexOf('async function statusCopyValues()'), MAIN.indexOf('\n}\n', MAIN.indexOf('async function statusCopyValues()')));
+  assert.ok(/summaryAi: summaryAiOf\(\)/.test(fn), 'statusCopyValues が summaryAiOf() を渡さない');
 });
 
 const MAIL = ['person', 'example.invalid'].join('@');   // 見本のメールの形（字面に書かない: test/repo.test.js の公開の見張り）
@@ -93,7 +104,7 @@ test('HB-1・F336: 値の中にメール・cookie・パス・誤りの文・題�
 test('HB-1・F337: 値が無い・形が違っても投げず、どの行も「分からない」', () => {
   for (const v of [undefined, null, {}, { now: 'x', tzMin: 'y', db: 3, update: [] }]) {
     const t = lib.statusCopyText(v);
-    assert.strictEqual(t.split('\n').length, 9);
+    assert.strictEqual(t.split('\n').length, 10);   // 0.22.0 Task G（TG-R10）で意図して変えた: 要約に使う AI の行を足して 10 行
     assert.ok(t.includes('分からない'));
   }
 });

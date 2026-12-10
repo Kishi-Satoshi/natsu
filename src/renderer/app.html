@@ -1660,7 +1660,7 @@
                       <li>［ログイン］を押すと、ログインの画面が別の窓で開きます。</li>
                       <li>会社のメールアドレスを入れて［Send login code］を押し、届いたメール（差出人は Cloudflare。英語）の 6 けたのコードを入れて［Sign in］を押してください。ログインできると、窓は自動で閉じます。</li>
                       <li>コードのメールが届かないときは、迷惑メールのフォルダも見てください。「already been used」と出たら、［Request new code］でコードを頼み直してください（会社のメールの検査が、先にコードを使ってしまうことがあります）。</li>
-                      <li>ログインしていて、インターネットにつながっているときは、会議の音声を文字起こしの中継に送り、OpenAI で文字起こしします。ログインしていないときと、つながっていないときは、PC の中（ローカル AI）で文字起こしします（ローカル AI が無い PC は音声を残し、ログインしてつながると文字起こしします）。</li>
+                      <li>ログインしていて、インターネットにつながっているときは、会議の音声を文字起こしの中継に送り、OpenAI で文字起こしします。ログインしていないときと、つながっていないときは、PC の中（ローカル AI）で文字起こしします（ローカル AI を取り込んでいない PC は音声を残し、ログインしてつながると文字起こしします）。</li>
                     </ul>
                   </div>
                   <div class="setpop-foot"><button type="button" class="setpop-help" data-help="start/login">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
@@ -1991,8 +1991,19 @@
             <!-- 0.22.0 CX-1: ChatGPT（Codex）の行（Codex を選んだときだけ出す）。状態の文・ボタン・押した後の文は main の答え（koeApp.codex*）で描く -->
             <div class="field frow fstack" data-row="ChatGPT（Codex）" id="codexRow" hidden>
               <div class="flead">
-                <div class="fname"><label for="codexTest">要約（ChatGPT（Codex））</label></div>
+                <!-- 0.22.0 Task G TG-R11（持ち主の答え「説明に条件とヘルプを足す（おすすめ）」）: 見える説明は1行・40 字まで（0.9.2 I-2）なので、足す条件は Claude Code の行と同じ ⓘ の吹き出しに入れる -->
+                <div class="fname"><label for="codexTest">要約（ChatGPT（Codex））</label><button type="button" class="setinfo" aria-expanded="false" aria-controls="codexHelp" aria-label="「要約（ChatGPT（Codex））」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></div>
                 <div class="desc">各自の ChatGPT のログインで Codex を使います（試しの機能）。</div>
+                <div class="setpop" id="codexHelp" hidden>
+                  <span class="setpop-arrow" aria-hidden="true"></span>
+                  <div class="setpop-body">
+                    <p class="setpop-head">各自の ChatGPT のログインで Codex を使います（試しの機能。守りがすべて効くかは、まだ確かめていません）。</p>
+                    <ul>
+                      <li>選ぶ前に、情報システムの承認と OpenAI の規約を確かめてください（ヘルプの「要約の作られ方」）。</li>
+                    </ul>
+                  </div>
+                  <div class="setpop-foot"><button type="button" class="setpop-help" data-help="summary/how-summaries">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
+                </div>
               </div>
               <div class="row">
                 <span class="eng-state" id="codexState"></span>
@@ -18727,7 +18738,7 @@
   // 録音中のページの文字起こしの状態の行と帯（第1d回 A-7・D17）。main の meetingStatus().stt（A-6）をそのまま描く。
   // 帯の文は main の stt.problem.text をそのまま出す（画面は文を作らない）。ボタンは action ごとに1つ（'' なら出さない）
   // 0.9.0 U-3（OF2・OF4）: signin は［ログイン］（設定の「アカウント」。ログインしていない）、offline は［オフラインの準備］（カード「オフライン」の取り込みの欄）
-  const STT_ACT_LABEL = { retry: 'もう一度', account: 'ログインし直す', engine: 'エンジンを確かめる', signin: 'ログイン', offline: 'ローカル AI の準備' };
+  const STT_ACT_LABEL = { retry: 'もう一度', account: 'ログインし直す', engine: 'ローカル AI を確かめる', signin: 'ログイン', offline: 'ローカル AI の準備' };
   let sttAct = '';          // 帯のボタンの今の働き（'' | 'retry' | 'account' | 'engine' | 'signin' | 'offline'）
   let sttRetrying = false;  // ［もう一度］の返事を待っている（返事まで押せない）
   // 「文字起こし中（クラウド）・最後の文字 {n} 秒前」（60 秒からは「{m} 分前」）。まだ文字が無ければ「最初の文字を待っています」
@@ -18771,7 +18782,7 @@
     const tx = $('liveQuietAskText');
     if (tx.textContent !== text) tx.textContent = text;
   }
-  // 帯のボタン: ［ログインし直す］は知らせのボタンと同じ道（設定の「アカウント」・メールの欄）、［エンジンを確かめる］は「未設定」の知らせと同じ道、
+  // 帯のボタン: ［ログインし直す］は知らせのボタンと同じ道（設定の「アカウント」・メールの欄）、［ローカル AI を確かめる］は「未設定」の知らせと同じ道、
   // ［もう一度］は main の meeting:retry を1回（返事まで押せない。帯は main の meeting:update が描き直す）
   async function sttBannerAct() {
     // 0.13.2 LN-3（LR8）: 帯の［ログイン］（no-login・kept-login）は設定の［ログイン］と同じログインの窓を直に開く（録音中でもモーダルでない: F27）。
@@ -19167,9 +19178,14 @@
     loadMics(s.micId || '');
   }
 
+  // 0.22.0 Task G TG-R9（計画 docs/plans/2026-12-09-0.22.0.md。持ち主の答え「0.22.0 で直す（おすすめ）」）: 欄の値を書き替えても change の事象は来ない
+  //（自動の保存は change で動く）。選んで値が変わったら、その場で保存する（A5-5 の議事録ホットキーと同じ形）
   const pick = (kind, target) => async () => {
     const p = await window.koeApp.pickFile(kind, target);
-    if (p) $(target).value = p;
+    if (!p) return;
+    const was = $(target).value;
+    $(target).value = p;
+    if ($(target).value !== was) save(false);
   };
   $('pickExeBtn').onclick = pick('exe', 'localServerExe');
   $('pickModelBtn').onclick = pick('model', 'localModelPath');
