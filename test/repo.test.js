@@ -847,8 +847,11 @@ test('更新の導線が画面に依存しない（トレイからも確認で�
   // 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 7）で意図して変えた: 確かめは checkUpdateNow（updater.check の1か所。結果を覚える）を通す
   assert.ok(fn.includes('checkUpdateNow('), '確認していない');
   assert.ok(/async function checkUpdateNow\(\) \{\n  const r = await updater\.check\(/.test(main), 'checkUpdateNow が updater.check を呼ばない');
-  assert.ok(fn.includes('updater.apply('), '適用していない');
-  assert.ok(fn.includes('r.url'), 'zipのURLの受け取り方が check() の戻り値と合っていない');
+  // 0.22.0 AUDIT A2-3（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: 当ては確かめた更新の当ての係（applyCheckedUpdate。中で updater.apply を
+  // 呼ぶ1か所）を通し、zip の住所は check() の答えから mainlib.updateOfferOf で取る（https と SHA-256 のあるときだけ）
+  assert.ok(fn.includes('applyCheckedUpdate(offer,'), '適用していない');
+  assert.ok(/function applyCheckedUpdate\(offer, root, onProgress\) \{[\s\S]*?updater\.apply\(offer\.url,/.test(main), '当ての係が updater.apply を呼んでいない');
+  assert.ok(fn.includes('lib.updateOfferOf(r)'), 'zipのURLの受け取り方が check() の戻り値と合っていない');
   // 当てたら再起動する。再起動の前に書き出す（第1a回 JS8: relaunchAndExit）
   assert.ok(fn.includes('relaunchAndExit()'), '再起動していない');
 });

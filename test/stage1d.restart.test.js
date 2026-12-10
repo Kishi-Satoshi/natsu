@@ -95,16 +95,18 @@ test('RF41: 再起動を受けて DB を閉じている間は、会議（ボタ�
   assert.deepStrictEqual(out.relaunchDb, ['down']);
 });
 
+// 0.22.0 AUDIT A2-3・A3-7（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: トレイの取り込みは確かめた更新の当ての係（applyCheckedUpdate。
+// 中で updater.apply を呼ぶ）を通す。取り込みの後に断る字は lateBlockText（録音中・保存の間は U3、要約中は要約の字。test/stage220.audit-a.test.js）
 test('RF41: checkUpdateFromTray は updater.apply の前と relaunchAndExit の前の2か所で restartBlock を見る', { timeout: 5000 }, () => {
   const m = read('src/main.js');
   const tray = fnBody(m, 'async function checkUpdateFromTray()', '\nfunction updateTray');
   const at = (s) => { const i = tray.indexOf(s); assert.ok(i >= 0, `${s} が無い`); return i; };
   const looks = [...tray.matchAll(/restartBlockNow\(\)/g)].map((x) => x.index);
-  const apply = at('updater.apply(');
+  const apply = at('applyCheckedUpdate(');
   const relaunch = at('relaunchAndExit()');
   assert.ok(looks.some((i) => i < apply), '取り込みの前に録音中を見ていない');
   assert.ok(looks.some((i) => i > apply && i < relaunch), '再起動の直前（取り込みの後）に録音中を見直していない');
-  assert.ok(tray.includes('RESTART_BLOCK_TEXT.late'), '取り込みの後に断るとき U3 の文を出していない');
+  assert.ok(tray.includes('lateBlockText(late)') && fnBody(m, 'function lateBlockText(why)', '\n}').includes('RESTART_BLOCK_TEXT.late'), '取り込みの後に断るとき U3 の文を出していない');
   // 断る理由は mainlib.restartBlock で決め、main の状態の4つだけを渡す
   assert.ok(m.includes('restartBlock({ state, finalizing: finalizingPageIds.size, pendingSegs, summarizing: isSummarizing() })'));
   for (const t of [U1, U2, U3]) assert.ok(m.includes(t), `文が無い: ${t}`);

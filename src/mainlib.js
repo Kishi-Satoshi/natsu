@@ -8,6 +8,7 @@
 'use strict';
 
 const path = require('path');
+const crypto = require('crypto');
 const natsulink = require('./natsulink');
 // 議事録の経過の表と積み方（0.10.0 K-1。DB のプロセスと MCP も同じ部品を読む）
 const SL = require('./statelog');
@@ -1659,6 +1660,27 @@ function fetchMinutesLeft(s, group) {
   return Math.max(1, Math.ceil(left / bps / 60));
 }
 
+// ---------------------------------------------------------------- 0.22.0 AUDIT A2-1（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: エンジンの合い言葉の道
+// PC の中の文字起こしのエンジン（whisper-server）は、どの Web ページからでも頼みを受ける（元の whisper.cpp は Access-Control-Allow-Origin: * で、
+// 別のモデルを読ませる /load は読めないと止まる）。起こすたびに新しい合い言葉の道（--request-path）を付け、NaTsu の頼みだけがその道を知る。
+// 道は暗号の乱数 16 バイトの 16 進（「/」で始める）。whisper-server の httplib は道を正規表現として読むので、英数字だけにする。記録と設定には書かない
+const ENGINE_PATH_RE = /^\/[0-9a-f]{32}$/;
+function enginePathSecret(rand = crypto.randomBytes) { return `/${rand(16).toString('hex')}`; }
+
+// ---------------------------------------------------------------- 0.22.0 AUDIT A2-3・A3-6: 当ててよい更新
+// 更新の確かめ（updater.check）の答えから、当ててよい更新（住所・SHA-256・版）を取り出す。新しい版があり、入れ直しでもテスト用の取得先でもなく、
+// zip の住所が https で、SHA-256（64 桁の 16 進）と版があるときだけ。ほかは null（当てない）。main は最後に確かめた答えのこの値だけで当てる（画面から来た値は使わない）
+function updateOfferOf(r) {
+  if (!r || typeof r !== 'object' || r.ok !== true || r.update !== true || r.reinstall || r.test) return null;
+  const url = typeof r.url === 'string' ? r.url : '';
+  const sha = typeof r.sha256 === 'string' ? r.sha256.trim().toLowerCase() : '';
+  let https = false;
+  try { const u = new URL(url); https = u.protocol === 'https:' && Boolean(u.hostname); } catch (_) { https = false; }
+  if (!https || !/^[0-9a-f]{64}$/.test(sha)) return null;
+  if (typeof r.version !== 'string' || !r.version) return null;
+  return { url, sha256: sha, version: r.version };
+}
+
 // ---------------------------------------------------------------- main の外向きの通信（RF2）
 // Node の fetch は Windows のプロキシ・PAC・証明書のストアを使わない。会社のプロキシと SSL の
 // 検査の下では通らないので、外への通信は Electron の net（net.request／net.fetch）で行う。
@@ -2586,6 +2608,7 @@ module.exports = {
   OFFLINE_SHOW_MS, OFFLINE_CLEAR_MS, offlineBannerStep,
   idleEnginesToStop, silentWav, wavLevelDbfs, mergeSummaryType, typesForView, memoEvidence, buildClaudeInput, routeLabel,
   isLoopbackUrl, loopbackOnlyFetch,
+  ENGINE_PATH_RE, enginePathSecret, updateOfferOf,   // 0.22.0 AUDIT A2-1・A2-3
   sameShas, keepPrevious, candStamp, repairIdsOf, pathUsedBy, fetchMinutesLeft,
   chooseDraftName,
   accountMessage,

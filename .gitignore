@@ -3,6 +3,8 @@ local-engine/
 release/
 dist/
 src.backup-*/
+# 0.22.0 AUDIT A3-1: 更新を当てる途中でそろえる新しい中身（当て終えると src へ名前を変える）
+src.new-*/
 *.log
 
 # Claude Code の作業用 worktree（ツールが作る。リポジトリの内容ではない）

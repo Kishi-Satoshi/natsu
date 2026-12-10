@@ -27,6 +27,8 @@
  *     標準エラーに whisper_backend_init_gpu: で始まる行（GPU_LOG_MARKS の using・noGpu・failed のどれか）があること・use gpu の値が 1・
  *     mainlib.gpuLogState の答えが none か gpu（GPU の無い作業機では none の見込み。init-failed・lost でない）を見る。
  *     結果の1行「形の結果: GPU 版の組（今の引数）・見分け <答え>・whisper_backend_init_gpu の行 <あり／なし>・use gpu <値>・/health・無音の /inference」を出す。
+ *     0.22.0 AUDIT A2-1（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: whisper はアプリと同じく合い言葉の道（--request-path。mainlib.enginePathSecret）を
+ *     付けて起こし、/health・/inference はその道の下へ送る。4 では、道の無い /health が 404 になること（口が道の下だけにあること）も見る。
  *     落としたエンジンを起動するのは Windows だけ。ほかの OS では 1〜3 だけをして、NG で終わる。
  *
  * 結果は1行ずつ OK／NG で出し、1つでも NG なら終了コード 1。
@@ -45,7 +47,9 @@ const { execFileSync, spawn } = require('child_process');
 const { MANIFEST, hostOf } = require('../src/engine-manifest');
 const { fetchFile, hget, parseContentRange } = require('../src/engine-fetch');
 const { listZip, readEntry } = require('../src/zipread');
-const { engineSpawnPlan, silentWav, vcRuntimeVersions, vcRuntimeIssue, GPU_LOG_MARKS, gpuLogState } = require('../src/mainlib');
+const { engineSpawnPlan, silentWav, vcRuntimeVersions, vcRuntimeIssue, GPU_LOG_MARKS, gpuLogState, enginePathSecret } = require('../src/mainlib');
+// 0.22.0 AUDIT A2-1: アプリと同じ形の合い言葉の道（この確かめの間だけ使う）
+const REQ_PATH = enginePathSecret();
 const { fakeRequest } = require('../test/helpers/fake-net');
 
 const UA = `NaTsu/${require('../package.json').version} (engine-smoke)`;
@@ -327,7 +331,7 @@ async function waitHealth(port, child, ms) {
   const until = Date.now() + ms;
   while (Date.now() < until) {
     if (child.ended) return { ok: false, exited: child.ended };
-    const r = await httpCall(port, 'GET', '/health', { timeoutMs: 2000 }).catch(() => null);
+    const r = await httpCall(port, 'GET', `${REQ_PATH}/health`, { timeoutMs: 2000 }).catch(() => null);
     if (r && r.status === 200) return { ok: true };
     await sleep(500);
   }
@@ -350,7 +354,7 @@ async function inference(port, rf = 'json') {
     ...(rf === 'verbose_json' ? [field('no_language_probabilities', 'true')] : []),
     Buffer.from(`--${b}--\r\n`),
   ]);
-  const r = await httpCall(port, 'POST', '/inference', { body, type: `multipart/form-data; boundary=${b}`, timeoutMs: 120000 });
+  const r = await httpCall(port, 'POST', `${REQ_PATH}/inference`, { body, type: `multipart/form-data; boundary=${b}`, timeoutMs: 120000 });
   let data = null;
   try { data = JSON.parse(r.text); } catch (_) { /* 下で扱う */ }
   if (r.status !== 200) return { ok: false, why: `/inference が ${r.status}: ${r.text.slice(0, 200)}` };
@@ -361,7 +365,7 @@ async function inference(port, rf = 'json') {
 }
 
 const whisperArgs = (model, vad, port) => ['-m', model, '--host', '127.0.0.1', '--port', String(port), '-t', '2', '-l', 'ja', '-sns',
-  '--vad', '--vad-model', vad];
+  '--vad', '--vad-model', vad, '--request-path', REQ_PATH];
 
 // 0.15.1 GV-3・GV-2b（第9版・VR21）: GPU 版の組を、アプリと同じ今の引数で起こす（-ng を足さない）
 async function smokeWhisper(p) {
@@ -376,6 +380,9 @@ async function smokeWhisper(p) {
     const h = await waitHealth(port, child, 60000);
     if (!h.ok) return ng(name, healthText(h));
     res.health = '200';
+    // 0.22.0 AUDIT A2-1: 道の無い /health は 404（口が合い言葉の道の下だけにある）
+    const bare = await httpCall(port, 'GET', '/health', { timeoutMs: 2000 }).catch((e) => ({ status: `誤り ${errText(e)}` }));
+    if (bare.status !== 404) return ng(name, `合い言葉の道の無い /health が ${bare.status}（404 でない。--request-path が効いていない）`);
     const inf = await inference(port);   // ここで VAD のモデルが読まれる
     if (!inf.ok) return ng(name, inf.why);
     res.inference = '200';

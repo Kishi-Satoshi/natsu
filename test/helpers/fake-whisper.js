@@ -38,6 +38,10 @@
 //   0.15.1 GV-2b（第9版）: gpu-devices:<n>（装置の行を n 行出してから gpu と同じ行）を足し、-ng の形の型（FAKE_NG・FAKE_NG_OK_FILE・FAKE_NG_START_MS・
 //   文の C）を外した（NaTsu は -ng を足さない）。-ng があるときは本物と同じく use gpu    = 0 の行だけを出す。
 //   要求の行の後に served ng=<-ng で起きたか> #<この子の中の番号> の行を足す（-ng で起こしていないかを見る）
+// 0.22.0 AUDIT A2-1（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 本物の whisper-server（v1.9.5 の server.cpp）と同じく、--request-path <道> が
+//   あれば口（/health・/inference・/load）はその道の下だけで、ほかの道は 404。道の外に来た要求は FAKE_LOG に outside <方法> の行を書く（NaTsu が合い言葉の
+//   無い要求を送っていないかを見る）。lost-after で落ちるときは、本物が使い方を出すときと同じく --request-path の今の値を含む行を標準エラーへ出す
+//   （NaTsu が標準エラーの末尾を engine.log に写すときに合い言葉を伏せるかを見る）
 
 const http = require('http');
 const fs = require('fs');
@@ -45,6 +49,8 @@ const fs = require('fs');
 const args = process.argv.slice(2);
 const port = Number(args[args.indexOf('--port') + 1]);
 const mode = process.env.FAKE_MODE || 'text';
+const reqPathAt = args.indexOf('--request-path');
+const reqPath = reqPathAt >= 0 ? String(args[reqPathAt + 1] || '') : '';
 const log = process.env.FAKE_LOG;
 const note = (line) => { if (log) { try { fs.appendFileSync(log, `${line}\n`); } catch (_) { /* 片付けの後 */ } } };
 note(`spawn ${JSON.stringify(args)}`);
@@ -108,8 +114,11 @@ let n = 0;
 let dropped = false;
 let busy = 0;   // 0.12.0 SP-3a: 答えていない区間の要求の数
 const server = http.createServer((req, res) => {
-  if (req.url === '/health') { json(res, 200, { status: 'ok' }); return; }
-  if (req.url !== '/inference') { res.writeHead(404); res.end(); return; }
+  // 0.22.0 AUDIT A2-1: 道の外の要求は 404（本物と同じ）。NaTsu が送っていないかを見るために記録に残す
+  const url = req.url.startsWith(`${reqPath}/`) ? req.url.slice(reqPath.length) : null;
+  if (url === null) { note(`outside ${req.method}`); res.writeHead(404); res.end(); return; }
+  if (url === '/health') { json(res, 200, { status: 'ok' }); return; }
+  if (url !== '/inference') { res.writeHead(404); res.end(); return; }
   const chunks = [];
   req.on('data', (d) => chunks.push(d));
   req.on('end', () => {
@@ -125,6 +134,7 @@ const server = http.createServer((req, res) => {
     // 0.15.1 GV-2b: 落ちるのは会議ごとに1回だけ（FAKE_LOG の隣の印のファイル。起こし直した次のプロセスは落ちない: 今のエンジンが1回落ちた形）
     if (lostAfter && !isProbe && served === Number(lostAfter[1]) && !(log && fs.existsSync(`${log}.lost`))) {
       if (log) fs.writeFileSync(`${log}.lost`, '1');
+      if (reqPath) fs.writeSync(2, `  --request-path PATH,                   [${reqPath}] Request path for all requests\r\n`);
       process.exit(9);
       return;
     }

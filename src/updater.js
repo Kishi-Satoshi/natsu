@@ -7,6 +7,9 @@
  *    ネットワーク環境で更新のたびに失敗しかねないため。
  *  - 適用前に必ず現行の src/ をバックアップする。
  *    展開途中で落ちるとアプリが起動しなくなるので、戻せる状態を残す。
+ *  - 0.22.0 AUDIT A3-1・A3-2・A3-3（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 新しい中身は隣の src.new-<時刻> にすべて写して確かめてから、
+ *    名前の変更2回（src → src.backup-<時刻>、src.new-<時刻> → src）で入れ替える。写す間も確かめる間も今の src/ は元のまま。2回目に失敗したら1回目を戻す。
+ *    展開が 0 でなく終わったら（途中まで出た中身があっても）失敗として止める。当ては1つずつ（A3-9）。
  *  - zip の package.json の engines.electron を、src/ を差し替える前に確かめる（#34）。
  *    exe（Electron 本体）は更新 zip では入れ替わらない。新しい src/ が今の Electron で
  *    動かなければ、当てた瞬間に起動しなくなり、復旧口（更新画面）ごと消える。
@@ -37,6 +40,8 @@ const FEED_ENV = 'NATSU_UPDATE_FEED';
 const REINSTALL_MESSAGE = 'この版はアプリの土台を入れ替えるため、インストーラーで入れ直してください。議事録・設定・エンジンはそのまま残ります。';
 const TEST_FEED_APPLY_ERROR = 'テスト用の取得先（NATSU_UPDATE_FEED）を使っている間は、更新を当てません。環境変数を消してから起動し直してください';
 const TEST_FEED_NOTICE = 'テスト用の取得先（NATSU_UPDATE_FEED）を使っているため、この画面からは更新しません。';
+// この方法（src の差し替え）では当てられないときの文（置き場所に書けない・0.22.0 AUDIT A2-3 の確かめた更新が無いとき。main も使う）
+const NO_APPLY_MESSAGE = 'この方法では更新できません。新しいインストーラーを実行してください。';
 const FEED_BAD_ERROR = 'テスト用の取得先（NATSU_UPDATE_FEED）の形が読めません。natsu-update.json のパスか、owner/repo の形にしてください';
 const FEED_REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const ASSET_PATTERN = /^natsu-src-.*\.zip$/i;
@@ -206,7 +211,7 @@ function updateNotice(r, target = { ok: true }) {
   if (r.reinstall) return { action: 'download', message: REINSTALL_MESSAGE, button: 'ダウンロード' };
   if (r.test) return { action: 'download', message: TEST_FEED_NOTICE, button: 'ダウンロード' };
   if (target && target.ok === false) {
-    return { action: 'download', message: target.error || 'この方法では更新できません。新しいインストーラーを実行してください。', button: 'ダウンロード' };
+    return { action: 'download', message: target.error || NO_APPLY_MESSAGE, button: 'ダウンロード' };
   }
   return { action: 'apply', message: '', button: '更新して再起動' };
 }
@@ -345,27 +350,52 @@ async function download(url, dest, onProgress) {
 }
 
 /**
- * zip を展開して src/ を差し替える。
- * PowerShell の Expand-Archive を使う（追加依存を増やさないため）。
+ * zip を展開する。Windows は PowerShell の Expand-Archive を使う（追加依存を増やさないため）。
+ * opts.platform・opts.run は試験だけが差し替える（既定は process.platform・child_process.execFileSync）。
  */
-function expandZip(zipPath, destDir) {
-  const { execFileSync } = require('child_process');
-  // 展開ツールは軽微な警告でも非0を返すことがある（unzip の "extra bytes" 等）。
-  // 終了コードで判断せず、この後の実ファイル検査で成否を決める。
+function expandZip(zipPath, destDir, opts = {}) {
+  const platform = opts.platform || process.platform;
+  const run = opts.run || require('child_process').execFileSync;
+  // 0.22.0 AUDIT A3-3（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 0 でなく終わったら、途中まで出た中身があっても失敗として止める
+  // （前は中身が1つでもあれば通し、途中で止まった展開を当てていた）。
+  // 0.22.0 AUDIT A3-8: 道は PowerShell の命令に書き込まず、環境変数で渡す（Windows の利用者名・一時フォルダに ' があると、命令が壊れて更新がいつも失敗した）。
+  // $ErrorActionPreference = 'Stop' で、Expand-Archive の誤りを 0 でない終わりにする
   try {
-    if (process.platform === 'win32') {
-      execFileSync('powershell.exe', [
+    if (platform === 'win32') {
+      run('powershell.exe', [
         '-NoProfile', '-NonInteractive', '-Command',
-        `Expand-Archive -LiteralPath '${zipPath}' -DestinationPath '${destDir}' -Force`,
-      ], { windowsHide: true, timeout: 120000, stdio: 'ignore' });
+        "$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath $env:NATSU_UPDATE_ZIP -DestinationPath $env:NATSU_UPDATE_DEST -Force",
+      ], { windowsHide: true, timeout: 120000, stdio: 'ignore', env: { ...process.env, NATSU_UPDATE_ZIP: zipPath, NATSU_UPDATE_DEST: destDir } });
     } else {
-      execFileSync('unzip', ['-o', zipPath, '-d', destDir], { timeout: 120000, stdio: 'ignore' });
+      run('unzip', ['-o', zipPath, '-d', destDir], { timeout: 120000, stdio: 'ignore' });
     }
   } catch (e) {
-    if (!fs.existsSync(destDir) || fs.readdirSync(destDir).length === 0) {
-      throw new Error(`更新ファイルを展開できませんでした: ${e.message.split('\n')[0]}`);
-    }
+    throw new Error(`更新ファイルを展開できませんでした: ${String((e && e.message) || e).split('\n')[0]}`);
   }
+}
+
+// dir の下のファイルの「相対の道:大きさ」の並び（そろえた中身の確かめ。0.22.0 AUDIT A3-1）
+function treeOf(dir) {
+  const out = [];
+  const walk = (d, rel) => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${ent.name}` : ent.name;
+      const full = path.join(d, ent.name);
+      if (ent.isDirectory()) walk(full, r);
+      else out.push(`${r}:${fs.statSync(full).size}`);
+    }
+  };
+  walk(dir, '');
+  return out.sort();
+}
+// 写した中身（staged）が展開した中身（from）と同じファイル・同じ大きさでそろっているか。違えば投げる
+function verifyStaged(from, staged) {
+  for (const must of ['main.js', 'preload.js', path.join('renderer', 'app.html')]) {
+    if (!fs.existsSync(path.join(staged, must))) throw new Error(`更新ファイルが不完全です（${must} がありません）`);
+  }
+  const a = treeOf(from);
+  const b = treeOf(staged);
+  if (a.length !== b.length || a.some((x, i) => x !== b[i])) throw new Error('更新ファイルを写しきれませんでした。もう一度［更新を確認］からやり直してください');
 }
 
 function rmrf(p) {
@@ -375,13 +405,22 @@ function rmrf(p) {
 /**
  * 更新を適用する。appRoot は package.json のあるフォルダ。
  * 失敗時はバックアップから自動で復旧する。
+ * 0.22.0 AUDIT A3-9（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 1つずつしか当てない。当てている間に呼ばれたら、引数によらず今の当ての約束を
+ * そのまま返す（2つ目が前の版の控えを消さない。呼ぶのは main の1か所で、住所・置き場所は同じ）。
  *
  * opts.electronVersion … 今動いている Electron の版。省略時は process.versions.electron。
  *   取れないとき（Electron の外: テスト・解析）は engines の検査をしない。
  * opts.env … 環境変数（省略時は process.env）。NATSU_UPDATE_FEED があれば何も落とさず断る。
  * opts.sha256 … natsu-update.json の SHA-256。あれば落とした zip と照らし、違えば当てない。
  */
-async function apply(url, appRoot, userDataPath, onProgress, opts) {
+let applying = null;
+function apply(url, appRoot, userDataPath, onProgress, opts) {
+  if (applying) return applying;
+  applying = applyOnce(url, appRoot, userDataPath, onProgress, opts).finally(() => { applying = null; });
+  return applying;
+}
+
+async function applyOnce(url, appRoot, userDataPath, onProgress, opts) {
   // テスト用の取得先のあいだは当てない（取り違えた zip を当てないための二重の守り）
   if (String(((opts && opts.env) || process.env)[FEED_ENV] || '').trim()) {
     log(userDataPath, `apply refused: ${FEED_ENV} is set`);
@@ -390,8 +429,10 @@ async function apply(url, appRoot, userDataPath, onProgress, opts) {
   // 一時フォルダの作成も try の中で行う。ここで投げると呼び出し側は
   // { ok:false } ではなく例外を受け取り、画面のボタンが押せないまま残る。
   let work = '';
+  let staged = '';   // 0.22.0 AUDIT A3-1: そろえている中身（入れ替えた後・失敗の片付けの後は空）
   const srcDir = path.join(appRoot, 'src');
-  const backup = path.join(appRoot, `src.backup-${Date.now()}`);
+  const stamp = Date.now();
+  const backup = path.join(appRoot, `src.backup-${stamp}`);
   const electronVersion = (opts && Object.prototype.hasOwnProperty.call(opts, 'electronVersion'))
     ? opts.electronVersion
     : process.versions.electron;
@@ -452,30 +493,35 @@ async function apply(url, appRoot, userDataPath, onProgress, opts) {
     }
 
     if (onProgress) onProgress('適用しています…');
-    if (fs.existsSync(srcDir)) fs.renameSync(srcDir, backup);
+    // 0.22.0 AUDIT A3-1・A3-2: 新しい中身を隣（同じフォルダの中なので名前の変更は一瞬）の src.new-<時刻> にすべて写し、展開した中身とそろっているかを
+    // 確かめる。ここまで今の src/ には触らない（写す途中で落ちても、ウイルス対策が掴んでも、今の版のまま起動できる）
+    staged = path.join(appRoot, `src.new-${stamp}`);
+    rmrf(staged);
+    fs.cpSync(newSrc, staged, { recursive: true });
+    verifyStaged(newSrc, staged);
+    // 1回目: 今の src/ を控えへ。失敗したら src/ は元のまま（下の catch が staged を片付ける）
+    const hadSrc = fs.existsSync(srcDir);
+    if (hadSrc) fs.renameSync(srcDir, backup);
+    // 2回目: そろえた中身を src/ へ。失敗したら1回目を戻す。戻せなければ、どの控えを戻せばよいかを言う
     try {
-      fs.cpSync(newSrc, srcDir, { recursive: true });
+      fs.renameSync(staged, srcDir);
     } catch (e) {
-      // 失敗したら元に戻す。ここでの復旧に失敗すると src/ が無いまま残り、
-      // アプリが起動しなくなる。復旧処理自体も必ず最後までやり切る。
       try {
-        if (fs.existsSync(srcDir)) fs.renameSync(srcDir, `${srcDir}.failed-${Date.now()}`);
-      } catch (_) { rmrf(srcDir); }
-      try {
-        if (!fs.existsSync(srcDir) && fs.existsSync(backup)) fs.renameSync(backup, srcDir);
+        if (hadSrc && !fs.existsSync(srcDir)) fs.renameSync(backup, srcDir);
       } catch (e2) {
         log(userDataPath, `rollback failed: ${e2.message}`);
         throw new Error(`更新に失敗し、元に戻すこともできませんでした。${path.basename(backup)} を src にリネームしてください。`);
       }
       throw e;
     }
+    staged = '';
 
     // package.json の version も更新（あれば。nxt は差し替え前に読んである）。失敗は bumpVersion が記録する
     if (nxt && nxt.version) bumpVersion(appRoot, nxt.version, userDataPath);
 
-    // 直近1つだけバックアップを残し、古いものは掃除する
+    // 直近1つだけバックアップを残し、古いものは掃除する（前に途中で落ちた当てが残した src.new-* も）
     for (const d of fs.readdirSync(appRoot)) {
-      if (d.startsWith('src.backup-') && path.join(appRoot, d) !== backup) rmrf(path.join(appRoot, d));
+      if ((d.startsWith('src.backup-') && path.join(appRoot, d) !== backup) || d.startsWith('src.new-')) rmrf(path.join(appRoot, d));
     }
 
     log(userDataPath, `applied. backup=${path.basename(backup)}`);
@@ -483,6 +529,7 @@ async function apply(url, appRoot, userDataPath, onProgress, opts) {
     return { ok: true, backup: path.basename(backup) };
   } catch (e) {
     log(userDataPath, `apply failed: ${e.message}`);
+    if (staged) rmrf(staged);
     if (work) rmrf(work);
     return { ok: false, error: e.message, ...(e.reinstall ? { reinstall: true } : {}) };
   }
@@ -491,4 +538,5 @@ async function apply(url, appRoot, userDataPath, onProgress, opts) {
 module.exports = {
   check, apply, bumpVersion, cmpVersion, satisfiesRange, pickFetch, REPO, TAG_PATTERN, ASSET_PATTERN,
   INFO_ASSET, FEED_ENV, REINSTALL_MESSAGE, readFeed, parseUpdateInfo, needsReinstall, updateNotice,
+  NO_APPLY_MESSAGE, expandZip,   // 0.22.0 AUDIT A2-3・A3-3・A3-8
 };

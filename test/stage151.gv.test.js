@@ -365,7 +365,8 @@ const ST = { timeout: 180000 };
 const calc = (r) => r.engineLog.filter((l) => l.startsWith('文字起こしの計算:'));
 const GPU_LINE = '文字起こしの計算: GPU（Intel(R) Iris(R) Xe Graphics）';
 const CPU_LINE = (why) => `文字起こしの計算: CPU（GPU を使えませんでした: 理由 ${why}）`;
-const masked = (args) => args.map((a, i) => (args[i - 1] === '--port' ? '<port>' : a));
+// 0.22.0 AUDIT A2-1（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: 起こすたびに変わる合い言葉の道（--request-path の値）も伏せて比べる
+const masked = (args) => args.map((a, i) => (args[i - 1] === '--port' ? '<port>' : args[i - 1] === '--request-path' ? '<path>' : a));
 const segsOf = (r) => r.pages[0].segments.map((x) => [x.text, Boolean(x.failed)]);
 const codes = (r) => (r.sttSeen || []).map((s) => (s && s.problem ? s.problem.code : null)).filter((c, i, a) => i === 0 || a[i - 1] !== c);
 const RECHECK = '落ちた後に取り込んだファイルを照らし直しました';

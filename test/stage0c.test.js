@@ -112,6 +112,9 @@ test('EL3: 画面の［選ぶ］ボタンが、それぞれのキーの名前を
 });
 
 // ---------------------------------------------------------------- EL4（main）
+// 0.22.0 AUDIT A2-3・A3-6（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: 前は SHA-256 が無ければ照らさずに当てていた
+// （トレイは r.sha256 || ''、設定は画面の住所から引いた値 || ''）。今は確かめた更新（mainlib.updateOfferOf: https の住所と SHA-256 が要る）だけを、
+// 同じ当ての係（applyCheckedUpdate）で当てる。SHA-256 が無い更新は当てない（test/stage220.audit-a.test.js）
 test('EL4: main は3か所（設定・起動時・トレイ）とも updater.updateNotice の文を使い、当てるときに SHA-256 を渡す', () => {
   const m = code(read('src/main.js'));
   const wn = fnBody(m, 'function withNotice(r)', '\n}');
@@ -122,8 +125,10 @@ test('EL4: main は3か所（設定・起動時・トレイ）とも updater.upd
   const tray = fnBody(m, 'async function checkUpdateFromTray()', '\n}');
   assert.ok(tray.includes('const n = withNotice(r).notice;'), 'トレイが同じ文を使っていない');
   assert.ok(tray.includes("if (n.action === 'download')"));
-  assert.ok(tray.includes("sha256: r.sha256 || ''"));
-  assert.ok(fnBody(m, "ipcMain.handle('update:apply'", '\n  });').includes("sha256: updateSha.get(String(url)) || ''"));
+  assert.ok(tray.includes('const offer = lib.updateOfferOf(r);') && tray.includes('await applyCheckedUpdate(offer, target.root, () => {})'));
+  assert.ok(fnBody(m, "ipcMain.handle('update:apply'", '\n  });').includes('return applyCheckedUpdate(offer, t.root,'));
+  assert.ok(fnBody(m, 'function applyCheckedUpdate(offer, root, onProgress)', '\n}').includes('{ sha256: offer.sha256 }'));
+  assert.ok(!/sha256: [^\n]*\|\| ''/.test(m), 'SHA-256 が無いときに空で当てる形が残っている');
 });
 
 // ---------------------------------------------------------------- EL4（release.yml）

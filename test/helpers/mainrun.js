@@ -246,9 +246,19 @@ const { titleAt } = require('./titles');
 //                                     録音の状態（out.stateHeld）・app:restart（out.restartHeld）・update:apply（out.applyHeld）を見て、離して
 //                                     要約の結果まで待ってから app:restart（out.restartAfter）を呼んで終える（out.pages・engineLog）
 //                        idle       … 記録せずに update:apply（out.apply）と app:restart（out.restart）を呼んで終える
+//                        （0.22.0 AUDIT A2-3: update:apply は本体の窓の webContents を送り手にして呼ぶ。idle は先に update:check を呼ぶ。偽の取り込みは
+//                        受けた住所と SHA-256 を out.applyArgs に、偽の確かめは --update-check の値を足した決まった更新（UPDATE_URL・UPDATE_SHA）を返す）
 //                        closing    … （A-9 の点検）main の db.close を止めたまま app:restart を呼び、閉じている間に会議（meeting:toggle の答えを
 //                                     out.startWhileClosing、会議のホットキーの後に会議中かを out.meetingWhileClosing）と音声入力のホットキー
 //                                     （録音バーの overlay:start の回数を out.overlayStartsWhileClosing）を試す。離して out.restart まで待って終える
+//   0.22.0 AUDIT（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）:
+//     --update-scene=guard|late … --restart-during と同じ偽の app と偽の updater（確かめ・取り込み）で、更新の当ての口を見る。
+//                        guard … 確かめる前の update:apply（out.applyNoCheck）・update:check（out.check）・本体の窓でない送り手の update:apply（out.applyOther）・
+//                                本体の窓から、画面が別の住所と SHA-256 を渡した update:apply（out.applyMain）・もう一度（out.applyAgain）を呼んで終える（A2-3・A3-6・A3-9）
+//                        late  … 確かめて当てた（out.apply）後に会議を始め、app:restart（out.restart）と update:apply（out.applyLate）を呼んで終える（A3-4）
+//     --update-check=<JSON> … 偽の確かめの答えに足す値（sha256 を空に・url を http に など）
+//     --second-early=<JSON> … main の whenReady が動く前（起動の DB を待つ間より前）に、2つ目の起動（second-instance）をこの argv で出す（A2-2）。
+//                        --mcp-steps の出力に winGuards（作った窓ごとに、作ったときに web-contents-created の受け口（security.install の守り）があったか）を足す
 //   第1d回 A-2（RL10）: ログインの場面
 //     --relay=<mode> … 本物の中継のコード（relay/）を 127.0.0.1 で動かす（helpers/relay-local.js。後ろの偽の OpenAI は fake-stt の mode）。
 //                        偽の Electron の net.request が src/relay.js の RELAY_BASE を中継の口へ書き換え、書き換える前の道（/auth/start など）を
@@ -579,6 +589,9 @@ const secretText = flags.includes('--secret-text');
 const killDbAtDiscard = flags.includes('--kill-db-at-discard');
 const idleMode = flags.includes('--idle');
 const restartDuring = flagVal('--restart-during');   // 第1d回 A-9
+const updateScene = flagVal('--update-scene');   // 0.22.0 AUDIT A2-3・A3-4・A3-9
+const updateCheckFlag = flagVal('--update-check') ? JSON.parse(flagVal('--update-check')) : {};
+const secondEarly = flagVal('--second-early') ? JSON.parse(flagVal('--second-early')) : null;   // 0.22.0 AUDIT A2-2
 const relaySeq = flagVal('--relay-seq');   // 第1d回 A-5
 // 0.9.4 S-2: 区間の長さ（会議の時計の durationMs。音声のバイトは今の 3 秒・2 秒のまま）と、この PC の速さの覚え（local-pace.json）
 const segMsFlag = Number(flagVal('--seg-ms')) || 0;
@@ -626,6 +639,7 @@ const RELAY_ENV = { 'daily-cap': { DAILY_USER_SEC: '4' }, 'daily-cap-all': { DAI
 const RELAY_STT = { 'upstream-auth': '401' };
 const relaySttMode = RELAY_STT[relayMode] || (RELAY_FRONT[relayMode] || RELAY_ENV[relayMode] ? 'text' : relayMode);
 const UPDATE_URL = 'https://example.invalid/natsu-src-0.8.1.zip';   // 取り込みは偽物（out.applyCalls に数えるだけ）なので、どこへも行かない
+const UPDATE_SHA = 'ab'.repeat(32);   // 0.22.0 AUDIT A2-3: 偽の確かめが返す SHA-256（偽の取り込みは受けた値を out.applyArgs に）
 const SECRET = '秘密の語';
 const fakeText = flagVal('--text') || (secretText ? `${SECRET}を含む発言です` : '');
 const FAKE_SUM = path.join(__dirname, 'fake-llama.js');
@@ -1883,7 +1897,8 @@ process.on('exit', () => {
       if (this.opts.webPreferences && this.opts.webPreferences.partition === ACCESS_PARTITION) makeLoginWin(this);
       else if (wins.length >= 3) { this.nudge = { opts: JSON.parse(JSON.stringify(this.opts)), calls: [], sent: [] }; nudgeWins.push(this); }   // 0.9.3 M-3
       appEvents.emit('browser-window-created', {}, this);
-      appEvents.emit('web-contents-created', {}, this.webContents);   // 第1d回 A-11: security.install の守りを付ける
+      // 第1d回 A-11: security.install の守りを付ける。0.22.0 AUDIT A2-2: そのときに守りの受け口があったかを覚える（out.winGuards）
+      this.guarded = appEvents.emit('web-contents-created', {}, this.webContents);
     }
   }
   let readyResolve;
@@ -2000,8 +2015,9 @@ process.on('exit', () => {
   let relaunches = 0;
   const relaunchDb = [];
   let applyCalls = 0;
+  const applyArgs = [];   // 0.22.0 AUDIT A2-3: 偽の取り込みが受けた { url, sha256 }
   let releaseClose = null;   // --restart-during=closing: 止めている main の db.close を始める
-  const restartApp = restartDuring ? {
+  const restartApp = (restartDuring || updateScene) ? {
     relaunch() { relaunches += 1; relaunchDb.push(dbClient ? dbClient.state() : 'none'); },
     exit() {},
     getAppPath() { const d = path.join(tmp, 'アプリ𠮷'); fs.mkdirSync(d, { recursive: true }); return d; },
@@ -2220,15 +2236,20 @@ process.on('exit', () => {
   const gpuOut = () => {
     let served = [];
     try { served = fs.readFileSync(flog, 'utf8').split('\n').filter((l) => l.startsWith('served')); } catch (_) { served = []; }
+    // 0.22.0 AUDIT A2-1: 偽の whisper が合い言葉の道の外で受けた要求（outside の行）
+    let outside = [];
+    try { outside = fs.readFileSync(flog, 'utf8').split('\n').filter((l) => l.startsWith('outside')); } catch (_) { outside = []; }
     let engineRootFiles = [];
     try { engineRootFiles = managedRoot ? fs.readdirSync(managedRoot).sort() : []; } catch (_) { engineRootFiles = []; }
-    return { served, engineRootFiles };
+    return { served, outside, engineRootFiles };
   };
   const stopEnginesFromTrayItem = () => { const it = trayItems.find((x) => x && /^エンジンを停止/.test(x.label)); if (it) it.click(); };
   // いま動いているエンジンの子（本物の node の子で、まだ終わっていない）の数
   const liveEngines = () => kids.filter((k) => k.exitCode === null && k.signalCode === null).length;
   // 断った後に本体の窓の閉じるボタンを押す（quitting が立ったままなら確かめを飛ばして閉じる: closeConfirm）。
   // 返すのは preventDefault の回数と、出た確かめの文（偽の showMessageBoxSync は［キャンセル］を返す）
+  // 0.22.0 AUDIT A2-3: 本体の窓の画面から来た IPC の形（送り手が本体の窓の webContents。main の fromMainWin が見る）
+  const mainEv = () => ({ sender: wins[1] ? wins[1].webContents : null });
   const pressClose = () => {
     let prevented = 0;
     const asked0 = syncDialogs.length;
@@ -2391,9 +2412,12 @@ process.on('exit', () => {
       } };
     }
     // 第1d回 A-9: 取り込みは数えるだけ（本当には取りに行かない・アプリのフォルダを書き換えない）
-    if (restartDuring && req === './updater' && rest[0] && rest[0].filename === MAIN) {
+    if ((restartDuring || updateScene) && req === './updater' && rest[0] && rest[0].filename === MAIN) {
       const mod = orig.call(this, req, ...rest);
-      return { ...mod, apply: async () => { applyCalls += 1; return { ok: true }; } };
+      // 0.22.0 AUDIT A2-3: 確かめは決まった更新（https の住所と SHA-256）を返し（--update-check の値を足す）、取り込みは受けた住所と SHA-256 を覚える
+      return { ...mod,
+        check: async () => ({ ok: true, update: true, version: '0.8.1', notes: '', url: UPDATE_URL, size: 2000, publishedAt: '', reinstall: false, requires: '', sha256: UPDATE_SHA, test: false, ...updateCheckFlag }),
+        apply: async (url, _root, _ud, _p, o) => { applyCalls += 1; applyArgs.push({ url, sha256: (o && o.sha256) || '' }); return { ok: true }; } };
     }
     if (managedMods && rest[0] && rest[0].filename === MAIN) {
       if (req === './engine-install') return managedMods.install;
@@ -2659,6 +2683,8 @@ process.on('exit', () => {
     return o;
   };
   readyResolve();
+  // 0.22.0 AUDIT A2-2: main の whenReady の続き（起動の DB を待つ・IPC と守りを付ける）より前に、2つ目の起動を出す
+  if (secondEarly) appEvents.emit('second-instance', {}, secondEarly, '');
   const out = { mode };
   const readUser = (rel) => { try { return fs.readFileSync(path.join(userData, ...rel.split('/'))); } catch (_) { return null; } };
   const engineLogLines = () => {
@@ -3340,6 +3366,7 @@ process.on('exit', () => {
       settingsText: (readUser('settings.json') || '').toString('utf8'), dataDir: path.join(userData, 'data'), tasklistCalls, protocolCalls,
       mainSent: sent.filter(([ch]) => ch === 'page:open-link'), mainWinCalls: mainWinCalls.slice(),
       qualityTrace: trace.filter((t) => t.kind === 'quality'),   // 0.18.0 AQ41
+      winGuards: wins.map((w) => w.guarded === true),   // 0.22.0 AUDIT A2-2
     });
     for (const dir of Object.values(claudeDirs)) { try { for (const n of fs.readdirSync(dir)) fs.chmodSync(path.join(dir, n), 0o644); } catch (_) { /* 無ければ飛ばす */ } }
     process.stdout.write(`\n${JSON.stringify(out)}\n`);
@@ -3540,9 +3567,34 @@ process.on('exit', () => {
   // 第1d回 A-9: 何もしていないときの取り込みと再起動（記録しない）
   if (restartDuring === 'idle') {
     await sleep(100);
-    out.apply = await handlers['update:apply']({}, UPDATE_URL);
+    out.check = await handlers['update:check']();   // 0.22.0 AUDIT A2-3: 当てるのは確かめた更新だけ
+    out.apply = await handlers['update:apply'](mainEv(), UPDATE_URL);
     out.restart = await handlers['app:restart']();
-    Object.assign(out, { relaunches, relaunchDb, applyCalls, engineLog: elogLines() });
+    Object.assign(out, { relaunches, relaunchDb, applyCalls, applyArgs, engineLog: elogLines() });
+    process.stdout.write(`\n${JSON.stringify(out)}\n`);
+    await exitClean(0);
+  }
+  // 0.22.0 AUDIT A2-3・A3-6・A3-9（--update-scene=guard）: 確かめる前・本体の窓でない送り手・画面が渡した別の住所と SHA-256・2回目の当て
+  if (updateScene === 'guard') {
+    await sleep(100);
+    out.applyNoCheck = await handlers['update:apply'](mainEv(), UPDATE_URL);
+    out.check = await handlers['update:check']();
+    out.applyOther = await handlers['update:apply']({}, UPDATE_URL);
+    out.applyMain = await handlers['update:apply'](mainEv(), 'https://example.invalid/other.zip', 'cd'.repeat(32));
+    out.applyAgain = await handlers['update:apply'](mainEv(), UPDATE_URL);
+    Object.assign(out, { applyCalls, applyArgs, engineLog: elogLines() });
+    process.stdout.write(`\n${JSON.stringify(out)}\n`);
+    await exitClean(0);
+  }
+  // 0.22.0 AUDIT A3-4（--update-scene=late）: 当て終えた後に会議を始めてから、再起動と当て直しを頼む（断る文が「次の起動で使われます」か）
+  if (updateScene === 'late') {
+    await sleep(100);
+    out.check = await handlers['update:check']();
+    out.apply = await handlers['update:apply'](mainEv(), UPDATE_URL);
+    out.start = await handlers['meeting:toggle']();
+    out.restart = await handlers['app:restart']();
+    out.applyLate = await handlers['update:apply'](mainEv(), UPDATE_URL);
+    Object.assign(out, { relaunches, applyCalls, applyArgs, engineLog: elogLines() });
     process.stdout.write(`\n${JSON.stringify(out)}\n`);
     await exitClean(0);
   }
@@ -3579,7 +3631,7 @@ process.on('exit', () => {
     const st = handlers['meeting:status']();
     out.stateHeld = !st.active ? 'idle' : st.finalizing ? 'meeting-finalizing' : 'meeting';
     out.restartHeld = await handlers['app:restart']();
-    out.applyHeld = await handlers['update:apply']({}, UPDATE_URL);
+    out.applyHeld = await handlers['update:apply'](mainEv(), UPDATE_URL);
     out.heldAcked = trace.some((t) => t.kind === 'ack' && t.cmd === 'meeting.finalize');   // 止めている間に返事が来ていない（場面の前提）
     utilFork.release();
     // 締めの返事（DB を閉じてしまったなら断り）が来るまで待つ
@@ -3848,7 +3900,9 @@ process.on('exit', () => {
     lanes.loopback.done = !sysAlive;
     // PC の側の場面は、偽の whisper が口を開くまで待ってから録り始める（偽の時計は本物より速く進むので、起動の前に区間が届いてしまう）
     if (!relayMode) {
-      const up = () => new Promise((r) => { const q = require('http').get({ host: '127.0.0.1', port: localPort, path: '/health', timeout: 500 }, (res) => { res.resume(); r(res.statusCode === 200); }); q.on('error', () => r(false)); q.on('timeout', () => { q.destroy(); r(false); }); });
+      // 0.22.0 AUDIT A2-1: 偽の whisper は合い言葉の道（最後に起こしたときの --request-path）の下だけで答える
+      const reqPathNow = () => { const sp = spawns[spawns.length - 1]; const a = (sp && sp.args) || []; const i = a.indexOf('--request-path'); return i >= 0 ? String(a[i + 1]) : ''; };
+      const up = () => new Promise((r) => { const q = require('http').get({ host: '127.0.0.1', port: localPort, path: `${reqPathNow()}/health`, timeout: 500 }, (res) => { res.resume(); r(res.statusCode === 200); }); q.on('error', () => r(false)); q.on('timeout', () => { q.destroy(); r(false); }); });
       for (let i = 0; i < 100 && !(await up()); i++) await sleep(50);
       await sleep(1000);   // main の起動の見張り（/health を間を置いて聞く）が済むまで。偽の時計を進めると、その見張りの期限が先に切れる
     }
@@ -3994,7 +4048,7 @@ process.on('exit', () => {
       const kills0 = killCalls;
       out.enginesAtRefusal = liveEngines();
       out.restart = await handlers['app:restart']();
-      out.apply = await handlers['update:apply']({}, UPDATE_URL);
+      out.apply = await handlers['update:apply'](mainEv(), UPDATE_URL);
       out.killsAtRefusal = killCalls - kills0;
       out.closeAfterRefusal = pressClose();
     }

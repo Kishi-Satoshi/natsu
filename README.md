@@ -625,8 +625,10 @@ Node.js 22.12 以上と、`npm install` の後の `node node_modules/electron/in
 powershell -ExecutionPolicy Bypass -File .\make-release.ps1 -Version 0.1.0
 ```
 
-適用前に現行の `src/` を `src.backup-*` として退避するので、
-展開に失敗しても起動できなくなることはありません（1世代だけ残します）。
+更新は、新しい中身を `src.new-*` にすべてそろえて確かめてから、`src/` を `src.backup-*` に、
+`src.new-*` を `src/` に名前を変えて入れ替えます（`src.backup-*` は1世代だけ残します）。
+展開や確かめに失敗したときは `src/` に触れず、入れ替えに失敗したときは元に戻します。
+2つの名前の変更の間で電源が切れるなどして `src/` が無くなったときは、`src.backup-*` を `src` に名前を変えてください。
 
 更新 zip では exe（Electron 本体）は入れ替わりません。zip の `package.json` の
 `engines.electron`（例: `>=44.9.0`）を `src/` を差し替える**前に**確かめ、今の Electron が

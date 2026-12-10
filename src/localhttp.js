@@ -3,8 +3,10 @@
 // Node の組み込みの fetch（undici）は、返事の頭と本文を既定 300 秒（headersTimeout・bodyTimeout）で切る。whisper-server は文字起こしが
 // 済むまで返事の頭を返さないので、300 秒を越える区間は自前の時計より先に undici が切っていた（持ち主の engine.log の
 // UND_ERR_HEADERS_TIMEOUT）。npm の undici を足さずに、127.0.0.1 だけへ送る小さな node:http の部品で送る。
-//   postInference({ port, form, timeoutMs, signal, request }) → Promise<{ status, body }>（body は文字。1 MB まで）
-//     - 宛先は 127.0.0.1:<port>/inference だけ（host を引数で受けない）。agent: false（使い回しの接続を持たない）
+//   postInference({ port, form, timeoutMs, signal, prefix, request }) → Promise<{ status, body }>（body は文字。1 MB まで）
+//     - 宛先は 127.0.0.1:<port><prefix>/inference だけ（host を引数で受けない）。agent: false（使い回しの接続を持たない）
+//     - 0.22.0 AUDIT A2-1（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: prefix はエンジンを起こしたときの合い言葉の道（--request-path。
+//       mainlib.enginePathSecret の形「/」と 32 桁の 16 進）。形が違えば送らずに code 'LOCAL_BAD_PATH' で断る（道を外へ漏らす形・別の口を作らない）
 //     - form は FormData。new Response(form) で multipart の本文と content-type にする（自前で組まない）
 //     - 時間切れは自前の時計だけ（timeoutMs）。越えたら要求を壊し（whisper-server も接続の閉じを受ける）、late: true・
 //       code 'LOCAL_TIMEOUT' の Error で断る。頭の時間切れ・本文の時間切れは付けない
@@ -14,6 +16,7 @@
 //   request は試験だけが差し替える（既定は http.request）
 
 const http = require('http');
+const { ENGINE_PATH_RE } = require('./mainlib');
 
 const MAX_REPLY_BYTES = 1 << 20;
 const LATE_TEXT = 'PC の文字起こしが時間内に終わりませんでした';
@@ -26,7 +29,12 @@ function lateError(timeoutMs) {
   return e;
 }
 
-async function postInference({ port, form, timeoutMs, signal, request = http.request } = {}) {
+async function postInference({ port, form, timeoutMs, signal, prefix = '', request = http.request } = {}) {
+  if (prefix !== '' && !ENGINE_PATH_RE.test(String(prefix))) {
+    const e = new Error('文字起こしエンジンの道の形が違います');
+    e.code = 'LOCAL_BAD_PATH';
+    throw e;
+  }
   const wire = new Response(form);
   const type = wire.headers.get('content-type') || 'application/octet-stream';
   const body = Buffer.from(await wire.arrayBuffer());
@@ -55,7 +63,7 @@ async function postInference({ port, form, timeoutMs, signal, request = http.req
     if (signal && signal.aborted) { const e = new Error('取り消しました'); e.name = 'AbortError'; e.unsent = true; fail(e, false); return; }
     try {
       req = request({
-        host: '127.0.0.1', port: Number(port), path: '/inference', method: 'POST', agent: false,
+        host: '127.0.0.1', port: Number(port), path: `${prefix}/inference`, method: 'POST', agent: false,
         headers: { 'content-type': type, 'content-length': String(body.length) },
       }, (res) => {
         const chunks = [];

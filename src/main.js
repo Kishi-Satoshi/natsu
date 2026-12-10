@@ -762,7 +762,8 @@ function hintOf(extraTail) {
 // ---------------------------------------------------------------- エンジン管理
 function makeEngine(name) {
   // lastUsed: 起動時と推論のたびの時刻。使われないまま engineIdleMin 分たったら止める（#58）
-  return { name, proc: null, ready: false, lastError: '', readyPromise: null, startPromise: null, sig: '', stderrTail: '', stopping: false, lastUsed: 0 };
+  // reqPath: 0.22.0 AUDIT A2-1（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）の合い言葉の道（起こすたびに startEngine が作る。記録と設定には書かない）
+  return { name, proc: null, ready: false, lastError: '', readyPromise: null, startPromise: null, sig: '', stderrTail: '', stopping: false, lastUsed: 0, reqPath: '' };
 }
 const whisperEng = makeEngine('文字起こしエンジン');
 // 要約のエンジン（llama）は 0.10.0 LS-3（D59）で外した。要約は利用者の Claude Code（summarizeWithClaude）
@@ -808,7 +809,15 @@ function engineSpawnArgs(eng) {
   if (settings.suppressNst) args.push('-sns');
   const vad = settings.useVad ? resolveVadModel() : '';
   if (vad) args.push('--vad', '--vad-model', vad);
+  // 0.22.0 AUDIT A2-1: 口（/inference・/health・/load）を合い言葉の道の下だけにする（道の外は 404。Web ページから頼みを送れない）
+  if (eng.reqPath) args.push('--request-path', eng.reqPath);
   return args;
+}
+// 0.22.0 AUDIT A2-1: 記録に書く字から合い言葉の道を伏せる（起動の行・落ちたときの標準エラーの末尾。whisper は使い方を出すとき今の道を書く）
+const ENGINE_PATH_HIDDEN = '（伏せた）';
+function hideEnginePath(eng, text) {
+  const t = String(text);
+  return eng.reqPath ? t.split(eng.reqPath).join(ENGINE_PATH_HIDDEN) : t;
 }
 // 詳細設定の実行ファイルとモデルが両方空なら、取り込んだエンジン（第0b回）。片方でも入っていれば今までどおり手の設定。
 // 取り込んだ側は、照らし終えた組（managed）が無ければパスは空
@@ -1057,13 +1066,15 @@ function startEngine(eng) {
     if (quitting) return;
     if (eng.proc) return;
     eng.sig = engineSignature(eng);
+    // 0.22.0 AUDIT A2-1: 起こすたびに新しい合い言葉の道（前のプロセスの道は使い回さない）
+    eng.reqPath = lib.enginePathSecret();
     // 0.15.1 GV-2b（決めたこと 50）: 取り込んだ GPU 版の組なら、準備までの印の行を持つ（起こすたびに空にする）
     eng.gpuSet = gpuSetOf(eng);
     eng.gpuLines = []; eng.gpuDevs = []; eng.gpuPart = '';
     // cwd = exe のフォルダ。英数字以外のモデルのパスはそこからの相対で渡す（RF1）。
     // ggml が cwd の ggml-*.dll を読むので、別のエンジンのフォルダで起動しない（RF11）
     const plan = engineSpawnPlan(engineExe(eng), engineSpawnArgs(eng), { whisper: eng === whisperEng });
-    engineLog(`${eng.name} 起動: ${engineExe(eng)} ${plan.args.join(' ')}（作業フォルダ: ${plan.cwd}）`);
+    engineLog(hideEnginePath(eng, `${eng.name} 起動: ${engineExe(eng)} ${plan.args.join(' ')}（作業フォルダ: ${plan.cwd}）`));
     // 実行を止められたとき（EPERM・UNKNOWN）は spawn が投げ、消えている（ENOENT）・EACCES は 'error' で来る。
     // どちらにも、何をすればよいかの案内を足す（RF3。mainlib.spawnErrorHint）
     const spawnFailed = (e) => {
@@ -1107,7 +1118,7 @@ function startEngine(eng) {
       if (eng === whisperEng && Number.isInteger(p.pid)) clearEngineProc(p.pid);   // 0.18.1 PF-4: 終わったエンジンの記録を消す（起こし直した後の古いプロセスも）
       if (eng.proc !== p) return;
       if (!quitting && !eng.stopping) {
-        const tail = eng.stderrTail.split('\n').filter(Boolean).slice(-3).join(' / ');
+        const tail = hideEnginePath(eng, eng.stderrTail.split('\n').filter(Boolean).slice(-3).join(' / '));
         // 0xC0000135（ランタイムかファイルが無い）などは、何をすればよいかの案内を足す（RF3・RF4）
         // 0.15.1 GV-2b（決めたこと 54・K17）: 取り込んだ GPU 版の組（runtime: 'bundled'）はランタイムを言わない案内
         const hint = engineExitHint(code, Date.now() - startedAt, { bundled: bundledOf(eng) });
@@ -1161,11 +1172,12 @@ function ensureEngineReady(eng) {
     // 返すことがあり、準備完了と誤認して直後の推論が 503 になる（実機で発生）。
     // /health は読み込み中 503・完了で 200 を返す。エンドポイントを持たない
     // 古いビルドは 404 を返すので、その場合だけ「応答した」ことで良しとする。
-    const url = `http://127.0.0.1:${enginePort(eng)}/health`;
     const deadline = Date.now() + ENGINE_READY_TIMEOUT_MS;
     while (Date.now() < deadline) {
       // 待っている間に再起動されていたら、新しいプロセスを待ち直す（#57）
       if (eng.proc !== p) { if (!eng.proc) return false; p = eng.proc; }
+      // 0.22.0 AUDIT A2-1: 今のプロセスの合い言葉の道の下を聞く（起こし直すと道が変わるので、毎回組む。記録には書かない）
+      const url = `http://127.0.0.1:${enginePort(eng)}${eng.reqPath}/health`;
       try {
         const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
         // 応答を待つ間に再起動されていたら、その応答は古い（または他の）プロセスのもの
@@ -1181,7 +1193,7 @@ function ensureEngineReady(eng) {
         // 接続拒否も TypeError（fetch failed）で来るので、URL の解析失敗だけを見る。
         if (e instanceof TypeError && /URL/i.test(e.message)) {
           eng.lastError = `${eng.name}の接続先（ポート設定）が不正です`;
-          engineLog(`${eng.lastError}: ${url}`);
+          engineLog(`${eng.lastError}: ${hideEnginePath(eng, url)}`);   // 0.22.0 AUDIT A2-1: 合い言葉の道は伏せる
           return false;
         }
         /* 起動中 */
@@ -1189,7 +1201,7 @@ function ensureEngineReady(eng) {
       await new Promise((r) => setTimeout(r, 400));
     }
     if (!eng.lastError) {
-      const tail = eng.stderrTail.split('\n').filter(Boolean).slice(-3).join(' / ');
+      const tail = hideEnginePath(eng, eng.stderrTail.split('\n').filter(Boolean).slice(-3).join(' / '));   // 0.22.0 AUDIT A2-1
       eng.lastError = `${eng.name}の起動がタイムアウトしました${tail ? `: ${tail}` : '（モデル読み込み中の可能性）'}`;
     }
     return false;
@@ -1660,7 +1672,7 @@ async function transcribeLocal(wavBuffer, extraPromptTail, durationMs, opts = {}
       try {
         const sent = Date.now();
         try {
-          res = await localhttp.postInference({ port: settings.localPort, form: makeForm(), timeoutMs: Math.max(1, deadline - Date.now()), signal: opts.signal });
+          res = await localhttp.postInference({ port: settings.localPort, prefix: whisperEng.reqPath, form: makeForm(), timeoutMs: Math.max(1, deadline - Date.now()), signal: opts.signal });
         } finally { procMs += Date.now() - sent; }
         break;
       } catch (e) {
@@ -2923,7 +2935,7 @@ async function probeInference() {
   if (settings.language && settings.language !== 'auto') form.append('language', settings.language);
   touchEngine(whisperEng);
   try {
-    const res = await localhttp.postInference({ port: settings.localPort, form, timeoutMs: 120000 });
+    const res = await localhttp.postInference({ port: settings.localPort, prefix: whisperEng.reqPath, form, timeoutMs: 120000 });
     let data = null;
     try { data = JSON.parse(res.body); } catch (_) { /* 下で扱う */ }
     if (!(res.status >= 200 && res.status <= 299)) return `文字起こしを試せませんでした（${res.status}${data?.error ? `: ${data.error}` : ''}）`;
@@ -5829,7 +5841,13 @@ const RESTART_BLOCK_TEXT = {
   recording: '録音中のため、更新と再起動をしませんでした。録音を終えてから、もう一度［更新して再起動］を押してください。',
   finalizing: '議事録を保存しています。保存が終わってから、もう一度［更新して再起動］を押してください。',
   late: '録音中のため、再起動しませんでした。更新は次に NaTsu を起動したときに使われます。録音を終えてから、NaTsu を終了して起動し直してください。',
+  // 0.22.0 AUDIT A3-7（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 当てた後に要約が始まっていたとき（late と同じ形）
+  lateSummary: '要約を作成中のため、再起動しませんでした。更新は次に NaTsu を起動したときに使われます。要約が終わってから、NaTsu を終了して起動し直してください。',
 };
+// 0.22.0 AUDIT A3-4・A3-7: 当て終えた後に再起動を断るときの字（更新は次の起動で使われる）。要約中は lateSummary、録音中・保存の間は late（トレイと同じ）
+function lateBlockText(why) {
+  return why === 'summary' ? RESTART_BLOCK_TEXT.lateSummary : RESTART_BLOCK_TEXT.late;
+}
 function restartBlockNow() {
   const why = restartBlock({ state, finalizing: finalizingPageIds.size, pendingSegs, summarizing: isSummarizing() });
   if (why) engineLog(`更新の再起動: 断った（${why}）`);
@@ -6124,10 +6142,30 @@ function makeTrayIcon(recording) {
 // 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 7）: 更新の確かめはこの1か所を通し、最後の結果と時刻を覚える（［状態をコピー］の「更新」の行。
 // コピーのときに確かめ直さない）。覚えるのは種類と版の字だけ（URL・本文は覚えない）
 let updateSeen = null;   // { at, kind: 'latest' | 'newer' | 'reinstall' | 'failed', version }
+// 0.22.0 AUDIT A2-3・A3-6（総点検の結果）: 当ててよい更新（mainlib.updateOfferOf: https の住所・SHA-256・版）。確かめが答えたときだけ替える
+// （つながらなかった確かめは前の値を残す）。設定の画面の当ても、トレイの当ても、この値だけを使う（画面から来た住所と SHA-256 は使わない）
+let updateOffer = null;
 async function checkUpdateNow() {
   const r = await updater.check(app.getVersion(), app.getPath('userData'));
   updateSeen = { at: Date.now(), kind: !r || !r.ok ? 'failed' : !r.update ? 'latest' : r.reinstall ? 'reinstall' : 'newer', version: r && r.ok && typeof r.version === 'string' ? r.version : '' };
+  if (r && r.ok) updateOffer = lib.updateOfferOf(r);
   return r;
+}
+// 0.22.0 AUDIT A3-4・A3-9: 当て終えた版（再起動まで）。同じ版をもう一度当てない（2回目の当ては前の版の控えを消す）。当て終えた後に再起動を断るときは
+// 「次の起動で使われます」の字（restartRefusal）
+let updateApplied = '';
+// 確かめた更新を当てる（設定の画面とトレイの1か所）。当てている間の2つ目は updater.apply が同じ約束を返す（A3-9）
+function applyCheckedUpdate(offer, root, onProgress) {
+  if (updateApplied && updateApplied === offer.version) return Promise.resolve({ ok: true });
+  return updater.apply(offer.url, root, app.getPath('userData'), onProgress, { sha256: offer.sha256 })
+    .then((res) => { if (res && res.ok) updateApplied = offer.version; return res; });
+}
+// 確かめた更新が無い（確かめていない・SHA-256 が無い・https でない）ときの字（updater.updateNotice の置き場所に書けないときと同じ字）
+const UPDATE_NO_OFFER_TEXT = updater.NO_APPLY_MESSAGE;
+// 再起動・当てを断る答え（第1d回 A-9）。0.22.0 AUDIT A3-4: 当て終えた更新があるときは、トレイと同じ「次の起動で使われます」の字にする
+function restartRefusal(why, summaryText) {
+  if (updateApplied) return { ok: false, code: why, error: lateBlockText(why) };
+  return { ok: false, code: why, error: why === 'summary' ? summaryText : RESTART_BLOCK_TEXT[why] };
 }
 // 0.22.0 HB-1（決めたこと 7・1.0.0 の計画の「各行の元」の表）: ［状態をコピー］の値。main が覚えている値だけで作る（ネットワーク・更新の確かめ・
 // DB のプロセスへ新しく聞かない。sttRoute は通知やログインの片付けを起こすので呼ばない: F340）。使う値だけを選んで渡す（メール・cookie を混ぜない: F336）
@@ -6179,6 +6217,9 @@ async function checkUpdateFromTray() {
   };
   const n = withNotice(r).notice;
   if (n.action === 'download') { offerDownload(n.button, n.message); return; }
+  // 0.22.0 AUDIT A2-3・A3-6: 当てるのは確かめた https の住所と SHA-256 だけ（無ければ当てずに配布ページへ）
+  const offer = lib.updateOfferOf(r);
+  if (!offer) { offerDownload('ダウンロード', UPDATE_NO_OFFER_TEXT); return; }
   const pick = dialog.showMessageBoxSync({
     title: APP_TITLE, type: 'question', buttons: [n.button, 'あとで'], defaultId: 0, cancelId: 1,
     message: `新しいバージョン ${r.version} があります`,
@@ -6187,6 +6228,11 @@ async function checkUpdateFromTray() {
   if (pick !== 0) return;
   // 確認の間に要約・録音が始まっていることがある（#52・第1d回 A-9）。録音中と議事録の保存の間は取り込みを始めない
   const before = restartBlockNow();
+  // 0.22.0 AUDIT A3-4: 前に当て終えた更新があるとき（再起動だけが残っている）は、「次の起動で使われます」の字
+  if (before && updateApplied) {
+    dialog.showMessageBox({ title: APP_TITLE, type: 'info', message: lateBlockText(before) });
+    return;
+  }
   if (before === 'summary') {
     dialog.showMessageBox({ title: APP_TITLE, type: 'info', message: '要約を作成中です', detail: '終わってから更新してください' });
     return;
@@ -6195,7 +6241,7 @@ async function checkUpdateFromTray() {
     dialog.showMessageBox({ title: APP_TITLE, type: 'info', message: RESTART_BLOCK_TEXT[before] });
     return;
   }
-  const res = await updater.apply(r.url, target.root, app.getPath('userData'), () => {}, { sha256: r.sha256 || '' });
+  const res = await applyCheckedUpdate(offer, target.root, () => {});
   if (!res.ok && res.reinstall) {   // 門が断った（natsu-update.json の無い古いリリースのための最後の守り）
     offerDownload('ダウンロード', res.error || '');
     return;
@@ -6205,9 +6251,10 @@ async function checkUpdateFromTray() {
     return;
   }
   // 取り込みの間に録音が始まっていることがある（第1d回 A-9）。再起動の直前にもう一度見て、録音中・保存の間は再起動しない（更新は次の起動で使われる）
+  // 0.22.0 AUDIT A3-7: 要約中も再起動しない（再起動すると要約が黙って切れる。app.exit は before-quit の「中断された」の印も書かない）
   const late = restartBlockNow();
-  if (late === 'recording' || late === 'finalizing') {
-    dialog.showMessageBox({ title: APP_TITLE, type: 'info', message: RESTART_BLOCK_TEXT.late });
+  if (late) {
+    dialog.showMessageBox({ title: APP_TITLE, type: 'info', message: lateBlockText(late) });
     return;
   }
   quitting = true;
@@ -6301,10 +6348,9 @@ function updateTarget() {
 }
 
 // 更新の知らせ（設定の画面・起動時の告知・トレイで同じ文。文は updater.updateNotice の 1 か所。第0c回 EL4）
-const updateSha = new Map();   // zip の URL → natsu-update.json の SHA-256（当てるときに照らす）
+// 0.22.0 AUDIT A2-3: 当てるときの住所と SHA-256 は、画面の住所から引かず、main が確かめで覚えた updateOffer だけを使う（前の、画面の住所から SHA-256 を引く写しは外した）
 function withNotice(r) {
   const t = updateTarget();
-  if (r && r.ok && r.url && r.sha256) updateSha.set(r.url, r.sha256);
   return { ...r, applyable: Boolean(t.ok && !(r && (r.reinstall || r.test))), notice: updater.updateNotice(r, t) };
 }
 
@@ -6595,21 +6641,23 @@ function setupIpc() {
     // 画面側が「更新して再起動」を出すか「ダウンロード」を出すかの判断に使う（文とボタンは notice）
     return withNotice(r);
   });
-  ipcMain.handle('update:apply', async (_e, url) => {
+  // 0.22.0 AUDIT A2-3・A3-6（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 本体の窓の画面からだけ受ける。画面が渡す住所（_url）は使わず、
+  // main が最後に確かめた更新（updateOffer: https の住所と SHA-256）だけを当てる。確かめた更新が無ければ当てずに入れ直しの案内（ボタンは［ダウンロード］へ）
+  ipcMain.handle('update:apply', async (e, _url) => {
+    if (!fromMainWin(e)) return { ok: false };
     // 録音中と議事録の保存の間は取り込みを始めない（第1d回 A-9。要約中の文は今のまま）
     const why = restartBlockNow();
-    if (why === 'summary') return { ok: false, code: why, error: '要約を作成中です。終わってから更新してください' };
-    if (why) return { ok: false, code: why, error: RESTART_BLOCK_TEXT[why] };
+    if (why) return restartRefusal(why, '要約を作成中です。終わってから更新してください');
+    const offer = updateOffer;
+    if (!offer) return { ok: false, code: 'no-offer', reinstall: true, error: UPDATE_NO_OFFER_TEXT };
     const t = updateTarget();
     if (!t.ok) return { ok: false, error: t.error };
-    return updater.apply(url, t.root, app.getPath('userData'),
-      (msg) => sendToMainWin('update:progress', { message: msg }), { sha256: updateSha.get(String(url)) || '' });
+    return applyCheckedUpdate(offer, t.root, (msg) => sendToMainWin('update:progress', { message: msg }));
   });
   ipcMain.handle('app:restart', async () => {
     // 録音中と議事録の保存の間は再起動しない（第1d回 A-9）。断ったら何も止めない（エンジン・DB・貼り付け）
     const why = restartBlockNow();
-    if (why === 'summary') return { ok: false, code: why, error: '要約を作成中です。終わってから再起動してください' };
-    if (why) return { ok: false, code: why, error: RESTART_BLOCK_TEXT[why] };
+    if (why) return restartRefusal(why, '要約を作成中です。終わってから再起動してください');
     quitting = true;
     stopEngine(whisperEng); stopPaster();
     // 議事録の DB を閉じてから（第2a1回 ST7）
@@ -7027,11 +7075,20 @@ function setupIpc() {
 // （小文字の natsu）から作られる。窓とトレイより先に呼ぶ。Windows だけの関数なので win32 のときだけ
 if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 const gotLock = app.requestSingleInstanceLock();
+// 0.22.0 AUDIT A2-2: 起動の守りを付け終えたか・その前に来た2つ目の起動の引数
+let guardsReady = false;
+const earlyArgv = [];
+const EARLY_ARGV_MAX = 5;
 if (!gotLock) {
   app.quit();
 } else {
   // 0.10.0 LN-4: 2つ目の起動の引数にリンクがあれば、そのページを開く
-  app.on('second-instance', (_e, argv) => { createMainWindow(); openLinkFromArgv(argv); });
+  // 0.22.0 AUDIT A2-2（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 起動の守り（IPC の受け口・security.install の窓の守り）を付け終えるまで
+  // （起動の DB を待つ最長 3 秒の間を含む）は窓を作らず、引数を覚えるだけにする。守りを付けて本体の窓を作った後で、覚えた順に開く（5 つまで。古い方から捨てる）
+  app.on('second-instance', (_e, argv) => {
+    if (!guardsReady) { earlyArgv.push(argv); if (earlyArgv.length > EARLY_ARGV_MAX) earlyArgv.shift(); return; }
+    createMainWindow(); openLinkFromArgv(argv);
+  });
   // 書き出しの合図（第1a回 JS8・RF21）。窓ができたら、その窓の session-end と query-session-end に付ける（Windows の
   // シャットダウン・再起動・サインアウト。隠れた本体の窓と録音バーにも付く）。窓を作る whenReady より前に付ける
   app.on('browser-window-created', (_e, w) => { w.on('session-end', flushAllWriters); w.on('query-session-end', flushAllWriters); });
@@ -7157,6 +7214,9 @@ if (!gotLock) {
     registerNatsuProtocol();
     // 0.10.0 LN-4: リンクで起こされたとき（起動の引数の -- の後ろの natsu://）は、そのページを開く
     openLinkFromArgv(process.argv);
+    // 0.22.0 AUDIT A2-2: 守りを付けて本体の窓を作った。ここからの2つ目の起動はすぐ開き、それまでに覚えた分を順に開く
+    guardsReady = true;
+    for (const argv of earlyArgv.splice(0)) { createMainWindow(); openLinkFromArgv(argv); }
     // 0.9.3 M-2: 会議の検出の見張り（Windows・設定がオン・録音していないとき）。窓とトレイの後に起こす
     detectReady = true;
     detectBusy = state;
