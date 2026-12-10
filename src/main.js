@@ -9,7 +9,7 @@
 
 const {
   app, BrowserWindow, Tray, Menu, globalShortcut,
-  ipcMain, clipboard, nativeImage, screen, dialog, shell, session,
+  ipcMain, clipboard, ClipboardItem, nativeImage, screen, dialog, shell, session,
   nativeTheme, powerSaveBlocker, powerMonitor,
   // 議事録の DB のプロセス（第2a1回 ST2）と、main・画面それぞれの口
   utilityProcess, MessageChannelMain,
@@ -92,7 +92,7 @@ const {
   saveIfExists, fitMemoDoc, meetingDurationSec, promptTail,
   registerHotkeys, resolveStartupHotkeys, saveHotkeys, makeSummaryRunner, tickStep,
   pasterScript, parsePasterLine,
-  engineFileIssue, engineIssueMessage, engineInAppDir, engineDirWarning, portInUseError, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason,
+  engineFileIssue, engineIssueMessage, engineInAppDir, engineDirWarning, portInUseError, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason, logPaths,
   engineSpawnPlan, vcRuntimeVersions, vcRuntimeIssue, runtimeGate, engineExitHint, spawnErrorHint, speedLine,
   truncationMessage, buildPromptParts,
   publicSegments, settledSegments, pendingDurationMs, recoverSegments, staleSegbufDirs, EtaTracker, chooseDraftName,
@@ -721,7 +721,7 @@ function loadStores() {
   // 第2a1回 M-2b: store は下書きだけを扱う（initDrafts。元の pages/・transcripts/・index.json に触れない: P11）。議事録は DB のプロセス
   // 退けた知らせの受け手は initDrafts より前に付ける（壊れた下書きを退けたら知らせる）
   store.setReporter(onStoreReport);
-  try { store.initDrafts(app.getPath('userData')); } catch (e) { storeError = e.message; engineLog(`データフォルダを開けません: ${e.message}`); }
+  try { store.initDrafts(app.getPath('userData')); } catch (e) { storeError = e.message; engineLog(`データフォルダを開けません: ${logReason(e)}`); }
   // 議事録の DB のプロセスを起こす（第2a1回 ST2）。開けなければ子が「使えない」と答え、知らせ D1（onDbEvent）
   DB_INIT.dataDir = path.join(app.getPath('userData'), 'data');
   DB_INIT.network = isNetworkPath(DB_INIT.dataDir);
@@ -1095,7 +1095,8 @@ function startEngine(eng) {
     // cwd = exe のフォルダ。英数字以外のモデルのパスはそこからの相対で渡す（RF1）。
     // ggml が cwd の ggml-*.dll を読むので、別のエンジンのフォルダで起動しない（RF11）
     const plan = engineSpawnPlan(engineExe(eng), engineSpawnArgs(eng), { whisper: eng === whisperEng });
-    engineLog(hideEnginePath(eng, `${eng.name} 起動: ${engineExe(eng)} ${plan.args.join(' ')}（作業フォルダ: ${plan.cwd}）`));
+    // 0.22.0 AUDIT A6-11: 実行ファイル・モデル・作業フォルダの場所は名前の最後だけ（取り込んだエンジンは利用者のフォルダの下にある）
+    engineLog(logPaths(hideEnginePath(eng, `${eng.name} 起動: ${engineExe(eng)} ${plan.args.join(' ')}（作業フォルダ: ${plan.cwd}）`)));
     // 実行を止められたとき（EPERM・UNKNOWN）は spawn が投げ、消えている（ENOENT）・EACCES は 'error' で来る。
     // どちらにも、何をすればよいかの案内を足す（RF3。mainlib.spawnErrorHint）
     const spawnFailed = (e) => {
@@ -1107,7 +1108,7 @@ function startEngine(eng) {
     try {
       p = spawn(engineExe(eng), plan.args, { cwd: plan.cwd, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     } catch (e) {
-      eng.lastError = spawnFailed(e); engineLog(eng.lastError); return;
+      eng.lastError = spawnFailed(e); engineLog(logPaths(eng.lastError)); return;
     }
     eng.proc = p;
     eng.lastUsed = Date.now();
@@ -1132,7 +1133,7 @@ function startEngine(eng) {
     });
     p.on('error', (e) => {
       if (eng.proc !== p) return;
-      eng.lastError = spawnFailed(e); engineLog(eng.lastError);
+      eng.lastError = spawnFailed(e); engineLog(logPaths(eng.lastError));
       eng.proc = null; eng.ready = false;
     });
     p.on('exit', (code) => {
@@ -1144,11 +1145,11 @@ function startEngine(eng) {
         // 0.15.1 GV-2b（決めたこと 54・K17）: 取り込んだ GPU 版の組（runtime: 'bundled'）はランタイムを言わない案内
         const hint = engineExitHint(code, Date.now() - startedAt, { bundled: bundledOf(eng) });
         eng.lastError = `${eng.name}が終了しました (code ${code})${tail ? `: ${tail}` : ''}${hint ? `。${hint}` : ''}`.trim();
-        engineLog(eng.lastError);
+        engineLog(logPaths(eng.lastError));   // 0.22.0 AUDIT A6-11: 標準エラーの末尾（モデルの場所など）も名前の最後だけ
         // 取り込んだエンジンが 0xC0000135（3221225781。DLL が見つからない）で落ちた: ウイルス対策が消したかもしれない。
         // 自分のファイルを照らし直す（RF3。第0b回 Task 14）。合えば上の hint のまま（0.15.1 GV-2b: 取り込んだ GPU 版の組（runtime: 'bundled'）は
         // ランタイムを言わない案内、前の組はランタイムの案内。照らし直しの記録の行も組で分ける: onManagedCrash）
-        if ((code >>> 0) === 3221225781 && !manualGroup(eng)) onManagedCrash(eng).catch((e) => engineLog(`${eng.name}: 落ちた後の照らし直しに失敗: ${e && e.message}`));
+        if ((code >>> 0) === 3221225781 && !manualGroup(eng)) onManagedCrash(eng).catch((e) => engineLog(`${eng.name}: 落ちた後の照らし直しに失敗: ${logReason(e)}`));
       }
       eng.proc = null; eng.ready = false; eng.readyPromise = null;
       engineChanged();
@@ -1247,7 +1248,7 @@ async function verifyManagedAtStartup() {
     managedTried = managedStamps(managedCands);   // 合わなかった組は、取り直されるか触られるまで照らし直さない（Task 14）
   } catch (e) {
     // 照らせなかった組は使わない（「確かめています」のまま残さない）
-    engineLog(`取り込んだエンジンの照らしに失敗: ${e && e.message}`);
+    engineLog(`取り込んだエンジンの照らしに失敗: ${logReason(e)}`);
     v = { whisper: null, bad: [] };
   }
   managed = { whisper: v.whisper };
@@ -1260,7 +1261,7 @@ async function verifyManagedAtStartup() {
   onManagedVerified(v);   // 壊れていた組の案内と取り直し（Task 14）
   // 画面へ今の写しを送る。起動のときに「確かめています」を聞いた画面は、確かめ終えた（checking が偽の）この知らせで
   // エンジンの状態を聞き直す（送らないと「要確認」が残る。両方の組が使えるなら whisperReady は前から真で、変わり目が無い）
-  try { sendToMainWin('engine:fetch-progress', await engineFetchStatus()); } catch (e) { engineLog(`取り込みの欄の写しを送れません: ${e && e.message}`); }
+  try { sendToMainWin('engine:fetch-progress', await engineFetchStatus()); } catch (e) { engineLog(`取り込みの欄の写しを送れません: ${logReason(e)}`); }
 }
 // 起動のときの照らしの続き（第0b回 Task 14）: 壊れていた組を知らせ、同意済みなら合わなかった項目を取り直す（RF3）
 function onManagedVerified(v) {
@@ -1399,7 +1400,7 @@ function cleanupManaged() {
   const installed = engineInstall.readInstalled(engineInstall.layout(ENGINE_HOME.root, MANIFEST).installed);
   engineInstall.cleanupOld(ENGINE_HOME, MANIFEST, installed, { inUse: (p) => usedByManaged(p), canDelete: () => !whisperEng.proc && !whisperEng.startPromise && !isBusy() })
     .then((r) => { if (r.removed.length) engineLog(`取り込んだエンジンの前の版を片付けました: ${r.removed.join('、')}`); })
-    .catch((e) => engineLog(`取り込んだエンジンの前の版を片付けられませんでした: ${e && e.message}`));
+    .catch((e) => engineLog(`取り込んだエンジンの前の版を片付けられませんでした: ${logReason(e)}`));
 }
 
 let managedApplying = false;   // 切り替えの照らしの途中（同時に 2 つ照らさない）
@@ -1430,7 +1431,7 @@ async function applyManagedWhenIdle() {
     if (checked.bad.length) engineLog(`取り込んだエンジンの照らし（切り替え）: 合わない ${checked.bad.map((b) => `${b.file}（${b.why}）`).join('、')}${v.kept.length ? `。前の組を使い続けます（${v.kept.join('・')}）` : ''}`);
     try {
       for (const g of MANAGED_GROUPS) if (v[g] && v[g].current) engineInstall.setActive(ENGINE_HOME, MANIFEST, g);
-    } catch (e) { engineLog(`使っている組を installed.json に書けませんでした: ${e && (e.code || e.message)}`); }
+    } catch (e) { engineLog(`使っている組を installed.json に書けませんでした: ${logReason(e)}`); }
     restartEnginesIfNeeded();
     updateTray();
     if (gotWhisper && !manualGroup(whisperEng)) {
@@ -1444,7 +1445,7 @@ async function applyManagedWhenIdle() {
     cleanupManaged();
     return true;
   } catch (e) {
-    engineLog(`取り込んだエンジンへの切り替えに失敗: ${e && e.message}`);
+    engineLog(`取り込んだエンジンへの切り替えに失敗: ${logReason(e)}`);
     return false;
   } finally {
     managedApplying = false;
@@ -1587,9 +1588,11 @@ function restartWhisperAfterLate(seg, sec, planMs) {
 }
 // 0.18.1 PF-4（決めたこと 8）: 録音を始めて会議の後の頼みを切った。切った頼みも whisper-server の中で走り続けるので、時間切れと同じ形でエンジンを止める
 // （時間切れには数えない。記録の行の頭を分ける）
-function restartWhisperAfterCut(seg, sec) {
+// 0.22.0 AUDIT A4-9（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 会議の取り消し（why 'discard'）・後回し（'skip'）で切った頼みも同じ形（行の理由だけ替える）
+const CUT_WHY = { discard: '会議を取り消した', skip: '文字起こしを後回しにした' };
+function restartWhisperAfterCut(seg, sec, why) {
   const id = typeof seg === 'string' && /^s\d+$/.test(seg) ? seg : '区間';
-  engineLog(`手元の文字起こしを切りました: ${id}（音声 ${sec} 秒）。録音を始めたため、エンジンを起こし直します`);
+  engineLog(`手元の文字起こしを切りました: ${id}（音声 ${sec} 秒）。${Object.hasOwn(CUT_WHY, why) ? CUT_WHY[why] : '録音を始めた'}ため、エンジンを起こし直します`);
   stopWhisperForRestart();
 }
 // 録音を始めて切った会議の後の頼みの誤り（keepForRetry・busy。transcribeRecoveredItems は数えずに待ち行列に残す）。0.18.1 点検の直し（計画 docs/plans/2026-11-25-181.md の CR23）で
@@ -1703,7 +1706,7 @@ async function transcribeLocal(wavBuffer, extraPromptTail, durationMs, opts = {}
         // （keepForRetry・busy。transcribeRecoveredItems は数えずに待ち行列に残す）で投げる
         if (opts.signal && opts.signal.aborted) {
           // 0.18.1 点検の直し（CR23）: localhttp が送る前に断った頼み（unsent）はエンジンの中に無いので、エンジンを止めない
-          if (!(e && e.unsent)) restartWhisperAfterCut(opts.seg, sec);
+          if (!(e && e.unsent)) restartWhisperAfterCut(opts.seg, sec, opts.signal.reason);
           throw recordingCutError(e);
         }
         // 0.9.4 S-2（決めたこと 16）: 時間切れの要求は whisper-server の中で走り続け、次の区間がその後ろで待つ。エンジンを止め、次に使うときに起こし直す
@@ -2710,11 +2713,22 @@ async function transcribeRouted(wav, tail, durationMs, opts, scope, what) {
           if (typeof opts.onWait === 'function') opts.onWait(sec);   // 会議の帯 wait（第1d回 A-6）
         },
         onPromptDropped: () => engineLog('文字起こしの経路: 中継が認識ヒント付きの要求を断ったため、ヒントを外して送り直しました'),
+        // 0.22.0 AUDIT A4-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 429 を待った後、送り直す前に見る。待つ間に会議を取り消した（isStale）・
+        // ［この会議は PC の中だけ］を押した（localOnlyNow）なら送り直さない（「押した瞬間から何も送らない」: setMeetingLocalOnly）
+        stop: () => Boolean((opts.isStale && opts.isStale()) || (typeof opts.localOnlyNow === 'function' && opts.localOnlyNow())),
       });
       engineLog(`文字起こしの経路: ${what} → cloud(relay) ${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
       relayHold = lib.relayHoldStep(relayHold, { code: 'ok', now: Date.now() }).st;   // 0.9.4 S-5: 中継が答えたら数えを 0 に戻す
       return { text: cleanWhisperText(raw), route: 'cloud', provider, why: 'ok' };
     } catch (e) {
+      // 0.22.0 AUDIT A4-5: 429 の待ちの間に止めた。取り消した会議の区間は何もせずに投げ（呼び手は古い区間として捨てる）、PC の中だけにした会議の区間は
+      // PC の中だけの区間として送り直す（中継へは送らない。準備の無い PC は音声を残す）
+      if (e instanceof sttCloud.CloudSttError && e.code === 'stopped') {
+        const gone = Boolean(opts.isStale && opts.isStale());
+        engineLog(`文字起こしの経路: 中継の待ちの間に${gone ? '会議を取り消したか後回しにした' : 'この会議を PC の中だけにした'}ため、${what} を中継へ送り直しませんでした`);
+        if (gone) throw e;
+        return transcribeRouted(wav, tail, durationMs, { ...opts, localOnly: true }, scope, what);
+      }
       if (!sttCloud.redoLocally(e)) throw cloudFailure(e, provider);
       // この区間だけ手元でやり直す（録音と文字起こしは中継に頼らない: RF35）
       why = await relayFallback(e, scope, provider, d.pack);
@@ -2770,6 +2784,8 @@ async function transcribeRouted(wav, tail, durationMs, opts, scope, what) {
     throw err;
   }
   try {
+    // 0.22.0 AUDIT A4-9: 取り消した・後回しにした会議の区間は、PC のエンジンを起こさずに止める（呼び手は古い区間として捨てる）
+    if (opts.signal && opts.signal.aborted && Object.hasOwn(CUT_WHY, opts.signal.reason)) throw recordingCutError();
     if (!(await ensureEngineReady(whisperEng))) {
       const err = new Error(whisperEng.lastError || '文字起こしエンジンが起動していません');
       err.engineMissing = true;
@@ -2781,7 +2797,8 @@ async function transcribeRouted(wav, tail, durationMs, opts, scope, what) {
   } catch (e) {
     if (e && typeof e === 'object') e.sttRoute = via;
     // 区間の失敗は番号と符号だけを1行（頭は「文字起こし:」「文字起こしの経路:」にしない。送り直し・知らせ・区間の扱いは変えない）
-    if (typeof opts.seg === 'string' && /^s\d+$/.test(opts.seg)) engineLog(`手元の文字起こしの失敗: ${opts.seg}（${localFailCode(e)}）`);
+    // 0.22.0 AUDIT A4-9: 取り消し・後回しで切った頼みは失敗として書かない（「切りました」の行がある）
+    if (typeof opts.seg === 'string' && /^s\d+$/.test(opts.seg) && !(opts.signal && opts.signal.aborted && Object.hasOwn(CUT_WHY, opts.signal.reason))) engineLog(`手元の文字起こしの失敗: ${opts.seg}（${localFailCode(e)}）`);
     throw e;
   }
 }
@@ -3148,10 +3165,10 @@ function pasterPort() {
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 function clipDeps() {
   // 0.15.1 ND-2（D114）: 音声入力の貼り付け（autoPaste・fg・simulatePaste）を外した。［コピー］の copyPrivate だけが使う
-  return { clip: clipboard, paster: pasterPort, sleep: sleepMs };
+  return { clip: clipboard, ClipboardItem, paster: pasterPort, sleep: sleepMs };   // 0.22.0 AUDIT AU-8: ClipboardItem（文字と HTML の代わりの書き方）
 }
 // クリップボードへ書く唯一の入口（#27）。中身は mainlib.copyPrivate（44 では clipboard が Promise を返すので、全部待つ）
-const copyPrivate = (text) => lib.copyPrivate(text, clipDeps());
+const copyPrivate = (text, o) => lib.copyPrivate(text, clipDeps(), o);   // 0.22.0 AUDIT AU-8: o.html（画面の Ctrl+C・Ctrl+X）
 
 // ---------------------------------------------------------------- 会議の検出の見張り（0.9.3 M-2。計画 docs/plans/2026-10-22-093.md の決めたこと 3・4・12・13）
 // Windows の「マイクを使っているアプリ」の記録を 2 秒ごとに読む常駐の PowerShell（mainlib.micWatchScript）。貼り付け係の PowerShell とは別のプロセス（K1）。
@@ -3575,6 +3592,7 @@ function createOverlay() {
   overlayWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   overlayWin.loadFile(path.join(__dirname, 'renderer', 'overlay.html'));
   overlayWin.on('closed', () => { overlayWin = null; });
+  overlayWin.webContents.on('render-process-gone', (_e, d) => onOverlayGone(d));   // 0.22.0 AUDIT AU-1
   // 利用者のドラッグ（0.9.0 O-2・RP3・F18）: 自分で動かしていない move を受けたらドラッグの間（panelDragging）にし、OS のドラッグの終わり
   // （moved。Windows・macOS）か、moved の来ない Linux だけ最後の move から PANEL_QUIET_MS で吸い付く（snapOverlay）。位置を決めて動かした
   // （positionOverlay）ときの move・moved は数えない（programmaticMove と、最後に当てた四角と同じ位置か）
@@ -3864,7 +3882,7 @@ function spoolSegment(dir, seq, buffer) {
     fs.renameSync(`${file}.tmp`, file);
     return file;
   } catch (e) {
-    engineLog(`音声の退避に失敗: ${e.message}`);   // 退避できなくても文字起こしは続ける
+    engineLog(`音声の退避に失敗: ${logReason(e)}`);   // 退避できなくても文字起こしは続ける
     return '';
   }
 }
@@ -4228,9 +4246,11 @@ function retryFailedSegments({ only = '', max = 0 } = {}) {
       try { buffer = fs.readFileSync(seg.wav); } catch (e) { engineLog(`区間 ${seg.id}: もう一度の音声を読めません（${errCode(e)}）`); return; }
       let r;
       try {
-        r = await transcribeAuto(buffer, promptTail(m.segments), seg.durationMs, { isStale: stale, learn: true, localOnly: m.localOnly, notice: m,
+        // 0.22.0 AUDIT（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: A4-5 待つ間に PC の中だけにしたら送り直さない（localOnlyNow）。
+        // A4-8 2つの流れの会議は、流れの区間と同じ門を通して PC のエンジンに1つずつ頼む（gate）。A4-9 取り消し・後回しで PC への頼みを切る（signal）
+        r = await transcribeAuto(buffer, promptTail(m.segments), seg.durationMs, { isStale: stale, learn: true, localOnly: m.localOnly, localOnlyNow: () => m.localOnly, notice: m,
           what: `区間 ${seg.id}（もう一度）`, seg: seg.id, onWait: (sec) => { if (!stale()) { setSttProblem(m, 'wait', { sec }); sendToMainWin('meeting:update', meetingStatus()); } },
-          paceSlow: () => Boolean(m.pace && m.pace.slow) });
+          paceSlow: () => Boolean(m.pace && m.pace.slow), gate: twoMeeting(m), signal: m.cut.signal });
       } catch (e) {
         if (stale()) return;
         // 第1d2回 M-2: 音声を残した（kept）は区間に印を付けて kept の帯、中継が断った（refused）はエンジンの帯を立てない。0.9.4 S-2: PC の時間切れは kept-late
@@ -4259,7 +4279,7 @@ function retryFailedSegments({ only = '', max = 0 } = {}) {
       clearSttProblem(m, 'wait');
       refreshSegFailed(m);
       sendToMainWin('meeting:update', meetingStatus());
-      if (m.stopping && pendingSegs === 0) maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${e.message}`));
+      if (m.stopping && pendingSegs === 0) maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${logReason(e)}`));
     });
   }
   sendToMainWin('meeting:update', meetingStatus());
@@ -5350,6 +5370,9 @@ async function startMeeting() {
     // emptySegs: 文字起こしが空で除いた区間の数（全部が空なら、締めるときに知らせる）
     gen: 0, skipped: 0, micFallback: false, segmentMs: 0, inFlightSince: 0,
     finalSeen: false, skipAll: false, emptySegs: 0,
+    // 0.22.0 AUDIT A4-9（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: この会議の PC の文字起こしの頼みを切る口。取り消し（discardMeeting）と
+    // 後回し（meeting:skipPending）で切る（abort の理由 'discard'・'skip'）。finalTimer: 0.22.0 AUDIT AU-1 の締めの待ちの見張り（1つだけ）
+    cut: new AbortController(), finalTimer: null,
     // 第1b回 A-3: pauses は再開した一時停止の印、pauseAsked は録音バーに頼んで返事を待つ間、pauseWhy は今の一時停止の理由、
     // suspendAsked はスリープで頼んだ、hintOnPause は復帰の頼み直しの返事で再開を促す、resumeHint は再開を促している
     pauses: [], pauseAsked: false, pauseAskTimer: null, pauseWhy: '', suspendAsked: false, hintOnPause: false, resumeHint: false,
@@ -5435,7 +5458,10 @@ function stopMeeting() {
     meeting.pausedAt = 0;
   }
   sendToOverlay('overlay:stop', {});   // 0.9.4 P-1（F2）: 録音バーはその場で薄く消える（「議事録を作成中…」を送らない）
-  if (twoMeeting(meeting) && !meeting.finalSeen) armTwoFinalWait(meeting);   // 点検の直し C1
+  // 点検の直し C1。0.22.0 AUDIT AU-1（持ち主の答え「マイクだけの会議も待つ」）: どの会議も最後の区間を待つ。録音バーが落ちていれば待たずに届いた所まで
+  if (!meeting.finalSeen && meeting.overlayGone) { engineLog('締めの待ち: 録音バーが落ちていたので、届いた区間で締めます'); meeting.finalSeen = true; }
+  if (!meeting.finalSeen) armFinalWait(meeting);
+  else if (pendingSegs === 0) maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${logReason(e)}`));   // もう待つ区間が無い
   sendToMainWin('meeting:progress', { message: '録音を終了し、残りの文字起こしを処理しています…' });
   updateTray();
   // 開始・破棄と同じく状態を送る。これが無いと、ホットキーやトレイから
@@ -5449,6 +5475,8 @@ function discardMeeting() {
   sendToOverlay('overlay:cancel', {});
   const m = meeting;
   closeQuietAsk(m);   // 0.9.1 Q-4
+  m.cut.abort('discard');   // 0.22.0 AUDIT A4-9: PC のエンジンでこの会議の区間を文字起こししていれば切る（エンジンを空ける）
+  if (m.finalTimer) { clearTimeout(m.finalTimer); m.finalTimer = null; }   // 0.22.0 AUDIT AU-1
   cleanupSegbuf(m);
   // 写しの発言を DB に残さない（第2a1回 RF16）。取り消しの印（purge-pending.json）を先に書いてから下書きを消し、DB の purge は裏で待つ
   const images = media.imageNamesOf(m.memoDoc);   // 0.20.0 IM-4（F292・F305）: この会議のメモの画像
@@ -5506,7 +5534,7 @@ function onMeetingSegment(buffer, durationMs, isFinal, metaIn) {
       writeDraft();
     }
     sendToMainWin('meeting:update', meetingStatus());
-    if (isFinal) maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${e.message}`));
+    if (isFinal) maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${logReason(e)}`));
     return;
   }
   // 短すぎる端切れ（無音の切れ端）は区間にしない。件数には数え、最後の区間なら締めの引き金にする
@@ -5550,7 +5578,8 @@ function onMeetingSegment(buffer, durationMs, isFinal, metaIn) {
     const onWait = (sec) => { if (meeting === m && m.gen === gen) { setSttProblem(m, 'wait', { sec }); sendToMainWin('meeting:update', meetingStatus()); } };
     try {
       ({ text, route, why, scope, silent, echo, echoFold, loudDbfs } = await transcribeAuto(buffer, tail, durationMs, { isStale: () => meeting !== m || m.gen !== gen, learn: true, localOnly: m.localOnly, notice: m, what: `区間 ${seg.id}`, seg: seg.id, onWait, gate: Boolean(lane), verbose: Boolean(lane), onSentences: (x) => { sentences = x; },
-        paceSlow: () => Boolean(m.pace && m.pace.slow), onTimed: (ms) => { procMs = ms; } }));
+        paceSlow: () => Boolean(m.pace && m.pace.slow), onTimed: (ms) => { procMs = ms; },
+        localOnlyNow: () => m.localOnly, signal: m.cut.signal }));   // 0.22.0 AUDIT A4-5・A4-9
     } catch (e) {
       if (meeting !== m || m.gen !== gen) return;
       m.inFlightSince = 0;
@@ -5627,7 +5656,7 @@ function onMeetingSegment(buffer, durationMs, isFinal, metaIn) {
     if (meeting === m) { pendingSegs = Math.max(0, pendingSegs - 1); applySegmentLength(m, -1, 'backpressure'); clearSttProblem(m, 'wait'); }
     sendToMainWin('meeting:update', meetingStatus());
     if (meeting === m && (isFinal || (m.stopping && pendingSegs === 0))) {
-      maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${e.message}`));
+      maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${logReason(e)}`));
     }
   };
   // 0.12.0 SP-3a（決めたこと 126）: 2つの流れの会議は流れごとの鎖（クラウドへは2つが同時に出る。マイクの行が相手の行の後ろで待たない）
@@ -5647,15 +5676,32 @@ function twoInit() {
 }
 // 2つの流れの会議か（2つの流れの区間を受けた・一度でも相手の声を取り込めた: 録音バーは取り込めたら2つの録音で録る）
 const twoMeeting = (m) => Boolean(m && m.two && (m.two.on || m.two.sysEver));
-// 点検の直し C1: 締めの待ちの見張り（止めてから TWO_FINAL_WAIT_MS。後回し（skipPending）の見張りと同じ 60 秒）。最後の区間が届かなければ締める
-const TWO_FINAL_WAIT_MS = 60000;
-function armTwoFinalWait(m) {
-  setTimeout(function twoFinalWait() {
+// 点検の直し C1: 締めの待ちの見張り（止めてから FINAL_WAIT_MS。後回し（skipPending）の見張りと同じ 60 秒）。最後の区間が届かなければ締める。
+// 0.22.0 AUDIT AU-1（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果。持ち主の答え「マイクだけの会議も待つ」で 0.12.0 の C1 を広げた）: マイクだけの会議も
+// 同じ見張り（録音バーが固まった・落ちたときも 60 秒で締まる）。1つの会議に見張りは1つ（m.finalTimer）。記録の行の終わりは会議の形
+const FINAL_WAIT_MS = 60000;
+function armFinalWait(m) {
+  if (m.finalTimer) return;
+  m.finalTimer = setTimeout(function finalWait() {
+    m.finalTimer = null;
     if (meeting !== m || m.finalSeen) return;
-    engineLog('締めの待ち: 録音バーの最後の区間が 60 秒届かなかったので締めました（2つの流れ）');
+    engineLog(`締めの待ち: 録音バーの最後の区間が 60 秒届かなかったので締めました（${twoMeeting(m) ? '2つの流れ' : 'マイクだけ'}）`);
     m.finalSeen = true;
-    if (pendingSegs === 0) maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${e.message}`));
-  }, TWO_FINAL_WAIT_MS);
+    if (pendingSegs === 0) maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${logReason(e)}`));
+  }, FINAL_WAIT_MS);
+}
+// 0.22.0 AUDIT AU-1: 録音バーの画面が落ちた（render-process-gone）。最後の区間はもう来ないので、止めた後なら届いた区間で締め、録音中なら
+// 印を付けて［止める］のときに待たない（録音中に自分で止めることはしない: 止めるかは利用者の［止める］）。記録は理由の符号だけ
+function onOverlayGone(d) {
+  const why = d && typeof d.reason === 'string' && /^[a-z-]{1,24}$/.test(d.reason) ? d.reason : 'unknown';
+  engineLog(`録音バーの画面が落ちました（${why}）`);
+  const m = meeting;
+  if (!m) return;
+  m.overlayGone = true;
+  if (state !== 'meeting-finalizing' || m.finalSeen) return;
+  engineLog('締めの待ち: 録音バーが落ちたので、届いた区間で締めます');
+  m.finalSeen = true;
+  if (pendingSegs === 0) maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${logReason(e)}`));
 }
 // 相手の声の取り込みの移り変わりを経過に積む（決めたこと 137: 始めに取り込めなかったら sys-lost を1つ。取り込めたら積まない。変わったときだけ）
 function noteSysSource(m, ok) {
@@ -5783,12 +5829,14 @@ async function maybeFinalizeMeeting() {
   if (state !== 'meeting-finalizing') return;
   // 打ち切りで待ち件数を 0 にしても、録音側が変換中の最後の区間はこれから届く。
   // 先に締めると、その区間は議事録の無いところへ届いて消える（打ち切りの数にも入らない）
-  if (meeting.skipAll && !meeting.finalSeen) return;
   // 点検の直し C1（決めたこと 130 の改め。持ち主 2026-10-25「両方の最後が届くまで待ってから締める（おすすめ）」）: 2つの流れの会議では、
-  // 録音バーは後に送った方の最後の区間に final を付ける。片方の最後だけで待ちが 0 になっても締めない（もう片方の最後の 15〜20 秒が消える）
-  if (twoMeeting(meeting) && !meeting.finalSeen) return;
+  // 録音バーは後に送った方の最後の区間に final を付ける。片方の最後だけで待ちが 0 になっても締めない（もう片方の最後の 15〜20 秒が消える）。
+  // 0.22.0 AUDIT AU-1（持ち主の答え「マイクだけの会議も待つ」）: マイクだけの会議も同じ（［止める］の前の区間の文字起こしが、最後の区間（15〜90 秒）の
+  // 届く前に終わっても締めない）。届かなければ締めの待ちの見張り（armFinalWait）・録音バーが落ちた（onOverlayGone）で締める
+  if (!meeting.finalSeen) return;
   const m = meeting;
   meeting = null;
+  if (m.finalTimer) { clearTimeout(m.finalTimer); m.finalTimer = null; }   // 0.22.0 AUDIT AU-1
   // 0.12.0 SP-3a（決めたこと 136）: 2つの流れの会議は数だけを記録に（札の字・文は書かない）
   if (m.two && m.two.on) {
     const c = m.two.counts;
@@ -6173,20 +6221,37 @@ async function doRunSummary(pageId) {
 // 録音中・終了中・ほかの要約の最中は何もしない（次の見回りで）。ゴミ箱のページと録音中の写しは DB の pages.summaryWaits が渡さない
 const SUMMARY_RETRY_CODES = ['overloaded'];   // 待てば直る Claude Code の誤り（決めたこと 105 の「届かない」と同じ扱い）
 const CODEX_RETRY_CODES = ['overloaded'];   // 0.22.0 CX-1: 待てば直る Codex の誤り（混み合いの字は未確認: codex-cli.js の classifyText）
-const summaryNet = { up: null, tried: new Set() };
+// 0.22.0 AUDIT AU-6（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果。持ち主の答え「15分ごとに試し直す」で 0.10.0 の決めたこと 104・LS-2 を改めた）:
+// つながっている間に混み合い（選んだ AI の待てば直る符号: SUMMARY_RETRY_CODES・CODEX_RETRY_CODES）で要約待ちに戻ったページは、試してから 15 分たったら
+// もう一度試す（つながり直しでは今どおりすぐ試す）。tried はページ → 試した時刻（Date.now）。busy: 見回りが要約を作っている間（1つずつ）
+const SUMMARY_BUSY_RETRY_MS = 15 * 60 * 1000;
+const summaryNet = { up: null, tried: new Map(), busy: false };
 async function retrySummaryWaits() {
-  if (quitting || meeting || state !== 'idle' || isSummarizing()) return;
+  if (quitting || meeting || state !== 'idle' || isSummarizing() || summaryNet.busy) return;
+  summaryNet.busy = true;
+  try { await retrySummaryWaitsNow(); } finally { summaryNet.busy = false; }
+}
+async function retrySummaryWaitsNow() {
   const r = await online.isUp(summaryReach());   // 0.22.0 CX-1: 選んだ AI の窓口（Codex なら chatgpt.com）
   if (!r || r.up !== true) { summaryNet.up = false; return; }
   if (summaryNet.up === false) summaryNet.tried.clear();
   summaryNet.up = true;
   for (;;) {
-    if (quitting || meeting || state !== 'idle') return;
+    if (quitting || meeting || state !== 'idle' || isSummarizing()) return;
     const list = await db.call('pages.summaryWaits', {});
-    const id = summaryRetryPick(Array.isArray(list) ? list : [], { tried: summaryNet.tried });
+    // 0.22.0 AUDIT AU-6: 今も要約待ちのページ（DB の答え。ゴミ箱・消した・要約を作り直したページは来ない）だけを見る。15 分たったページは試した印を外す
+    const now = Date.now();
+    const waiting = new Set((Array.isArray(list) ? list : []).map((p) => p && p.id));
+    const due = new Set();
+    for (const [id, at] of summaryNet.tried) {
+      if (waiting.has(id) && now - at < SUMMARY_BUSY_RETRY_MS) continue;
+      summaryNet.tried.delete(id);
+      if (waiting.has(id)) due.add(id);
+    }
+    const id = summaryRetryPick(Array.isArray(list) ? list : [], { tried: new Set(summaryNet.tried.keys()) });
     if (!id) return;
-    summaryNet.tried.add(id);
-    engineLog('要約: 要約待ちのページを作ります（つながったので）');
+    summaryNet.tried.set(id, now);
+    engineLog(due.has(id) ? '要約: 混み合いで作れなかったページをもう一度作ります（15 分たったので）' : '要約: 要約待ちのページを作ります（つながったので）');
     await runSummary(id);
     if (summaryNet.up === false) return;   // 作る途中で届かなくなった（要約待ちに戻った）
   }
@@ -6606,6 +6671,7 @@ function setupIpc() {
     if (!meeting || !meeting.stopping) return { ok: false, error: '記録を終了したあとにだけ打ち切れます' };
     const m = meeting;
     m.gen++;
+    m.cut.abort('skip');   // 0.22.0 AUDIT A4-9: 後回しにした区間の PC の文字起こしを切る（エンジンを空ける。音声は残す）
     const r = skipPendingSegments(m.segments);
     m.later = true;
     if (r.kept) engineLog(`文字起こしを後回しにした: ${r.count} 区間（音声を残した ${r.kept}）`);
@@ -6619,17 +6685,26 @@ function setupIpc() {
       setTimeout(() => {
         if (meeting === m && m.skipAll && !m.finalSeen) {
           m.finalSeen = true;
-          maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${e.message}`));
+          maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${logReason(e)}`));
         }
       }, 60000);
     }
     writeDraft();
     sendToMainWin('meeting:update', meetingStatus());
-    maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${e.message}`));
+    maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${logReason(e)}`));
     return { ok: true, skipped: r.count };
   });
 
   ipcMain.handle('clipboard:copy', async (_e, t) => { await copyPrivate(String(t ?? '')); return true; });
+  // 0.22.0 AUDIT AU-8（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果。持ち主の答え「Ctrl+C も残さない」）: 本体の窓の Ctrl+C・Ctrl+X（ページの選んだ所）を、
+  // ［コピー］と同じく履歴（Win+V）とクラウドの同期に残さない形で写す。本体の窓からだけ受ける。文字が無ければ写さない。大きすぎる HTML は外して文字だけ
+  ipcMain.handle('clipboard:copy-rows', async (e, o) => {
+    if (!fromMainWin(e)) return { ok: false };
+    const text = o && typeof o.text === 'string' ? o.text : '';
+    const html = o && typeof o.html === 'string' && o.html.length <= lib.CLIP_ROWS_HTML_MAX ? o.html : '';
+    if (!text) return { ok: false };
+    try { await copyPrivate(text, { html }); return { ok: true }; } catch (_) { return { ok: false }; }
+  });
   // 0.22.0 HB-1（決めたこと 7）: 設定の左下の［状態をコピー］。本体の窓からだけ受け、字は lib.statusCopyText で作り、履歴に残さない形で写す
   ipcMain.handle('app:status-copy', async (e) => {
     if (!fromMainWin(e)) return { ok: false };
@@ -7147,8 +7222,9 @@ function setupIpc() {
           sendToMainWin('app:notice', `${message || 'マイクにアクセスできません'}。ここまでの録音で議事録を作成します。`);
         }
         meeting.stopping = true; state = 'meeting-finalizing';
+        if (!meeting.finalSeen) armFinalWait(meeting);   // 0.22.0 AUDIT AU-1: 最後の区間の後に来るはずだが、来ていなければ 60 秒で締める
         sendToMainWin('meeting:update', meetingStatus());
-        maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${e.message}`));
+        maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${logReason(e)}`));
       }
     }
     // 0.15.1 ND-2: 会議でない間のエラー（音声入力の finishWithError）は無くなった
@@ -7266,7 +7342,7 @@ if (!gotLock) {
         enabled: Boolean(settings.useSystemAudio),   // 設定がオフなら誰にも渡さない
         url,
       });
-      try { callback(streams); } catch (e) { engineLog(`相手の声の取り込みを渡せませんでした: ${e && e.message}`); }
+      try { callback(streams); } catch (e) { engineLog(`相手の声の取り込みを渡せませんでした: ${logReason(e)}`); }
     });
     // 窓を作る前に守りを付ける（許可の受け口・file:// の画面への CSP・移動と新しい窓の禁止。第1a回 SEC1）
     // 第1d回 A-11（F25）: ログインの窓（ログインの partition）だけは、全体の「必ず止める」の代わりに loginGuard で行き先を決める
@@ -7295,7 +7371,7 @@ if (!gotLock) {
     createTray();
     if (engineValid(whisperEng)) warmWhisper().catch((e) => engineLog(`文字起こしエンジンの先読みに失敗: ${logReason(e)}`));
     // 照らし終えたら managed に入れて起動し直す（待たない）。照らしの後の起動などで投げても、main で unhandled にしない
-    verifyManagedAtStartup().catch((e) => engineLog(`取り込んだエンジンの照らしと起動に失敗: ${e && e.message}`));
+    verifyManagedAtStartup().catch((e) => engineLog(`取り込んだエンジンの照らしと起動に失敗: ${logReason(e)}`));
     // 使われないエンジンを 60 秒ごとに見て止める（#58。判断は mainlib.idleEnginesToStop）
     setInterval(releaseIdleEngines, ENGINE_IDLE_CHECK_MS);
     // 文字起こし待ちの見回り（第1d2回 M-3）: 中継が戻った・オンラインに戻ったら、残した音声を文字起こしする
@@ -7332,7 +7408,7 @@ if (!gotLock) {
       try {
         const s = getEngineFetch().start({ auto: true });
         if (s && s.autoBegan === true) noticeMainWin(ENGINE_AUTO_NOTICE);
-      } catch (e) { engineLog(`取り込みの続きを始められません: ${e && e.message}`); }
+      } catch (e) { engineLog(`取り込みの続きを始められません: ${logReason(e)}`); }
     }, ENGINE_FETCH_AUTO_MS);
 
     // 起動から少し置いて更新確認。オフラインなら黙って諦める

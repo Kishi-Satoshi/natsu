@@ -198,7 +198,13 @@ test('ND-1: 音声入力の部品が lib に無い（始めるかの判断・断
   }
   for (const k of ['copyPrivate', 'pasterScript', 'parsePasterLine', 'copyCommand', 'readClip', 'readClipRows']) assert.strictEqual(typeof L[k], 'function', k);
   // 決めたこと 9: 台本は 1 字も変えない（da37aaa の字。fg・paste の命令も残る）
-  assert.strictEqual(crypto.createHash('sha256').update(L.pasterScript()).digest('hex'), '805aa46f38d20e6fe702f63af5f1b3763e3007b6d7d7d325ad9db1cffd0d27d7');
+  // 0.22.0 AUDIT AU-8（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: 終わりに copyh の命令（文字と HTML を除外の印付きで置く）を足した。
+  // 前からの命令の字は変えていない（copyh の分を外すと da37aaa の字に戻る）
+  const ps = L.pasterScript();
+  const cut = ps.indexOf(" elseif($l.StartsWith('copyh ')");
+  assert.ok(cut > 0 && ps.endsWith(' } }'), 'copyh の命令が終わりに無い');
+  assert.strictEqual(crypto.createHash('sha256').update(ps.slice(0, cut) + ' }').digest('hex'), '805aa46f38d20e6fe702f63af5f1b3763e3007b6d7d7d325ad9db1cffd0d27d7');
+  assert.strictEqual(crypto.createHash('sha256').update(ps).digest('hex'), '47f6e404e717f39ee8d61377225f12d2afafc3276069fb5193ab6bed8521da79');
   assert.deepStrictEqual([L.parsePasterLine('ok'), L.parsePasterLine('123'), L.parsePasterLine('x')], [{ kind: 'ok' }, { kind: 'hwnd', value: '123' }, null]);
   // 決めたこと 14
   assert.deepStrictEqual(L.LOGIN_ASK_MOMENTS, ['boot', 'meeting']);

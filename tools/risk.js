@@ -332,6 +332,63 @@ function jsonWriteFindings(file, before, after) {
   return [...a].filter(([line, n]) => n > (b.get(line) || 0)).map(([line]) => line);
 }
 
+// ---------- 記録の行のフォルダの場所（0.22.0 AUDIT A6-11。計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果） ----------
+// engine.log には名前の最後だけを書く（1a 回の決まり。記録は Teams に渡されうるので、C:\Users\<名前>\… の利用者名を書かない）。src（画面を除く）の
+// engineLog( の引数に、誤りの文（.message）・エンジンの誤りの文と標準エラー（lastError・stderrTail）・場所の値（engineExe(・engineModel(・getPath(・.cwd・.file・
+// .exe・.dir・.path・…Path・…Dir など）をそのまま入れた行を数える。名前の最後にする部品（logReason・logPaths・errCode・path.basename）を通した値は数えない。
+// 引数の全部を logPaths(…)・logReason(…) で包んだ行も数えない。ファイルの中のそういう呼び出しの数が前の版より増えたときだけ、増えた字の行を報告する
+// （前からある行の字を直しただけ（0465bd8 の合い言葉の道を伏せた2行など）は、数が増えないので鳴らない）
+const logPathTarget = (f) => /^src\/.*\.js$/.test(f) && !f.startsWith('src/renderer/');
+const LOG_SAFE = /\b(?:logReason|logPaths|errCode|basename)\s*\(/;
+const LOG_WRAPPED = /^(?:lib\.)?(?:logReason|logPaths)\s*\(/;
+const LOG_RAW = /\.(?:message|cwd|file|exe|dir|path|movedTo)\b|\b\w*(?:Path|Dir|path|dir)\b|\b(?:lastError|stderrTail)\b|\b(?:engineExe|engineModel|getPath)\s*\(/;
+/** src の engineLog( の呼び出しのうち、場所か誤りの文をそのまま入れる行（空白をつぶした呼び出しの字 → 数） */
+function logPathLines(src) {
+  const out = new Map();
+  if (src == null) return out;
+  const lists = [];
+  const addList = (ts) => { lists.push({ ts, g: groupsOf(ts) }); for (const tk of ts) if (tk.t === 'tpl') for (const ex of tk.exprs) addList(ex); };
+  addList(lexJs(src).toks);
+  const text = (a, b) => src.slice(a, b);
+  for (const { ts, g } of lists) {
+    for (let k = 0; k + 1 < ts.length; k++) {
+      if (!isId(ts[k], 'engineLog') || isP(ts[k - 1], '.') || !isP(ts[k + 1], '(')) continue;
+      if (isId(ts[k - 1], 'function')) continue;
+      const c = g.open.get(k + 1);
+      if (c === undefined || c === k + 2) continue;
+      const args = ts.slice(k + 2, c);
+      const all = text(args[0].at, args[args.length - 1].end);
+      if (LOG_WRAPPED.test(all)) continue;
+      const pieces = [];
+      let rest = '';
+      let last = args[0].at;
+      const walk = (tks) => {
+        for (const tk of tks) {
+          if (tk.t === 'tpl') {
+            rest += text(last, tk.at); last = tk.end;
+            for (const ex of tk.exprs) if (ex.length) pieces.push(text(ex[0].at, ex[ex.length - 1].end));
+          } else if (tk.t === 'str') { rest += text(last, tk.at); last = tk.end; }
+        }
+      };
+      walk(args);
+      rest += text(last, args[args.length - 1].end);
+      pieces.push(rest);
+      if (!pieces.some((x) => !LOG_SAFE.test(x) && LOG_RAW.test(x))) continue;
+      const line = text(ts[k].at, ts[c].end).replace(/\s+/g, ' ').trim();
+      out.set(line, (out.get(line) || 0) + 1);
+    }
+  }
+  return out;
+}
+/** 場所か誤りの文をそのまま記録に書く engineLog の呼び出しの数が前の版より増えたときの、増えた字の行（1つの字ごとに1件） */
+function logPathFindings(file, before, after) {
+  if (!logPathTarget(file) || after == null) return [];
+  const b = logPathLines(before), a = logPathLines(after);
+  const total = (m) => [...m.values()].reduce((x, y) => x + y, 0);
+  if (total(a) <= total(b)) return [];
+  return [...a].filter(([line, n]) => n > (b.get(line) || 0)).map(([line]) => line);
+}
+
 // ---------- 外への送り方と Claude Code の呼び方（第1c回 OL8・G8） ----------
 // Claude Code は利用者が入れてログインした claude をそのまま呼ぶ（--bare は OAuth のログインを読まない・
 // ~/.claude/.credentials.json は読まない）。鍵は safeStorage の非同期の形だけで暗号にする（同期の形は
@@ -850,6 +907,12 @@ function analyze(base, head) {
       add('BLOCK', 'JSON の直書き', f, `src で JSON を直接書く行を足した: ${line}\n      理由: 一時ファイル・fsync・名前の変更のやり直し・読み取り専用の扱いを通らない（JS5）`, 'src/jsonfile.js の writeJsonFile を使う');
   }
 
+  // 記録の行のフォルダの場所（新しく足した行だけ。0.22.0 AUDIT A6-11）
+  for (const f of [...changed].filter(logPathTarget)) {
+    for (const line of logPathFindings(f, at(base, f), at(head, f)))
+      add('BLOCK', '記録の行のフォルダの場所', f, `engineLog に場所か誤りの文をそのまま入れる行を足した: ${line}\n      理由: engine.log は Teams に渡されうる。フォルダの場所には Windows の利用者名が入る（記録には名前の最後だけ）`, 'logReason(e)・lib.logPaths(文)・errCode(e)・path.basename(場所) を通す');
+  }
+
   // 外への送り方と Claude Code の呼び方（新しく足した行だけ。第1c回 OL8）
   for (const f of [...changed].filter(onlineTarget)) {
     for (const line of onlineFindings(f, at(base, f), at(head, f)))
@@ -884,6 +947,7 @@ function analyze(base, head) {
 // ロジック（src/cite.js など）はこのゲートの射程外で、そこを触ったコミットにも同じ文が
 // 出て全否定に読めた（監査 #38）。射程外は npm test が守る（pre-commit もそれを走らせる）。
 const HELP_SEES = 'ヘルプの公開前の確認（help/ の記事・site.json・資産に足した、チームのドメインの字面・64 字の16進・個人の Windows のパス・鍵の見かけ。ヘルプの出し方は中継の出し方と同じ決まり）';
+const LOG_PATH_SEES = '記録の行のフォルダの場所（engineLog に誤りの文・場所をそのまま入れない。logReason・logPaths・errCode・path.basename を通す）';
 const RELAY_SEES = '中継と直の送り先（src/ から OpenAI・Groq・Resend へ直に送る行・鍵の見かけの文字・relay/ の console と node: と Buffer・中継と出し方の中で秘密の欄に値を書く行・チームのドメインの字面・Access の秘密の欄に値を書く行）';
 const SINK_SEES = '画面の HTML に入れる文字（SEC2。innerHTML・outerHTML・insertAdjacentHTML に入るのは決まった文字と数だけ・setHTMLUnsafe・DOMParser・document.write・srcdoc・execCommand の insertHTML などのほかの口と、口の名前を隠す書き方（切れ端・逃がし・別の名前）・eval・Function・文字の setTimeout は使わない）';
 const SCOPE = {
@@ -897,6 +961,7 @@ const SCOPE = {
     'main プロセスの外向きの通信（グローバルの fetch）',
     'src の JSON の直書き（src/jsonfile.js のほか）',
     'Claude Code の呼び方と鍵のしまい方（--bare・.credentials.json・同期の safeStorage・claude-cli.js のほかでの claude の起動）',
+    LOG_PATH_SEES,
     RELAY_SEES,
     HELP_SEES,
     SINK_SEES,
@@ -956,6 +1021,7 @@ function main(argv) {
     line('main プロセスの外向きの通信（グローバルの fetch）', blocks.filter((b) => b.rule === 'main の外向き通信').length),
     line('src の JSON の直書き（src/jsonfile.js のほか）', blocks.filter((b) => b.rule === 'JSON の直書き').length),
     line('Claude Code の呼び方と鍵のしまい方（--bare・.credentials.json・同期の safeStorage・claude-cli.js のほかでの claude の起動）', blocks.filter((b) => b.rule === '外への送り方と Claude Code の呼び方').length),
+    line(LOG_PATH_SEES, blocks.filter((b) => b.rule === '記録の行のフォルダの場所').length),
     line(RELAY_SEES, blocks.filter((b) => b.rule === '中継と直の送り先' && !inHelp(b.file)).length),
     line(HELP_SEES, blocks.filter((b) => b.rule === '中継と直の送り先' && inHelp(b.file)).length),
     line(SINK_SEES, blocks.filter((b) => b.rule === '画面の HTML に他人の文字').length),
@@ -967,4 +1033,4 @@ function main(argv) {
   return blocks.length ? 1 : 0;
 }
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { analyze, ps1WriterCandidates, htmlSinks, htmlSinkFindings, lexJs, checkHtml, htmlFindings, windows, mineHits, inkFindings, refIds, fetchFindings, jsonWriteFindings, onlineFindings, relayFindings, relayTarget, SCOPE, scopeNote };
+module.exports = { analyze, ps1WriterCandidates, htmlSinks, htmlSinkFindings, lexJs, checkHtml, htmlFindings, windows, mineHits, inkFindings, refIds, fetchFindings, jsonWriteFindings, logPathFindings, logPathLines, onlineFindings, relayFindings, relayTarget, SCOPE, scopeNote };

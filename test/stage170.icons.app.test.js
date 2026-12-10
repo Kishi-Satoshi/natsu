@@ -356,9 +356,10 @@ test('IV-1・F179（R10）: 画面の写しに ic: の字が出ない（白紙�
     const sub = $(l, 'pNote').querySelectorAll('.blk').find((e) => e._b && e._b.type === 'subpage' && e._b.page === kid);
     sub._txt.focus();
     l.key({ key: 'Escape' }, sub._txt);
-    const data = {};
-    l.key({ type: 'copy', clipboardData: { setData: (k, v) => { data[k] = v; } } });
+    // 0.22.0 AUDIT AU-8（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: 写した中身は clipboardData でなく main の copyRows（履歴に残さない形）へ渡す
+    l.key({ type: 'copy', clipboardData: { setData() { throw new Error('clipboardData に書いた'); } } });
     await l.drain();
+    const data = l.called('copyRows').map((c) => ({ 'text/plain': c.args[0], 'text/html': c.args[1] }))[0];
     assert.strictEqual(l.copies.length, 2, '写していない');
     assert.ok(l.copies[0].includes('📄 週の予定'), l.copies[0]);
     assert.strictEqual(data['text/plain'], '📄 週の予定');
@@ -611,9 +612,10 @@ test('IV-4・F192: `/コールアウト` で作った行も同じ線の絵。保
     // 行を選んで写す（text/plain も「> 💡 文」）
     rowEl()._txt.focus();
     l.key({ key: 'Escape' }, rowEl()._txt);
-    const data = {};
-    l.key({ type: 'copy', clipboardData: { setData: (k, v) => { data[k] = v; } } });
+    // 0.22.0 AUDIT AU-8（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: 写した中身は clipboardData でなく main の copyRows（履歴に残さない形）へ渡す
+    l.key({ type: 'copy', clipboardData: { setData() { throw new Error('clipboardData に書いた'); } } });
     await l.drain();
+    const data = l.called('copyRows').map((c) => ({ 'text/plain': c.args[0], 'text/html': c.args[1] }))[0];
     assert.strictEqual(data['text/plain'], '> 💡 覚えておくこと');
     for (const x of [...l.copies, data['text/plain'], data['text/html']]) {
       assert.ok(typeof x === 'string' && x.length > 0);

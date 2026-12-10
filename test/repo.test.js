@@ -1238,7 +1238,9 @@ test('meetingStatus は stopping を返す（画面の残り区間・打ち切�
 test('打ち切りの後に届く最後の区間を捨てない（届くまで締めず、届いた区間は打ち切りとして数える）', () => {
   const main = fs.readFileSync(path.join(ROOT, 'src', 'main.js'), 'utf8');
   assert.ok(main.includes('if (isFinal) m.finalSeen = true;'), '最後の区間の到着を記録していない');
-  assert.ok(main.includes('if (meeting.skipAll && !meeting.finalSeen) return;'), '打ち切り後、最後の区間が届く前に締めている');
+  // 0.22.0 AUDIT AU-1（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果。持ち主の答え「マイクだけの会議も待つ」）で意図して変えた: 打ち切りの後に限らず、
+  // どの会議も最後の区間が届くまで締めない（打ち切りの後もこの1行で待つ）
+  assert.ok(main.includes('  if (!meeting.finalSeen) return;\n'), '打ち切り後、最後の区間が届く前に締めている');
   assert.ok(main.includes("text: '（文字起こしを打ち切り）', failed: true });\n      m.skipped++;"), '打ち切り後に届いた区間を数えていない');
 });
 

@@ -33,8 +33,10 @@ const clipOf = (promise, { dropAbc = false, drop = null } = {}) => {
 // 0.20.0 IM-2 で直した（意図: 本物の nativeImage で src/media.js の書き直しと .ai の写しを動かす（20）を足して 20。計画 docs/plans/2026-12-02-200.md の Ruling IM-2-R2）
 // 0.20.0 IM-7 で直した（意図: 本物の main の clipboard に main が呼ぶ口がそろい、PNG を書いて readClipImage と media.fromClip で取り込めるか（21）を足して 21。計画 docs/plans/2026-12-02-200.md の決めたこと 14-4）
 // 0.20.0 IM-8 で直した（意図: PNG の形の無いビットマップだけのクリップボード（SetImage）の画像を、画面の道と main の道の両方で取り込めるか（22）を足して 22。計画 docs/plans/2026-12-02-200.md の決めたこと 15-1）
-test('electron-smoke: 22 の確かめ。終了コードは 22 件そろって全部 OK のときだけ 0', { timeout: 5000 }, () => {
-  assert.deepStrictEqual(S.CHECKS.map(([n]) => n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
+// 0.22.0 AUDIT AU-8 で直した（意図: Windows で常駐の台本の copyh が文字・HTML・除外の3つの印を置き、読みと貼り付けで断片が出るか、代わりの書き方も text/html を置くか（23）を足して 23。
+// 計画 docs/plans/2026-12-09-0.22.0.md の AC-R8）
+test('electron-smoke: 23 の確かめ。終了コードは 23 件そろって全部 OK のときだけ 0', { timeout: 5000 }, () => {
+  assert.deepStrictEqual(S.CHECKS.map(([n]) => n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
   const all = S.CHECKS.map(([n]) => ({ n, ok: true }));
   assert.strictEqual(S.exitCodeOf(all), 0);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 10 ? { ...r, ok: false } : r))), 1);
@@ -47,18 +49,19 @@ test('electron-smoke: 22 の確かめ。終了コードは 22 件そろって全
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 20 ? { ...r, ok: false } : r))), 1);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 21 ? { ...r, ok: false } : r))), 1);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 22 ? { ...r, ok: false } : r))), 1);
-  assert.strictEqual(S.exitCodeOf(all.slice(0, 21)), 1);
+  assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 23 ? { ...r, ok: false } : r))), 1);
+  assert.strictEqual(S.exitCodeOf(all.slice(0, 22)), 1);
   assert.strictEqual(S.exitCodeOf([]), 1);
   const lines = [];
   S.finish({ exit: () => {} }, all, { log: (l) => lines.push(l), flush: (cb) => cb() });
-  assert.strictEqual(lines[lines.length - 1], '結果: 22 件とも OK');
-  assert.match(read('tools/electron-smoke/main.js'), /次の 22 を確かめる/);
+  assert.strictEqual(lines[lines.length - 1], '結果: 23 件とも OK');
+  assert.match(read('tools/electron-smoke/main.js'), /次の 23 を確かめる/);
 });
 
 // 第2a1回 Task P-2（ST5・ST7）: 本物の Electron で、本物の server.js（utilityProcess）と本物の preload（sandbox の窓）を往復する
 test('P-2: 15 番目の確かめ（本物の server.js と本物の preload）が一覧にあり、判定は純粋な dbResults', () => {
   const S = require('../tools/electron-smoke/main.js');
-  assert.strictEqual(S.CHECKS.length, 22);   // 第1d回 A-10 で 16、0.9.0 O-2 で 17、0.10.0 LN-3 で 18、0.11.1 LG-7 で 19、0.20.0 IM-2 で 20、0.20.0 IM-7 で 21、0.20.0 IM-8 で 22 を足した（15 の場所は変えない）
+  assert.strictEqual(S.CHECKS.length, 23);   // 第1d回 A-10 で 16、0.9.0 O-2 で 17、0.10.0 LN-3 で 18、0.11.1 LG-7 で 19、0.20.0 IM-2 で 20、0.20.0 IM-7 で 21、0.20.0 IM-8 で 22、0.22.0 AUDIT AU-8 で 23 を足した（15 の場所は変えない）
   assert.match(S.CHECKS[14][1], /src\/db\/server\.js.*src\/preload\.js/);
   const good = { got: { title: S.SMOKE_DB.title, routeText: [] }, portOnWindow: false, rejectedWhileDown: true, titleAfter: '直した', oplogRows: 1, killCode: 0, resendOk: true };
   assert.strictEqual(S.dbResults(good)[0].ok, true);
@@ -426,7 +429,7 @@ test('electron-smoke: 17 は本物の録音バーと同じ作りの窓（transpa
   assert.ok(boot.indexOf('accessChecks(') < boot.lastIndexOf('panelCheck(') && boot.lastIndexOf('panelCheck(') < boot.indexOf('finish(app, results)'), '17 の場所');
   assert.ok(boot.indexOf('versionGate(') < boot.indexOf('panelCheck('), '--only=17 の起動で版を確かめていない');
   assert.ok(boot.indexOf("appendSwitch('force-device-scale-factor'") >= 0 && boot.indexOf("appendSwitch('force-device-scale-factor'") < boot.indexOf('app.whenReady()'), '拡大率のスイッチを ready の前に当てていない');
-  assert.match(m, /次の 22 を確かめる/);   // 0.20.0 IM-8 で 22（ビットマップだけのクリップボード）。0.10.0 LN-3 で 18 を足した（17 の後に natsu:// の登録）。0.11.1 LG-7 で 19（ロゴの形）。0.20.0 IM-2 で 20（メモの画像）。0.20.0 IM-7 で 21（main の clipboard）
+  assert.match(m, /次の 23 を確かめる/);   // 0.22.0 AUDIT AU-8 で 23（Ctrl+C の写し）。0.20.0 IM-8 で 22（ビットマップだけのクリップボード）。0.10.0 LN-3 で 18 を足した（17 の後に natsu:// の登録）。0.11.1 LG-7 で 19（ロゴの形）。0.20.0 IM-2 で 20（メモの画像）。0.20.0 IM-7 で 21（main の clipboard）
   // 統合（CI run 39474527787 の electron-smoke「NG 17 … 結果が無い」）で足した: panelCheck は panelResults の配列を返すので、ふだんの起動では
   // 広げて足し、--only=17 の起動ではそのまま finish に渡す（配列を配列で包むと 17 の結果が見つからず、Windows の CI で NG になる）
   assert.ok(boot.includes('results.push(...await panelCheck('), 'ふだんの起動で panelCheck の配列を広げずに足した');
@@ -539,4 +542,41 @@ test('IM-8「22 の判定」（F329）: dibResults は前提・対照・画面�
   for (const k of ['powershellSta(DIB_PS', 'lib.readClipImage(clipboard, media.MAX_BYTES)', 'media.fromClip(', 'media.ingest(', 'pasteInto(win)', 'new ClipboardItem(']) assert.ok(fn.includes(k), k);
   assert.ok(/'-STA'/.test(m.slice(m.indexOf('const powershellSta'), m.indexOf('const powershellSta') + 400)), 'SetImage の PowerShell に -STA が無い');
   assert.ok(/SetImage/.test(m) && /GetFormats/.test(m) && /webContents\.paste\(\)/.test(m), 'SetImage・GetFormats・webContents.paste() が無い');
+});
+
+// 0.22.0 AUDIT AU-8（計画 docs/plans/2026-12-09-0.22.0.md の AC-R8）: 23 は Windows で、本物の常駐の台本（mainlib.pasterScript）に copyh（mainlib.copyHtmlCommand）を送ると、
+// 文字・HTML（CF_HTML。日本語と 𠮷 の断片）・除外の3つの印が置かれ、Electron の読み（readClipRows）と画面の貼り付けで断片が出るか。常駐の口が無いときの代わりの書き方
+// （copyPrivate の ClipboardItem の write）も text/plain と text/html を置くか。Windows のほかは見ない（OK）。判定は純粋な htmlResults
+test('AU-8「23 の判定」: htmlResults は台本・除外の印・貼り付け・代わりの書き方がそろったときだけ OK。Windows のほかは OK。22 の後・finish の前', { timeout: 5000 }, () => {
+  const T = S.HTML_TEXT;
+  const F = S.HTML_FRAG;
+  assert.ok(/[^\u0000-\u00ff]/.test(F) && /\u{20bb7}/u.test(F), '断片に日本語と 𠮷 が無い（CF_HTML の位置のずれを捕まえられない）');
+  const zero = Object.fromEntries(S.HTML_MARKS.map((x) => [x, '0,0,0,0']));
+  const good = {
+    paster: { text: T, html: `<meta charset="utf-8">${F}`, types: ['text/plain', 'text/html'] },
+    formats: ['UnicodeText', 'HTML Format', ...S.HTML_MARKS], marks: zero,
+    pasteP: { fired: true, text: T, html: F },
+    answer: 'electron', fallback: { text: T, html: F, types: ['text/plain', 'text/html'] }, pasteF: { fired: true, text: T, html: F },
+  };
+  assert.deepStrictEqual(S.htmlResults(good, 'win32').map((r) => [r.n, r.ok]), [[23, true]]);
+  const cut = F.slice(0, -6);   // 終わりのずれた断片
+  const bads = [
+    { paster: { ...good.paster, html: cut } }, { paster: { ...good.paster, text: '前の字' } },
+    { formats: good.formats.filter((x) => x !== 'HTML Format') }, { formats: good.formats.filter((x) => x !== 'CanIncludeInClipboardHistory') },
+    { marks: { ...zero, CanUploadToCloudClipboard: 'none' } }, { marks: { ...zero, ExcludeClipboardContentFromMonitorProcessing: '1,0,0,0' } },
+    { pasteP: { fired: false, text: '', html: '' } }, { pasteP: { ...good.pasteP, html: cut } },
+    { answer: 'private' }, { fallback: { ...good.fallback, types: ['text/plain'] } }, { fallback: { ...good.fallback, html: '' } },
+    { pasteF: { ...good.pasteF, html: '' } }, { error: 'x' },
+  ];
+  for (const bad of bads) assert.strictEqual(S.htmlResults({ ...good, ...bad }, 'win32')[0].ok, false, JSON.stringify(bad));
+  assert.deepStrictEqual(S.htmlResults({}, 'linux').map((r) => [r.n, r.ok]), [[23, true]]);
+  const m = read('tools/electron-smoke/main.js');
+  const boot = m.slice(m.indexOf('function boot()'), m.indexOf('\n}\n', m.indexOf('function boot()')));
+  assert.ok(boot.indexOf('dibCheck(') < boot.indexOf('htmlCheck(') && boot.indexOf('htmlCheck(') < boot.indexOf('finish(app, results)'), '23 の場所（22 の後・finish の前）');
+  const fn = m.slice(m.indexOf('async function htmlCheck('), m.indexOf('\n}\n', m.indexOf('async function htmlCheck(')));
+  for (const k of ['pasterOnce(lib.copyHtmlCommand(HTML_TEXT, HTML_FRAG)', 'powershellSta(HTML_FORMATS_PS', 'pasteInto(win, PASTE_HTML_HOOK)',
+    'lib.copyPrivate(HTML_TEXT, { clip: clipboard, ClipboardItem, paster: () => null', 'htmlReadBack(clipboard)']) assert.ok(fn.includes(k), k);
+  const po = m.slice(m.indexOf('const pasterOnce'), m.indexOf('const pasterOnce') + 600);
+  assert.ok(po.includes("'-STA'") && po.includes('lib.pasterScript()'), '本物の常駐の台本を -STA で起こさない');
+  assert.ok(m.slice(m.indexOf('async function htmlReadBack('), m.indexOf('async function htmlReadBack(') + 300).includes('lib.readClipRows(clipboard)'), 'main の読みが本物の readClipRows でない');
 });

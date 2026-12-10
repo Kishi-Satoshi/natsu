@@ -145,6 +145,8 @@ function press(l, o) {
   return l.key(o, el);
 }
 const toastOf = (l) => $(l, 'toast').textContent;
+// 0.22.0 AUDIT AU-8: ページの Ctrl+C・Ctrl+X で main の copyRows（履歴に残さない形）へ渡した中身（呼んだ順）
+const copiedRows = (l) => l.called('copyRows').map((c) => ({ 'text/plain': c.args[0], 'text/html': c.args[1] }));
 const BASE = (x = '') => [{ id: `h1${x}`, type: 'heading', level: 2, text: '決定事項' }, { id: `b1${x}`, type: 'bullet', text: '来週に出す', cites: ['s2'], citeState: 'linked' },
   { id: `p1${x}`, type: 'paragraph', text: 'あいうえお' }, { id: `t1${x}`, type: 'todo', text: '見積もりを取る', checked: false, cites: [], citeState: 'manual' },
   { id: `e1${x}`, type: 'paragraph', text: '' }];
@@ -2224,9 +2226,14 @@ test('EK-4（決めたこと 30・SEC2）: 選んで Ctrl+C → text/plain は b
     rowEsc(l, 'h');
     boxKey(l, { key: 'ArrowDown', shiftKey: true });
     assert.deepStrictEqual(selIds(l), ['h', 'u', 'c']);
-    const put = {};
-    const ev = l.key({ type: 'copy', clipboardData: { setData: (k, v) => { put[k] = v; } } }, $(l, 'pNote'));
+    // 0.22.0 AUDIT AU-8（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果。持ち主の答え「Ctrl+C も残さない」）で意図して変えた: 写した中身は clipboardData でなく
+    // main の copyRows（履歴に残さない形）へ渡す。clipboardData には書かない（書くと Chromium が履歴に入る形で置く）
+    const cdSet = [];
+    const ev = l.key({ type: 'copy', clipboardData: { setData: (k) => { cdSet.push(k); } } }, $(l, 'pNote'));
     assert.strictEqual(ev.defaultPrevented, true);
+    await l.drain();
+    assert.deepStrictEqual(cdSet, [], 'clipboardData に書いた（履歴に入る）');
+    const put = copiedRows(l)[0];
     const page = l.page();
     assert.strictEqual(put['text/plain'], E.blocksMarkdown(page.blocks.slice(0, 2)).replace(/^\n+/, ''));
     assert.match(put['text/plain'], /^## 見出し<b>&\n- \*\*太字\*\*と<script>\n  子の"行"$/);
@@ -2235,17 +2242,18 @@ test('EK-4（決めたこと 30・SEC2）: 選んで Ctrl+C → text/plain は b
     // 貼り戻すと同じ形（pasteConvert の写しで読める）
     const back = PC.pasteBlocks({ html: put['text/html'], text: put['text/plain'] });
     assert.deepStrictEqual(back.blocks.map((b) => [b.type, (b.children || []).length]), [['heading', 0], ['bullet', 1]]);
-    const cut = {};
-    l.key({ type: 'cut', clipboardData: { setData: (k, v) => { cut[k] = v; } } }, $(l, 'pNote'));
+    l.key({ type: 'cut', clipboardData: { setData: (k) => { cdSet.push(k); } } }, $(l, 'pNote'));
     await l.drain();
-    assert.strictEqual(cut['text/plain'], put['text/plain']);
+    assert.deepStrictEqual(cdSet, []);
+    assert.strictEqual(copiedRows(l)[1]['text/plain'], put['text/plain']);
     assert.deepStrictEqual(l.called('blocksRemove').map((c) => c.args), [['pa1', ['h', 'u']]]);
     assert.deepStrictEqual(ids(l), ['z']);
-    // 行の文にフォーカスがあるときの写しは受けない（既定のまま）
+    // 行の文にフォーカスがあるときの写しは、行を選んだときの写しにしない（0.22.0 AUDIT AU-8: 選んだ文字があれば、それを履歴に残さない形で写す。
+    // この台は getSelection を持たないので選んだ文字が無い → 既定のまま）
     const t = typeIn(l, 'z', '残る行', 0, 2);
-    const own = {};
-    const e2 = l.key({ type: 'copy', clipboardData: { setData: (k, v) => { own[k] = v; } } }, t);
-    assert.deepStrictEqual([e2.defaultPrevented, Object.keys(own)], [false, []]);
+    const e2 = l.key({ type: 'copy', clipboardData: { setData: (k) => { cdSet.push(k); } } }, t);
+    await l.drain();
+    assert.deepStrictEqual([e2.defaultPrevented, cdSet, copiedRows(l).length], [false, [], 2]);
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });
@@ -2603,16 +2611,15 @@ const KC = { key: 'c', code: 'KeyC', ctrlKey: true };
 const KX = { key: 'x', code: 'KeyX', ctrlKey: true };
 const KV = { key: 'v', code: 'KeyV', ctrlKey: true };
 // execCommand('copy') を、本物と同じく箱の copy の事象を起こす形にする（写した中身を got に積む）
+// 0.22.0 AUDIT AU-8 で意図して変えた: 写した中身は clipboardData でなく main の copyRows（履歴に残さない形）へ渡すので、事象の後に copyRows の呼び出しを読む
+// （画面は copyRows を次の小さな待ちで呼ぶので、got の長さは drain の後に見る）
 function copyHook(l) {
-  const got = [];
   l.document.execCommand = (cmd) => {
     if (cmd !== 'copy') return false;
-    const put = {};
-    l.key({ type: 'copy', clipboardData: { setData: (k, v) => { put[k] = v; } } }, $(l, 'pNote'));
-    got.push(put);
+    l.key({ type: 'copy', clipboardData: { setData() { throw new Error('clipboardData に書いた'); } } }, $(l, 'pNote'));
     return true;
   };
-  return got;
+  return { get length() { return copiedRows(l).length; }, map: (f) => copiedRows(l).map(f) };
 }
 const PG4 = () => [MANUAL('p1', '一の行'), MANUAL('p2', '二の行'), MANUAL('p3', '三の行'), MANUAL('p4', '四の行')];
 
@@ -2624,11 +2631,12 @@ test('EK-4 直し（R153）: 選んで本物のキーの Ctrl+C・Ctrl+Insert �
     boxKey(l, { key: 'ArrowDown', shiftKey: true });
     let ev = boxKey(l, KC);
     assert.strictEqual(ev.defaultPrevented, true, 'Ctrl+C の既定を止めない');
+    await l.drain();   // 0.22.0 AUDIT AU-8: copyRows は次の小さな待ちで呼ぶ
     assert.deepStrictEqual(got.map((x) => x['text/plain']), ['一の行\n二の行']);
     ev = boxKey(l, { key: 'Insert', code: 'Insert', ctrlKey: true });
     assert.strictEqual(ev.defaultPrevented, true);
-    assert.strictEqual(got.length, 2, 'Ctrl+Insert で写さない');
     await l.drain();
+    assert.strictEqual(got.length, 2, 'Ctrl+Insert で写さない');
     assert.deepStrictEqual(manyW(l), [], '写すだけで命令を送った');
     assert.deepStrictEqual(selIds(l), ['p1', 'p2']);
     assert.ok(isBox(l));

@@ -38,6 +38,7 @@
 //   0.15.1 GV-2b（第9版）: gpu-devices:<n>（装置の行を n 行出してから gpu と同じ行）を足し、-ng の形の型（FAKE_NG・FAKE_NG_OK_FILE・FAKE_NG_START_MS・
 //   文の C）を外した（NaTsu は -ng を足さない）。-ng があるときは本物と同じく use gpu    = 0 の行だけを出す。
 //   要求の行の後に served ng=<-ng で起きたか> #<この子の中の番号> の行を足す（-ng で起こしていないかを見る）
+// 0.22.0 AUDIT A4-8: FAKE_ERR_FIRST があれば、区間の最初の要求（このプロセスの served の1番）だけ 500 {"error":"boom"}（答え方は FAKE_MODE のまま）
 // 0.22.0 AUDIT A2-1（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 本物の whisper-server（v1.9.5 の server.cpp）と同じく、--request-path <道> が
 //   あれば口（/health・/inference・/load）はその道の下だけで、ほかの道は 404。道の外に来た要求は FAKE_LOG に outside <方法> の行を書く（NaTsu が合い言葉の
 //   無い要求を送っていないかを見る）。lost-after で落ちるときは、本物が使い方を出すときと同じく --request-path の今の値を含む行を標準エラーへ出す
@@ -153,6 +154,8 @@ const server = http.createServer((req, res) => {
       return;
     }
     if (!isProbe && mode === 'err500') { json(res, 500, { error: 'boom' }); return; }
+    // 0.22.0 AUDIT A4-8: FAKE_ERR_FIRST があれば、どの答え方でも区間の最初の要求だけ 500（失敗して音声を残した区間を［もう一度］で送り直す場面）
+    if (!isProbe && process.env.FAKE_ERR_FIRST && served === 1) { json(res, 500, { error: 'boom' }); return; }
     if (!isProbe && mode === 'refuse') { server.close(); req.socket.destroy(); return; }
     if (mode === 'err200') { json(res, 200, { error: 'failed to read audio data' }); return; }
     if (mode === 'empty') { json(res, 200, { text: hasPrompt ? '' : ' [BLANK_AUDIO]\n' }); return; }

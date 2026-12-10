@@ -1529,4 +1529,6 @@ module.exports = {
     } },
   // 0.22.0 AUDIT の直しの2つ目の組（ローカル AI の取り込みとデータの守り）の場面は helpers/audit-b-scenes.js
   ...require('./audit-b-scenes'),
+  // 0.22.0 AUDIT の直しの3つ目の組（録音・文字起こし・要約の流れ）の場面は helpers/audit-c-scenes.js
+  ...require('./audit-c-scenes'),
 };

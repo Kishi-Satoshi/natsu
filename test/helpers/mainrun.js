@@ -177,6 +177,8 @@ const { titleAt } = require('./titles');
 //                     2回呼ぶ。それぞれの後の { pCalls（偽の claude の -p の数）, pages（議事録の場面のページの形） } を out.summaryBack に順に積む
 //     --summary-reconnect … --summary-online-after と組む。続けて net.isOnline() を false にして見回りを1回、true に戻して見回りを1回呼び、
 //                     その後の形を out.summaryBack に足す（つながり直し）
+//     --summary-later[=trash] … 0.22.0 AUDIT AU-6: --summary-online-after と組む（--summary-reconnect の後）。つながったまま main の時計を 15 分の 1 秒前まで
+//                     進めて見回りを1回、さらに 1 秒進めて見回りを1回呼び、それぞれの後の形を out.summaryBack に足す。=trash は2つ目の前にページをゴミ箱へ
 //     --local-only  … 記録を始めた後、最初の区間の前に［この会議は PC の中だけ］を押す（画面と同じ IPC の meeting:set-local-only。
 //                     out.localOnly にその返事、out.statusLocalOnly に押した後の meeting:status の localOnly と cloud）。
 //                     --recover と組むと、置く下書きに localOnly: true を書く
@@ -782,6 +784,7 @@ const keyUnreadable = flags.includes('--key-unreadable');
 const summaryOffline = flags.includes('--summary-offline');
 const summaryOnlineAfter = flagVal('--summary-online-after') === undefined || flagVal('--summary-online-after') === '' ? -1 : Number(flagVal('--summary-online-after'));
 const summaryReconnect = flags.includes('--summary-reconnect');
+const summaryLater = flags.includes('--summary-later') ? 'on' : (flagVal('--summary-later') || '');   // 0.22.0 AUDIT AU-6
 const offline = flags.includes('--offline') || summaryOffline;
 const localOnlyFlag = flags.includes('--local-only');
 // 第1d2回 M-1: 何も取り込んでいない PC（--no-engine）を、議事録・音声入力の場面として回す（早い分かれ道に入らない）
@@ -2031,11 +2034,22 @@ process.on('exit', () => {
   const clipWrites = [];
   const pasterLines = [];   // 0.15.1 ND-2: 常駐の PowerShell の偽の口へ送った行（--paster-log）
   let clipText = '';
-  const clipboard = withFallback({ writeText: (t) => { clipText = String(t); clipWrites.push(clipText); }, readText: () => clipText });
+  let clipHtml = '';   // 0.22.0 AUDIT AU-8: write（ClipboardItem の並び）で置いた HTML。read が ClipboardItem の形で返す（readClipRows で読める）
+  class FakeClipboardItem {
+    constructor(data) { this.data = { ...data }; this.types = Object.keys(this.data); }
+    async getType(type) { if (!(type in this.data)) throw new Error(`no ${type}`); return { text: async () => String(this.data[type]) }; }
+  }
+  const clipboard = withFallback({ writeText: (t) => { clipText = String(t); clipHtml = ''; clipWrites.push(clipText); }, readText: () => clipText,
+    write: async (items) => {
+      const d = (Array.isArray(items) && items[0] && items[0].data) || {};
+      clipText = String(d['text/plain'] ?? ''); clipHtml = String(d['text/html'] ?? ''); clipWrites.push(clipText);
+    },
+    read: async () => [new FakeClipboardItem(clipHtml ? { 'text/plain': clipText, 'text/html': clipHtml } : { 'text/plain': clipText })] });
   const electron = withFallback({
     screen,
     dialog,
     clipboard,
+    ClipboardItem: FakeClipboardItem,
     app: withFallback(Object.assign(appEvents, {
       getPath: (name) => (name === 'appData' ? appDataDir : userData), whenReady: () => ready, requestSingleInstanceLock: () => true,   // 0.10.0 C-2: appData
       getVersion: () => require(path.join(ROOT, 'package.json')).version, isPackaged: packagedFlag,   // 0.10.0 LN-3: --packaged
@@ -2527,7 +2541,8 @@ process.on('exit', () => {
     // 読み直しなどの時計は走らせずに覚える（場面が自分で呼ぶ）
     const realSetTimeout = global.setTimeout;
     global.setTimeout = function (fn, ms, ...a) {
-      if (fn && SCENE_TIMERS.has(fn.name)) {
+      // 0.22.0 AUDIT AU-1: 場面の sceneTimers（名前の並び）にある時計も同じく覚える（締めの待ちの見張り finalWait など）
+      if (fn && (SCENE_TIMERS.has(fn.name) || (Array.isArray(scene.sceneTimers) && scene.sceneTimers.includes(fn.name)))) {
         (timers[fn.name] || (timers[fn.name] = [])).push(fn);
         return { unref() { return this; }, ref() { return this; }, hasRef: () => false, sceneTimer: fn.name, cleared: false };
       }
@@ -2546,7 +2561,8 @@ process.on('exit', () => {
   if (twoFx) {
     const st1 = global.setTimeout;
     global.setTimeout = function (fn, ms, ...a) {
-      if (fn && fn.name === 'twoFinalWait') { twoFinalWaitMs.push(ms); return st1.call(this, fn, 2000, ...a); }
+      // 0.22.0 AUDIT AU-1: main の見張りの名前は finalWait（マイクだけの会議も同じ見張り）
+      if (fn && fn.name === 'finalWait') { twoFinalWaitMs.push(ms); return st1.call(this, fn, 2000, ...a); }
       return st1.call(this, fn, ms, ...a);
     };
   }
@@ -2725,6 +2741,8 @@ process.on('exit', () => {
         syncDialogs: () => syncDialogs.slice(), powerBlocks: () => power.slice(),
         snapshotKinds: () => trace.filter((t) => t.kind === 'call' && t.cmd === 'snapshot.take').map((t) => t.snap),
         mainState: () => { const st = handlers['meeting:status'] ? handlers['meeting:status']() : null; return !st ? 'none' : !st.active ? 'idle' : st.finalizing ? 'meeting-finalizing' : 'meeting'; },
+        // 0.22.0 AUDIT（AUDIT-C）: 偽の whisper が受けた区間の要求の行（inference …。busy= はそのとき答えていない要求の数）
+        whisperRequests: () => { try { return fs.readFileSync(flog, 'utf8').split('\n').filter((l) => l.startsWith('inference')); } catch (_) { return []; } },
         overlayDone: () => sent.filter(([ch, p]) => ch === 'overlay:phase' && p && p.phase === 'done').map(([, p]) => p.message),
         // 0.9.4 P-1: データベースを待つ文は録音バーでなく本体の窓の知らせ（app:notice）で出す
         mainNotices: () => sent.filter(([ch]) => ch === 'app:notice').map(([, p]) => p),
@@ -4187,6 +4205,15 @@ process.on('exit', () => {
       netUp = false;
       await keptTick();
       netUp = true;
+      await keptTick(); await sleep(200); out.summaryBack.push(await snapBack());
+    }
+    // 0.22.0 AUDIT AU-6: つながったまま main の時計を 15 分の 1 秒前まで進めて見回り（まだ試さない）、さらに 1 秒進めて見回り（もう一度試す）。
+    // =trash は2つ目の見回りの前にページをゴミ箱に入れる（要約待ちでなくなったページは試さない）
+    if (summaryLater) {
+      advanceClock(15 * 60 * 1000 - 1000);
+      await keptTick(); await sleep(200); out.summaryBack.push(await snapBack());
+      if (summaryLater === 'trash') for (const p of store.listPages()) await appCall('page.delete', { id: p.id });
+      advanceClock(1000);
       await keptTick(); await sleep(200); out.summaryBack.push(await snapBack());
     }
   }

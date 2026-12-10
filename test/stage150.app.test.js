@@ -847,8 +847,11 @@ test('PR-2・BQ11 (a): 子ページの行を選んで写す → text/plain が�
     const { k1, k2, ep } = l.made;
     subEl(l, k1)._txt.focus();
     l.key({ key: 'Escape' }, subEl(l, k1)._txt);
-    const data = {};
-    l.key({ type: 'copy', clipboardData: { setData: (k, v) => { data[k] = v; } } });   // document の copy の受け口（選んだ行の写し）
+    // 0.22.0 AUDIT AU-8（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: 写した中身は clipboardData でなく main の copyRows（履歴に残さない形）へ渡す
+    const rowsOf2 = () => l.called('copyRows').map((c) => ({ 'text/plain': c.args[0], 'text/html': c.args[1] }));
+    l.key({ type: 'copy', clipboardData: { setData() { throw new Error('clipboardData に書いた'); } } });   // document の copy の受け口（選んだ行の写し）
+    await l.drain();
+    const data = rowsOf2()[0];
     assert.strictEqual(data['text/plain'], '📄 週の予定');
     assert.ok(data['text/html'].includes(`<a href="natsu://page/${k1}">📄 週の予定</a>`), data['text/html']);
     // 貼る（空のテキストの行に: 1行の文は行の中に飾りつきで入る。0.14.0 の決めたこと 24）→ リンクの付いた文の行
@@ -865,10 +868,9 @@ test('PR-2・BQ11 (a): 子ページの行を選んで写す → text/plain が�
     // 切り取り
     subEl(l, k2)._txt.focus();
     l.key({ key: 'Escape' }, subEl(l, k2)._txt);
-    const cut = {};
-    l.key({ type: 'cut', clipboardData: { setData: (k, v) => { cut[k] = v; } } });
+    l.key({ type: 'cut', clipboardData: { setData() { throw new Error('clipboardData に書いた'); } } });
     await l.drain();
-    assert.strictEqual(cut['text/plain'], '📄 見積もり');
+    assert.strictEqual(rowsOf2()[1]['text/plain'], '📄 見積もり');
     assert.strictEqual(l.called('blocksRemove').length, 1, '切り取りが blocksRemove の1回でない');
     assert.ok(!listNow(l).some((p) => p.id === k2), '切り取ってもページがゴミ箱に入らない');
     assert.deepStrictEqual(l.errors.map(fmt), []);

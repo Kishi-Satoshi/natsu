@@ -1590,7 +1590,9 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // （RETAKE_220 に入れた）。値を今の app.html に合わせた（前の値は 6bb7e5c0…）
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4・「意図して変えるテスト」）で意図して変えた: 設定の「要約」のカードに「要約に使う AI」と、Codex を選んだときだけ
   // 出す ChatGPT（Codex）の2行（既定の Claude Code では hidden）。変わる画面は設定の「要約」（RETAKE_220 にある）。値を今の app.html に合わせた（前の値は 6c140b27…）
-  assert.strictEqual(sha, '02c16fbc800986b9818f14dc8bcbbaafe0a51371aaf429fedd9ed7c4bad32967',
+  // 0.22.0 AUDIT（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果。AUDIT-C の A5-5・AU-8）で意図して変えた: <script> の中だけ（会議のキーを入れたら保存・
+  // ページの Ctrl+C・Ctrl+X を履歴に残さない形で写す）。要素も文も変えていないので撮る画面は変わらない見込み（アプリの画面の全部は RETAKE_220 にある）。値を今の app.html に合わせた（前の値は 02c16fbc…）
+  assert.strictEqual(sha, '02fb6161791e177f93c5d8d0d4e6331fc5fe4f9be865971c92f5ae1091903cb7',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

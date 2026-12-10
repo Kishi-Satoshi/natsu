@@ -3,7 +3,7 @@
  *
  * 走らせ方（Electron の main として。窓は見せない）:
  *   node_modules/electron/dist/electron.exe tools/electron-smoke
- * 次の 22 を確かめる（CHECKS）。
+ * 次の 23 を確かめる（CHECKS）。
  *   1〜4. utilityProcess と MessageChannelMain の口で、sandbox の隠れた窓（preload）と往復する。子を落として起こし直す。
  *         子の中で node:sqlite を開く。kill() の終わりの番号を見る
  *   5・6. mainlib の copyPrivate を本物の clipboard で動かす（44 では Promise を返す。C1）。6 は 0.15.0 まで音声入力の貼り付け（deliverText）の
@@ -62,7 +62,12 @@
  *         PNG の形の無いビットマップだけのクリップボード（System.Drawing.Bitmap・Bitmap・CF_BITMAP・CF_DIB・CF_DIBV5。計画 R25 の C の形）を作り、
  *         画面の道（隠した窓の文の欄に webContents.paste() で貼り、出来事のファイルを media.ingest）と main の道（readClipImage と media.fromClip）の
  *         両方で 16×16 として取り込めるか。先に PNG の ClipboardItem で貼って、出来事に image/png のファイルが出ること（陽性の対照）を見る
- * 結果は 1 行ずつ OK／NG で出す。22 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
+ *   23.   0.22.0 AUDIT AU-8（計画 docs/plans/2026-12-09-0.22.0.md の AC-R8。htmlCheck。判定は純粋な htmlResults）: Windows だけ（ほかは OK）。
+ *         (a) 本物の常駐の台本（mainlib.pasterScript）を PowerShell（-STA）で起こし、copyh の命令（mainlib.copyHtmlCommand。日本語と 𠮷 の断片）を1行送ると、
+ *         クリップボードの文字が同じで、Electron の clipboard.read（mainlib.readClipRows）の text/html に断片がそのまま入り（CF_HTML の位置がバイトの数で合う）、
+ *         PowerShell で読んだ形に HTML Format と除外の3つの印（どれも 4 バイトの 0）がある。(b) 隠した窓の文の欄に貼ると、出来事の text/html に断片が入る。
+ *         (c) 常駐の口が無いときの代わりの書き方（mainlib.copyPrivate。ClipboardItem の write）で、text/plain と text/html の両方が置かれ、貼ると断片が入る
+ * 結果は 1 行ずつ OK／NG で出す。23 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
  * どこかで止まっても、90 秒の見張りで 1 で終わる。
  *
  * Electron を読むのは、Electron の main として動いたときだけ（下の boot。tools/net-smoke.js と同じ形）。
@@ -112,6 +117,8 @@ const CHECKS = [
   [20, 'メモの画像（0.20.0 IM-2）: 本物の nativeImage で PNG と JPEG を1枚ずつ書き直し、SHA-256 の名前の原本と縮めた .ai の写しを置き、GIF は断る'],
   [21, 'main の clipboard（0.20.0 IM-7）: main が呼ぶ口（mainlib.CLIP_CALLS）がそろい、ClipboardItem で書いた PNG を readClipImage と media.fromClip で取り込める'],
   [22, 'ビットマップだけのクリップボード（0.20.0 IM-8）: Windows で SetImage の画像（PNG の形が無い）を、画面の貼り付けと main の読みの両方で 16×16 として取り込める'],
+  [23, 'Ctrl+C の写し（0.22.0 AUDIT AU-8）: Windows で常駐の台本の copyh が文字・HTML（CF_HTML）・除外の3つの印を置き、Electron の読みと画面の貼り付けで断片が出る。'
+    + '代わりの書き方（ClipboardItem の write）も text/plain と text/html を置く'],
 ];
 // 17 で当てる大きさ（横の記録中・縦の記録中・文を伸ばした横。どれも panelBounds の答えの形）
 const PANEL_SIZES = [[252, 56], [56, 252], [436, 56]];
@@ -479,6 +486,7 @@ function boot() {
     results.push(...mediaCheck({ nativeImage: require('electron').nativeImage }));
     results.push(...await clipCheck({ clipboard, ClipboardItem: require('electron').ClipboardItem, nativeImage: require('electron').nativeImage }));
     results.push(...await dibCheck({ BrowserWindow, clipboard, ClipboardItem: require('electron').ClipboardItem, nativeImage: require('electron').nativeImage }));
+    results.push(...await htmlCheck({ BrowserWindow, clipboard, ClipboardItem: require('electron').ClipboardItem }));
     finish(app, results);
   }, die('起動の失敗'));
 }
@@ -1276,8 +1284,8 @@ const PASTE_HOOK = `(() => {
   };
   return true;
 })()`;
-async function pasteInto(win) {
-  await win.webContents.executeJavaScript(PASTE_HOOK);
+async function pasteInto(win, hook = PASTE_HOOK) {
+  await win.webContents.executeJavaScript(hook);
   win.webContents.focus();
   win.webContents.paste();
   for (const end = Date.now() + 5000; Date.now() < end; await wait(50)) {
@@ -1352,6 +1360,95 @@ function dibResults(o, platform) {
     + `・出来事 ${j(o && o.event)}・main ${j(o && o.main)}${o && o.error ? `・失敗 ${o.error}` : ''}` }];
 }
 
+// 23: Windows で、Ctrl+C の写し（0.22.0 AUDIT AU-8）。断片は日本語と 𠮷（4 バイトの UTF-8）を含む（CF_HTML の位置を文字の数で数えると終わりがずれる）
+const HTML_TEXT = '決めたこと: 見積もりは来週𠮷';
+const HTML_FRAG = '<p>決めたこと: <b>見積もり</b>は来週𠮷</p>';
+const HTML_MARKS = ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard'];
+// クリップボードの形の名前と、除外の印の中身（MemoryStream ならバイトの並び）を PowerShell（-STA）で読む
+const HTML_FORMATS_PS = [
+  "$ErrorActionPreference = 'Stop'",
+  'Add-Type -AssemblyName System.Windows.Forms',
+  '$o = [System.Windows.Forms.Clipboard]::GetDataObject()',
+  "Write-Output ('FORMATS ' + ($o.GetFormats() -join '|'))",
+  `foreach ($f in @(${HTML_MARKS.map((m) => `'${m}'`).join(', ')})) { $s = $o.GetData($f); if ($s -is [System.IO.Stream]) { $b = New-Object byte[] $s.Length; [void]$s.Read($b, 0, $b.Length); Write-Output ('MARK ' + $f + ' ' + ($b -join ',')) } else { Write-Output ('MARK ' + $f + ' none') } }`,
+].join('; ');
+// 本物の常駐の台本を起こし、命令を1行送って標準入力を閉じる（台本は読み終えたら終わる。SetDataObject の copy: true で、終わった後も中身が残る）
+const pasterOnce = (line, ms) => new Promise((resolve, reject) => {
+  const { spawn } = require('child_process');
+  const p = spawn('powershell.exe', ['-NoProfile', '-STA', '-NonInteractive', '-Command', lib.pasterScript()], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+  const t = setTimeout(() => { try { p.kill(); } catch (_) { /* もう終わった */ } reject(new Error('常駐の台本が終わらない')); }, ms);
+  p.on('error', (e) => { clearTimeout(t); reject(e); });
+  p.on('exit', (code) => { clearTimeout(t); resolve(code); });
+  p.stdin.end(`${line}\n`);
+});
+// 隠した窓の文の欄に貼り、出来事の text/plain と text/html を返す
+const PASTE_HTML_HOOK = `(() => {
+  window.__p = null;
+  const e = document.getElementById('e');
+  e.focus();
+  e.onpaste = (ev) => {
+    ev.preventDefault();
+    const cd = ev.clipboardData;
+    window.__p = { fired: true, text: cd ? cd.getData('text/plain') : '', html: cd ? cd.getData('text/html') : '' };
+  };
+  return true;
+})()`;
+// main の読み（本物の mainlib.readClipRows）と、ClipboardItem の types
+async function htmlReadBack(clipboard) {
+  const r = await lib.readClipRows(clipboard);
+  const items = await clipboard.read();
+  return { text: r.text, html: r.html, types: (items || []).map((x) => Array.from(x.types || [])).flat() };
+}
+async function htmlCheck({ BrowserWindow, clipboard, ClipboardItem }) {
+  if (process.platform !== 'win32') return htmlResults({}, process.platform);
+  const o = {};
+  let win = null;
+  try {
+    win = new BrowserWindow({ show: false, width: 300, height: 200, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    await within(win.loadURL(PASTE_PAGE), 15000, '貼る窓を開く');
+    // (a) 常駐の台本の copyh
+    await clipboard.writeText('前の字');
+    o.exit = await within(pasterOnce(lib.copyHtmlCommand(HTML_TEXT, HTML_FRAG), 20000), 25000, 'copyh');
+    o.paster = await htmlReadBack(clipboard);
+    const ps = await within(powershellSta(HTML_FORMATS_PS, 25000), 30000, '形を読む');
+    const lines = ps.split(/\r?\n/);
+    const fl = lines.find((l) => l.startsWith('FORMATS ')) || '';
+    o.formats = fl ? fl.slice('FORMATS '.length).trim().split('|').filter(Boolean) : [];
+    o.marks = {};
+    for (const l of lines.filter((x) => x.startsWith('MARK '))) { const [, name, val] = l.trim().split(' '); o.marks[name] = val; }
+    // (b) 画面の貼り付け
+    o.pasteP = await within(pasteInto(win, PASTE_HTML_HOOK), 10000, 'copyh の中身を貼る');
+    // (c) 代わりの書き方（常駐の口が無い）
+    clipboard.clear();
+    o.answer = await lib.copyPrivate(HTML_TEXT, { clip: clipboard, ClipboardItem, paster: () => null, sleep: wait }, { html: HTML_FRAG });
+    o.fallback = await htmlReadBack(clipboard);
+    o.pasteF = await within(pasteInto(win, PASTE_HTML_HOOK), 10000, '代わりの書き方の中身を貼る');
+  } catch (e) {
+    o.error = msgOf(e);
+  } finally {
+    try { clipboard.clear(); } catch (_) { /* 片付けの失敗は判定に入れない */ }
+    try { if (win && !win.isDestroyed()) win.destroy(); } catch (_) { /* 同上 */ }
+  }
+  return htmlResults(o, process.platform);
+}
+// 23 の判定（純粋）。Windows のほかは見ない（OK）。常駐の台本・除外の印・貼り付け・代わりの書き方の4つがそろったときだけ OK
+function htmlResults(o, platform) {
+  if (platform !== 'win32') return [{ n: 23, ok: true, note: `Windows のほか（${platform}）は見ない` }];
+  const has = (x) => Boolean(x && typeof x.html === 'string' && x.html.includes(HTML_FRAG));
+  const pasterOk = Boolean(o && o.paster && o.paster.text === HTML_TEXT && has(o.paster));
+  const f = o && Array.isArray(o.formats) ? o.formats : [];
+  const marksOk = f.includes('HTML Format') && HTML_MARKS.every((m) => f.includes(m) && o.marks && o.marks[m] === '0,0,0,0');
+  const pastePOk = Boolean(o && o.pasteP && o.pasteP.fired === true && o.pasteP.text === HTML_TEXT && has(o.pasteP));
+  const fb = o && o.fallback;
+  const fallbackOk = Boolean(o && o.answer === 'electron' && fb && fb.text === HTML_TEXT && has(fb) && Array.isArray(fb.types)
+    && fb.types.includes('text/plain') && fb.types.includes('text/html') && o.pasteF && o.pasteF.fired === true && has(o.pasteF));
+  const ok = Boolean(o) && !o.error && pasterOk && marksOk && pastePOk && fallbackOk;
+  const j = (v) => JSON.stringify(v === undefined ? null : v);
+  return [{ n: 23, ok, note: `台本 ${pasterOk ? 'OK' : 'NG'}・印 ${marksOk ? 'OK' : 'NG'}・貼り付け ${pastePOk ? 'OK' : 'NG'}・代わりの書き方 ${fallbackOk ? 'OK' : 'NG'}`
+    + `・形 ${j(f)}・印 ${j(o && o.marks)}・台本の読み ${j(o && o.paster)}・貼り付け ${j(o && o.pasteP)}・代わり ${j(o && o.answer)} ${j(fb)} ${j(o && o.pasteF)}`
+    + `${o && o.error ? `・失敗 ${o.error}` : ''}` }];
+}
+
 if (process.versions.electron && process.type === 'browser') boot();
 else if (require.main === module) {
   console.error('electron-smoke は Electron の main として動かす: <electron の実行ファイル> tools/electron-smoke');
@@ -1359,4 +1456,5 @@ else if (require.main === module) {
 }
 
 module.exports = { CHECKS, SMOKE_STT, SMOKE_DB, exitCodeOf, clipboardChecks, securityResults, onlineResults, dbResults, accessResults, reEncryptCheck, finish,
-  PANEL_SIZES, panelResults, checksFor, scaleFor, protocolResults, regDefaultValue, iconDiff, iconResults, mediaResults, clipResults, dibResults };
+  PANEL_SIZES, panelResults, checksFor, scaleFor, protocolResults, regDefaultValue, iconDiff, iconResults, mediaResults, clipResults, dibResults,
+  htmlResults, HTML_TEXT, HTML_FRAG, HTML_MARKS };

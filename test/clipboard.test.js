@@ -76,7 +76,8 @@ test('main.js: clipboard の readText／writeText を直に呼ばず、mainlib �
   const m = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8').replace(/^[ \t]*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!/clipboard\.(readText|writeText)\(/.test(m), 'main.js が clipboard を直に読み書きしている（44 では Promise）');
   assert.match(m, /clip: clipboard,/);
-  assert.match(m, /const copyPrivate = \(text\) => lib\.copyPrivate\(text, clipDeps\(\)\);/);
+  // 0.22.0 AUDIT AU-8（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: 画面の Ctrl+C・Ctrl+X の HTML を渡す o（{ html }）を足した
+  assert.match(m, /const copyPrivate = \(text, o\) => lib\.copyPrivate\(text, clipDeps\(\), o\);/);
   // 0.15.1 ND-2（D114）で意図して変えた: 音声入力の貼り付け（deliverText）は音声入力と一緒に消した
   assert.ok(!/deliverText/.test(m), '音声入力の貼り付けが main に残っている');
 });

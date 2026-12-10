@@ -317,6 +317,17 @@ function pasterScript() {
     + " $d.SetData('ExcludeClipboardContentFromMonitorProcessing',(& $z));"
     + " $d.SetData('CanIncludeInClipboardHistory',(& $z));"
     + " $d.SetData('CanUploadToCloudClipboard',(& $z));"
+    + ' [System.Windows.Forms.Clipboard]::SetDataObject($d, $true) } catch {} }'
+    // 0.22.0 AUDIT AU-8（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: copyh <文字の base64> <CF_HTML の UTF-8 の base64>。文字と HTML を同じ除外の印で置く
+    // （HTML は mainlib.cfHtml が組んだ CF_HTML のバイトをそのまま 'HTML Format' に。除外の印と同じく MemoryStream で渡す）
+    + " elseif($l.StartsWith('copyh ')){ try { $a=$l.Substring(6).Split(' ');"
+    + ' $t=[System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[0]));'
+    + ' $d=New-Object System.Windows.Forms.DataObject; $d.SetText($t);'
+    + " $d.SetData('HTML Format',[System.IO.MemoryStream]::new([Convert]::FromBase64String($a[1])));"
+    + ' $z={ [System.IO.MemoryStream]::new([byte[]](0,0,0,0)) };'
+    + " $d.SetData('ExcludeClipboardContentFromMonitorProcessing',(& $z));"
+    + " $d.SetData('CanIncludeInClipboardHistory',(& $z));"
+    + " $d.SetData('CanUploadToCloudClipboard',(& $z));"
     + ' [System.Windows.Forms.Clipboard]::SetDataObject($d, $true) } catch {} } }';
 }
 
@@ -334,6 +345,23 @@ function parsePasterLine(line) {
 // 常駐 PowerShell へ流す「置き直し」命令（改行なし。呼び出し側が '\n' を足す）
 function copyCommand(text) {
   return `copy ${Buffer.from(String(text ?? ''), 'utf8').toString('base64')}`;
+}
+// 0.22.0 AUDIT AU-8: Windows のクリップボードの HTML の形（CF_HTML）。頭の行の位置はどれも UTF-8 のバイトの数（10 桁で固定の幅）。
+// 断片（fragment）は画面が選んだ所の HTML（Chromium が Ctrl+C で置く形と同じく、要素の文字のまま）
+function cfHtml(fragment) {
+  const pad = (n) => String(n).padStart(10, '0');
+  const head = (a, b, c, d) => `Version:0.9\r\nStartHTML:${pad(a)}\r\nEndHTML:${pad(b)}\r\nStartFragment:${pad(c)}\r\nEndFragment:${pad(d)}\r\n`;
+  const pre = '<html><head><meta charset="utf-8"></head><body>\r\n<!--StartFragment-->';
+  const post = '<!--EndFragment-->\r\n</body></html>';
+  const frag = String(fragment ?? '');
+  const h = Buffer.byteLength(head(0, 0, 0, 0), 'utf8');
+  const fs = h + Buffer.byteLength(pre, 'utf8');
+  const fe = fs + Buffer.byteLength(frag, 'utf8');
+  return head(h, fe + Buffer.byteLength(post, 'utf8'), fs, fe) + pre + frag + post;
+}
+// 0.22.0 AUDIT AU-8: 文字と HTML を置く命令 copyh（改行なし）
+function copyHtmlCommand(text, html) {
+  return `copyh ${Buffer.from(String(text ?? ''), 'utf8').toString('base64')} ${Buffer.from(cfHtml(html), 'utf8').toString('base64')}`;
 }
 
 // ---------------------------------------------------------------- クリップボード（#27・第0c回 EL1）
@@ -361,17 +389,23 @@ function clipEquals(a, b) {
 }
 // 戻り値は 'private'（常駐 PowerShell が除外の印付きで置けた）か 'electron'（Electron で書いた）。
 // d.paster() は呼ぶたびに今の口 { writable(), write(line) } か null を返す（2 秒後の戻しで死んだ口を使わない）
-async function copyPrivate(text, d) {
+// 0.22.0 AUDIT AU-8: o.html（画面の Ctrl+C・Ctrl+X の選んだ所の HTML）があれば、文字と一緒に除外の印付きで置く（copyh）。Electron で書くときは
+// 文字と HTML を一緒に書く（d.ClipboardItem で組んで d.clip.write。前の Chromium の写しと同じく、書式つきで貼れる。Electron の書き込みは履歴に入る。今の［コピー］と同じ「何も残らないよりはよい」）
+async function copyPrivate(text, d, o = {}) {
   const t = String(text ?? '');
+  const html = o && typeof o.html === 'string' ? o.html : '';
   const p = d.paster();
   if (p && p.writable()) {
     try {
-      p.write(`${copyCommand(t)}\n`);
+      p.write(`${html ? copyHtmlCommand(t, html) : copyCommand(t)}\n`);
       await d.sleep(COPY_SETTLE_MS);
       if (clipEquals(await readClip(d.clip), t)) return 'private';
     } catch (_) { /* 下で Electron が書く */ }
   }
-  await d.clip.writeText(t);
+  // 0.22.0 AUDIT AU-8: HTML があれば、Electron 45 の clipboard.write（ClipboardItem の並び。1回の write の項目はまとめて置かれる）で文字と HTML を
+  // 一緒に書く（前の Chromium の写しと同じく書式つきで貼れる。この形だけ履歴に入る）。ClipboardItem は呼び手が d で渡す（Electron を読まない）
+  if (html && typeof d.ClipboardItem === 'function') await d.clip.write([new d.ClipboardItem({ 'text/plain': t, 'text/html': html })]);
+  else await d.clip.writeText(t);
   return 'electron';
 }
 // 0.14.0 EK-4 直し（計画 docs/plans/2026-10-26-140.md の R153）: 画面の要約の欄で選んだ行への貼り付け（Ctrl+V など）と区切り線の行の貼り付けのために、
@@ -398,7 +432,8 @@ async function readClipRows(clip) {
 
 // 0.20.0 IM-7（計画 docs/plans/2026-12-02-200.md の決めたこと 14-4・F313）: main が clipboard に呼ぶ口はこれだけ（Electron 45 の main の clipboard には
 // readImage・readHTML・availableFormats が無い: 計画 R18。テストと tools/electron-smoke の 21 がこの表を見る）
-const CLIP_CALLS = Object.freeze(['readText', 'writeText', 'read']);
+// 0.22.0 AUDIT AU-8 で write を足した（copyPrivate の代わりの書き方が、文字と HTML を ClipboardItem の並びで書く。electron-smoke の 21 が本物にあるかを見る）
+const CLIP_CALLS = Object.freeze(['readText', 'writeText', 'read', 'write']);
 // 0.20.0 IM-2（計画の決めたこと 4・F307）・IM-7（決めたこと 14-2・F315）: 選んだ行・区切り線の行の Ctrl+V で貼る画像を読む（読むだけ）。
 // Electron 45 の形: read() は ClipboardItem の並びの Promise、getType は Blob の Promise（無い型は投げる）。image/png の最初の項目を読む。
 // 答えは { bytes }（読めた）・{ none: true }（画像が無い）・{ unreadable: true }（画像の型はあるのに空・max を超える・読めない）
@@ -1761,7 +1796,12 @@ function logReason(e) {
   if (e && typeof e.code === 'string' && e.code) return e.code;
   const msg = (e && typeof e === 'object') ? e.message : e;
   if (!msg) return '不明なエラー';
-  return String(msg).replace(LOG_PATH_RE, '$1…$2');
+  return logPaths(msg);
+}
+// 0.22.0 AUDIT A6-11（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 記録の1行の中のフォルダの場所を、名前の最後だけにする
+// （C:\Users\<名前>\… → …\<最後の名前>。記録は Teams に渡されうるので、Windows の利用者名を書かない: 1a 回の「記録には値や本文を書かない」）
+function logPaths(text) {
+  return String(text ?? '').replace(LOG_PATH_RE, '$1…$2');
 }
 
 // ---------------------------------------------------------------- 録音バーの置き場所（0.9.0 O-1・設計書 D25・RP1〜RP3）
@@ -2609,13 +2649,13 @@ module.exports = {
   registerHotkeys, hotkeyFailureMessage, hotkeyStatus, resolveStartupHotkeys, saveHotkeys,
   makeSummaryRunner, tickStep,
   pasterScript, copyCommand, parsePasterLine,
-  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX, CLIP_CALLS, readClipImage, mainAsk, buildMark, statusCopyText,
+  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, cfHtml, copyHtmlCommand, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX, CLIP_CALLS, readClipImage, mainAsk, buildMark, statusCopyText,
   engineFileIssue, engineIssueMessage, engineInAppDir, engineDirWarning, portInUseError,
   isAscii, engineSpawnPlan,
   peFileVersion, vcRuntimeVersions, vcRuntimeIssue, runtimeGate, engineExitHint, spawnErrorHint, speedLine,
   // 0.15.1 GV-1（D126）: GPU 版の組の見分け・記録の行（GV-2b で選び・印・ドライバの鍵・-ng の部品を外した）
   GPU_WHY, GPU_LOG_MARKS, gpuLogState, gpuLogLine,
-  ENGINE_SETTING_KEYS, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason,
+  ENGINE_SETTING_KEYS, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason, logPaths,
   PICK_KEYS, pickDefaultPath,
   truncationMessage, buildPromptParts,
   publicSegments, settledSegments, pendingDurationMs, recoverSegments, staleSegbufDirs,

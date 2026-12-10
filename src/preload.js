@@ -217,6 +217,8 @@ contextBridge.exposeInMainWorld('koeApp', {
   onUpdateAvailable: (cb) => ipcRenderer.on('update:available', (_e, r) => cb(r)),
   onUpdateProgress: (cb) => ipcRenderer.on('update:progress', (_e, p) => cb(p)),
   copy: (text) => ipcRenderer.invoke('clipboard:copy', text),
+  // 0.22.0 AUDIT AU-8: ページの Ctrl+C・Ctrl+X の選んだ所（文字と HTML）を、履歴に残さない形で写す → { ok }
+  copyRows: (text, html) => ipcRenderer.invoke('clipboard:copy-rows', { text, html }),
   // 0.14.0 EK-4 直し（R153）: 要約の欄の選んだ行・区切り線の行への貼り付け（Ctrl+V・Ctrl+Shift+V・Shift+Insert）で読むクリップボード → { text, html } か { tooBig: true }
   clipReadRows: () => ipcRenderer.invoke('clipboard:read-rows'),
   // 0.20.0 IM-2（計画 docs/plans/2026-12-02-200.md の決めたこと 4・5）: メモの画像。前の3つは { ok: true, media, w, h } か { ok: false, code }。

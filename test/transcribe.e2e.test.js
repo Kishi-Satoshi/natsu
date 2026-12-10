@@ -751,7 +751,9 @@ sceneTest('返事を待つ間に議事録を破棄したら、ヒントなしの
   await need('discard');
   const r = results.discard;
   assert.strictEqual(r.discard && r.discard.ok, true, JSON.stringify(r.discard));
-  assert.deepStrictEqual(prompted(r), [true], JSON.stringify(r.requests));
+  // 0.22.0 AUDIT A4-9（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: 取り消した会議の PC への頼みは切る（送る前に取り消せば送らない）ので、
+  // ヒント付きの1回が届いたかは時の運。ヒントなしのやり直しを送らないことだけを見る
+  assert.ok(prompted(r).length <= 1 && prompted(r).every((x) => x === true), JSON.stringify(r.requests));
   assert.ok(!r.engineLog.some((l) => /^文字起こし: 認識ヒント/.test(l)), JSON.stringify(r.engineLog));
   assert.strictEqual(r.pages.length, 0, '破棄した議事録が保存された');
 });

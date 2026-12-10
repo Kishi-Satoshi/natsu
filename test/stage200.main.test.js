@@ -288,7 +288,9 @@ test('IM-7「読めない」（F315・F316）: 画像の型はあるのに空・
 });
 // F313: main が clipboard に呼ぶ口は mainlib.CLIP_CALLS だけ（Electron 45 の main の clipboard に無い口を呼ばない。注の字は数えない）
 test('IM-7「呼ぶ口」（F313）: main の側のファイルが clip.・clipboard. に呼ぶ口は CLIP_CALLS の中だけで、CLIP_CALLS は Electron 45 にある口だけ', T, () => {
-  assert.deepStrictEqual([...lib.CLIP_CALLS], ['readText', 'writeText', 'read']);
+  // 0.22.0 AUDIT AU-8（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: write を足した（copyPrivate の代わりの書き方が、Ctrl+C の文字と HTML を
+  // ClipboardItem の並びで書く。Electron 45 の main の clipboard にある口。electron-smoke の 21 が本物にあるかを見る）
+  assert.deepStrictEqual([...lib.CLIP_CALLS], ['readText', 'writeText', 'read', 'write']);
   assert.ok(Object.isFrozen(lib.CLIP_CALLS));
   const E45 = ['clear', 'has', 'read', 'readText', 'write', 'writeText'];
   assert.deepStrictEqual(lib.CLIP_CALLS.filter((n) => !E45.includes(n)), [], 'Electron 45 に無い口がある');

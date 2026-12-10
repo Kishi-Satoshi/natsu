@@ -95,10 +95,17 @@ test('D8: Ctrl+Shift+L は入力欄の中でも効く（Notion と同じ）。�
     [{ ...CTRL_SHIFT_L, metaKey: true }, null, 'Ctrl+Shift+Win+L'],
     [{ key: 'K', code: 'KeyK', ctrlKey: true, shiftKey: true }, null, 'Ctrl+Shift+K'],
   ];
+  // 0.22.0 AUDIT A5-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して変えた: ホットキーの欄に入れたキーはその場で保存する（今の外観 light のまま）。
+  // 外観を切り替えていないことは、保存した外観がどれも light であることで見る
+  let saves = 1;
   for (const [o, target, name] of none) {
     const ev = l.key(o, target || undefined);
     await l.drain();
-    assert.deepStrictEqual(themesSaved(l), ['light'], `${name} で切り替えた`);
+    if (target === l.byId.get('meetingHotkey')) {
+      saves += 1;
+      assert.strictEqual(l.called('saveSettings').slice(-1)[0].args[0].meetingHotkey, 'Control+Shift+L', 'ホットキーの欄に入れたキーを保存しない');
+    }
+    assert.deepStrictEqual(themesSaved(l), Array(saves).fill('light'), `${name} で切り替えた`);
     if (!target) assert.strictEqual(ev.defaultPrevented, false, `${name} の既定の動きを止めた`);
   }
   assert.strictEqual(l.byId.get('meetingHotkey').value, 'Control+Shift+L', 'ホットキーの欄に Ctrl+Shift+L を入れられない');

@@ -243,9 +243,11 @@ function redoLocally(e) {
  *  - 429 daily-cap → 'daily-cap'（retryAfter・scope）。ほかの 429 は retry-after だけ待って送り直す（LONG_WAIT_SEC を越えれば待たずに
  *    'rate-long'、待ちの合計が waitCapMs を越えれば 'rate'。RF29）
  *  - 400 bad-request: ヒントを送っていたら外して1回だけ送り直す（onPromptDropped。F15）。それでも 400 なら 'bad-request'
+ *  - 0.22.0 AUDIT A4-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 429 を待った後、送り直す前に stop() を聞く。真なら（待つ間に
+ *    ［この会議は PC の中だけ］を押した・会議を取り消した）送り直さずに 'stopped' で終える（押した瞬間から何も送らない）
  *  - 415 not-wav → 'bad-request'・413 → 'too-large'・502 upstream-auth → 'upstream-auth'・503 quota → 'quota'・ほかは 'server'
  */
-async function transcribeRelay(wav, { request, provider, session, language, prompt, sleep = defaultSleep, onWait, onPromptDropped, timeoutMs = SEND_TIMEOUT_MS, waitCapMs = WAIT_CAP_MS } = {}) {
+async function transcribeRelay(wav, { request, provider, session, language, prompt, sleep = defaultSleep, onWait, onPromptDropped, stop, timeoutMs = SEND_TIMEOUT_MS, waitCapMs = WAIT_CAP_MS } = {}) {
   const body = Buffer.isBuffer(wav) ? wav : Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength);
   let usePrompt = Boolean(prompt);
   let waitedMs = 0;
@@ -278,6 +280,7 @@ async function transcribeRelay(wav, { request, provider, session, language, prom
       waitedMs += waitSec * 1000;
       if (onWait) onWait(waitSec);
       await sleep(waitSec * 1000);
+      if (typeof stop === 'function' && stop()) throw new CloudSttError('stopped', { status: st });   // 0.22.0 AUDIT A4-5: 待つ間に止めた
       continue;
     }
     if (st === 400 && code === 'bad-request' && usePrompt) {
