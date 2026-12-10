@@ -1182,6 +1182,85 @@ module.exports = {
         delete process.env.ANTHROPIC_API_KEY;
       }
     } },
+  // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4・AQ220-7）: 設定の「要約に使う AI」と ChatGPT（Codex）の口（codex:status・codex:test）。
+  // 偽の codex（helpers/fake-codex.js）を codex: true の場面だけ mainrun が node で起こす。初めて Codex を選んだ保存で知らせが1回だけ出て、
+  // 印（codexNoticeShown）が設定に残る（Claude Code に戻してまた選んでも、2回目は出さない）
+  'codex-status': { codex: true,
+    files: { 'settings.json': pretty({ ...TYPICAL }) },
+    act: async (c) => {
+      const p = require('node:path');
+      const fs = require('node:fs');
+      const h = (ch, ...a) => c.handlers[ch]({}, ...a);
+      const logFile = p.join(c.userData, '..', 'codex-status.log');
+      process.env.FAKE_CODEX_LOG = logFile;
+      process.env.FAKE_CODEX_LOGIN = 'chatgpt';
+      process.env.FAKE_CODEX_MODE = 'ok';
+      process.env.OPENAI_API_KEY = 'sk-test-codex-status';
+      const lines = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+      const settingsNow = () => JSON.parse(fs.readFileSync(p.join(c.userData, 'settings.json'), 'utf8'));
+      const o = c.out;
+      const FAKE = p.join(__dirname, 'fake-codex.js');
+      o.noticesBefore = c.mainNotices().length;
+      o.savedClaude = await h('settings:save', UI({ summaryAi: 'claude', codexExe: FAKE }));
+      o.noticesAfterClaude = c.mainNotices().slice(o.noticesBefore);
+      o.savedCodex = await h('settings:save', UI({ summaryAi: 'codex', codexExe: FAKE }));
+      o.flagAfterFirst = settingsNow().codexNoticeShown;
+      o.aiAfterFirst = settingsNow().summaryAi;
+      o.savedCodexAgain = await h('settings:save', UI({ summaryAi: 'codex', codexExe: FAKE }));
+      o.savedBack = await h('settings:save', UI({ summaryAi: 'claude', codexExe: FAKE }));
+      o.savedCodexThird = await h('settings:save', UI({ summaryAi: 'codex', codexExe: FAKE }));
+      o.noticesAfter = c.mainNotices().slice(o.noticesBefore);
+      o.savedBad = await h('settings:save', UI({ summaryAi: 'gpt', codexExe: FAKE }));
+      o.aiAfterBad = settingsNow().summaryAi;
+      o.savedCmd = await h('settings:save', UI({ summaryAi: 'codex', codexExe: 'C:\\npm\\codex.cmd' }));
+      o.exeAfterCmd = settingsNow().codexExe;
+      await h('settings:save', UI({ summaryAi: 'codex', codexExe: FAKE }));
+      o.ok = await h('codex:status');
+      o.test = await h('codex:test');
+      process.env.FAKE_CODEX_MODE = 'limit';
+      o.limited = await h('codex:test');
+      process.env.FAKE_CODEX_MODE = 'ok';
+      process.env.FAKE_CODEX_LOGIN = 'apikey';
+      o.apiKey = await h('codex:status');
+      process.env.FAKE_CODEX_LOGIN = 'none';
+      o.notLogged = await h('codex:test');
+      process.env.FAKE_CODEX_LOGIN = 'old';
+      o.old = await h('codex:status');
+      process.env.FAKE_CODEX_LOGIN = 'chatgpt';
+      o.codexLog = lines();
+      await h('settings:save', UI({ summaryAi: 'codex', codexExe: p.join(c.userData, 'no-such-codex.exe') }));
+      o.missing = await h('codex:status');
+      o.claudeLog = c.claudeCalls();
+      delete process.env.OPENAI_API_KEY;
+    } },
+  // 0.22.0 CX-1: ［ChatGPT（Codex）にログイン］［ChatGPT（Codex）を入れる］。codex.exe は userData の bin の空のファイル（mainrun が偽の codex を
+  // node で起こす）。見える窓を開く powershell.exe は mainrun が本当には起こさず覚えるだけ（launches）。窓を開く間だけ process.platform を win32 と読ませる
+  'codex-window': { codex: true,
+    files: { 'bin/codex.exe': '', 'settings.json': ({ userData }) => pretty({ ...TYPICAL, summaryAi: 'codex', codexNoticeShown: true, codexExe: require('node:path').join(userData, 'bin', 'codex.exe') }) },
+    act: async (c) => {
+      const p = require('node:path');
+      const fs = require('node:fs');
+      const h = (ch, ...a) => c.handlers[ch]({}, ...a);
+      const logFile = p.join(c.userData, '..', 'codex-window.log');
+      process.env.FAKE_CODEX_LOG = logFile;
+      process.env.FAKE_CODEX_LOGIN = 'chatgpt';
+      process.env.FAKE_CODEX_MODE = 'ok';
+      process.env.OPENAI_API_KEY = 'sk-test-codex-window';
+      const lines = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+      const o = c.out;
+      const real = process.platform;
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+      try {
+        o.login = await h('codex:login');
+        o.linesAfterLogin = lines().map((l) => l.kind);
+        o.both = await Promise.all([h('codex:login'), h('codex:install')]);
+        o.install = await h('codex:install');
+        o.launches = c.launches.slice();
+      } finally {
+        Object.defineProperty(process, 'platform', { value: real, configurable: true });
+        delete process.env.OPENAI_API_KEY;
+      }
+    } },
   // 第1b回 Task A-2: 画面の覚え書き（N6・RF21・RF22・F1〜F4・F7）
   'ws-none': { files: { 'settings.json': pretty(TYPICAL) },
     act: async (c) => { c.out.ui = await c.handlers['ui:get']({}); } },

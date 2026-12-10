@@ -148,6 +148,11 @@ function defaultSettings(cpuCount) {
     autoStopLeave: true,
     // 0.10.0 LS-4（D59・決めたこと 107）: 0.9.x の要約の組を消したことを知らせたか（知らせは1回だけ。main だけが書く）
     retiredSumNotified: false,
+    // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4・AQ220-6・AQ220-7）: 要約に使う AI（claude: Claude Code・既定、codex: ChatGPT（Codex））。
+    // 選んだ方だけを使う。codexExe は空なら Codex を探す（findCodex）。codexNoticeShown は Codex を初めて選んだときの知らせを出したか（main だけが書く）
+    summaryAi: 'claude',
+    codexExe: '',
+    codexNoticeShown: false,
     // 0.11.0 Q-2（QM6・P11）: 打ち合わせの質の点数。all（すべての会議で付ける。既定）・on（1on1 と採用面接・事前面談を除いて付ける）・off（付けない）
     qualityScore: 'all',
   };
@@ -163,7 +168,7 @@ function defaultSettings(cpuCount) {
 //   bool:     真偽値。今の判定で直す（notFalse は「false でなければオン」、ほかは「値があればオン」）
 //   words:    normalizeSettings が文字の並びに整える。配列でなければ []
 //   exe:      文字列。.cmd・.bat・.ps1 で終われば ''（shell を通さないと起こせないので使わない。F12。大小を問わない）。
-//             string の kind は全部のパスの欄が共有するので、この決まりは claudeExe の exe にだけ入れる
+//             string の kind は全部のパスの欄が共有するので、この決まりは claudeExe と codexExe（0.22.0 CX-1）の exe にだけ入れる
 //   email:    '' か、メールアドレスの形（isEmailShape）の文字列。違えば ''（ログインしていない形）。文字でなければ why は type
 //   apps:     MEET_APP_IDS の id の並び（0.9.3 M-1）。配列でなければ []。一覧に無い id・重なり・文字でないものを落とす（落としたら why は type）
 //   pick:     values のどれかの数（数の文字も数として受け、直した印 type）。違えば既定（範囲の端に寄せない: 選ぶ欄に無い値を作らない）
@@ -209,6 +214,10 @@ const SETTING_RULES = {
   retiredSumNotified: { label: '要約用の AI を消した知らせ', kind: 'bool' },
   // 0.11.0 Q-2（QM6・P11）
   qualityScore: { label: '打ち合わせの質の点数', kind: 'enum', values: ['all', 'on', 'off'] },
+  // 0.22.0 CX-1（決めたこと 4）
+  summaryAi: { label: '要約に使う AI', kind: 'enum', values: ['claude', 'codex'] },
+  codexExe: { label: 'ChatGPT（Codex）の場所', kind: 'exe' },
+  codexNoticeShown: { label: 'ChatGPT（Codex）を選んだときの知らせ', kind: 'bool' },
 };
 const SETTING_KEYS = Object.keys(SETTING_RULES);
 // 会議の検出の一覧の id（src/mainlib.js の MEET_APPS と同じ並び。settings.js は mainlib を読まないので写しを持つ: test/stage093.lib が照らす）

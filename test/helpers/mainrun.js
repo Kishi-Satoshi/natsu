@@ -811,6 +811,15 @@ const notifyThrows = flags.includes('--notify-throws');     // 第1d回 A-8 の�
 const claudeMode = (flags.find((f) => f.startsWith('--claude=')) || '').slice(9);
 const claudeAuth = (flags.find((f) => f.startsWith('--claude-auth=')) || '').slice(14);
 const FAKE_CLAUDE = path.join(__dirname, 'fake-claude.js');
+// 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4）: 要約に使う AI を ChatGPT（Codex）にした場面（偽の codex。helpers/fake-codex.js）
+//   --codex=<mode> … 設定の summaryAi を codex、codexExe を偽の codex にし、FAKE_CODEX_MODE に mode を、FAKE_CODEX_LOG に記録のファイルを置く。
+//                    mode が missing なら codexExe を無いファイルに向ける。偽の Electron の net.request は https://chatgpt.com/ を偽の送り先の
+//                    /anthropic（404。何かの返事があれば届く）へ書き換える。出力に codex（偽の codex の記録）を足す。
+//                    process.env に OPENAI_API_KEY・Codex_Api_Key（大小の混ざった名前）を置く（子に渡らないことを記録の envKeys で見る）
+//   --codex-login=<chatgpt|apikey|none|old> … 偽の codex の login status の答え（FAKE_CODEX_LOGIN）
+const codexMode = (flags.find((f) => f.startsWith('--codex=')) || '').slice(8);
+const codexLoginFlag = (flags.find((f) => f.startsWith('--codex-login=')) || '').slice(14);
+const FAKE_CODEX = path.join(__dirname, 'fake-codex.js');
 const STT_KEY = 'gsk_test_0123456789';   // stage1c.main.test.js の KEY と同じ（どこにも漏れていないかを試験が探す）
 const sceneName = (flags.find((f) => f.startsWith('--json-scene=')) || '').slice(13);
 // 0.9.0 O-1: 置く settings.json の上に重ねる録音バーの前の位置（json-scenes の PILL_SETTINGS）と、偽の画面の並び
@@ -1008,7 +1017,7 @@ process.on('exit', () => {
   const fakeStt = sttMode ? await require('./fake-stt').startFakeStt({ mode: sttMode === 'cert' ? 'text' : sttMode, key: STT_KEY }) : null;
   // 0.10.0 LS-2: --claude があって --stt も --relay も無い場面（手元の文字起こしの場面）も、Anthropic へ届くかの確かめが届くように、
   // 届くかの確かめだけに答える偽の送り先を置く（要約は Claude Code だけになったので、要約を作る場面は Claude Code に届く形が要る）
-  const claudeReach = claudeMode && !sttMode && !relayMode ? await require('./fake-stt').startFakeStt({ mode: 'text', key: STT_KEY }) : null;
+  const claudeReach = (claudeMode || codexMode) && !sttMode && !relayMode ? await require('./fake-stt').startFakeStt({ mode: 'text', key: STT_KEY }) : null;
   const fakeEnc = (s) => Buffer.from(`ENC1:${Buffer.from(s, 'utf8').toString('hex')}`);
   // 本物の中継のコードを 127.0.0.1 で（--relay。第1d回 A-2）。終わるときに閉じなくても、process.exit で消える
   const relayLocal = relayMode ? await require('./relay-local').startRelayLocal({ stt: { mode: relaySttMode, ...(relayMode === 'tagged' ? { textOf: streamTextOf } : {}), ...(relayTextFlag ? { text: relayTextFlag } : {}) }, env: RELAY_ENV[relayMode] || {}, access: true }) : null;
@@ -1084,6 +1093,17 @@ process.on('exit', () => {
   // --claude が無い場面（と missing）は無いファイルに向ける。PATH の上の本物の claude を探さないため（計画の決まり）。
   // 経路が誤って Claude Code へ行っても、時間切れで待たずに「見つからない」ですぐ赤になる
   const claudeExe = claudeMode && claudeMode !== 'missing' ? FAKE_CLAUDE : path.join(tmp, 'no-such-claude.exe');
+  const codexLog = path.join(tmp, 'codex.log');
+  const codexExe = codexMode && codexMode !== 'missing' ? FAKE_CODEX : path.join(tmp, 'no-such-codex.exe');
+  if (codexMode) {
+    process.env.FAKE_CODEX_MODE = codexMode;
+    process.env.FAKE_CODEX_LOG = codexLog;
+    process.env.FAKE_CODEX_EXPECT = fakeText || '本日の議題は進捗の確認です';
+    process.env.FAKE_CODEX_EXPECT_ASK = '上記から、次の構成のMarkdown議事録を作成してください。';
+    if (codexLoginFlag) process.env.FAKE_CODEX_LOGIN = codexLoginFlag;
+    process.env.OPENAI_API_KEY = 'sk-test-codex';
+    process.env.Codex_Api_Key = 'sk-test-codex-2';
+  }
   if (claudeMode) {
     process.env.FAKE_CLAUDE_MODE = claudeMode;
     if (flagVal('--claude-delay')) process.env.FAKE_CLAUDE_DELAY = flagVal('--claude-delay');   // 0.10.0 LS-2: --claude=slow の待ち（ミリ秒）
@@ -1497,6 +1517,7 @@ process.on('exit', () => {
       ...(leaveFlag === 'off' ? { autoStopLeave: false } : {}),   // 0.12.1 LV-2
       ...(mcpGoneFlag ? { mcpRegisteredFor: { files: 1, version: '0.9.4' } } : {}),   // 0.10.0 C-2
       claudeExe,
+      ...(codexMode ? { summaryAi: 'codex', codexExe } : {}),   // 0.22.0 CX-1
       ...(pillSettings || {}),
       ...(settingsAdd || {}),   // 0.14.0 DQ-3
       ...(oldSettings ? OLD_SETTINGS : {}),   // 0.15.1 ND-2
@@ -1936,6 +1957,7 @@ process.on('exit', () => {
     if (relayLocal && s.startsWith(`${RELAY_BASE}/`)) { relayPaths.push(s.slice(RELAY_BASE.length)); order.push(`relay ${s.slice(RELAY_BASE.length)}`); return relayTarget + s.slice(RELAY_BASE.length); }
     if (openAiBase && s.startsWith(`${OPENAI_BASE}/`)) return `${openAiBase}${s.slice(OPENAI_BASE.length)}`;
     const anth = fakeStt || (relayLocal && relayLocal.stt) || claudeReach;   // 第1d回 A-3: --relay の場面は中継の後ろの偽の OpenAI の /anthropic
+    if (anth && codexMode && s.startsWith('https://chatgpt.com/')) return anth.url('/anthropic');   // 0.22.0 CX-1: Codex へ届くかの確かめ
     return anth && claudeMode && s.startsWith('https://api.anthropic.com/') ? anth.url('/anthropic') : u;
   };
   // --stt=cert: OpenAI への要求は、証明書が差し替えられたときの失敗で死ぬ（会社の通信の検査。RF26）。
@@ -2075,10 +2097,12 @@ process.on('exit', () => {
         return k;
       }
       // 窓を開く PowerShell だけ（-EncodedCommand）。Windows で起動のときに起こす貼り付けの常駐 PowerShell（-Command）は今までどおり下の偽の子
-      if (scene && scene.claude && /(^|[\\/])powershell\.exe$/i.test(String(cmd)) && Array.isArray(args) && args.includes('-EncodedCommand')) {
+      if (scene && (scene.claude || scene.codex) && /(^|[\\/])powershell\.exe$/i.test(String(cmd)) && Array.isArray(args) && args.includes('-EncodedCommand')) {
         const env = (opts && opts.env) || {};
         launches.push({ cmd, args, exe: env.NATSU_CLAUDE_EXE || '', shell: opts && opts.shell, windowsHide: opts && opts.windowsHide,
-          billingKeys: Object.keys(env).filter((k) => /^(ANTHROPIC_|CLAUDE_CODE_USE_|CLAUDE_CODE_OAUTH_)/i.test(k)) });
+          billingKeys: Object.keys(env).filter((k) => /^(ANTHROPIC_|CLAUDE_CODE_USE_|CLAUDE_CODE_OAUTH_)/i.test(k)),
+          // 0.22.0 CX-1: Codex の窓（NATSU_CODEX_EXE）と、子に渡った API キーの変数の名前
+          ...(scene.codex ? { codexExe: env.NATSU_CODEX_EXE || '', openaiKeys: Object.keys(env).filter((k) => /^(OPENAI_API_KEY|CODEX_API_KEY|CODEX_ACCESS_TOKEN|OPENAI_BASE_URL)$/i.test(k)) } : {}) });
         const EventEmitter = require('events');
         const p = new EventEmitter();
         p.pid = 4242; p.stdin = { on: () => {}, end: () => {} }; p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.kill = () => {};
@@ -2092,13 +2116,19 @@ process.on('exit', () => {
         kids.push(k);
         return k;
       }
+      if (scene && scene.codex && cmd === path.join(userData, 'bin', 'codex.exe')) {
+        // 0.22.0 CX-1: 見える窓の場面の codex.exe（中身は空のファイル）: 偽の codex を node で起こす
+        const k = realSpawn(process.execPath, [FAKE_CODEX, ...args], { ...opts, env: fakeClaudeEnv(opts && opts.env) });
+        kids.push(k);
+        return k;
+      }
       if (scene && scene.claude && cmd === path.join(userData, 'claude-noexec.exe')) {
         // 場所のファイルはあるが起こせない（実行できない中身）。本当に起こそうとして 'error' を受ける
         const k = realSpawn(cmd, args, opts);
         kids.push(k);
         return k;
       }
-      if (scene && !scene.engine && !(claudeMode && cmd === FAKE_CLAUDE)) {   // 0.10.0 LS-2: --claude の偽の claude は下で起こす
+      if (scene && !scene.engine && !(claudeMode && cmd === FAKE_CLAUDE) && !(scene.codex && cmd === FAKE_CODEX)) {   // 0.10.0 LS-2: --claude の偽の claude は下で起こす
         // エンジンを持たない場面: 手のパスが設定にあっても起こさない（偽の子を返す）。起こそうとした実行ファイルと止めた回数を fakeKids に残す
         const EventEmitter = require('events');
         const p = new EventEmitter();
@@ -2117,6 +2147,12 @@ process.on('exit', () => {
         p.stdin = null; p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.kill = () => {};
         setTimeout(() => p.emit('exit', 3221225781, null), 30);
         return p;
+      }
+      if ((codexMode || (scene && scene.codex)) && cmd === FAKE_CODEX) {
+        // 0.22.0 CX-1: 偽の codex を node で起こす（env は main が API キーの変数を外したもの）
+        const k = realSpawn(process.execPath, [FAKE_CODEX, ...args], { ...opts, env: fakeClaudeEnv(opts && opts.env) });
+        kids.push(k);
+        return k;
       }
       if (claudeMode && cmd === FAKE_CLAUDE) {
         // 偽の claude を node で起こす（env は main が課金の変数を外したもの。Windows の SystemRoot だけ元に戻す）
@@ -2987,6 +3023,10 @@ process.on('exit', () => {
   };
   const claudeLines = () => {
     const t = fs.existsSync(claudeLog) ? fs.readFileSync(claudeLog) : null;
+    return t ? t.toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  };
+  const codexLines = () => {
+    const t = fs.existsSync(codexLog) ? fs.readFileSync(codexLog) : null;
     return t ? t.toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
   };
   const elogLines = () => { const t = readUser('engine.log'); return t ? t.toString('utf8').split('\n').filter(Boolean).map((l) => l.replace(/^\[[^\]]+\] /, '')) : []; };
@@ -4073,7 +4113,7 @@ process.on('exit', () => {
   }
   // 0.10.0 LS-2: つながったら見回りで要約待ちのページを作る（--summary-online-after・--summary-reconnect）
   if (summaryOffline && summaryOnlineAfter >= 0) {
-    const snapBack = async () => ({ pCalls: claudeLines().filter((c) => c.kind === 'p').length, pages: await Promise.all(store.listPages().map(pageOut)) });
+    const snapBack = async () => ({ pCalls: claudeLines().filter((c) => c.kind === 'p').length, xCalls: codexLines().filter((c) => c.kind === 'exec').length, pages: await Promise.all(store.listPages().map(pageOut)) });
     await sleep(summaryOnlineAfter);
     out.summaryBack = [];
     netUp = true;
@@ -4087,6 +4127,8 @@ process.on('exit', () => {
     }
   }
   out.claude = claudeLines();
+  out.codex = codexLines();   // 0.22.0 CX-1
+  out.mainProgress = sent.filter(([ch]) => ch === 'meeting:progress').map(([, p]) => (p ? p.message : undefined));
   out.notices = sent.filter(([ch]) => ch === 'app:notice').map(([, p]) => p);
   out.overlaySent = overlaySent.slice();
   out.cutsSent = sent.filter(([ch]) => ch === 'overlay:cut').length;   // 0.12.0 SP-3a

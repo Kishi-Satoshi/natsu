@@ -21,8 +21,9 @@ const D = S.defaultSettings(8);
 
 // ---------------------------------------------------------------- 設定（JS6・決めたこと 4・F151）
 test('ND-1・JS6・F151: 設定のキーは 30。hotkey・autoPaste・aiTidy・maxHistory は表にも既定にも無い（外したキーの読み方は 0.7.0 U-1・0.10.0 LS-3 と同じ）', T, () => {
-  assert.strictEqual(S.SETTING_KEYS.length, 30);
-  assert.strictEqual(Object.keys(D).length, 30);
+  // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: summaryAi・codexExe・codexNoticeShown を足した（30 → 33）。外した4つが無いことはそのまま見る
+  assert.strictEqual(S.SETTING_KEYS.length, 33);
+  assert.strictEqual(Object.keys(D).length, 33);
   assert.deepStrictEqual([...S.SETTING_KEYS].sort(), Object.keys(D).sort());
   for (const k of OLD4) {
     assert.ok(!S.SETTING_KEYS.includes(k) && !Object.hasOwn(S.SETTING_RULES, k), `${k} がまだ決まりの表にある`);

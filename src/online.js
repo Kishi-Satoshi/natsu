@@ -148,9 +148,10 @@ async function decideStt({ localOnly, signedIn, hold, up }) {
 
 // 0.10.0 LS-1（D59・決めたこと 103）: 要約はいつも利用者の Claude Code。届かなければ要約待ち（wait）。手元の llama（local）は無い。
 // オフラインモードの会議の印（localOnly）は見ない（受けても捨てる。呼び手の古い形のため）
-async function decideSummary({ up } = {}) {
+// 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4）: by は選んだ AI の経路（claude-code か codex）。up は選んだ方の窓口へ届くか
+async function decideSummary({ up, by = 'claude-code' } = {}) {
   const r = await up();
-  if (r && r.up === true) return { route: 'claude-code', why: 'ok' };
+  if (r && r.up === true) return { route: by, why: 'ok' };
   return { route: 'wait', why: downWhy(r) };
 }
 

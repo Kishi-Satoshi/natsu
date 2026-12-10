@@ -401,7 +401,8 @@ const CARDS = [
   // 0.14.0 DQ-3（計画 docs/plans/2026-10-26-140.md の決めたこと 56・BQ27 (a)）で意図して変えた: 「フィラー除去」のすぐ下に「口述の文を AI で整える」
   ['record', '文字起こし', ['認識言語', 'フィラー除去']],
   ['record', 'ユーザー辞書（認識ヒント）', ['ユーザー辞書', '業務でよく使う言葉のヒントも渡す']],
-  ['summary', '要約（Claude Code）', ['Claude Code', 'Claude Code の場所']],
+  // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: カード「要約（Claude Code）」の頭に「要約に使う AI」、後ろに ChatGPT（Codex）の2行（Codex を選んだときだけ出す）
+  ['summary', '要約（Claude Code）', ['要約に使う AI', 'Claude Code', 'Claude Code の場所', 'ChatGPT（Codex）', 'ChatGPT（Codex）の場所']],
   // 0.10.0 C-3（MR8）で意図して足した: 要約（Claude Code）の次にカード「Claude との連携（MCP）」（行は1つ。D64 で Claude Code の行は作らない）
   ['summary', 'Claude との連携（MCP）', ['Claude デスクトップから読む']],
   // 0.11.0 V-3（QM6）で意図して足した: Claude との連携（MCP）の次にカード「打ち合わせの質」（行は1つ）
@@ -424,6 +425,8 @@ const ROW_IDS = {
   'PC の中の文字起こしを取り込む': ['engineFetchBtn', 'engineFetchSummary'], 詳細設定: ['localServerExe', 'localThreads', 'engineIdleMin'],   // 0.10.0 LS-3 で要約の文脈長（sumCtx）の欄を外した
   更新を確認: ['verNow', 'chkUpdBtn', 'applyUpdBtn', 'updMsg'],
   打ち合わせの質の点数: ['qualityScore'],   // 0.11.0 V-3 で意図して足した
+  // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: 要約に使う AI と ChatGPT（Codex）の2行
+  '要約に使う AI': ['summaryAi'], 'ChatGPT（Codex）': ['codexState', 'codexTest', 'codexLogin', 'codexInstall'], 'ChatGPT（Codex）の場所': ['codexExe'],
   // 0.14.0 DQ-3 で足した「口述の文を AI で整える」の行は 0.15.1 ND-3 で外した
 };
 const cardsOf = (root) => root.querySelector('#tabSettings').querySelector('.scroll').children.filter((c) => c.classList.contains('card'));
@@ -476,7 +479,9 @@ test('SP4: カードの data-sec と見出しの並びが「設定の項目と�
 // 0.18.1 PF-2（計画 docs/plans/2026-11-25-181.md の決めたこと 4・「意図して変えるテスト」）で意図して変えた: 「議事録の文字起こし間隔（秒）」の説明を「（既定30秒。最初の1回は20秒）」に（数は 20 のまま。前の値は 72c07f2e…）
 // 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の決めたこと 7）で意図して変えた: カード「ローカル AI」の頭の1行から「（任意）」を外し、最初の起動で自動で取り込むと書いた
 //（説明の数は 20 のまま。前の値は 9e021856…。点検の直しの間の値は 8ffb2b70…）
-const TEXTS_080 = { labels: [34, '0e4752f86147fc8775e90bc5319fdfdec6540479d9de61d108bca209141597ab'], descs: [20, 'd0dc5bcb8b1ee577372114aaed3c46b49c44fa80d990bb9b30c589a007078af3'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
+// 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: カード「要約（Claude Code）」に「要約に使う AI」・
+// 「要約（ChatGPT（Codex））」・「ChatGPT（Codex）の場所」の label を3つ（34 → 37。前の値は 0e4752f8…）と、説明を2つ（要約に使う AI と Codex の行。20 → 22。前の値は d0dc5bcb…）足した
+const TEXTS_080 = { labels: [37, '82f26b23e40c58da368e483fb3cf51c12ab721dcc8cd91f23e86cad60b090a89'], descs: [22, '3bf29d78019f0765bd6fa34918aee3d31c5f10d5e82fc20f1e585dd00f2f4f9a'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
 test('SP4: 動かした入力の id が全部あり、その行の中にある。文が 0.8.0 と同じ（label の文・.check の文・説明の文）', T, () => {
   const sec = doc.querySelector('#tabSettings');
   for (const [name, ids] of Object.entries(ROW_IDS)) {
@@ -682,7 +687,9 @@ const SAVED_080 = { localServerExe: 'C:\\srv\\whisper.exe', localModelPath: 'C:\
   // 0.12.1 LV-4 で意図して変えた: 会議を出たら自動で止める（読んだ設定に無ければ既定のオン）
   autoStopLeave: true,
   // 0.11.0 V-3（QM6）で意図して変えた: 打ち合わせの質の点数（読んだ設定に無ければ既定の all で送る）
-  qualityScore: 'all' };   // 0.14.0 DQ-3 で足した aiTidy は 0.15.1 ND-3 で外した
+  qualityScore: 'all',   // 0.14.0 DQ-3 で足した aiTidy は 0.15.1 ND-3 で外した
+  // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: 要約に使う AI（読んだ設定に無ければ既定の claude で送る）と Codex の場所
+  summaryAi: 'claude', codexExe: '' };
 test('SP4: 選んだ項目でない欄を変えても、自動保存が今と同じ値を保存する（#tabSettings の change → saveSettings の引数が 0.8.0 と同じキーと値）', T, async () => {
   const l = await open();
   await l.drain();
@@ -850,6 +857,7 @@ const TWO_COL = { themeSel: '外観', meetingHotkey: '議事録ホットキー',
   pillPos: '録音バーの置き場所', micSelect: '使用するマイク',
   spkNow: '録音されるスピーカー', language: '認識言語', claudeTest: '要約（Claude Code）', claudeExe: 'Claude Code の場所',
   autoStopMin: '知らせるまでの時間',   // 0.9.1 Q-3 で意図して足した
+  summaryAi: '要約に使う AI', codexTest: '要約（ChatGPT（Codex））', codexExe: 'ChatGPT（Codex）の場所',   // 0.22.0 CX-1 で意図して足した
   qualityScore: '打ち合わせの質の点数' };   // 0.11.0 V-3 で意図して足した
 const TWO_SEL = '#tabSettings .field.frow';
 test('見た目の直し（モック 案C）: 設定の行は、名前（と説明）が左・入力が右の2列。狭い窓（拡大 200%）では縦に積む', T, () => {
@@ -865,7 +873,7 @@ test('見た目の直し（モック 案C）: 設定の行は、名前（と説�
   // 0.9.3 M-4 で意図して変えた: 「通知を出さないアプリ」も名前が左・札が右の2列
   // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 音声入力ホットキーの行を外した
   assert.deepStrictEqual(doc.querySelectorAll('.frow').map((f) => f.dataset.row), ['ログイン', '外観', '議事録ホットキー', '通知を出さないアプリ', '録音バーの置き場所', '使用するマイク',
-    '録音されるスピーカー', '知らせるまでの時間', '認識言語', 'Claude Code', 'Claude Code の場所', 'Claude デスクトップから読む', '打ち合わせの質の点数']);   // 0.10.0 C-3 で意図して足した（.fstack で縦に積む行）。0.11.0 V-3 で打ち合わせの質の点数を意図して足した
+    '録音されるスピーカー', '知らせるまでの時間', '認識言語', '要約に使う AI', 'Claude Code', 'Claude Code の場所', 'ChatGPT（Codex）', 'ChatGPT（Codex）の場所', 'Claude デスクトップから読む', '打ち合わせの質の点数']);   // 0.10.0 C-3 で意図して足した（.fstack で縦に積む行）。0.11.0 V-3 で打ち合わせの質の点数を意図して足した。0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で要約に使う AI と ChatGPT（Codex）の2行を意図して足した
   for (const [id, name] of Object.entries(TWO_COL)) {
     const field = doc.querySelector(`#${id}`).closest('.field');
     assert.ok(field.classList.contains('frow'), `#${id} の欄が2列（.frow）でない`);

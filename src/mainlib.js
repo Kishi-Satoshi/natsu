@@ -1564,6 +1564,7 @@ function routeLabel(route, providerLabel) {
   }
   const by = route.summary && typeof route.summary === 'object' ? route.summary.by : '';
   if (by === 'claude-code') out.push('✨ 要約: Claude Code');
+  else if (by === 'codex') out.push('✨ 要約: ChatGPT（Codex）');   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4）: Codex で作った要約
   else if (by === 'local') out.push('🖥 要約: オフライン');
   else if (by === 'claude') out.push('🤖 要約: Claude（本人）');   // 0.18.0 CS-2（決めたこと 19）: Claude デスクトップが書き戻した要約（mcp.writeSummary）
   return out;

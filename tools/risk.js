@@ -336,7 +336,7 @@ function jsonWriteFindings(file, before, after) {
 // Claude Code は利用者が入れてログインした claude をそのまま呼ぶ（--bare は OAuth のログインを読まない・
 // ~/.claude/.credentials.json は読まない）。鍵は safeStorage の非同期の形だけで暗号にする（同期の形は
 // Linux で平文の入れ物に落ちうる）。claude の子のプロセスは src/claude-cli.js だけが起こす（課金の変数を外した環境・
-// shell なし・決まった引数を通すため）。src の足した行（注釈を落とした文字）を数え、前の版より増えた行だけを報告する。
+// shell なし・決まった引数を通すため）。codex の子のプロセスも src/codex-cli.js だけが起こす（0.22.0 CX-1）。src の足した行（注釈を落とした文字）を数え、前の版より増えた行だけを報告する。
 // main.js の外への fetch( は「main の外向き通信」（fetchFindings）と loopbackOnlyFetch が受け持つ。
 const onlineTarget = (f) => /^src\/.*\.js$/.test(f) && !f.startsWith('src/renderer/');
 const ONLINE_RULES = [
@@ -345,6 +345,10 @@ const ONLINE_RULES = [
   { re: /(?<![\w$])(?:encrypt|decrypt)String\s*\(/, why: 'safeStorage の同期の形（encryptString／decryptString）は使わない。非同期の形（…Async）だけ' },
   { re: /(?<![\w$])(?:spawn|spawnSync|execFile|execFileSync)\s*\(.*claude|claude.*(?<![\w$])(?:spawn|spawnSync|execFile|execFileSync)\s*\(/i,
     why: 'claude の子のプロセスは src/claude-cli.js だけが起こす（課金の変数を外した環境・shell なし・決まった引数）', only: (f) => f !== 'src/claude-cli.js' },
+  // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4・F344・F345）: codex の子のプロセスは src/codex-cli.js だけが起こす
+  // （API キーの変数を外した環境・shell なし・利用者の設定を読まない・道具を切った決まった引数）
+  { re: /(?<![\w$])(?:spawn|spawnSync|execFile|execFileSync)\s*\(.*codex|codex.*(?<![\w$])(?:spawn|spawnSync|execFile|execFileSync)\s*\(/i,
+    why: 'codex の子のプロセスは src/codex-cli.js だけが起こす（API キーの変数を外した環境・shell なし・決まった引数）', only: (f) => f !== 'src/codex-cli.js' },
 ];
 /** 注釈を落とした文字の、決まりに触れる行（空白をつぶした文字 → { n, why }） */
 function onlineLines(file, src) {

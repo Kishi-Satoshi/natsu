@@ -390,6 +390,11 @@ contextBridge.exposeInMainWorld('koeApp', {
   // 第1b回の続き Lane F-c・F-d: 見える窓を開き、閉じたら確かめ直した答え（{ ok, status } か { ok: false, code, message }）を返す
   claudeLogin: () => ipcRenderer.invoke('claude:login'),
   claudeInstall: () => ipcRenderer.invoke('claude:install'),
+  // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4）: ChatGPT（Codex）の口（引数なし。答えの形は claude* と同じ）
+  codexStatus: () => ipcRenderer.invoke('codex:status'),
+  codexTest: () => ipcRenderer.invoke('codex:test'),
+  codexLogin: () => ipcRenderer.invoke('codex:login'),
+  codexInstall: () => ipcRenderer.invoke('codex:install'),
   // 0.10.0 C-3: Claude デスクトップへの MCP の登録（引数なし。設定ファイルの場所は main が決める）。答えは { desktop: { state, files, running } } と { ok, state, code?, running? }
   mcpStatus: () => ipcRenderer.invoke('mcp:status'),
   mcpRegister: () => ipcRenderer.invoke('mcp:register'),

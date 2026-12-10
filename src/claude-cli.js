@@ -442,4 +442,7 @@ module.exports = {
   LOGIN_ARGS, LOGIN_PS, INSTALL_PS, OPEN_TIMEOUT_MS,
   findClaude, childEnv, summaryArgs, pingArgs, authArgs, windowLaunch, parseAuthStatus, classifyRun, claudeMessage, runWhy,
   claudeAuthStatus, claudeSummarize, claudePing, claudeOpenWindow,
+  // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4・タスク 4）: 子のプロセスの共通の部分を src/codex-cli.js と分けて使う
+  // （子を起こすのは runChild の1か所のまま。shell なし・時間切れ・stdout の上限・stderr を記録に写さない、は同じ決まり）
+  runChild, envGet, splitPath, powershellExe, encodePs, WRAPPER_EXT,
 };

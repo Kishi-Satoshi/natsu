@@ -86,7 +86,8 @@ function sttOf(route) {
 function summaryOf(entry, route) {
   if (!entry.hasSummary) return 'なし';
   const by = route && typeof route === 'object' && route.summary && typeof route.summary === 'object' ? route.summary.by : '';
-  return by === 'claude-code' ? 'あり（Claude Code）' : by === 'local' ? 'あり（オフライン）' : 'あり';
+  // 0.22.0 CX-1（決めたこと 4）: Codex で作った要約。知らない印は「あり」だけ
+  return by === 'claude-code' ? 'あり（Claude Code）' : by === 'codex' ? 'あり（ChatGPT（Codex））' : by === 'local' ? 'あり（オフライン）' : 'あり';
 }
 
 // 0.15.0 PH-7（計画 docs/plans/2026-11-03-150.md の決めたこと 34・F116・HR19）: 白紙のページの印（会議の種類と長さの代わり）と無題の名前
@@ -292,7 +293,8 @@ function propLines(page, place = '', dump = null) {
   const stt = sttOf(page.route);
   if (stt) lines.push(`- 文字起こし: ${stt}`);
   const by = page.route && typeof page.route === 'object' && page.route.summary && typeof page.route.summary === 'object' ? page.route.summary.by : '';
-  if (by === 'claude-code' || by === 'local') lines.push(`- 要約: ${by === 'claude-code' ? 'Claude Code' : 'オフライン'}`);
+  const byName = { 'claude-code': 'Claude Code', codex: 'ChatGPT（Codex）', local: 'オフライン' };   // 0.22.0 CX-1: 知らない印は行を出さない
+  if (typeof by === 'string' && Object.hasOwn(byName, by)) lines.push(`- 要約: ${byName[by]}`);
   const cs = citeStatOf(Array.isArray(page.blocks) ? page.blocks : []);
   if (cs.total > 0) lines.push(`- 出典: ${cs.linked}/${cs.total}`);
   const st = stateLine(page.stateLog);

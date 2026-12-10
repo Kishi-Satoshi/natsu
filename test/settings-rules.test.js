@@ -59,13 +59,17 @@ Object.assign(UI, { aiTidy: false });
 for (const k of ['hotkey', 'autoPaste', 'aiTidy', 'maxHistory']) { delete TODAY[k]; delete UI[k]; }
 // 第1c回 Task C-2: 画面のカード「オンライン」が送るキー（0.7.0 U-1 で claudeExe だけ。30 のキー）。既定でない値で往復することを見る
 Object.assign(UI, { claudeExe: 'C:\\c\\claude.exe' });
+// 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: 要約に使う AI summaryAi（enum。既定 claude）・Codex の場所 codexExe（kind exe。既定 ''）・
+// Codex を選んだときの知らせの印 codexNoticeShown（既定 false。main だけが書く）を足した（33 のキー）。画面は［設定］→［要約］から summaryAi と codexExe を送る（既定でない値で往復することを見る）
+Object.assign(TODAY, { summaryAi: 'claude', codexExe: '', codexNoticeShown: false });
+Object.assign(UI, { summaryAi: 'codex', codexExe: 'C:\\c\\codex.exe' });
 const legacy = (raw) => S.normalizeSettings({ ...D, ...raw }, D);
 const ON = (key, v) => (key === 'useBuiltinTerms' ? v !== false : Boolean(v));
 const BOOLS = ['useVad', 'suppressNst', 'removeFillers', 'soundFeedback', 'autoLaunch', 'stayInTray', 'useBuiltinTerms', 'useSystemAudio'];
 
 test('JS6: 決まりの表のキーは既定の 30 のキーとちょうど同じ。どれにも画面の名前がある', { timeout: 5000 }, () => {
   assert.deepStrictEqual(D, TODAY);
-  assert.strictEqual(S.SETTING_KEYS.length, 30);   // 0.10.0 LS-3 で要約の5つを外し（35 → 30）、LS-4 で retiredSumNotified を足した（31）。0.11.0 Q-2 で qualityScore を足した（32。意図して変えた）。0.12.1 LV-2 で autoStopLeave を足した（33。意図して変えた）。0.14.0 DQ-3 で aiTidy を足した（34。意図して変えた）。0.15.1 ND-1 で音声入力の4つを外した（30。意図して変えた）
+  assert.strictEqual(S.SETTING_KEYS.length, 33);   // 0.22.0 CX-1 で summaryAi・codexExe・codexNoticeShown を足した（33。意図して変えた）。0.10.0 LS-3 で要約の5つを外し（35 → 30）、LS-4 で retiredSumNotified を足した（31）。0.11.0 Q-2 で qualityScore を足した（32。意図して変えた）。0.12.1 LV-2 で autoStopLeave を足した（33。意図して変えた）。0.14.0 DQ-3 で aiTidy を足した（34。意図して変えた）。0.15.1 ND-1 で音声入力の4つを外した（30。意図して変えた）
   assert.deepStrictEqual([...S.SETTING_KEYS].sort(), Object.keys(TODAY).sort());
   for (const k of S.SETTING_KEYS) assert.ok(typeof S.SETTING_RULES[k].label === 'string' && S.SETTING_RULES[k].label.length > 1, k);
   assert.strictEqual(S.defaultSettings(2).localThreads, 2);   // 0.18.1 PF-1 で意図して変えた（論理 CPU 4 以下は max(2, floor(n / 2))。前は 4 より少なくしなかった）

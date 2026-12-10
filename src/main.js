@@ -71,6 +71,8 @@ const security = require('./security');
 const RENDERER_PAGES = { app: path.join(__dirname, 'renderer', 'app.html'), overlay: path.join(__dirname, 'renderer', 'overlay.html'), nudge: path.join(__dirname, 'renderer', 'nudge.html') };
 // オンラインの要約（第1c回 OL5）: 利用者の Claude Code を子のプロセスで呼ぶ部品
 const claudeCli = require('./claude-cli');
+// 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4）: 設定で ChatGPT（Codex）を選んだ人の要約は、利用者の Codex を子のプロセスで呼ぶ部品
+const codexCli = require('./codex-cli');
 const { defaultSettings, readSettings, pickSavable, isSettingsShape, isEmailShape, SETTING_RULES } = require('./settings');
 // DB の外の JSON（設定・履歴）を読む・退ける・書く部品（第1a回 JS1〜JS3・JS6）
 const J = require('./jsonfile');
@@ -2981,6 +2983,7 @@ async function summarizeWithClaude(plain, memo, template, memoDocArg) {
     engineLog(`要約: Claude Code → ${claudeCli.runWhy(r)}`);
     const e = new Error(claudeCli.claudeMessage(r));
     e.claudeCode = r && typeof r.code === 'string' ? r.code : '';
+    e.summaryAi = 'claude';
     throw e;
   };
   const found = claudeCli.findClaude({ configured: settings.claudeExe });
@@ -2996,6 +2999,45 @@ async function summarizeWithClaude(plain, memo, template, memoDocArg) {
   if (r.images || pics.missing) engineLog(`要約: メモの画像 ${r.images ? r.images.sent : 0} 枚を渡した（無い ${pics.missing}・大きさで外した ${r.images ? r.images.dropped : 0}${r.images && r.images.retried ? `・画像を外して呼び直した（${r.images.retried}）` : ''}）`);
   if (!r.ok) failWith(r);
   engineLog('要約: Claude Code → ok');
+  return { md: r.text, truncatedParts: [], finalTruncated: false };
+}
+
+// ---- 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4・AQ220-6・F343〜F345）: 要約に使う AI
+// 設定の summaryAi で選んだ方だけを使う（codex のときだけ Codex。ほかの値は Claude Code）。失敗しても他方へは回さない（F343: 知らないうちに
+// 別の会社へ文が送られない）。届くかの確かめと要約待ちのやり直しは、選んだ方の窓口で決める（Codex は chatgpt.com。確かめていない: AQ220-14）
+const CODEX_REACH = 'https://chatgpt.com/';
+// 初めて Codex を選んだときの1回の知らせ（AQ220-7。字は計画の決めたこと 4 のとおり）
+const CODEX_NOTICE = '個人のプラン（Free・Plus・Pro）は、既定で会話が学習に使われます。ChatGPT の設定で止めてください。'
+  + 'ChatGPT（Codex）の要約は試しの機能です。PC を操作させない・従量課金にしない守りが、すべて効くかはまだ確かめていません。メモの画像は読みません。';
+const summaryAiOf = () => (settings && settings.summaryAi === 'codex' ? 'codex' : 'claude');
+function summaryReach() { return summaryAiOf() === 'codex' ? CODEX_REACH : ANTHROPIC_REACH; }
+// Codex の作業フォルダ。Claude Code とは別の、NaTsu が作る空のフォルダ（中に何も書かない: RF31。メモの画像も置かない: AQ220-8）
+function codexRunDir() {
+  const dir = path.join(app.getPath('userData'), 'codex-run');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+// 利用者の Codex で要約する（探す → login status で ChatGPT のログインを確かめる → exec。文字起こしは標準入力）。指示文は Claude Code と同じ
+// （mainlib.buildClaudeInput）、役の字（MINUTES_SYS）は developer_instructions で渡す。メモの画像は渡さない（AQ220-8）。記録は符号だけ
+async function summarizeWithCodex(plain, memo, template) {
+  const failWith = (r) => {
+    engineLog(`要約: ChatGPT（Codex） → ${codexCli.runWhy(r)}`);
+    const e = new Error(codexCli.codexMessage(r));
+    e.summaryCode = r && typeof r.code === 'string' ? r.code : '';
+    e.summaryAi = 'codex';
+    throw e;
+  };
+  const found = codexCli.findCodex({ configured: settings.codexExe });
+  if (!found.ok) failWith(found);
+  let cwd;
+  try { cwd = codexRunDir(); } catch (e) { engineLog(`要約: ChatGPT（Codex）の作業フォルダを作れません: ${logReason(e)}`); failWith({ code: 'failed' }); }
+  const auth = await codexCli.codexAuthStatus({ cmd: found.cmd, spawn, cwd });
+  if (auth.ok !== true) failWith(auth);
+  const memoText = String(memo || '').trim().slice(0, MEMO_MAX);
+  const input = lib.buildClaudeInput({ memoText, plain, template });
+  const r = await codexCli.codexSummarize({ cmd: found.cmd, spawn, cwd, input, systemPrompt: MINUTES_SYS });
+  if (!r.ok) failWith(r);
+  engineLog('要約: ChatGPT（Codex） → ok');
   return { md: r.text, truncatedParts: [], finalTruncated: false };
 }
 
@@ -5849,8 +5891,10 @@ async function doRunSummaryNow(pageId) {
   }
   // 要約の経路を1回決める（0.10.0 LS-2・D59・決めたこと 103）。届けば利用者の Claude Code（オフラインモードの会議も）、届かなければ要約待ち:
   // 要約を作らずに summaryWait と「要約待ち（つながったら作ります）」を書き、つながったら見回りが自動で作る（retrySummaryWaits）
-  const decided = await decideSummary({ up: () => online.isUp(ANTHROPIC_REACH) });
-  if (decided.route !== 'claude-code') {
+  // 0.22.0 CX-1（決めたこと 4）: 選んだ AI を1回だけ読み、届くかの確かめも作るのもその AI（途中で設定を替えても、この要約は混ざらない）
+  const ai = summaryAiOf();
+  const decided = await decideSummary({ up: () => online.isUp(summaryReach()), by: ai === 'codex' ? 'codex' : 'claude-code' });
+  if (decided.route === 'wait') {
     summaryNet.up = false;
     engineLog(`要約: 要約待ち（${decided.why}）`);
     let saved;
@@ -5862,7 +5906,7 @@ async function doRunSummaryNow(pageId) {
     sendToMainWin('app:notice', SUMMARY_WAIT_TEXT);
     return { ok: false, error: SUMMARY_WAIT_TEXT, wait: true };
   }
-  const route = 'claude-code';
+  const route = decided.route;
 
   // 会議タイプ: 手動指定があればそれを尊重し、無ければタイトルと冒頭から推定。
   // 自動判定は手動指定があっても必ず走らせ、結果を別に残す。こうしないと
@@ -5901,10 +5945,13 @@ async function doRunSummaryNow(pageId) {
   const template = memoTypes.buildTemplate({ meetingType: page.meetingType, score, labeled: hasLabel });
   const progress = (msg) => sendToMainWin('meeting:progress', { message: msg });
   // 決まらなかったときは「自動として」でなく型の名前で言う（0.11.0 P-12・R15）
-  progress(`Claude Code で議事録を作成中…（${mtype.isSelectable(page.meetingType) ? `${mtype.getLabel(page.meetingType)}として` : '決まらなかったので会議の要点の型で'}要約します）`);
+  progress(`${ai === 'codex' ? 'ChatGPT（Codex）' : 'Claude Code '}で議事録を作成中…（${mtype.isSelectable(page.meetingType) ? `${mtype.getLabel(page.meetingType)}として` : '決まらなかったので会議の要点の型で'}要約します）`);
   try {
     // Claude Code が断った・失敗したら、理由を要約の欄に書いて終える（下の catch。手元の llama へは行かない: D1・D59）
-    const { md: answer, truncatedParts, finalTruncated } = await summarizeWithClaude(labeled, page.memo, template, page.memoDoc);   // 0.20.0 IM-5: メモの画像
+    // 0.22.0 CX-1（F343）: 選んだ方だけを呼ぶ。Codex が失敗しても Claude Code へは回さない（下の catch が Codex の文を欄に書く）
+    const { md: answer, truncatedParts, finalTruncated } = ai === 'codex'
+      ? await summarizeWithCodex(labeled, page.memo, template)
+      : await summarizeWithClaude(labeled, page.memo, template, page.memoDoc);   // 0.20.0 IM-5: メモの画像
     // 0.18.0 CS-1（計画 docs/plans/2026-11-18-180.md の決めたこと 15・16）: 要約の作り方（採点の節を外す・出典の印を外す・写しを落とす・印・
     // 担当と期限の裏付け・出典・点）は summaryWrite.prepareSummary の1か所。Claude の書き戻し（DB の mcp.writeSummary）も同じ部品を通る。
     // 要約は数分かかる。その間に文字起こしが編集されているかもしれないので、出典は読み込み時の配列ではなく、いまディスクにある文字起こしに対して付ける
@@ -5971,7 +6018,8 @@ async function doRunSummaryNow(pageId) {
     if (unsaved(e)) return conflicted(unsaved(e));   // 書き戻しが5回ぶつかった・決まりで断られた: 要約の欄にも書けないので知らせるだけ
     // 0.10.0 LS-2（決めたこと 105）: 待てば直る混み合い（SUMMARY_RETRY_CODES）は要約待ちに戻し、次のつながり直しで作る。
     // ログイン切れ・上限・Claude Code が無いなどは、待っても直らないので印を消し、平易な理由と［要約を生成］の案内を欄に書く（欄の鍵が外れる）
-    const again = Boolean(e && SUMMARY_RETRY_CODES.includes(e.claudeCode));
+    // 0.22.0 CX-1: 待てば直る符号は AI ごと（Codex は CODEX_RETRY_CODES）
+    const again = Boolean(e && (e.summaryAi === 'codex' ? CODEX_RETRY_CODES.includes(e.summaryCode) : SUMMARY_RETRY_CODES.includes(e.claudeCode)));
     let latest;
     try {
       latest = await saveIfExists(db, pageId, (saved) => {
@@ -6002,14 +6050,15 @@ async function doRunSummary(pageId) {
 }
 
 // 0.10.0 LS-2（D59・決めたこと 104）: 要約待ちのページを、つながったら自動で作る。見回り（retryKeptWhenBack）から呼ぶ。
-// Claude Code（ANTHROPIC_REACH）へ届くかを見て、届かない → 届く に変わったら試したページの控え（tried）を空にする。
+// Claude Code（ANTHROPIC_REACH。0.22.0 CX-1 から、Codex を選んだ人は CODEX_REACH: summaryReach）へ届くかを見て、届かない → 届く に変わったら試したページの控え（tried）を空にする。
 // 届く間は、要約待ちのページを古い順に1つずつ（mainlib.summaryRetryPick）、つながり1回につき1ページ1回だけ作る。
 // 録音中・終了中・ほかの要約の最中は何もしない（次の見回りで）。ゴミ箱のページと録音中の写しは DB の pages.summaryWaits が渡さない
 const SUMMARY_RETRY_CODES = ['overloaded'];   // 待てば直る Claude Code の誤り（決めたこと 105 の「届かない」と同じ扱い）
+const CODEX_RETRY_CODES = ['overloaded'];   // 0.22.0 CX-1: 待てば直る Codex の誤り（混み合いの字は未確認: codex-cli.js の classifyText）
 const summaryNet = { up: null, tried: new Set() };
 async function retrySummaryWaits() {
   if (quitting || meeting || state !== 'idle' || isSummarizing()) return;
-  const r = await online.isUp(ANTHROPIC_REACH);
+  const r = await online.isUp(summaryReach());   // 0.22.0 CX-1: 選んだ AI の窓口（Codex なら chatgpt.com）
   if (!r || r.up !== true) { summaryNet.up = false; return; }
   if (summaryNet.up === false) summaryNet.tried.clear();
   summaryNet.up = true;
@@ -6271,6 +6320,8 @@ function setupIpc() {
     // ファイルにあったものだけが残る（画面から新しく入れさせない）
     // ログイン中のメールアドレスは main のログインの IPC だけが書く（第1d回 A-2。画面の古い写しで消したり、ほかの名前にしたりさせない）
     const merged = readSettings({ ...settings, ...pickSavable(next), accountEmail: settings.accountEmail }, DEFAULT_SETTINGS).settings;
+    // 0.22.0 CX-1（AQ220-7）: Codex を選んだときの知らせの印（codexNoticeShown）も main だけが書く（画面の値で消したり立てたりさせない）
+    merged.codexNoticeShown = settings.codexNoticeShown === true;
     // 記録中はエンジンに関わる設定を前の値に留める（#57。判断は mainlib.guardEngineSettings）。
     // 保存のたびにエンジンが再起動すると、文字起こし中の区間が失われる。留めた値は
     // applied で画面へ戻し、warning で伝える。
@@ -6297,6 +6348,10 @@ function setupIpc() {
     if (guard.warning) warning = warning ? `${warning}。${guard.warning}` : guard.warning;
     const prevDetect = { meetingDetect: settings.meetingDetect, mute: JSON.stringify(settings.meetingDetectMute) };
     const prevLeave = settings.autoStopLeave !== false;
+    // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4・AQ220-7）: 初めて ChatGPT（Codex）を選んだ保存で1回だけ知らせる。印は設定に残す
+    // （下の書き出しで一緒に書く）ので、Claude Code に戻して選び直しても、次の起動でも出さない
+    const codexNotice = merged.summaryAi === 'codex' && merged.codexNoticeShown !== true;
+    if (codexNotice) merged.codexNoticeShown = true;
     settings = merged;
     db.setQualityScore(settings.qualityScore);   // 0.18.0 AQ41（計画 docs/plans/2026-11-18-180.md の決めたこと 22・CR59）: DB のプロセスにも今の設定を
     // 0.9.3 M-2: 会議の検出の設定が変わったら、判断に知らせて見張りを起こす・止める
@@ -6327,6 +6382,7 @@ function setupIpc() {
       try { app.setLoginItemSettings({ openAtLogin: settings.autoLaunch }); } catch (_) { /* noop */ }
     }
     updateTray();
+    if (codexNotice) noticeMainWin(CODEX_NOTICE);
     const applied = { meetingHotkey: settings.meetingHotkey };   // 0.15.1 ND-2: 音声入力のキーは画面へ戻さない（画面に欄が無い）
     // 画面が送った値と違う値で残ったキーは全部載せる（記録中に留めたエンジン設定・
     // 正規化で丸めた値も）。画面はこれを欄に戻す（mainlib.keptDifferent）
@@ -6718,6 +6774,97 @@ function setupIpc() {
   };
   ipcMain.handle('claude:login', () => claudeOpen('login'));
   ipcMain.handle('claude:install', () => claudeOpen('install'));
+  // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4）: ChatGPT（Codex）の口（Claude Code の口と同じ形。状態・確かめ・ログインの窓・入れる窓）。
+  // codex:status は login status だけ、codex:test はその後に確かめの1語の exec を1つ。同時に押されても子は1つ。窓は1つずつ。記録は符号だけ
+  const CX = codexCli.NAME;
+  const CODEX_STATUS_TEXT = {
+    'auth-expired': `${CX}のログインが切れています。［${CX}にログイン］を押してください。`,
+    overloaded: `${CX}が混み合っています（ログインはできています）。少し待ってから［${CX}を確かめる］を押してください。`,
+    timeout: `${CX}が ${Math.round(codexCli.PING_TIMEOUT_MS / 1000)} 秒たっても返事をしませんでした。少し待ってから［${CX}を確かめる］を押してください。`,
+    'not-found': `${CX}が見つかりません。［${CX}を入れる］を押すと、PowerShell の窓で OpenAI の公式の入れ方（\`${codexCli.INSTALL_CMD}\`）を実行します。入れ終わったら［${CX}にログイン］を押してください。`,
+    'cmd-only': `${CX}が \`codex.cmd\` の形（npm で入れたものなど）でしか見つからないため、NaTsu から呼べません。［${CX}を入れる］で OpenAI の公式の入れ方（\`${codexCli.INSTALL_CMD}\`）で入れ直すか、下の「${CX}の場所」に \`codex.exe\` を指定してください。`,
+    'not-logged-in': `${CX}にログインしていないか、ログインが切れています。［${CX}にログイン］を押して、ChatGPT のアカウントでログインしてください。`,
+    'api-billing': `${CX}が API キー（従量課金）で動く設定になっています。NaTsu は各自の ChatGPT のプランだけを使うため、このままでは要約を作りません。［${CX}にログイン］で ChatGPT のアカウントにログインし直してください。`,
+    'old-version': `${CX}が古いため、NaTsu から呼べません。［${CX}を入れる］で入れ直してください。`,
+    other: `${CX}の状態を確かめられませんでした。少し待ってから［${CX}を確かめる］を押してください。続くときは、理由の記録を見てください。理由の記録: %APPDATA%\\natsu\\engine.log`,
+  };
+  const codexStatusText = (code) => CODEX_STATUS_TEXT[Object.prototype.hasOwnProperty.call(CODEX_STATUS_TEXT, code) ? code : 'other'];
+  const codexLimitText = (r) => {
+    const at = r && typeof r.resetAt === 'string' ? r.resetAt.trim().slice(0, 40) : '';
+    return `${CX}の利用の上限に達しています${at ? `（${at} で戻ります）` : ''}。ログインはできています。戻ってから議事録の要約を作れます。`;
+  };
+  const codexCwd = () => { try { return codexRunDir(); } catch (_) { return path.join(app.getPath('userData'), 'codex-run'); } };
+  let codexChecking = null;
+  async function codexStatusNow() {
+    const f = codexCli.findCodex({ configured: settings.codexExe });
+    if (!f.ok) {
+      engineLog(`ChatGPT（Codex）の確かめ: ${f.code}`);
+      const hint = f.code === 'not-found' && settings.codexExe ? `「${CX}の場所」に入れたファイルが見つからないときは、場所を空にすると自動で探します。` : '';
+      return { ok: true, found: false, cmdOnly: f.code === 'cmd-only', method: '', message: codexStatusText(f.code) + hint };
+    }
+    const r = await codexCli.codexAuthStatus({ cmd: f.cmd, spawn, cwd: codexCwd() });
+    engineLog(`ChatGPT（Codex）の確かめ: ${r.ok ? `ok（${r.method}）` : r.code}`);
+    const method = typeof r.method === 'string' ? r.method : '';
+    if (r.ok) return { ok: true, found: true, cmdOnly: false, method, message: '' };
+    return { ok: true, found: r.code !== 'not-found', cmdOnly: false, method, message: codexStatusText(r.code) };
+  }
+  const codexStatus = () => {
+    if (!codexChecking) codexChecking = codexStatusNow().finally(() => { codexChecking = null; });
+    return codexChecking;
+  };
+  let codexTesting = null;
+  async function codexTestNow() {
+    const s = await codexStatus();
+    if (!(s.found && s.method === 'chatgpt' && !s.message)) return s;   // login status が通らなければ exec は送らない
+    const f = codexCli.findCodex({ configured: settings.codexExe });
+    if (!f.ok) return s;
+    const r = await codexCli.codexPing({ cmd: f.cmd, spawn, cwd: codexCwd() });
+    engineLog(`ChatGPT（Codex）の確かめの要求: ${codexCli.runWhy(r)}`);
+    if (r.ok) return { ...s, verified: true };
+    if (r.code === 'not-found') return { ...s, found: false, message: codexStatusText('not-found') };
+    return { ...s, message: r.code === 'limit' ? codexLimitText(r) : codexStatusText(r.code) };
+  }
+  const codexTest = () => {
+    if (!codexTesting) codexTesting = codexTestNow().finally(() => { codexTesting = null; });
+    return codexTesting;
+  };
+  ipcMain.handle('codex:status', () => codexStatus());
+  ipcMain.handle('codex:test', () => codexTest());
+  const CODEX_OPEN_TEXT = {
+    busy: `${CX}の窓がもう開いています。窓での操作が終わったら閉じてください。`,
+    unsupported: `この画面から ${CX}の窓を開けるのは Windows だけです。ターミナルで \`codex login\` を実行してください。`,
+    'no-powershell': `PowerShell を起こせなかったため、${CX}の窓を開けませんでした。`,
+    'open-failed': `${CX}の窓を開けませんでした。少し待ってからもう一度押してください。続くときは、理由の記録を見てください。理由の記録: %APPDATA%\\natsu\\engine.log`,
+  };
+  let codexWindow = null;
+  async function codexOpenNow(kind) {
+    let exe = '';
+    if (kind === 'login') {
+      const f = codexCli.findCodex({ configured: settings.codexExe });
+      if (!f.ok) {
+        engineLog(`ChatGPT（Codex）の窓: ${kind} → ${f.code}`);
+        return { ok: false, code: f.code, message: codexStatusText(f.code) };
+      }
+      exe = f.cmd;
+    }
+    let cwd;
+    try { cwd = codexRunDir(); } catch (_) { cwd = undefined; }
+    const r = await codexCli.codexOpenWindow({ kind, exe, spawn, cwd });
+    engineLog(`ChatGPT（Codex）の窓: ${kind} → ${r.code}`);
+    if (!r.ok) {
+      const message = r.code === 'not-found' ? codexStatusText('not-found') : (CODEX_OPEN_TEXT[r.code] || CODEX_OPEN_TEXT['open-failed']);
+      return { ok: false, code: r.code, message };
+    }
+    const status = kind === 'login' ? await codexTest() : await codexStatus();
+    return { ok: true, status };
+  }
+  const codexOpen = (kind) => {
+    if (codexWindow) return Promise.resolve({ ok: false, code: 'busy', message: CODEX_OPEN_TEXT.busy });
+    codexWindow = codexOpenNow(kind).finally(() => { codexWindow = null; });
+    return codexWindow;
+  };
+  ipcMain.handle('codex:login', () => codexOpen('login'));
+  ipcMain.handle('codex:install', () => codexOpen('install'));
   // ［この会議は PC の中だけ］は片道（会議中の true だけを受け取る。false で送る側に戻さない: RF28・C-3）。
   // 会議の外・false は何も変えず、今の印を同じ形 { ok, localOnly } で返す
   // ページの［一時停止］（第1b回 N4c）。on は true か false だけ（ほかは何も流さない）
