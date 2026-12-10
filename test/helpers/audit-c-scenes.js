@@ -100,7 +100,7 @@ module.exports = {
       c.out.page = pageOut(c);
       c.out.log = engineLog(c);
     } },
-  // AU-1: 録音中に録音バーの画面が落ちた会議は、［止める］ですぐに届いた区間で締める（見張りを掛けない）
+  // AU-1 の続き: 録音中に録音バーの画面が落ちた会議は、その場で止めて届いた区間で締め、知らせる（見張りを掛けない）
   'ac-overlay-gone-recording': { engine: true, sceneTimers: ['finalWait'], files: { 'settings.json': BASE },
     act: async (c) => {
       c.out.start = await c.handlers['meeting:toggle']({});
@@ -108,7 +108,7 @@ module.exports = {
       await c.waitFor(() => status(c).pending === 0, 10000);
       c.wins[0].webContents.emit('render-process-gone', {}, { reason: 'oom' });
       c.out.stateGone = c.mainState();
-      c.out.stop = await c.handlers['meeting:toggle']({});
+      // 0.22.0 AUDIT AU-1 の続き（持ち主の答え「その場で締めて知らせる」）: ［止める］を押さなくても、届いた区間で締める
       await c.waitFor(() => c.store.listPages().length >= 1 && c.mainState() === 'idle', 15000).catch(() => {});
       c.out.timers = (c.timers.finalWait || []).length;
       c.out.stateAfter = c.mainState();

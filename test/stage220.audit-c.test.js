@@ -26,6 +26,8 @@ const RUN = path.join(__dirname, 'helpers', 'mainrun.js');
 const APP = path.join(ROOT, 'src', 'renderer', 'app.html');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const MAIN = read('src/main.js');
+// 0.22.0 AUDIT AU-1 の続き: 録音中に録音バーが落ちたときの知らせ（持ち主に見せる字）
+const OVERLAY_GONE = '録音バーが止まったため、録音を終えました。ここまでの議事録を作ります。続きを録るときは、もう一度録音を始めてください。';
 const T = { timeout: 5000 };
 const ST = { timeout: 20000 };
 const SCENE = { timeout: sceneTimeout(30000) };
@@ -148,17 +150,20 @@ test('AC AU-1: 最後の区間が届かない（録音バーが固まった）�
   assert.deepStrictEqual(o.log.filter((l) => l.startsWith('締めの待ち')), ['締めの待ち: 録音バーの最後の区間が 60 秒届かなかったので締めました（マイクだけ）'], dump(o));
 });
 
-test('AC AU-1: ［止める］の後に録音バーの画面が落ちたら、見張りを待たずに届いた区間で締める。録音中に落ちていたら［止める］ですぐ締める（見張りを掛けない）', SCENE, async () => {
+test('AC AU-1: ［止める］の後に録音バーの画面が落ちたら、見張りを待たずに届いた区間で締める。録音中に落ちたら、その場で止めて届いた区間で締め、知らせる（見張りを掛けない）', SCENE, async () => {
   const a = await scene('ac-overlay-gone-stopping');
   assert.strictEqual(a.stateAfter, 'idle', dump(a));
   assert.deepStrictEqual(a.page.segments.map((x) => x.id), ['s1']);
   assert.ok(a.log.includes('録音バーの画面が落ちました（crashed）'), dump(a));
   assert.ok(a.log.includes('締めの待ち: 録音バーが落ちたので、届いた区間で締めます'), dump(a));
   const b = await scene('ac-overlay-gone-recording');
-  assert.strictEqual(b.stateGone, 'meeting', '録音中に落ちただけで止めた');
+  // 0.22.0 AUDIT AU-1 の続き（2026-12-10 の持ち主の答え「その場で締めて知らせる（おすすめ）」）で意図して変えた: 前は録音中に落ちても「録音中」のまま
+  assert.notStrictEqual(b.stateGone, 'meeting', '録音中に落ちても録音中のまま（録れていないのに録音中に見える）');
   assert.deepStrictEqual([b.stateAfter, b.timers], ['idle', 0], dump(b));
   assert.deepStrictEqual(b.page.segments.map((x) => x.id), ['s1']);
-  assert.ok(b.log.includes('録音バーの画面が落ちました（oom）') && b.log.includes('締めの待ち: 録音バーが落ちていたので、届いた区間で締めます'), dump(b));
+  assert.ok(b.log.includes('録音バーの画面が落ちました（oom）') && b.log.includes('会議: 止めた（overlay-gone）') && b.log.includes('締めの待ち: 録音バーが落ちていたので、届いた区間で締めます'), dump(b));
+  assert.deepStrictEqual(b.notices.filter((n) => String(n).includes('録音バー')), [OVERLAY_GONE], dump(b));
+  assert.ok(MAIN.includes(`const OVERLAY_GONE_TEXT = '${OVERLAY_GONE}';`), '知らせの字が計画と違う');
 });
 
 test('AC AU-1: 締めの待ちの見張りは1つの会議に1つで、締めたら止める。取り消しでも止める。録音側の誤りで締めるときも、最後の区間が来ていなければ見張りを掛ける', T, () => {

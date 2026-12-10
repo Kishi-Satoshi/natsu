@@ -5692,12 +5692,22 @@ function armFinalWait(m) {
 }
 // 0.22.0 AUDIT AU-1: 録音バーの画面が落ちた（render-process-gone）。最後の区間はもう来ないので、止めた後なら届いた区間で締め、録音中なら
 // 印を付けて［止める］のときに待たない（録音中に自分で止めることはしない: 止めるかは利用者の［止める］）。記録は理由の符号だけ
+// 0.22.0 AUDIT AU-1 の続き: 録音中に録音バーが落ちて、録音を終えたときの知らせ（字は持ち主に見せる）
+const OVERLAY_GONE_TEXT = '録音バーが止まったため、録音を終えました。ここまでの議事録を作ります。続きを録るときは、もう一度録音を始めてください。';
 function onOverlayGone(d) {
   const why = d && typeof d.reason === 'string' && /^[a-z-]{1,24}$/.test(d.reason) ? d.reason : 'unknown';
   engineLog(`録音バーの画面が落ちました（${why}）`);
   const m = meeting;
   if (!m) return;
   m.overlayGone = true;
+  // 0.22.0 AUDIT AU-1 の続き（2026-12-10 の持ち主の答え「その場で締めて知らせる（おすすめ）」）: 録音中に落ちたら、その後の音は録れないので、
+  // 「録音中」に見えたままにしない。その場で止め（stopMeeting が overlayGone を見て、最後の区間を待たずに）届いた区間で締め、知らせる
+  if (state === 'meeting') {
+    stopMeetingBy('overlay-gone');
+    createMainWindow();
+    noticeMainWin(OVERLAY_GONE_TEXT);
+    return;
+  }
   if (state !== 'meeting-finalizing' || m.finalSeen) return;
   engineLog('締めの待ち: 録音バーが落ちたので、届いた区間で締めます');
   m.finalSeen = true;
