@@ -5,8 +5,8 @@
 //                                m.also（[{ from, to }]）があれば、その後に順に同じ決まりで置き換える（離れた2か所を一緒に戻す変異。第2a1回 G-3）
 //   findStale(mutants, read)   → 当たらない（0 回か2回以上・ファイルが無い。also も）変異の id の配列
 //   runAll({ root, mutants, jobs, timeoutMs, baseTimeoutMs })
-//                              → [{ id, status: 'killed' | 'survived' | 'stale' | 'baseline-red', file, why }]
-//   exitCodeOf(results)        … 全部 'killed' なら 0、それ以外は 1
+//                              → [{ id, status: 'killed' | 'survived' | 'timeout' | 'stale' | 'baseline-red', file, why }]
+//   exitCodeOf(results)        … 全部 'killed' なら 0、それ以外は 1（'timeout' も 1）
 //   failsOf(tap)               … 0.13.2 LN-1（LR15）: node --test の TAP から赤いテストを [{ name, reason }] で取り出す（入れ子も。子の失敗だけで赤い親
 //                                （failureType: 'subtestsFailed'）と # SKIP・# TODO は外す。reason は YAML の行を 40 行まで）
 //   reportLines(results)       … 結果を出す行（BASELINE-RED の後に赤いテストを「  ✖ 名前」と理由で並べ、最後の出力も残す。0.16.0 R121: 時間切れなら
@@ -14,9 +14,12 @@
 //   fileTimesOf(text)          … 0.16.0 R121: tools/lib/file-times.js の行から { files: [{ file, ms }]（終わったもの・長い順）, running: [{ file, at }]（走り始めて
 //                                終わっていないもの） } を取り出す
 //   baselineLines(info)        … 0.16.0 R121: 元のままの確かめの時間と、ファイルごとの時間（長い順）の行
+//   summaryLine(results, n, s) … 最後のまとめの1行（殺した・生き残り・時間切れ・古い・元のままで赤の数。0.22.0 AUDIT A6-6 で時間切れを足した）
 //
 // 決め方:
 //  - 当たらない変異は 'stale'（黙って殺したと数えない。一覧が古くなったしるし）。
+//  - 0.22.0 AUDIT A6-6（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 変異1つの見張り（timeoutMs）に当たった変異は 'timeout'（殺したと数えない。
+//    テストが赤を出したのでなく止まっただけで、変異を見分けたとは言えない）。前は時間切れも「殺した」に数えていた。
 //  - 写しは root の中を node_modules・dist のほか全部（.git も）写す。テストは README.md・.gitignore・.ps1・ワークフロー・git の履歴も読むので、
 //    一部だけを写すと元のテストが赤くなり、何でも「殺した」に見える。
 //  - 0.16.0 R121: 元のままの確かめは TAP のほかに tools/lib/file-times.js の報告（stderr）も受け、ファイルごとの時間を出す。node --test は終わった
@@ -34,7 +37,7 @@
 //
 // node tools/mutate.js [--only id,id | --part k/n] [--jobs N]
 //   --part は CI の mutate-1・mutate-2・mutate-3 が使う（0.11.0 から 3 つ: --part k/3。--only と一緒には使わない）。元のままの確かめは、その組のテストで見る。
-//   結果を 1 行ずつ（killed／SURVIVED／STALE／BASELINE-RED）出し、最後に数をまとめ、exitCodeOf で終わる。
+//   結果を 1 行ずつ（killed／SURVIVED／TIMEOUT／STALE／BASELINE-RED）出し、最後に数をまとめ、exitCodeOf で終わる。
 
 const fs = require('fs');
 const os = require('os');
@@ -120,9 +123,15 @@ function runTests(cwd, tests, timeoutMs, pattern, keepAll = false) {
     const only = typeof pattern === 'string' ? [`--test-name-pattern=${pattern}`] : [];
     const rep = keepAll ? ['--test-reporter=tap', '--test-reporter-destination=stdout', `--test-reporter=${FILE_TIMES}`, '--test-reporter-destination=stderr'] : ['--test-reporter=tap'];
     const t0 = Date.now();
-    const child = spawn(process.execPath, ['--test', ...rep, ...only, ...tests], { cwd, env: childEnv(), windowsHide: true });
+    // 0.22.0 AUDIT A6-6: 時間切れのときは、node --test がファイルごとに起こした子も一緒に止める（親だけを止めると、止まった変異のテストの子が
+    // 残って回り続け、後の変異を遅くする）。Windows の外は子を自分の組（プロセスグループ）で起こし、組ごと止める
+    const group = process.platform !== 'win32';
+    const child = spawn(process.execPath, ['--test', ...rep, ...only, ...tests], { cwd, env: childEnv(), windowsHide: true, detached: group });
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { if (group) process.kill(-child.pid, 'SIGKILL'); else child.kill('SIGKILL'); } catch (_) { try { child.kill('SIGKILL'); } catch (_e) { /* もう終わっている */ } }
+    }, timeoutMs);
     child.stdout.on('data', (b) => { if (keepAll) chunks.push(b); keep(b); });
     child.stderr.on('data', (b) => { if (keepAll) errs.push(b); keepErr(b); });
     const tapNow = () => (keepAll ? Buffer.concat(chunks).toString('utf8') : output);
@@ -229,7 +238,7 @@ async function runAll({ root, mutants, jobs = 2, timeoutMs = 120000, baseTimeout
         fs.writeFileSync(target, applyMutant(original, m));
         try {
           const r = await runTests(dir, m.tests, timeoutMs, m.pattern);
-          results[i].status = r.code === 0 ? 'survived' : 'killed';
+          results[i].status = r.timedOut ? 'timeout' : r.code === 0 ? 'survived' : 'killed';   // 0.22.0 AUDIT A6-6: 時間切れは殺したと数えない
           if (r.timedOut) results[i].timedOut = true;
         } finally {
           fs.writeFileSync(target, original);
@@ -255,7 +264,7 @@ function exitCodeOf(results) {
   return results.every((r) => r.status === 'killed') ? 0 : 1;
 }
 
-const LABEL = { killed: 'killed', survived: 'SURVIVED', stale: 'STALE', 'baseline-red': 'BASELINE-RED' };
+const LABEL = { killed: 'killed', survived: 'SURVIVED', timeout: 'TIMEOUT', stale: 'STALE', 'baseline-red': 'BASELINE-RED' };
 
 function reportLines(results) {
   const lines = [];
@@ -271,6 +280,12 @@ function reportLines(results) {
     if (r.base) lines.push(...baselineLines(r.base));   // 0.16.0 R121: 時間切れなら走っていたファイル・ファイルごとの時間（最後の出力の後: 記録の末に残る）
   }
   return lines;
+}
+
+// 最後のまとめの1行。0.22.0 AUDIT A6-6: 時間切れ（timeout）の数を「殺した」と分けて出す
+function summaryLine(results, n, secs) {
+  const count = (s) => results.filter((r) => r.status === s).length;
+  return `殺した ${count('killed')} / 生き残り ${count('survived')} / 時間切れ ${count('timeout')} / 古い ${count('stale')} / 元のままで赤 ${count('baseline-red')}（${n} 個・${secs} 秒）`;
 }
 
 async function main(argv) {
@@ -295,8 +310,7 @@ async function main(argv) {
   const started = Date.now();
   const results = await runAll({ root: path.join(__dirname, '..'), mutants, jobs, onBaseline: (info) => { for (const l of baselineLines(info)) console.log(l); } });
   for (const l of reportLines(results)) console.log(l);
-  const count = (s) => results.filter((r) => r.status === s).length;
-  console.log(`殺した ${count('killed')} / 生き残り ${count('survived')} / 古い ${count('stale')} / 元のままで赤 ${count('baseline-red')}（${mutants.length} 個・${Math.round((Date.now() - started) / 1000)} 秒）`);
+  console.log(summaryLine(results, mutants.length, Math.round((Date.now() - started) / 1000)));
   return exitCodeOf(results);
 }
 
@@ -304,4 +318,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => { console.error(e && e.stack || e); process.exitCode = 1; });
 }
 
-module.exports = { applyMutant, findStale, runAll, exitCodeOf, copyRepo, partOf, childEnv, failsOf, reportLines, fileTimesOf, baselineLines, BASE_TIMEOUT_MS, CHILD_HEAP_MB };
+module.exports = { applyMutant, findStale, runAll, exitCodeOf, copyRepo, partOf, childEnv, failsOf, reportLines, summaryLine, fileTimesOf, baselineLines, BASE_TIMEOUT_MS, CHILD_HEAP_MB };

@@ -348,9 +348,12 @@ jobs:
 
       # CI の Node（24）とアプリの Node（Electron 45 の 24.22）の違いを早く見つける（RF15）。飛ばすのは 1 件まで（test のジョブと同じ）
       # 一時フォルダは test のジョブと同じく作業のディスク（RUNNER_TEMP。D:）に置く（CI の直し: run 39583796615）
+      # 0.22.0 AUDIT A6-12: Windows の Electron のテスト（stage140.win・stage150.win）は、この印があると黙って抜けずに赤にする（本体を見失っても気づける）
       - name: テスト全部を Electron の Node（ELECTRON_RUN_AS_NODE=1）でも回す
         if: ${{ inputs.full }}
         shell: bash
+        env:
+          NATSU_WIN_ELECTRON_TESTS: '1'
         run: |
           mkdir -p "$RUNNER_TEMP/natsu-tmp"
           export TEMP="$(cygpath -w "$RUNNER_TEMP/natsu-tmp")" TMP="$(cygpath -w "$RUNNER_TEMP/natsu-tmp")"

@@ -63,9 +63,17 @@ module.exports = {
       c.out.log = engineLog(c);
     } },
   // AU-1: マイクだけの会議で、［止める］の前の区間が文字になった後に最後の区間が届いても、最後の区間を捨てずに議事録にする
+  // 順を決める: ［止める］の後に前の区間（s1）が届いて文字になり、待ちが 0 になってから最後の区間（s2）が届く。s1 が［止める］の前に文字になると、
+  // ［止める］は見張りを掛けるだけで「最後の区間を待つ」行を通らず、ac-final-all を見逃した（2026-12-10 の確かめで2回）
   'ac-final-mic-late': { engine: true, files: { 'settings.json': BASE },
     act: async (c) => {
-      await stopBeforeFinal(c);
+      c.out.start = await c.handlers['meeting:toggle']({});
+      c.out.stop = await c.handlers['meeting:toggle']({});
+      seg(c, 3, false);
+      await c.waitFor(() => engineLog(c).some((l) => l.includes('s1')) && status(c).pending === 0, 10000);
+      await c.waitFor(() => c.store.listPages().length >= 1, 2000).catch(() => {});
+      c.out.stateBefore = c.mainState();
+      c.out.pagesBefore = c.store.listPages().length;
       seg(c, 2, true);
       await c.waitFor(() => c.store.listPages().length >= 1 && c.mainState() === 'idle', 15000);
       c.out.page = pageOut(c);

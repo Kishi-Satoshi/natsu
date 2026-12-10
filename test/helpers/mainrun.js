@@ -90,6 +90,11 @@ const { titleAt } = require('./titles');
 //                     2回呼ぶ（2回目は次の起動の開始の形）。取り込みは通信せず、止められるまで待つ偽物にする。out.autoFetch に
 //                     installed.json（installed）と取り込みの欄の写し（status）
 //     --fetch-auto-consent … --no-engine=fetchable と組む。installed.json を consent・autoConsent が真（組は無い）で置く（前の起動で自動で始めた PC）
+//     --fetch-steps=<JSON> … 0.22.0 AUDIT A6-7・A6-8: --no-engine=fetchable と組む（--relay・--offline などの議事録の場面とは組まない）。記録しない早い分かれ道で、
+//                     起動の後に手順を順に呼び、手順ごとに { step, chosen（engine:status の chosen）, state（engine:fetch-status の state）,
+//                     installed（installed.json の consent・autoConsent・declined。無ければ null）, active（手順の後の meeting:status の active） } を out.fetchSteps に積んで終える。取り込みは --auto-fetch と同じく
+//                     通信せず止められるまで待つ偽物にし、空きの測りは足りる答えにする。手順: ["decline"]（engine:fetch-decline）・["start", 引数]（engine:fetch-start）・
+//                     ["meeting"]（meeting:toggle）・["wait-state", 状態]（engine:fetch-status の state がそれになるまで 5 秒まで待つ。来なくても進む）
 //                     （engine-install の readInstalled が印 unreadable の空の記録を返す。jsonfile の待ちは通さない）
 //     --local-only-at-retry=<n> … --relay-seq と組む。n 区間目（1 から）の答え方を中継の前で 800 ミリ秒止め（delay-stt）、その区間が中継で
 //                     文字になって並べ直した最初の残した区間の要求を main が出したところで（2つ目の並べ直しは segChain で待っている）
@@ -743,6 +748,7 @@ const fetchConsent = flags.includes('--fetch-consent');   // 第1d2回 M-1
 const installedUnreadable = flags.includes('--installed-unreadable');   // 第1d2回 M-1 の点検
 const autoFetchFlag = flags.includes('--auto-fetch');   // 0.21.0 EA-1（頭の注釈）
 const fetchAutoConsent = flags.includes('--fetch-auto-consent');   // 0.21.0 EA-1（頭の注釈）
+const fetchSteps = flagVal('--fetch-steps') ? JSON.parse(flagVal('--fetch-steps')) : null;   // 0.22.0 AUDIT A6-7・A6-8（頭の注釈）
 let autoFetchRoot = null;   // --auto-fetch: 取り込み先（installed.json を読む）
 const killMainAfterKept = flags.includes('--kill-main-after-kept');   // 第1d2回 M-2
 // 第1d2回 M-3
@@ -1400,9 +1406,11 @@ process.on('exit', () => {
       I.writeInstalled(instFile, { ...I.readInstalled(instFile), consent: true, ...(fetchAutoConsent ? { autoConsent: true } : {}) });
     }
     // 0.21.0 EA-1（--auto-fetch）: 取り込みは通信せず、止められる（終了の一時停止）まで待つ
-    if (autoFetchFlag) {
+    if (autoFetchFlag || fetchSteps) {
       const mk = managedMods.install.makeRunner;
-      managedMods.install.makeRunner = (deps) => mk({ ...deps, fetchFile: (_it, o) => new Promise((_, rej) => {
+      // 0.22.0 AUDIT A6-8: --fetch-steps は空きの測りを足りる答えにする（一時フォルダの空きで space に止まらず、記録中の待ち（held）まで進む）
+      const more = fetchSteps ? { statfs: async () => ({ bavail: 1e6, bsize: 1e6 }) } : {};
+      managedMods.install.makeRunner = (deps) => mk({ ...deps, ...more, fetchFile: (_it, o) => new Promise((_, rej) => {
         const stop = () => rej(Object.assign(new Error('試験: 止めた'), { code: 'cancelled' }));
         if (o.signal.aborted) stop(); else o.signal.addEventListener('abort', stop, { once: true });
       }) });
@@ -3316,6 +3324,25 @@ process.on('exit', () => {
   if (managedMode === 'tamper' || noVcRuntime || verifyThrows || (noEngine && !noEngineScene && !netSeq)) {
     // 使えない組は使わない。記録も始めない（区間を送らずに終える）
     await sleep(300);
+    // 0.22.0 AUDIT A6-7・A6-8（--fetch-steps。頭の注釈）: 取り込みの欄の手順を順に呼び、手順ごとの「選んだ」・係の状態・installed.json を残して終える
+    if (fetchSteps) {
+      const instFile = path.join(localAppData, 'natsu', 'engine', 'installed.json');
+      const inst = () => { try { const o = JSON.parse(fs.readFileSync(instFile, 'utf8')); return { consent: o.consent, autoConsent: o.autoConsent, declined: o.declined }; } catch (_) { return null; } };
+      const fetchState = async () => (await handlers['engine:fetch-status']()).state;
+      out.fetchSteps = [{ step: 'boot', chosen: handlers['engine:status']().chosen, state: await fetchState(), installed: inst() }];
+      for (const [k, ...a] of fetchSteps) {
+        if (k === 'decline') await handlers['engine:fetch-decline']({});
+        else if (k === 'start') await handlers['engine:fetch-start']({}, a[0]);
+        else if (k === 'meeting') await handlers['meeting:toggle']();
+        else if (k === 'wait-state') { const until = Date.now() + 5000; while (Date.now() < until && (await fetchState()) !== a[0]) await sleep(20); }
+        else throw new Error(`mainrun: --fetch-steps の手順 ${k} が読めない`);
+        await sleep(30);
+        out.fetchSteps.push({ step: k, chosen: handlers['engine:status']().chosen, state: await fetchState(), installed: inst(), active: Boolean(handlers['meeting:status']().active) });
+      }
+      out.engineLog = elogLines();
+      process.stdout.write(`\n${JSON.stringify(out)}\n`);
+      await exitClean(0);
+    }
     out.engineStatus = handlers['engine:status']();
     out.engineFetchStatus = await handlers['engine:fetch-status']();
     out.start = await handlers['meeting:toggle']();

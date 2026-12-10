@@ -1531,4 +1531,6 @@ module.exports = {
   ...require('./audit-b-scenes'),
   // 0.22.0 AUDIT の直しの3つ目の組（録音・文字起こし・要約の流れ）の場面は helpers/audit-c-scenes.js
   ...require('./audit-c-scenes'),
+  // 0.22.0 AUDIT の直しの4つ目の組（テストの穴: 読めない下書きの守り）の場面は helpers/audit-d-scenes.js
+  ...require('./audit-d-scenes'),
 };

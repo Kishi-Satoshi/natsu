@@ -324,17 +324,20 @@ test('F18: 鍵の口が 500・答えない・転送する → 401 でなく 503 
   const realTimeout = AbortSignal.timeout;
   const seen = [];
   AbortSignal.timeout = (ms) => { seen.push(ms); return realTimeout.call(AbortSignal, Math.min(ms, 150)); };
+  // 0.22.0 AUDIT A6-6（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 時間切れが効かない形（rl-certs-timeout）は、ここで 2 秒で赤にする。
+  // 待ち続けると場面の後片付け（偽の鍵の口の close）が動かず、ファイルが終わらずに変異の道具の時間切れになり、殺したに数えられなくなった
+  const within = (p, what) => Promise.race([p, new Promise((_, no) => { const t = setTimeout(() => no(new Error(`${what}: 2 秒たっても返らない（鍵の口の時間切れが効いていない）`)), 2000); t.unref(); })]);
   try {
     for (const mode of ['500', 'hang', 'redirect']) {
       await scene({}, async ({ sign, me, fa, accessRs, stt1, stt }) => {
         fa.setCerts(mode);
         const jwt = await sign();
-        const r = await me({ jwt });
+        const r = await within(me({ jwt }), mode);
         assert.strictEqual(r.status, 503, `${mode}: ${r.text}`);
         assert.deepStrictEqual(r.body, { error: 'not-ready' }, mode);
         assert.deepStrictEqual(accessRs(), ['certs'], mode);
         assert.strictEqual(fa.certHits, 1, mode);
-        assert.strictEqual((await stt1({ jwt })).status, 503, mode);
+        assert.strictEqual((await within(stt1({ jwt }), mode)).status, 503, mode);
         assert.strictEqual(stt.requests.length, 0, mode);
       });
     }

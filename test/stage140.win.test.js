@@ -6,20 +6,21 @@
  * stage140.main.test.js が偽の Electron で見る。
  * Windows でないとき・Electron の本体が無いとき（CI の test のジョブは npm install をしない）は、ファイルの頭で抜ける（test.skip にしない。
  * ci.yml は飛ばしたテストを Linux で 0 件・Windows で 1 件しか許さない）。
+ * 0.22.0 AUDIT A6-12（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: CI の electron-smoke のジョブ（環境変数 NATSU_WIN_ELECTRON_TESTS=1）では
+ * 抜けずに赤にする（本体を見失っても黙って走らないことを見つける。helpers/win-electron.js）。
  */
 'use strict';
-if (process.platform !== 'win32') return;
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const EXE = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
+if (!require('./helpers/win-electron').requireWinElectron(EXE)) return;
 
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
-const path = require('node:path');
 const { spawn } = require('node:child_process');
-
-const ROOT = path.join(__dirname, '..');
-const EXE = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
-if (!fs.existsSync(EXE)) return;
 
 // 小さなアプリ（一時フォルダに書く: test/helpers/keysapp.js。EB-3 直し: Electron 44 の Promise のクリップボードを待ち、止まった段を書く）
 const { MAIN, PAGE } = require('./helpers/keysapp');
