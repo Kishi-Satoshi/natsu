@@ -1064,7 +1064,10 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // CI run 48301672574（c43b584）の artifact 16284238298 の .after.png（settings-offline-light）をバイトのまま基準にし、空に戻した
 // 0.22.0 HB-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 7）: サイドバーの［ゴミ箱］の下に［ヘルプ］が出て、設定の左下が［状態をコピー］になるので、
 // アプリの画面の全部（サイドバーか設定が写る）を取り直し待ちにする（RETAKE_220。録音バーと会議の知らせのパネルは変わらない）。基準にするのは Task G（持ち主の OK の後）
-const RETAKE = new Set([...SCREENS.filter((s) => s.page === 'app').map((s) => s.name)]);
+// 0.22.0（取り直し待ちを空にする commit。Task G: 持ち主の答え「OK（おすすめ）」・「この形でよい（おすすめ）」・「このままでよい（おすすめ）」）: 持ち主が字の一覧と取り直した画面に「OK（おすすめ）」（2026-12-10）と答えたので、
+// CI run 48665596430（dd20f22）の artifact 16466135278 の .after.png（161 枚）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ。
+// notes-collapsed-light はサイドバーを畳んだ画面で基準と同じだったので、成果物に無く、基準を替えていない）
+const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
