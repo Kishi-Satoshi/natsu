@@ -1247,7 +1247,8 @@ test('復旧の文字起こしは、エンジンが用意できないときに w
   const body = main.slice(main.indexOf('async function transcribeRecovered()'), main.indexOf('async function transcribeRecoveredItems('));
   assert.ok(/if \(!ready\) \{[\s\S]*?return;/.test(body), 'エンジン未準備で return していない');
   assert.ok(!/unlink/.test(body), 'エンジン未準備の経路で wav を消している');
-  assert.ok(main.includes('saveRecoveryQueue(recoveryQueue)'), '待ち行列を recovery.json に残していない');
+  // 0.22.0 AUDIT A1-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）で意図して直した: 復旧の待ち行列は、書けてから下書きを消す係（clearAfter）が saveRecoveryQueue(q) で書く
+  assert.ok(fnBody(code(main), 'async function recoverDraftsNow()', '\n}').includes('if (q) saveRecoveryQueue(q);'), '待ち行列を recovery.json に残していない');
   assert.ok(main.includes('recoveryQueue = loadSavedRecoveryQueue()'), '起動時に残した待ち行列を拾っていない');
   assert.ok(/if \(recoveryQueue\) transcribeRecovered\(\)/.test(main), '設定を直したときに復旧を再開していない');
 });

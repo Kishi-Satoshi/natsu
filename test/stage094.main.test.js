@@ -123,7 +123,9 @@ test('S1: 時間切れの区間は、会議の後のやり直しでも時間切�
   assert.deepStrictEqual([a.queue, a.wavs], [[], []]);
 });
 
-test('S1: エンジンが誤りを返す区間は 3 回までやり直し、3 回目の後は WAV を残したまま held。次の引き金ではやり直さない。ページを消すと WAV も消える。前の版の recovery.json（tries の無い item）を読める', T, async () => {
+// 0.22.0 AUDIT AU-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果・持ち主の答え「完全に消すまで音声を残す」）で意図して変えた: ページを消す（ゴミ箱に入れる）では
+// held の音声と待ち行列を消さない（0.9.4 Q10 の「ページを消すまで」は「完全に消すまで」。完全に消えたページの待ち行列を片付けるのは stage2a1 の recovery-page-gone）
+test('S1: エンジンが誤りを返す区間は 3 回までやり直し、3 回目の後は WAV を残したまま held。次の引き金ではやり直さない。ページをゴミ箱に入れても WAV は残る。前の版の recovery.json（tries の無い item）を読める', T, async () => {
   const o = await run(['err500', '--segs=1', '--after-retry', '--recover-again=3', '--delete-pages-then-recover']);
   // 締めが書く待ち行列は前の版と同じ形（item に tries が無い）。1 回目の会議の後のやり直しで tries 1、引き直しで 2
   assert.deepStrictEqual(o.queueAfterRetry.map((q) => q.items.map((it) => ({ id: it.id, tries: it.tries, held: it.held }))), [[{ id: 's1', tries: 1, held: undefined }]]);
@@ -139,8 +141,8 @@ test('S1: エンジンが誤りを返す区間は 3 回までやり直し、3 �
   const t4 = o.again[2];
   assert.strictEqual(t4.requests, 0, JSON.stringify(t4));
   assert.deepStrictEqual([queueOf(t4), t4.wavs.length], [[[{ id: 's1', tries: 3, held: true }]], 1]);
-  // ページを消すと、次の引き金で WAV と待ち行列が消える
-  assert.deepStrictEqual([o.afterDelete.queue, o.afterDelete.wavs], [[], []], JSON.stringify(o.afterDelete));
+  // ページをゴミ箱に入れても、次の引き金で WAV と待ち行列を消さない（0.22.0 AUDIT AU-5）
+  assert.deepStrictEqual([queueOf(o.afterDelete), o.afterDelete.wavs.length], [[[{ id: 's1', tries: 3, held: true }]], 1], JSON.stringify(o.afterDelete));
 });
 
 test('S1: ［文字起こしを後回しにして要約］は待ちの区間を kept にし、WAV を消さない。要約は今ある分で作る。会議の後に残した区間が文字になったら『［要約を生成］で議事録を作り直せます』の知らせ（自動で作り直さない）', T, async () => {

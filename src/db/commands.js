@@ -3856,6 +3856,10 @@ const DEFS = {
     run: (db, a) => ({ ops: [], pageIds: [], result: listedRows(db)
       .filter((r) => r.attrs.typeAuto === false && mtype.isSelectable(r.attrs.meetingType) && typeof r.createdAt === 'string' && r.createdAt >= a.since)
       .map((r) => ({ createdAt: r.createdAt, meetingType: r.attrs.meetingType })) }) },
+  // 0.22.0 AUDIT AU-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: ページがゴミ箱にあるか（main だけ。文字起こし待ちの音声を、完全に消すまで残すため）。
+  // 無いページ・生きているページは偽
+  'page.inTrash': { roles: ['main'], write: false, args: { id: 'id' },
+    run: (db, a) => { const row = db.prepare(HOT_QUERIES.pageRow).get(a.id); return { result: Boolean(row && isDocType(row.type) && row.trashed_at !== null && row.trashed_at !== undefined) }; } },
   'pages.summaryWaits': { roles: ['main'], write: false, args: {},
     run: (db) => ({ result: listedRows(db).filter((r) => r.attrs.summaryWait === true).map((r) => ({ id: r.id, createdAt: r.createdAt || '', summaryWait: true })) }) },
   'page.get': { roles: ['app', 'main'], write: false, args: { id: 'id' },

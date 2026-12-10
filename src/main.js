@@ -257,6 +257,9 @@ const NOTICE = {
   restored: (at) => `議事録の保存が壊れていたため、${at} の控えから戻しました。それより後の変更が抜けているかもしれません。壊れたファイルは natsu.db.broken-… として残しています。`,
   dbNewer: 'この議事録の保存は、新しい版の NaTsu で作られています。この版では読むだけにします（変更は保存されません）。新しい版の NaTsu を入れ直してください。',
   dbNetwork: '保存先がネットワークの場所にあるため、少し遅いが安全な書き方に切り替えました。',
+  // 0.22.0 AUDIT AU-3（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果・持ち主の答え「壊れを確かめて知らせる」）: 毎日の控えの確かめで分かったこと
+  dbBroken: '議事録の保存のファイルが壊れていることが分かりました。NaTsu を終了して、もう一度起動してください（起動のときに、確かめた控えから戻します）。',
+  backupStale: (at) => `議事録の控えを 3 日より長く取れていません（最後に取れた控え: ${at}）。設定の［状態をコピー］を押して、Teams の NaTsu のチャンネルに貼り付けてください。`,
   // 画面の覚え書き（第1b回 W1。P16）
   winStateBroken: (name) => `画面の覚え書き（窓の大きさ・開いていたタブ）のファイルが壊れていたため、脇へ退けて最初の大きさで開きました（退けた先: ${name}）。`,
   // Claude との連携（0.10.0 C-2。計画の「左下の知らせ（N）」と決めたこと 151。どちらも［設定を開く］で項目「要約」）
@@ -454,12 +457,30 @@ async function checkDailySnapshot() {
       else {
         const r = await db.call('snapshot.take', { kind: 'daily' });
         if (r && r.ok) { dailyDoneDay = today; const s2 = await db.call('db.status', {}); noteDbStatus(s2); }
+        else noteDailyFailed(r, today);
       }
     }
   } catch (e) {
     engineLog(`DB: 毎日の控えを取れませんでした（${errCode(e)}）`);
   }
   setTimeout(checkDailySnapshot, DAILY_EVERY_MS);
+}
+// 0.22.0 AUDIT AU-3（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 毎日の控えが取れなかった。DB のプロセスが使っている保存のファイルも
+// 壊れていると答えたら知らせる（この起動で1回。次の起動の確かめで戻す）。正しい控え（lastGoodAt）が 3 日より古ければ、1日1回知らせる。投げない
+let dbBrokenNoticed = false;
+let backupStaleDay = '';
+function noteDailyFailed(r, today) {
+  if (!r || typeof r !== 'object') return;
+  if (r.live === 'corrupt' && !dbBrokenNoticed) {
+    dbBrokenNoticed = true;
+    engineLog('DB: 使っている保存のファイルが壊れていると知らせた');
+    laterNotice(NOTICE.dbBroken);
+  }
+  if (backupStaleDay !== today && lib.backupStale(r.lastGoodAt, Date.now())) {
+    backupStaleDay = today;
+    engineLog(`DB: 控えが 3 日より長く取れていないと知らせた（${r.check || '不明'}）`);
+    laterNotice(NOTICE.backupStale(localStamp(r.lastGoodAt)));
+  }
 }
 // 読めない・書けないときの状態（第1a回 Task 2-3。RF22・P14）
 // - 'unreadable': 起動の瞬間にほかのプログラムが掴んでいて読めなかった。読み直せるまでは書かない（既定で上書きしない）。
@@ -4344,10 +4365,18 @@ const RECOVERY_FILE = 'recovery.json';
 // 書けなくても投げない（起動の途中で投げると窓が出ない）。記録と知らせ（N16）だけ。
 // 書けなかった待ち行列は覚えておき、書き出しの合図（flushAllWriters）・復旧のやり直し・エンジンを待つときに書き直す
 // （下書きはもう消したので、書けないまま終わると次の起動で続きから文字起こしできない）。知らせは1つの待ち行列に1回
+// 0.22.0 AUDIT A1-5: 下書きは、待ち行列を書けるまで消さずに残す（draftsAwaitingQueue。書けないまま終わっても、次の起動の復旧が並べ直す）
 const unsavedRecoveryQueues = new Map();   // dir → 待ち行列
+// 0.22.0 AUDIT A1-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 待ち行列を書けるまで消さずに残した下書き（dir → 下書きの名前）。書けたら消す
+const draftsAwaitingQueue = new Map();
 function saveRecoveryQueue(q) {
   try {
     J.writeJsonFile(path.join(q.dir, RECOVERY_FILE), { pageId: q.pageId, items: q.items, retry: Boolean(q.retry), localOnly: Boolean(q.localOnly), ...(q.later ? { later: true } : {}), ...(q.slow ? { slow: true } : {}) }, { onFsyncUnsupported: noteFsyncOnce });
+    if (draftsAwaitingQueue.has(q.dir)) {
+      const name = draftsAwaitingQueue.get(q.dir);
+      draftsAwaitingQueue.delete(q.dir);
+      store.clearDraft(name);
+    }
     if (unsavedRecoveryQueues.has(q.dir)) {
       unsavedRecoveryQueues.delete(q.dir);
       engineLog(`文字起こし待ちの記録を書き直しました（${path.basename(q.dir)}）`);
@@ -4569,10 +4598,12 @@ async function flushPurgePending() {
 // keep は頼む前に同じ手番で決める（後から始めた会議の meeting.begin はこの頼みの後に届く）。投げない
 async function settleCopies({ unreadable, keep }) {
   if (unreadable) return;
+  // 0.22.0 AUDIT A6-4（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果・RF16）: 取り消しの控えが読めなければ片付けない（取り消した会議の写しを
+  // 「（復旧）」のページにしない）。読めるようになった次の起動で、先に取り消しを送ってから片付ける
+  if (!loadPurgePending()) { engineLog('取り消しの控えを読めないので、下書きの無い録音の写しの片付けを飛ばしました'); return; }
   const ids = new Set(keep);
   if (meeting && meeting.pageId) ids.add(meeting.pageId);
   for (const id of finalizingPageIds) ids.add(id);
-  loadPurgePending();
   for (const id of purgePending) ids.add(id);
   try {
     const r = await db.call('meeting.settle', { keep: [...ids] });
@@ -4598,6 +4629,7 @@ function recoverDraftIfAny() {
 }
 async function recoverDraftsNow() {
   let unreadable = false;
+  let unsure = false;   // 0.22.0 AUDIT A6-4: 取り消しの控えが読めずに飛ばした下書きがある
   let recovered = 0;
   const keep = [];
   for (const name of store.draftFiles()) {
@@ -4609,20 +4641,24 @@ async function recoverDraftsNow() {
     const d = r.value;
     const draftId = typeof d.pageId === 'string' && d.pageId ? d.pageId : '';
     if (draftId && finalizingPageIds.has(draftId)) continue;
-    loadPurgePending();
+    // 0.22.0 AUDIT A6-4: 取り消しの控えが読めなければ、ID のある下書きは復旧しない（取り消した会議かもしれない。消さずに残し、少し後と次の起動でやり直す）
+    if (!loadPurgePending() && draftId) { unsure = true; keep.push(draftId); continue; }
     if (draftId && purgePending.has(draftId)) {
       // 取り消した会議の下書き（取り消しのときに消せなかった）。ページにしない。写しはもう一度消す
       await purgeMeeting(draftId);
       store.clearDraft(name);
       continue;
     }
-    if (!Array.isArray(d.segments) || d.segments.length === 0) {
-      // 発言の無い会議はページを作らない（今どおり）。始めたときに送った写し（空）は取り消しと同じに消す（印を先に書く。残すと meeting.settle が
+    // 0.22.0 AUDIT AU-2（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果・持ち主の答え「メモがあれば議事録にする」。2a1 の M-3 を改めた）:
+    // 発言の無い下書きでも、メモ（空白だけ・手を付けていない雛形でないもの）があれば、下の道でメモだけの議事録（復旧）にする
+    if ((!Array.isArray(d.segments) || d.segments.length === 0) && !lib.draftHasMemo(d)) {
+      // 発言もメモも無い会議はページを作らない（今どおり）。始めたときに送った写し（空）は取り消しと同じに消す（印を先に書く。残すと meeting.settle が
       // 空の「（復旧）」のページにする）。返事は待たない（起動を DB の用意で止めない。控えの ID は settle の keep に入り、次の起動でも送る）
       if (draftId) startPurge(draftId).catch(() => {});   // purgeMeeting は投げない
       store.clearDraft(name);
       continue;
     }
+    if (!Array.isArray(d.segments)) d.segments = [];   // 0.22.0 AUDIT AU-2: メモだけの下書き（発言の欄が無い前の形も）は発言 0 で復旧する
     if (draftId) keep.push(draftId);
     const fit = { keepDraft: !keepBrokenMemoDraft(name, d) };   // 0.14.0 MB-3（R164）。写せなければ下書きを残す（R181）
     try {
@@ -4654,11 +4690,23 @@ async function recoverDraftsNow() {
           ? '録音が中断されたため要約は未生成です。残っていた音声の文字起こしを続けています。終わったら「要約を生成」で作成できます。'
           : '録音が中断されたため要約は未生成です。「要約を生成」で作成できます。',
       } }, name, fit));
-      if (!fit.keepDraft) store.clearDraft(name);   // 0.14.0 MB-3 直し（R179・R181）: メモの行の写しを残せなかった下書きは消さない
+      // 0.22.0 AUDIT A1-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 文字起こし待ちの音声があれば、待ち行列（recovery.json）を書けてから
+      // 下書きを消す（書けなければ下書きを残し、書き直せたとき・次の起動の復旧で並べ直す。知らせ「…次の起動でもう一度試します」のとおりにする）
+      const clearAfter = (q) => {
+        // 0.14.0 MB-3 直し（R179・R181）: メモの行の写しを残せなかった下書き（fit.keepDraft）は消さない
+        if (q && !fit.keepDraft) draftsAwaitingQueue.set(q.dir, name);
+        if (q) saveRecoveryQueue(q);   // 書けたら saveRecoveryQueue が下書きを消す
+        else if (!fit.keepDraft) store.clearDraft(name);
+      };
       if (already) {
         // 締め済みのページ（後からの要約と直しは DB が残した）か、取り消した会議。知らせない
+        // 0.22.0 AUDIT A1-5: 締め済み（締めの答えが時間切れ・待ち行列を書けなかった）でも、文字起こし待ちの音声は並べ直す（音声を7日の掃除で消さない）。
+        // 取り消した会議（page が無い）は並べない
+        const q = page && rec.todo.length ? { pageId: page.id, items: rec.todo, dir: segbufDir(d.startedAt), retry: true, localOnly: Boolean(d.localOnly) } : null;
+        if (q && !recoveryQueue) recoveryQueue = q;
+        clearAfter(q);
         engineLog(`下書き（${name}）は締め済みか取り消した会議のものだったので片付けました`);
-        removeDirIfEmpty(segbufDir(d.startedAt));
+        if (!q) removeDirIfEmpty(segbufDir(d.startedAt));
         continue;
       }
       recoveredPageId = page.id;
@@ -4666,8 +4714,9 @@ async function recoverDraftsNow() {
       if (rec.todo.length) {
         const q = { pageId: page.id, items: rec.todo, dir: segbufDir(d.startedAt), localOnly: Boolean(d.localOnly) };
         // 別の待ち行列があれば、その後に拾う（transcribeRecovered が recovery.json を順に読む）
-        if (!recoveryQueue) { recoveryQueue = q; saveRecoveryQueue(recoveryQueue); } else saveRecoveryQueue(q);
-      } else removeDirIfEmpty(segbufDir(d.startedAt));
+        if (!recoveryQueue) recoveryQueue = q;
+        clearAfter(q);
+      } else { clearAfter(null); removeDirIfEmpty(segbufDir(d.startedAt)); }
     } catch (e) {
       // ページを保存できなければ控えは消さない（次の機会にもう一度）。記録には理由の符号だけ（fs のエラーの文はパスを含む）
       engineLog(`下書き（${name}）の復旧に失敗: ${errCode(e)}`);
@@ -4677,6 +4726,7 @@ async function recoverDraftsNow() {
     if (!draftBusyNoted) { draftBusyNoted = true; laterNotice(NOTICE.draftBusy); }
     scheduleRecoveryRetry();
   }
+  if (unsure) scheduleRecoveryRetry();   // 0.22.0 AUDIT A6-4: 取り消しの控えが読めるようになったら復旧する
   // 起動の後で復旧したら（やり直し・録音の前）、一覧を描き直して知らせる。起動の途中は createMainWindow が知らせる
   if (recovered && mainWin) {
     recoveredPageId = null;
@@ -4804,6 +4854,26 @@ async function transcribeRecovered() {
         return;
       }
       if (!alive) {
+        // 0.22.0 AUDIT AU-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果・持ち主の答え「完全に消すまで音声を残す」。0.9.4 Q10 の「消す」は
+        // 「完全に消す」）: ゴミ箱のページの待ち行列は、音声も recovery.json も消さずに飛ばす（戻したら続きから文字起こしする）。
+        // ゴミ箱にあるかを読めなければ、ページが読めないときと同じく何も消さずに止める（F12）
+        let trashed;
+        try { trashed = await db.call('page.inTrash', { id: q.pageId }); } catch (e) {
+          engineLog(`復旧の文字起こしを保留: 議事録を読めません（${errCode(e)}）`);
+          recoveryQueue = q;
+          retryUnsavedRecovery();
+          return;
+        }
+        if (trashed === true) {
+          if (recoveryHoldNoted.get(q.dir) !== 'trash') {
+            recoveryHoldNoted.set(q.dir, 'trash');
+            engineLog('復旧の文字起こしを保留: 議事録がゴミ箱にあります');
+          }
+          recoverySkip.add(q.dir);
+          if (!held) held = q;
+          q = recoveryQueue = loadSavedRecoveryQueue();
+          continue;
+        }
         dropRecoveryQueue(q);
         q = recoveryQueue = loadSavedRecoveryQueue();
         continue;
@@ -4901,7 +4971,19 @@ async function transcribeRecoveredItems(q, { cloudOnly = false } = {}) {
       forceStopNotice(q, rest);
       return { ...q, items: rest };
     }
-    if (!alive) { unlinkQuiet(item.wav); continue; }   // ページが消された（DB が null と答えた）
+    if (!alive) {
+      // 0.22.0 AUDIT AU-5: 途中でゴミ箱に入った（かゴミ箱にあるかを読めない）ときは消さず、この区間から先の音声と待ち行列を残して止める
+      let trashed = null;
+      try { trashed = await db.call('page.inTrash', { id: q.pageId }); } catch (_) { trashed = null; }
+      if (trashed !== false) {
+        const rest = stopAt(i);
+        engineLog(`復旧の文字起こしを止めました（理由: ${trashed === true ? 'ゴミ箱' : '読めない'}）。残りの ${rest.length} 区間の音声と待ち行列は残します`);
+        sendRecoveryPending(q.pageId, rest, false);
+        return { ...q, items: rest };
+      }
+      unlinkQuiet(item.wav);   // ページが消された（DB が null と答え、ゴミ箱にも無い）
+      continue;
+    }
     if (item.held === true) { left.push(item); continue; }   // 3 回失敗した区間は自動ではやり直さない（音声はページを消すまで残す: 問い Q10）
     let text = null;
     let err = '';
@@ -5075,9 +5157,22 @@ function dropRecoveryQueue(q) {
 
 // 7 日より古い退避フォルダを消す（復旧されずに残った孤児。判断は mainlib.staleSegbufDirs）。
 // 今回復旧中のフォルダ（keepDir）は残す
+// 0.22.0 AUDIT A1-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 下書きが指すフォルダ（まだ復旧できていない会議。読めない下書きがあれば
+// どれを指すか分からないので掃除しない）と、待ち行列を書けなかった（unsavedRecoveryQueues）・書けるまで下書きを残した（draftsAwaitingQueue）フォルダも残す
+function draftSegbufDirs() {
+  const out = new Set();
+  for (const name of store.draftFiles()) {
+    const r = store.readDraftFile(name);
+    if (r.state === 'unreadable') return null;
+    if (r.state === 'ok' && r.value && r.value.startedAt !== undefined) out.add(segbufDir(r.value.startedAt));
+  }
+  return out;
+}
 function cleanOrphanSegbuf(keepDir) {
   let names = [];
   try { names = fs.readdirSync(segbufRoot()); } catch (_) { return; }
+  const drafted = draftSegbufDirs();
+  if (!drafted) { engineLog('読めない下書きがあるので、7日より古い音声の片付けを飛ばしました'); return; }
   const entries = names.map((name) => {
     let mtimeMs = 0;
     try { mtimeMs = fs.statSync(path.join(segbufRoot(), name)).mtimeMs; } catch (_) { /* noop */ }
@@ -5086,6 +5181,7 @@ function cleanOrphanSegbuf(keepDir) {
   for (const name of staleSegbufDirs(entries, Date.now())) {
     const dir = path.join(segbufRoot(), name);
     if (dir === keepDir) continue;
+    if (drafted.has(dir) || unsavedRecoveryQueues.has(dir) || draftsAwaitingQueue.has(dir)) continue;   // 0.22.0 AUDIT A1-5
     // 待ち行列が残っている（エンジンが用意できず 7 日以上そのまま等）フォルダは復旧の材料。
     // 今回の復旧が終わったあと transcribeRecovered が順に拾う
     if (fs.existsSync(path.join(dir, RECOVERY_FILE))) continue;
@@ -5762,14 +5858,18 @@ async function maybeFinalizeMeeting() {
         recovered: false, summaryError: keptWhy, meeting: { phase: 'done' },
       },
     }, m.draftName, fit), { tx: `meeting:${m.startedAt}` });
-    if (!fit.keepDraft) store.clearDraft(m.draftName);   // 0.14.0 MB-3 直し（R179）: 外したメモの行の写しを残せなかった下書きは消さない（次の起動で写してから片付ける）
-    { const left = mediaPending().list(); if (left && left.length) mediaSweep(left, false); }   // 0.20.0 IM-4（決めたこと 10）: 締めたら、使っている画像の名前を控えから外す（消さない）
     // 認識に失敗した区間の wav は残してある（settleSegment）。復旧と同じ待ち行列に載せ、
     // 要約のあとでもう一度文字起こしする。途中で落ちても recovery.json から次の起動で続く
     const retry = m.segments.filter((s) => s.failed && s.wav && fs.existsSync(s.wav))
       .map((s) => ({ id: s.id, wav: s.wav, durationMs: Number(s.durationMs) || 0 }));
+    // 0.14.0 MB-3 直し（R179）: 外したメモの行の写しを残せなかった下書きは消さない（次の起動で写してから片付ける）
+    // 0.22.0 AUDIT A1-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 待ち行列があれば、書けてから下書きを消す（saveRecoveryQueue が消す。
+    // 書けなければ下書きを残し、書き直せたとき・次の起動の復旧（締め済み）で並べ直す）
+    if (!fit.keepDraft && !retry.length) store.clearDraft(m.draftName);
+    { const left = mediaPending().list(); if (left && left.length) mediaSweep(left, false); }   // 0.20.0 IM-4（決めたこと 10）: 締めたら、使っている画像の名前を控えから外す（消さない）
     if (retry.length) {
       const q = { pageId: page.id, items: retry, dir: segbufDir(m.startedAt), retry: true, localOnly: Boolean(m.localOnly), ...(m.later ? { later: true } : {}), ...(m.pace && m.pace.slow ? { slow: true } : {}) };
+      if (!fit.keepDraft) draftsAwaitingQueue.set(q.dir, m.draftName);
       saveRecoveryQueue(q);
       if (!recoveryQueue) recoveryQueue = q;   // 別の復旧が待っていれば、その後に拾う（transcribeRecovered）
     }

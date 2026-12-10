@@ -146,13 +146,18 @@ const emptyInstalled = () => ({ schema: 1, consent: false, userPaused: false, au
  *  - 壊れている → 退けて（作り直せる記録なので、退けた控えは新しい3つまで）空の記録
  *  - 読めない（ほかのプログラムが掴んだまま）→ 空の記録に、列挙されない印 unreadable: true（writeInstalled は書かない）
  *  - schema が 1 でない → 空の記録。ファイルは退けない（新しい版の記録かもしれない。次に書くときに置き換わる）
+ *  0.22.0 AUDIT A3-12（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 壊れている・schema が 1 でない・無いが壊れた記録を退けた跡
+ *  （installed.json.broken-*）がある記録には、列挙されない印 doubtful: true を付ける（［取り込まない］を押した記録だったかもしれない。
+ *  起動のときの自動の取り込みは、この印があれば始めない）
  */
 function readInstalled(file) {
   const r = J.loadJsonFile(file, { shape: isObj, keep: 3 });
   if (r.state === 'unreadable') return Object.defineProperty(emptyInstalled(), 'unreadable', { value: true });
-  if (r.state !== 'ok') return emptyInstalled();
+  const doubtful = () => Object.defineProperty(emptyInstalled(), 'doubtful', { value: true });
+  // 壊れた記録は loadJsonFile が installed.json.broken-* へ退けた後なので、退けた跡で見分ける（無い記録も、前に退けた跡があれば同じ）
+  if (r.state !== 'ok') return quarantinedBefore(file) ? doubtful() : emptyInstalled();
   const o = r.value;
-  if (o.schema !== 1) return emptyInstalled();
+  if (o.schema !== 1) return doubtful();
   const items = {};
   if (isObj(o.items)) for (const [k, v] of Object.entries(o.items)) if (isObj(v)) items[k] = v;
   const act = isObj(o.active) ? o.active : {};
@@ -160,6 +165,13 @@ function readInstalled(file) {
   return { ...o, schema: 1, consent: o.consent === true, userPaused: o.userPaused === true,
     autoConsent: o.autoConsent === true, declined: o.declined === true, items,
     active: byGroup((g) => shas(act[g])) };
+}
+
+// 0.22.0 AUDIT A3-12: 壊れた installed.json を退けた跡（installed.json.broken-*。jsonfile の pruneBroken が新しい3つまで残す）があるか
+function quarantinedBefore(file) {
+  if (!file) return false;
+  const prefix = `${path.basename(file)}.broken-`;
+  try { return fs.readdirSync(path.dirname(file)).some((n) => n.startsWith(prefix)); } catch (_) { return false; }
 }
 
 // THIRD-PARTY-NOTICES.txt の名前の変更を試し直す前の待ち（合わせて 0.3 秒まで。同期なので main を長く止めない）。
@@ -772,7 +784,8 @@ function makeRunner(deps = {}) {
     let inst = readInst();
     const byUser = Boolean(user) && !(keep && inst.autoConsent === true);   // ボタンの仕事か（自動で同意した PC の続けるボタンは数えない）
     let autoBegan = false;
-    if (auto && !user && !inst.unreadable && !inst.consent && !inst.userPaused && !inst.declined && !GROUPS.some((g) => man(g))) {
+    // 0.22.0 AUDIT A3-12: 壊れた・新しい版の記録（印 doubtful）では始めない（［取り込まない］を押した人の記録だったかもしれない）
+    if (auto && !user && !inst.unreadable && !inst.doubtful && !inst.consent && !inst.userPaused && !inst.declined && !GROUPS.some((g) => man(g))) {
       writeFlags({ consent: true, autoConsent: true });
       inst = readInst();
       autoBegan = inst.consent === true;   // 書けなければ始めない（次の起動でまた試す）

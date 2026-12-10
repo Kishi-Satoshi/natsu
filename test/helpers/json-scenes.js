@@ -15,6 +15,7 @@ const { titleAt } = require('./titles');
 //   noDbWait: 真なら、場面は議事録の DB の用意を待たずに act を呼ぶ（第2a1回 M-2b。用意の前の動きを見る）
 //   dbDown:  真なら mainrun の --db-down と同じ（議事録の DB のプロセスの SQLite が trigram を持たない: 自分の確かめが通らず、
 //            DB は「使えない」で起きる。第2a1回 M-2b）
+//   dbAnswer: 0.22.0 AUDIT AU-3: { 命令の名前: (args) => 答え }。main の db.call の答えを DB へ送らずに差し替える（undefined を返せば本物へ。helpers/audit-b-scenes.js）
 //   dialog:  偽の dialog.showMessageBox の答え方（第2a1回 M-4。無い = 1 番目の［移す］、'quit' = 2 番目、'hold' = ctx.answerDialog(i) まで答えない）
 //   quitEmits: 真なら app.quit() が本物と同じく before-quit を出す（第2a1回 M-4）
 //   overlayPause: 偽の録音バーの［一時停止］の答え方（第1b回 Task A-3。'lost-once' = 最初の頼みが届かない、'late' = 最初の返事を
@@ -1526,4 +1527,6 @@ module.exports = {
       const id = c.store.listPages()[0].id;
       c.out.page = { ...c.store.getPage(id), segments: c.store.getTranscript(id) };
     } },
+  // 0.22.0 AUDIT の直しの2つ目の組（ローカル AI の取り込みとデータの守り）の場面は helpers/audit-b-scenes.js
+  ...require('./audit-b-scenes'),
 };

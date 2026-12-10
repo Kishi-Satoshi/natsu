@@ -11,11 +11,13 @@
  *   ok でなければ縮めずに消す（確かめ済みだけを残す。check は runCheck の符号、走れなければ 'unavailable'）。写せなければ check 'io'。投げない。
  *   kind 'daily' でも、その週（UTC の月曜はじまり）に weekly がまだ無ければ weekly にする（最初の控えはいつも weekly）。
  *   take を同時に2つ走らせない（DB のプロセスの中で1つずつ）。始めに、走っていない take の残した .tmp を消す。
- * rotate({ dataDir, now, fs, log }) → 消した控えの名前の配列。daily は新しい 3、weekly は新しい 1、upgrade は新しい 2 を残し、migration は全部残す
- *   （1.x の間）。消せない控え（掴まれている EPERM・EBUSY ほか）は log に符号だけ書いて次へ（投げない。次に回したときに消す）。now は使わない
- *   （並びは名前の時刻）。
- * oldestKeptAt({ dataDir, fs }) → 残っている daily・weekly の控えのうち最も古い時刻（ISO）| null。oplog を消す境
- *   （migration・upgrade は境にしない。いつまでも残るので、入れると oplog を1行も消せない）。
+ * rotate({ dataDir, now, fs, log, keep }) → 消した控えの名前の配列。daily は新しい 3、weekly は新しい 1、upgrade は新しい 2 を残し、migration は全部残す
+ *   （1.x の間）。消せない控え（掴まれている EPERM・EBUSY ほか）は log に符号だけ書いて次へ（投げない。次に回したときに消す）。並びは名前の時刻。
+ *   0.22.0 AUDIT A1-7（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 名前の時刻が now より後（時計が先へずれていた間に取った）の控えは
+ *   「いちばん新しい」にせず、今より前の控えより古いものとして並べる（先に消える）。keep（名前の配列。取ったばかりの控え）は消さない。
+ * oldestKeptAt({ dataDir, fs, now }) → 残っている daily・weekly の控えのうち最も古い時刻（ISO）| null。oplog を消す境
+ *   （migration・upgrade は境にしない。いつまでも残るので、入れると oplog を1行も消せない）。0.22.0 AUDIT A1-7: now より後の時刻の控えは数えない。
+ * newestGoodAt({ dataDir, fs, now }) → 0.22.0 AUDIT AU-3: 残っている控え（種類を問わない。確かめ済みだけが残る）のうち、now より前で最も新しい時刻（ISO）| null
  * pruneOplog({ db, before }) → 消した行の数。at が before（ISO か Date）より前の oplog の行を消す。ops に purge の操作がある行
  *   （取り消しの印: commands.isPurged が見るもの）は残す。before が無ければ何もしない。
  * recover({ sqlite, dataDir, now, fs, runCheck, waits, log, reimport }) → { ok: true, from, brokenAs, reimported } | { ok: false, code: 'no-snapshot' | 'busy' }
@@ -168,6 +170,13 @@ function listBackups({ dataDir, fs = nodeFs } = {}) {
   return out.sort((a, b) => a.ms - b.ms || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
+// 0.22.0 AUDIT A1-7: 古い順（消す順）に並べ直す。名前の時刻が nowMs より後の控え（時計が先へずれていた間に取った）は、今より前の控えより古いものとして先に置く
+function byAge(list, nowMs) {
+  const future = list.filter((b) => b.ms > nowMs);
+  return [...future, ...list.filter((b) => b.ms <= nowMs)];
+}
+const msOf = (now) => { const t = now().getTime(); return Number.isFinite(t) ? t : Date.now(); };
+
 // その時刻の週の始まり（UTC の月曜 0 時）
 function weekStart(ms) {
   const d = new Date(ms);
@@ -265,12 +274,13 @@ async function take({ sqlite, db, dataDir, kind, now = () => new Date(), runChec
 }
 
 // ---------------------------------------------------------------- 回す
-function rotate({ dataDir, now: _now, fs = nodeFs, log = noop } = {}) {
-  const all = listBackups({ dataDir, fs });
+function rotate({ dataDir, now = () => new Date(), fs = nodeFs, log = noop, keep: keepNames = [] } = {}) {
+  const all = byAge(listBackups({ dataDir, fs }), msOf(now));   // 0.22.0 AUDIT A1-7: 未来の時刻の控えは古い側へ
+  const spare = new Set(Array.isArray(keepNames) ? keepNames : []);   // 0.22.0 AUDIT A1-7: 取ったばかりの控えは消さない
   const doomed = [];
   for (const [kind, keep] of Object.entries(KEEP)) {
     const xs = all.filter((b) => b.kind === kind);
-    doomed.push(...xs.slice(0, Math.max(0, xs.length - keep)));
+    doomed.push(...xs.slice(0, Math.max(0, xs.length - keep)).filter((b) => !spare.has(b.name)));
   }
   const removed = [];
   for (const b of doomed) {
@@ -285,9 +295,18 @@ function rotate({ dataDir, now: _now, fs = nodeFs, log = noop } = {}) {
   return removed;
 }
 
-function oldestKeptAt({ dataDir, fs = nodeFs } = {}) {
-  const kept = listBackups({ dataDir, fs }).filter((b) => b.kind === 'daily' || b.kind === 'weekly');
+function oldestKeptAt({ dataDir, fs = nodeFs, now = () => new Date() } = {}) {
+  const t = msOf(now);
+  // 0.22.0 AUDIT A1-7: 未来の時刻の控えは境にしない（境にすると、その時刻より前の oplog を全部消してしまう）
+  const kept = listBackups({ dataDir, fs }).filter((b) => (b.kind === 'daily' || b.kind === 'weekly') && b.ms <= t);
   return kept.length ? kept[0].at : null;
+}
+
+// 0.22.0 AUDIT AU-3: 今より前で最も新しい控えの時刻（ISO）| null（控えは確かめ済みだけが残る）
+function newestGoodAt({ dataDir, fs = nodeFs, now = () => new Date() } = {}) {
+  const t = msOf(now);
+  const ok = listBackups({ dataDir, fs }).filter((b) => b.ms <= t);
+  return ok.length ? ok[ok.length - 1].at : null;
 }
 
 function pruneOplog({ db, before } = {}) {
@@ -351,7 +370,8 @@ async function restoreSteps({ sqlite, dataDir, now, fs, runCheck, waits, log, re
 
   // 1. 戻す写しを先に作って確かめる（natsu.db にはまだ触れない）
   let chosen = null;
-  for (const b of listBackups({ dataDir, fs }).reverse()) {
+  // 0.22.0 AUDIT A1-7: 今より前の新しい控えから。未来の時刻の控え（時計が先へずれていた間に取った、古い中身）は後に回す
+  for (const b of byAge(listBackups({ dataDir, fs }), msOf(now)).reverse()) {
     steps.start('広げ');
     try {
       writeSynced(fs, restoring, zlib.gunzipSync(fs.readFileSync(path.join(dataDir, BACKUP_DIR, b.name))));
@@ -416,6 +436,6 @@ async function restoreSteps({ sqlite, dataDir, now, fs, runCheck, waits, log, re
 
 // ---------------------------------------------------------------- ネットワークの場所
 module.exports = {
-  take, rotate, oldestKeptAt, recover, classifyOpenError, checkResult, withLock, pruneOplog, isNetworkPath,
+  take, rotate, oldestKeptAt, newestGoodAt, recover, classifyOpenError, checkResult, withLock, pruneOplog, isNetworkPath,
   workerCheck, listBackups, activeSteps, RENAME_WAITS_LONG, RENAME_WAITS_SHORT, LOCK_NAME, renameWaiting,
 };

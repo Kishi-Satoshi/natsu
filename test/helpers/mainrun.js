@@ -322,6 +322,8 @@ const { titleAt } = require('./titles');
 //                     復旧の記録の行（止めました・保留）か待ち行列が無くなるのを 3 秒まで待ち、out.again に { pages, queue（recovery.json の中身）, wavs, requests（増えた要求の数）, log } を写す
 //                     （0.18.1 点検の直し（CR22）: summaryStarts … その引き金の間に要約の走りを始めた数）
 //     --delete-pages-then-recover … その後、議事録を全部消して（page.delete）設定を保存し、out.afterDelete に { queue, wavs }
+//     --recovery-save-fail … 0.22.0 AUDIT A1-5: recovery.json の一時ファイルをいつも開けなくし、締めの答えの後の out.afterSaveFail に
+//                        { drafts（残った下書きの名前）, queues（recovery.json の数）, wavs（segbuf の WAV の数）}
 //     --skip-at-stop … 最後の区間を送った後、1 区間が文字になるのを待って meeting:skipPending（out.skip・out.skippedSegs）
 //     --wait-queue-empty … 議事録を写した後、待ち行列が無くなるまで待ち、out.afterQueue に { pages, notices, chats（偽の llama の要求の数）, wavs }
 //     --extra-queue=localonly3 … --extra-queue=localonly の形で、文字起こし待ちの区間 3 つ
@@ -610,6 +612,7 @@ const clockSeq = new Map((flagVal('--clock-seq') || '').split(',').filter(Boolea
 // 0.9.4 S-3: 会議の後の文字起こしを引き直す・ページを消して引き直す・止めた後に後回しにする・待ち行列が無くなるまで待つ
 const recoverAgainN = Number(flagVal('--recover-again')) || 0;
 const deletePagesThenRecover = flags.includes('--delete-pages-then-recover');
+const recoverySaveFail = flags.includes('--recovery-save-fail');   // 0.22.0 AUDIT A1-5（頭の注釈）
 const skipAtStop = flags.includes('--skip-at-stop');
 const waitQueueEmpty = flags.includes('--wait-queue-empty');
 // 0.9.0 B-2: オフラインの帯の場面（[秒, つながっているか] の並び・区間を送る秒）
@@ -2370,7 +2373,9 @@ process.on('exit', () => {
       if (prioFlag === 'fail') { const e = new Error('EACCES: 場面が優先度の変更を断った'); e.code = 'EACCES'; throw e; }
     } };
   // 場面の faults: src/ の中のファイル（main・store・jsonfile など）が読む fs にだけ効く
-  const sceneFs = scene && scene.faults ? require('./faulty-fs').faultyFs(scene.faults) : null;
+  // 0.22.0 AUDIT A1-5: --recovery-save-fail は、文字起こし待ちの記録（recovery.json）の一時ファイルをいつも開けなくする（議事録の場面でも）
+  const faultRules = (scene && scene.faults) || (recoverySaveFail ? [{ op: 'open', match: /recovery\.json\.\d+-[0-9a-z]+\.tmp$/, code: 'EACCES', times: Infinity }] : null);
+  const sceneFs = faultRules ? require('./faulty-fs').faultyFs(faultRules) : null;
   Module._load = function (req, ...rest) {
     if (req === 'electron') return electron;
     if (req === 'child_process') return childProcess;
@@ -2390,6 +2395,11 @@ process.on('exit', () => {
         const call = async (cmd, args, o) => {
           trace.push({ kind: 'call', cmd, ...(cmd === 'snapshot.take' && args ? { snap: args.kind } : {}) });
           if (delayMs) await sleep(delayMs);
+          // 0.22.0 AUDIT AU-3（helpers/audit-b-scenes.js）: 場面の dbAnswer[命令] が値を返したら、DB へ送らずにその答えにする（undefined なら本物へ）
+          if (scene && scene.dbAnswer && typeof scene.dbAnswer[cmd] === 'function') {
+            const fake = scene.dbAnswer[cmd](args);
+            if (fake !== undefined) { trace.push({ kind: 'ack', cmd }); return fake; }
+          }
           try {
             if (finalizeDelayMs && cmd === 'meeting.finalize') await sleep(finalizeDelayMs);   // 0.13.2 LN-1: --finalize-delay
             const r = await c.call(cmd, args, o);
@@ -4290,6 +4300,12 @@ process.on('exit', () => {
       if (k === startInAgain) process.env.FAKE_START_MS = '2500';
       out.again.push(await recoverOnce(() => handlers['settings:save']({}, {}), k === startInAgain ? startDuringColdStart : null));
     }
+  }
+  if (recoverySaveFail) {
+    // 締めの答えを受けてから（下書きを消すかを決めた後）、下書き・待ち行列・音声を写す
+    await waitFor(() => trace.some((t) => t.kind === 'ack' && t.cmd === 'meeting.finalize'), 10000);
+    await sleep(200);
+    out.afterSaveFail = { drafts: store.draftFiles(), queues: queueFilesNow().length, wavs: segWavFiles().length };
   }
   if (deletePagesThenRecover) {
     for (const p of store.listPages()) await appCall('page.delete', { id: p.id });

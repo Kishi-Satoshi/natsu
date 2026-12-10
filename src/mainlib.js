@@ -66,6 +66,25 @@ function memoDocBare(doc) {
   return doc.every((b) => !b || typeof b !== 'object' || (b.rich == null && !b.color && memoDocBare(b.children)));
 }
 
+// 0.22.0 AUDIT AU-2（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果。2a1 の M-3 を改めた）: 落ちた会議の下書きに、利用者のメモがあるか。
+// 素の文字（memo と、メモの行 memoDoc の素の文字）が空白だけか、手を付けていない雛形（どれかの型の雛形・今のアジェンダの雛形 legacy）なら無い。
+// 飾り・色のある行（memoDocBare でない）と画像の行はある（雛形の文字のままでも、手を付けたメモ: 0.14.0 R210 と同じ）
+function draftHasMemo(d, legacy = mtype.listTypes().map((x) => x.agenda).filter(Boolean)) {
+  if (!d || typeof d !== 'object') return false;
+  const doc = Array.isArray(d.memoDoc) ? d.memoDoc : null;
+  if (doc && !memoDocBare(doc)) return true;
+  const texts = [typeof d.memo === 'string' ? d.memo : ''];
+  if (doc) texts.push(require('./memoDoc').memoPlain(doc));
+  return texts.some((t) => !memoTypes.isUntouchedMemo(t, legacy));
+}
+
+// 0.22.0 AUDIT AU-3（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 正しい控えの時刻（ISO）が nowMs より 3 日を超えて古いか（ちょうど 3 日・読めない・無いは偽）
+const BACKUP_STALE_MS = 3 * 86400000;
+function backupStale(at, nowMs) {
+  const t = typeof at === 'string' && at ? Date.parse(at) : NaN;
+  return Number.isFinite(t) && nowMs - t > BACKUP_STALE_MS;
+}
+
 // ---------------------------------------------------------------- 会議の長さ
 // endAt は停止時刻（stoppedAt）。以降の文字起こし待ちを混ぜると 4分の会議が
 // 12分になる。一時停止したまま停止した場合、pausedAt から endAt までを
@@ -2581,6 +2600,7 @@ function gpuLogLine(kind, info = {}) {
 }
 
 module.exports = {
+  draftHasMemo, backupStale,   // 0.22.0 AUDIT AU-2・AU-3
   summaryImages, cutAfterRow,   // 0.20.0 IM-5
   PROTOCOL, protocolPlan, linkFromArgv, linkRate,
   STATE_NAMES: SL.STATE_NAMES, BY_NAMES: SL.BY_NAMES, stateLogAdd: SL.stateLogAdd, cleanStateLog: SL.cleanStateLog, stateLogLine: SL.stateLogLine,

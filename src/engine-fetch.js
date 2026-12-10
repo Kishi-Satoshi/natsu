@@ -136,7 +136,7 @@ function isTransient(code) {
 }
 
 const ASK_IT = new Set(['proxy', 'proxy-auth', 'cert', 'blocked', 'hash', 'http-401', 'http-403',
-  'insecure-redirect', 'too-many-redirects', 'defender']);
+  'insecure-redirect', 'too-many-redirects', 'defender', 'no-resume']);
 /** 情報システムの担当に渡すもの。画面はこのとき［担当に渡す内容を写す］を出す。 */
 function askIt(code) {
   return ASK_IT.has(code);
@@ -155,6 +155,8 @@ const MESSAGES = {
   locked: 'ファイルを置けませんでした（ほかのプログラムが使っています。ウイルス対策の検査の途中かもしれません）。少し待ってから［もう一度］を押してください。',
   net: '通信が何度も途切れました（ここまでの分は残っています）。［続きから取り込む］を押してください。',
   redirect: `取り込み元から、安全でない場所へ送られました。${COPY}`,
+  // 0.22.0 AUDIT A3-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 続きから（Range）を受け付けずに途中で切られ、前に届いた所を越えられない
+  'no-resume': `取り込みが途中で何度も切れ、続きからも取り込めませんでした（社内の通信の検査で、大きなファイルが途中で止められている可能性があります）。${COPY}`,
 };
 const SAME_AS = {
   'http-401': 'blocked', 'http-403': 'blocked',
@@ -198,6 +200,9 @@ const failure = (code, extra) => Object.assign(new Error(`取り込み: ${code}`
 const HEADER_MAX_MS = 10 * 60 * 1000;          // 見出しの待ちは、倍にしても 10 分まで
 const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);
 const RENAME_TRIES = 10;                        // 名前の変更は 300ms から伸ばしながら 10 回まで
+// 0.22.0 AUDIT A3-5（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: バイトは届いたのに、前に届いた所のいちばん先（best）を越えずに切れた試しが
+// 続けてこの数になったら、no-resume でやめる（Range を無視して 0 から返し、途中で切る社内の通信の検査で、0 からのやり直しを続けない）
+const NO_GAIN_MAX = 3;
 
 // 通信の失敗のうち、待っても直らないもの（すぐやめる）
 const NET_STOP = new Set(['cert', 'proxy-auth', 'proxy', 'space']);
@@ -316,6 +321,9 @@ function openOnce(url, headers, c) {
  *    正常に終わったのに短い（short）も1回の失敗に数える（いつも 0 バイトのサーバーで永久に回らない）。
  *    見出しの待ちは headerTimeoutMs から、続けて時間切れになるたびに倍（10 分まで）。stallMs の間に
  *    1 バイトも来なければ要求を止めて続きから（stall）。
+ *    0.22.0 AUDIT A3-5: バイトは届いたのに、この取り込みで届いた所のいちばん先（始めの .part の長さを含む）を越えずに切れた試しが
+ *    NO_GAIN_MAX（3）回続いたら、.part を残して no-resume でやめる（待てば直るものにしない）。中身の違い・416・始まりの違い・圧縮で
+ *    わざと 0 から取り直したときは、いちばん先を 0 から数え直す（Range を無視されて 0 から書き直すのは数え直さない）。
  *
  * 手0: dest が有り、大きさがピンと同じで SHA-256 も合えば、要求を出さずに使う（installed.json が消えても
  *      数 GB を取り直さない）。
@@ -377,6 +385,11 @@ async function fetchFile(pin, opts = {}) {
   const commit = async () => { await fh.sync(); await saveRecord(held); synced = held; nextSync = held + syncEvery; };
   let hash;
   const reset = async () => { await fh.truncate(0); held = 0; hash = crypto.createHash('sha256'); await commit(); };
+  // 0.22.0 AUDIT A3-5: この取り込みで届いた所のいちばん先と、それを越えずに切れた試しの続けての数
+  let best = held;
+  let noGain = 0;
+  // わざと 0 から取り直す（前に届いた所は使わない）: いちばん先も数え直す
+  const restart = async () => { await reset(); best = 0; noGain = 0; };
 
   // ディスクの失敗: ENOSPC は space（needBytes = ピンの大きさ − 持っている長さ）。ほかはそのまま。
   // どちらも印を付けて、本体を読む途中の通信の失敗と取り違えない
@@ -433,7 +446,7 @@ async function fetchFile(pin, opts = {}) {
   const mismatch = async () => {
     if (fullRetryUsed) { discard = true; throw failure('hash'); }
     fullRetryUsed = true;
-    await reset();
+    await restart();
   };
 
   try {
@@ -469,7 +482,7 @@ async function fetchFile(pin, opts = {}) {
             if (d.code === 'size-changed') discard = true;   // 違うファイルの続きは使えない
             throw failure(d.code);
           }
-          if (d.act === 'restart') await reset();
+          if (d.act === 'restart') await restart();
           throw failure(d.code, { retry: true, retryAfter: d.act === 'retry' ? d.retryAfter : null });
         }
         if (d.from === 0 && held > 0) await reset();   // Range を無視された（200）: 0 から書き直す
@@ -522,6 +535,10 @@ async function fetchFile(pin, opts = {}) {
         if (e.code === 'header-timeout') headerWait = Math.min(headerWait * 2, Math.max(HEADER_MAX_MS, headerTimeoutMs));
         fails = got ? 1 : fails + 1;                     // バイトが届いたら数え直す
         if (fails > maxFails) throw failure(e.code, { cause: e.cause || e });
+        // 0.22.0 AUDIT A3-5: バイトは届いたが、前に届いた所を越えずに切れた（Range を無視されて 0 から書き直した）試しを数える
+        if (got) {
+          if (held > best) { best = held; noGain = 0; } else if (++noGain >= NO_GAIN_MAX) throw failure('no-resume', { cause: e.cause || e });
+        }
         await pause(backoffMs(fails, e.retryAfter));
       }
       current = null;

@@ -31,6 +31,7 @@
  *   4. core.open。開けず、素の接続で開き直して classifyOpenError が corrupt（SQLITE_CORRUPT・NOTADB）なら recover、ほかは state failed で
  *      ファイルに触れない（F12）。開けたら（state ok のとき）meta.cleanShutdown を '0' にし、前の値が '0'（落ちた）なら runCheck
  *      （既定は check-worker の worker）で確かめ、checkResult が corrupt のときだけ接続を閉じて recover（unavailable は記録だけして進む）。
+ *      0.22.0 AUDIT AU-4: 確かめの答えが全文検索の索引だけの壊れ（'fts'）なら、先に索引を作り直して（rebuild）確かめ直し、通れば戻さない。
  *      meta.jsonMigration があって移行の控えが無ければ（移した直後・落ちた後）、頼みを1つも受ける前にここで snapshot.take（migration）。
  *      開けた後のこの meta の読み書きで SQLITE_CORRUPT・NOTADB が出たら（頁が壊れている）、この起動でまだ戻していなければ
  *      接続を閉じて recover（why 'open'）し、開き直して1度だけやり直す。ほかの誤りは state failed。
@@ -53,6 +54,11 @@
  *   snapshot.take({ kind: 'daily' | 'migration' | 'upgrade' }) → { ok, check, removed, pruned }
  *     控えを取り（1つずつ）、取れたら回して（rotate）、残る毎日・毎週の控えより前の oplog を消す（pruneOplog。purge の行は残す）。
  *     meta.lastSnapshot に { at, kind } を書く。
+ *     0.22.0 AUDIT AU-3（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: daily の控えの確かめで壊れていた（符号。io・unavailable でない）ら、
+ *     使っている natsu.db も runCheck で確かめ、答えに live（'ok' | 'corrupt' | 'unavailable'）を足す。壊れ方が全文検索の索引だけ（'fts'）なら
+ *     AU-4 と同じく索引を作り直して確かめ直し、通れば控えを1回取り直す。corrupt なら、閉じるときに cleanShutdown を '1' にしない（次の起動の
+ *     確かめで戻す）。取れなかったときは lastGoodAt（今より前で最も新しい控えの時刻 | null）も足す。
+ *     A1-7: 回すときは now と、取ったばかりの控えの名前（keep）を渡す。
  * 記録（log）に書くのは件数・符号・版だけ（本文・題名・ID・パスは書かない）。
  * 試しの環境変数（mainrun の場面だけが使う）: NATSU_TEST_MIGRATE_DELAY_MS（移行のファイル1つごとに止まる ms。移行の間の録音の場面）、
  *   NATSU_TEST_MIGRATE_VERIFY_FAIL=1（移行の確かめを合わなかったことにする。D4 の場面）。
@@ -98,6 +104,7 @@ function startServer({ parentPort, sqlite, now = () => new Date(), runCheck = S.
   let door = null;   // 0.18.0 CW-2: Claude の書き込みの口（ready の ok の後だけ）
   let making = new Set();   // 0.18.0 CS-2（決めたこと 17）: main が要約を作っている間のページ（{ type: 'making', ids }。覚えるだけで書かない）
   let qualityScore;   // 0.18.0 AQ41（決めたこと 22）: 設定「打ち合わせの質」（{ type: 'quality', setting }。知らせが無ければ undefined: shouldScore の既定）
+  let liveBroken = false;   // 0.22.0 AUDIT AU-3: 毎日の控えの確かめで、使っている natsu.db も壊れていると分かった（閉じるときに cleanShutdown を '1' にしない）
 
   const post = (m) => { try { parentPort.postMessage(m); } catch (_) { /* main が居ない */ } };
   const log = (line) => post({ type: 'log', line });
@@ -201,18 +208,52 @@ function startServer({ parentPort, sqlite, now = () => new Date(), runCheck = S.
   function takeSnapshot(kind) {
     const p = snapChain.then(async () => {
       if (!db) return { ok: false, check: 'io', removed: 0, pruned: 0 };
-      const r = await S.take({ sqlite, db, dataDir, kind, now, runCheck, fs, log });
+      let r = await S.take({ sqlite, db, dataDir, kind, now, runCheck, fs, log });
+      // 0.22.0 AUDIT AU-3: 毎日の控えが壊れていた → 使っている natsu.db も確かめる（索引だけなら作り直して取り直す）
+      let live = null;
+      if (!r.ok && kind === 'daily' && !['io', 'unavailable'].includes(r.check) && db) {
+        let raw = await runCheck({ file: dbFile() });
+        if (raw === 'fts' && rebuildFts()) {
+          raw = await runCheck({ file: dbFile() });
+          if (raw === 'ok' && db) r = await S.take({ sqlite, db, dataDir, kind, now, runCheck, fs, log });
+        }
+        live = S.checkResult(raw);
+        if (live === 'corrupt') {
+          liveBroken = true;
+          log('DB: 毎日の控えの確かめで、使っている保存のファイルも壊れていると分かった（次の起動で確かめて戻す）');
+        }
+      }
       let removed = 0;
       let pruned = 0;
       if (r.ok && db) {
         try { setMeta('lastSnapshot', JSON.stringify({ at: now().toISOString(), kind })); } catch (e) { log(`DB: 控えの時刻を書けない（${codeOf(e)}）`); }
-        try { removed = S.rotate({ dataDir, fs, log }).length; } catch (e) { log(`DB: 控えを回せない（${codeOf(e)}）`); }
-        try { pruned = S.pruneOplog({ db, before: S.oldestKeptAt({ dataDir, fs }) }); } catch (e) { log(`DB: 操作の列を消せない（${codeOf(e)}）`); }
+        // 0.22.0 AUDIT A1-7: 未来の時刻の控えを「いちばん新しい」にしない（now）・取ったばかりの控えを消さない（keep）
+        try { removed = S.rotate({ dataDir, fs, log, now, keep: [path.basename(r.file)] }).length; } catch (e) { log(`DB: 控えを回せない（${codeOf(e)}）`); }
+        try { pruned = S.pruneOplog({ db, before: S.oldestKeptAt({ dataDir, fs, now }) }); } catch (e) { log(`DB: 操作の列を消せない（${codeOf(e)}）`); }
       }
-      return { ok: r.ok, check: r.check, removed, pruned };
+      const out = { ok: r.ok, check: r.check, removed, pruned };
+      if (live !== null) out.live = live;
+      if (!r.ok) {
+        try { out.lastGoodAt = S.newestGoodAt({ dataDir, fs, now }); } catch (_) { out.lastGoodAt = null; }
+      }
+      return out;
     });
     snapChain = p.catch(() => {});
     return p;
+  }
+
+  // 0.22.0 AUDIT AU-4（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 全文検索の索引（外部内容の FTS5）を中身の表から作り直す（何も失わない）。
+  // 作り直せたら真。投げない
+  function rebuildFts() {
+    try {
+      db.exec("insert into blocks_fts(blocks_fts) values('rebuild')");
+      db.exec("insert into segments_fts(segments_fts) values('rebuild')");
+      log('DB: 全文検索の索引だけが壊れていたので作り直した');
+      return true;
+    } catch (e) {
+      log(`DB: 全文検索の索引を作り直せない（${codeOf(e)}）`);
+      return false;
+    }
   }
 
   function runReimport() {
@@ -320,7 +361,10 @@ function startServer({ parentPort, sqlite, now = () => new Date(), runCheck = S.
       setMeta('cleanShutdown', '0');
       if (prev === '0' && !restored) {
         // きれいに閉じなかった（落ちた・シャットダウン・強制終了）: 確かめが最後まで走って壊れていたときだけ戻す（ST7・F8）
-        const r = S.checkResult(await runCheck({ file: dbFile() }));
+        // 0.22.0 AUDIT AU-4: 壊れ方が全文検索の索引だけ（'fts'）なら、先に索引を作り直して確かめ直す（通れば戻さない。その日の会議を見えなくしない）
+        let raw = await runCheck({ file: dbFile() });
+        if (raw === 'fts' && rebuildFts()) raw = await runCheck({ file: dbFile() });
+        const r = S.checkResult(raw);
         if (r === 'corrupt') {
           if (!(await recover('check'))) return false;
           o = tryOpen();
@@ -479,7 +523,8 @@ function startServer({ parentPort, sqlite, now = () => new Date(), runCheck = S.
     if (door) { const d = door; door = null; await d.close(); }   // 0.18.0 CW-2: 先に口を閉じて紙を消す（閉じる間に Claude の頼みを受けない）
     await snapChain;
     if (db && opened && opened.state === 'ok') {
-      try { setMeta('cleanShutdown', '1'); } catch (e) { log(`DB: 閉じる印を書けない（${codeOf(e)}）`); }
+      // 0.22.0 AUDIT AU-3: 使っているファイルが壊れていると分かった起動は「きれいに閉じた」にしない（次の起動で確かめて戻す）
+      try { setMeta('cleanShutdown', liveBroken ? '0' : '1'); } catch (e) { log(`DB: 閉じる印を書けない（${codeOf(e)}）`); }
       try { db.exec('pragma wal_checkpoint(TRUNCATE)'); } catch (e) { log(`DB: チェックポイントを飛ばした（${codeOf(e)}）`); }
     }
     closeDb();
