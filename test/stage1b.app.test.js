@@ -110,6 +110,29 @@ test('N3: 一覧を押すと今のページのタブで開き、Ctrl+クリッ�
   assert.strictEqual(tabs(l)[1].getAttribute('aria-selected'), 'true');
 });
 
+// 0.22.0（公開の CI run 48688046257 で ui-tab-ctrl・ui-row-middle が生き残った直し）: NT-1 の後、議事録は普通のクリックでも新しいタブなので、上の N3 の
+// Ctrl+クリック・中クリックは、その手を外しても新しいタブになり、見分けられなくなった。白紙のページ（今のタブで開く）で、Ctrl+クリックと中クリックだけが新しいタブになるのを見る
+test('N3（0.22.0 NT-1 の後）: 白紙のページの一覧の行は、押すと今のタブで開き、Ctrl+クリックと中クリックは新しいタブで開いて移る', async () => {
+  const LB = LIST.map((p) => ({ ...p, kind: 'blank' }));
+  const l = await open({ pagesSearch: () => LB, pageGet: (id) => { const r = PAGE(id); r.page.kind = 'blank'; return r; } });
+  await l.drain();
+  row(l, 0).dispatchEvent({ type: 'click' });
+  await l.drain();
+  assert.deepStrictEqual(keysOf(l), ['page:pa1']);
+  row(l, 1).dispatchEvent({ type: 'click' });
+  await l.drain();
+  assert.deepStrictEqual(keysOf(l), ['page:pb2'], '白紙のページの普通のクリックが今のタブで開かない');
+  row(l, 0).dispatchEvent({ type: 'click', ctrlKey: true });
+  await l.drain();
+  assert.deepStrictEqual(keysOf(l), ['page:pb2', 'page:pa1'], 'Ctrl+クリックで新しいタブにならない');
+  assert.strictEqual(tabs(l)[1].getAttribute('aria-selected'), 'true');
+  row(l, 2).dispatchEvent({ type: 'auxclick', button: 1 });
+  await l.drain();
+  assert.deepStrictEqual(keysOf(l), ['page:pb2', 'page:pa1', 'page:pc3'], '中クリックで新しいタブにならない');
+  assert.strictEqual(tabs(l)[2].getAttribute('aria-selected'), 'true');
+  assert.deepStrictEqual(l.errors.map(fmt), []);
+});
+
 // 0.9.0 U-1（SP1・D24）で意図して変えた: 設定はタブでなく、今のページの上に開くポップアップ（上の帯に足さない・今のタブを替えない）。
 // 1つずつ開くことと閉じ方は、音声入力とページのタブで見る
 test('N3・0.9.0 U-1: ページはタブで開き（同じページは1つずつ）、設定はタブにしない。× と中クリックで閉じる。選んでいたタブを閉じたら隣へ移り、全部閉じたら空のページ', async () => {
