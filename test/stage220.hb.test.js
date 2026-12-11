@@ -140,7 +140,8 @@ test('HB-1: サイドバーの下は［ゴミ箱］→［ヘルプ］→［設�
   const kids = side[0].parentNode.children;
   const ix = side.map((b) => kids.indexOf(b));
   assert.ok(ix[0] < ix[1] && ix[1] < ix[2] && ix[1] === ix[0] + 1 && ix[2] === ix[1] + 1, `並びが ゴミ箱 → ヘルプ → 設定 でない（${ix}）`);
-  assert.strictEqual($(l, 'setHelpLink'), null, '設定の中に［ヘルプ］が残っている');
+  // 要素そのものを比べない（赤のときに報告が偽の DOM の要素をまるごと書き出し、メモリを使い切った: 公開の CI run 48699771200 の mutate-3。hb-settings）
+  assert.ok($(l, 'setHelpLink') === null, '設定の中に［ヘルプ］が残っている');
   const foot = l.document.querySelector('.setfoot');
   const btn = $(l, 'setStatusCopy');
   assert.ok(btn && btn.parentNode === foot, '［状態をコピー］が設定の左下に無い');
