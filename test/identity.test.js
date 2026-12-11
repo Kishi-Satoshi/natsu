@@ -1188,7 +1188,8 @@ test('0.19.0: CHANGELOG の 0.19.0 の節は日付つきの見出しで CHANGELO
 test('0.22.0: CHANGELOG の 0.22.0 の節は日付つきの見出しで CHANGELOG の頭（0.21.0 の節のすぐ上）にあり、Task G の字で書き、ChatGPT（Codex）の試しの機能の知らせ（決めたこと 4）を字のまま入れ、計画の番号と下書きの印を写さず、引いた［…］は src/ にある', () => {
   const cl = read('CHANGELOG.md');
   const lines = cl.replace(/\r\n?/g, '\n').split('\n');
-  assert.ok(lines.includes('## natsu-v0.22.0 （2026-12-10）'), 'CHANGELOG.md に「## natsu-v0.22.0 （2026-12-10）」の見出しが無い');
+  // 0.22.0 の公開の日（2026-12-11。持ち主の言葉「公開まで進めてください」）で意図して変えた: 見出しの日を Task G の日 2026-12-10 から公開の日へ（0.20.0 の AQ200-25 と同じ形）
+  assert.ok(lines.includes('## natsu-v0.22.0 （2026-12-11）'), 'CHANGELOG.md に「## natsu-v0.22.0 （2026-12-11）」の見出しが無い');
   assert.ok(cl.indexOf('\n## natsu-v') === cl.indexOf('\n## natsu-v0.22.0'), '0.22.0 の節が CHANGELOG の頭に無い');
   assert.ok(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.22.0') + 1) === cl.indexOf('\n## natsu-v0.21.0'), '0.22.0 の節のすぐ下が 0.21.0 の節でない');
   const sec = secOf(cl, '## natsu-v0.22.0');
