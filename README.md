@@ -210,7 +210,7 @@ LLM が創作した内容をそこで見分けられるようにするためで�
 - ログインしていない間の会議では、録音中のページの頭に「ログインしていないため PC で文字起こししています。［ログイン］を押してログインすると、クラウドで文字起こしします。」の帯が、ほかの帯より先に出続けます。
 - PC の文字起こしが録音に追いつかずに残した区間は、ログインしていてつながればクラウドで文字起こしします（ログインした直後にも続きから。オフラインモードの会議は PC の中だけ）。議事録のページの「文字起こし」の欄の頭に「文字起こし待ち: 残り n 区間」と［もう一度文字起こし］が出ます（押すと、音声の残っている区間をすべてもう一度試します）。
 - ログインの cookie は Windows の仕組み（DPAPI）で暗号にして `%APPDATA%\natsu\secrets.json` にしまいます（ディスクに平文の cookie を残しません）。`settings.json`・`engine.log`・画面には出しません。暗号にできない PC ではログインできません。
-- ログインは、管理者が決めた長さ（7 日）で切れます。切れたときと、管理者が取り消したときは「ログインが切れたため、この PC で文字起こししています（精度が落ちます）。…」（ローカル AI を取り込んでいない PC は「ログインが切れたため、音声を残しています。…」）と［ログインし直す］が出ます。押すと「アカウント」が開きます。
+- ログインは、管理者が決めた長さ（1 か月）で切れます。切れたときと、管理者が取り消したときは「ログインが切れたため、この PC で文字起こししています（精度が落ちます）。…」（ローカル AI を取り込んでいない PC は「ログインが切れたため、音声を残しています。…」）と［ログインし直す］が出ます。押すと「アカウント」が開きます。
 - 止められたメールアドレスでは「このメールアドレスでは文字起こしの中継を使えないため、この PC で文字起こしを続けますが、精度が落ちます。管理者に知らせてください。」と出ます。
 
 ### インターネットにつながっていないときと［オフラインモード］
@@ -304,10 +304,10 @@ Claude は頼みに関係のある箇所を NaTsu から受け取り、日付・
    - 「Policies」で 8 で作った決まりを開き、Include が「Emails ending in」`@<会社のドメイン>` だけであることを見ます（ほかの Include、たとえば「Cloudflare account」や「Everyone」があれば消す）。
    - 同じ決まりに［Add require］で「Login Methods」→「One-time PIN」を足します。
    - 同じ決まりの「Session duration」が「Same as application session timeout」であることを見ます（違う長さなら、それにする。決まりの長さは app の長さより先に効くので、24 時間のままだと毎日ログインし直しになります）→［Save］。
-   - 「Overview」の「Session Duration」を 7 日（1 週間）にします（週に1回ログインし直す）。
+   - 「Overview」の「Session Duration」を「1 month」（1 か月）にします（月に1回ログインし直す。Cloudflare で選べるいちばん長い長さ。試しの人の声で、2026-12-11 に 7 日から改めた）。
    - 「Cookie settings」は既定のまま（Binding Cookie を有効にしない・HttpOnly は有効のまま・Cookie Path Attribute を有効にしない）。
    - 「Additional settings」の「Application Audience (AUD) Tag」（64 字）は、12 で `POLICY_AUD` を入れるときに、この画面をもう一度開いてコピーします（秘密ではなく、いつでも見られます）。
-   - アカウントに Access で守るほかの app が無ければ、全体のログインの長さ（［Access controls］→［Access settings］の「global session duration」）も 7 日（1 週間）にします。ほかの app があるときは変えません。
+   - 全体のログインの長さ（［Access controls］→［Access settings］の「global session duration」）は「Same as application session timeout」にします（それぞれの app の長さに任せる形。2026-12-11 の持ち主の設定と同じ）。
 10. **ログインの画面の見た目:** ［Zero Trust］→［Reusable components］→［Custom pages］→「Access login page」の［Manage］。
     - 組織の名前（Your Organization's name）: `NaTsu`
     - 頭の文（header）: `NaTsu（議事録アプリ）のログイン ─ 会社のメールアドレスを入れて［Send login code］を押してください`
@@ -341,7 +341,7 @@ Claude は頼みに関係のある箇所を NaTsu から受け取り、日付・
   - いちばん確かなのは、会社のメールのアカウントが止まることです（コードが届かなくなります）。
 - **辞めた人の席を空ける（Free は 50 人まで）:** 同じ［Users］で［Action］→［Remove users］→［Remove］。
 - **全員を一度ログアウトさせる:** ［Applications］→ `natsu-relay` の［Configure］→［Revoke existing tokens］。
-- **Worker 単位の Access は外さない:** 外すと、取り消した人のログインも期限（7 日）まで中継で通ります（中継の止めたメールだけが残る守りになります）。外して止まるのは新しいログインだけで、もう出たログインは期限まで中継で通ります（外すことは止め方になりません）。
+- **Worker 単位の Access は外さない:** 外すと、取り消した人のログインも期限（1 か月）まで中継で通ります（中継の止めたメールだけが残る守りになります）。外して止まるのは新しいログインだけで、もう出たログインは期限まで中継で通ります（外すことは止め方になりません）。
 
 ### 鍵とトークンが漏れたかもしれないとき
 
@@ -380,7 +380,7 @@ NaTsu の使い方の記事を集めた、ログインの要るサイトです�
 0. **1回目を出す:** ［Run workflow］→ 緑で、最後の行が「準備中（Access の app と秘密の欄がまだ。利用者の用意の 1〜5）」。サイトを開くと「NaTsu ヘルプセンターは準備中です。…」だけが出ます（記事は見えません）。
 1. **natsu-help を Access で守る:** ［Workers & Pages］→ `natsu-help` →［Access］のタブ → **Protect this Worker behind Access** →「All traffic」→「Authentication policy」は「Email domain」で `<会社のドメイン>` →［Apply Access］。
 2. **決まりを中継と同じ形にする:** ［Zero Trust］→［Access controls］→［Applications］→ `natsu-help` の［Configure］。「Policies」の決まりの Include が「Emails ending in」`@<会社のドメイン>` だけであることを見て、［Add require］で「Login Methods」→「One-time PIN」を足す。「Session duration」は「Same as application session timeout」→［Save］。
-3. **ログインの長さ:** 同じ app の「Overview」の「Session Duration」を「1 week」（7 日。中継の app も 7 日）。
+3. **ログインの長さ:** 同じ app の「Overview」の「Session Duration」を「1 month」（1 か月。中継の app も、管理者の所の app も 1 か月）。
 4. **AUD を見る:** 同じ app の「Additional settings」の「Application Audience (AUD) Tag」。中継（`natsu-relay`）の AUD とは違います。
 5. **Worker の秘密を入れる:** ［Workers & Pages］→ `natsu-help` →［Settings］→［Variables and Secrets］。種類はどれも「Secret」（「Text」にすると次の出し直しで消えます）。`TEAM_DOMAIN`（中継と同じ `https://<チームの名前>.cloudflareaccess.com`）・`POLICY_AUD`（4 の natsu-help の AUD）・`ALLOWED_EMAIL_DOMAINS`（中継と同じ）→［Deploy］。
 6. **2回目を出す:** ［Run workflow］→ 緑で「Access に守られています」。会社の PC の InPrivate の窓でサイトを開き、ログインの画面が出ること・ログインすると読めること・ログインせずに `…/search-index.json` を開くとログインの画面になることを確かめます。
@@ -583,7 +583,8 @@ Node.js 22.12 以上と、`npm install` の後の `node node_modules/electron/in
 6. **`main` を push する時（AQ190-19）:** `SOURCE_TOO` に無い版（0.19.1 から）は、0.19.0 より前と同じく、
    `release/natsu-v<版>` を push する前に `git push origin HEAD:main` します。押すのは、下書きの通し（5）と実機の確かめが通った後、7 の push の直前です
    （`main` の push でヘルプが出し直されるので、確かめていない版のヘルプを `main` に載せないため。配る側の latest はもうあるので、ヘルプのリンクは切れません）。
-   `SOURCE_TOO` の版（2回に分けて出す版。0.19.0 を含む）は、1回目の後・2回目の前に push します（8）。0.19.0 は配る側の latest がまだ無く、
+   `SOURCE_TOO` の版（2回に分けて出す版。0.19.0 を含む）は、1回目の後・2回目の前に push します（8）。
+   アプリの中身を変えない字だけの直し（ヘルプ・README・INSTALL など）は、持ち主のはっきりした言葉があれば、版を上げずに `main` に push してよい（2026-12-11 の持ち主の答え。`main` の push でヘルプが出し直される。CHANGELOG には載らないので、試しの人にはチャンネルで伝える）。0.19.0 は配る側の latest がまだ無く、
    先に push するとヘルプのリンクが配る側の公開まで切れるため、`main` を後にしました。
 7. **1回目（公開）:** 通した commit のまま `git push origin HEAD:refs/heads/release/natsu-v0.1.0`。
    流れは CI の後、`publish` の仕事の前で、環境 `dist` の承認を待ちます。持ち主が実行の画面の［Review deployments］で `dist` を選び、

@@ -1,7 +1,7 @@
 ---
 title: NaTsu のはじめかた
 description: 初めて使う人が、インストール・ログイン・要約の準備・相手の声を録る設定を順に進め、会議を記録して議事録を作るまでの手順
-updated: 2026-12-10
+updated: 2026-12-11
 sources: INSTALL.md, README.md, src/renderer/app.html, src/renderer/overlay.html, src/main.js, src/settings.js, tools/help-appshots.js, docs/plans/2026-10-24-130.md
 related: start/overview, record/start-stop, trouble/banners
 ---
@@ -46,7 +46,7 @@ NaTsu は、会議を録音して文字起こしし、要約まで作る Windows
    - 「already been used」と出たら、**Request new code** でコードを頼み直してください。
 4. 「アカウント」が「ログイン中: （メールアドレス）…」になれば済みです。
 
-ログインは 7 日で切れます。切れたら NaTsu が知らせるので、同じ手順でログインし直してください（[ログインする](start/login.md)）。
+ログインは 1 か月で切れます。切れたら NaTsu が知らせるので、同じ手順でログインし直してください（[ログインする](start/login.md)）。
 
 ## 手順3. 要約の準備をする（Claude Code） {#claude-code}
 

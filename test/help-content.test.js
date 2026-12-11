@@ -150,7 +150,8 @@ test('H-11: README の「ヘルプセンター」の節に、住所・作り方�
     'help/articles/', 'help/site.json',            // 置き場所
     'npm run help:build', 'help/dist',             // 作り方
     'help-deploy', 'Run workflow',                 // 出し方（GitHub の Actions の手で押す）
-    'Protect this Worker behind Access', 'One-time PIN', '1 week',   // 利用者の用意の 1〜3（Access・7 日）
+    // ログインの長さの字の直し（計画 docs/plans/2026-12-11-0.22.1.md。持ち主の答え「1 か月にする（おすすめ）」）で意図して変えた: 1 week → 1 month
+    'Protect this Worker behind Access', 'One-time PIN', '1 month',   // 利用者の用意の 1〜3（Access・1 か月）
     'TEAM_DOMAIN', 'POLICY_AUD', 'ALLOWED_EMAIL_DOMAINS', 'Secret', // 利用者の用意の 5（秘密の欄。種類は Secret）
     'Access に守られています', 'Exclude',          // 2回目の確かめ・人を止めるときは両方の app に
     'node tools/help-shots.js',                    // 見た目を変えたら撮り直す（R7）

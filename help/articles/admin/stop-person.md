@@ -1,7 +1,7 @@
 ---
 title: 人を止める・取り消す
 description: 管理者向け。ある人を今すぐログアウトさせる・使えなくする・戻す。Revoke と Exclude と中継の止めたメールの3つを使う
-updated: 2026-11-07
+updated: 2026-12-11
 sources: README.md, docs/plans/2026-10-20-help.md, relay/access.mjs, src/main.js, src/mainlib.js
 related: admin/seats, admin/relay-limits, trouble/login-trouble
 ---
@@ -46,4 +46,4 @@ DELETE FROM blocked_emails WHERE email = '<メール>';
 
 - いちばん確かなのは、会社のメールのアカウントが止まることです（コードが届かなくなります）。
 - 全員を一度ログアウトさせるときは、**Applications** → app の **Configure** → **Revoke existing tokens**。
-- Worker 単位の Access は外さないでください。外しても、もう出たログインは期限（7 日）まで中継で通ります。
+- Worker 単位の Access は外さないでください。外しても、もう出たログインは期限（1 か月）まで中継で通ります。
