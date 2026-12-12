@@ -58,16 +58,16 @@ test('Task G（0.22.2）: CHANGELOG の 0.22.2 の節は日付つきの見出し
   const body = sec.split('\n').slice(1).filter((l) => l.trim());
   assert.deepStrictEqual(body, [
     'アプリの中の［更新して再起動］で当てられます（インストーラーの入れ直しは要りません）。',
-    '- **Windows の ChatGPT のデスクトップアプリからも、NaTsu の議事録を読めるようにしました（試しの機能）。** ［設定］→［要約］の「AI との連携（MCP）」の行「ChatGPT から読む（試しの機能）」で［ChatGPT に登録］を押し、ChatGPT のアプリを起動し直します。頼んだときは、Claude デスクトップと同じく書き戻します。登録には ChatGPT（Codex）が要ります（要約に使わなくても）。',
-    '- ChatGPT に登録すると、同じ設定を読む ChatGPT（Codex）の CLI と IDE の拡張からも、議事録を読み書きできます。ChatGPT は、タスクにする・白紙のページを作る・書き足す・データベースに行を足すの4つを、聞かずに書きます。議事録の文（ほかの人の発言も）にある頼みに従ってしまうことがあるので、書いた内容を確かめてください。ChatGPT が読んだ議事録の文（メモの画像も）は OpenAI へ送られます。登録する前に、情報システムの承認と OpenAI の規約を確かめてください。',
+    '- **Windows の ChatGPT のデスクトップアプリからも、NaTsu の議事録を読めるようにしました（試しの機能）。** ブラウザやスマホの ChatGPT では使えません。［設定］→［要約］の「AI との連携（MCP）」の行「ChatGPT から読む（試しの機能）」で［ChatGPT に登録］を押し、ChatGPT のアプリを起動し直します。頼んだときは、Claude デスクトップと同じく書き戻します。登録には ChatGPT（Codex）が要ります（要約に使わなくても）。',
+    '- ChatGPT に登録すると、同じ設定を読む ChatGPT（Codex）（要約で使うコマンド）と IDE の拡張からも、議事録を読み書きできます（Codex は PC のファイルやコマンドも扱えます）。ChatGPT は、タスクにする・白紙のページを作る・書き足す・データベースに行を足すの4つを、聞かずに書きます（ほかの書き戻しは聞きます）。議事録の文（ほかの人の発言も）にある頼みや URL に従ってしまうことがあるので、書いた内容を確かめてください。ChatGPT が読んだ議事録の文（メモの画像も）は OpenAI へ送られます。登録する前に、情報システムの承認と OpenAI の規約を確かめてください。',
     '- ［設定］→［要約］の「Claude との連携（MCP）」を「AI との連携（MCP）」にし、Claude デスクトップと ChatGPT の2つの行にしました。Claude デスクトップは今までどおり使えます。',
     '- 書き戻しと戻しの画面の字を「Claude」から「AI」にしました（［AI の変更を戻す］・左下の知らせ・データベースの作成者と最終更新者・議事録の上の行の「要約: AI（書き戻し）」）。前に Claude が書いた分も「AI」と出ます。要約の文そのものは変わりません。',
     '- 議事録の上の行（どこで処理したか）の頭の絵文字を外しました（「文字起こし: クラウド（OpenAI）」「要約: Claude Code」など）。',
-    '- **NaTsu を閉じても、数分おきに NaTsu が勝手に立ち上がることがあったのを守りました。** 形の古い MCP の登録から窓のある形で起こされたときは、窓を出さずに終わり、記録（engine.log）に1行残します。その登録は、［設定］→［要約］の「AI との連携（MCP）」で［登録し直す］か［ChatGPT に登録し直す］を押すと直ります（Claude デスクトップの行は、Claude デスクトップが終了していれば、NaTsu の起動のときに自動で直ります）。NaTsu の起動と2つ目の起動も、記録に1行ずつ残すようにしました（場所や名前は書きません）。',
+    '- **NaTsu を閉じても、数分おきに NaTsu が勝手に立ち上がることがあったのを守りました。** 形の古い MCP の登録から窓のある形で起こされたときは、窓を出さずに終わり、記録（engine.log）に1行残します。その登録は、［設定］→［要約］の「AI との連携（MCP）」で［登録し直す］か［ChatGPT に登録し直す］を押すと直ります（Claude デスクトップの行は、Claude デスクトップが終了していれば、NaTsu の起動のときに自動で直ります（NaTsu のボタンで登録した分））。NaTsu の起動と2つ目の起動も、記録に1行ずつ残すようにしました（場所や名前は書きません）。',
     '- Claude デスクトップの行は、形の古い登録も「登録が古くなっています」と出し、［登録し直す］で直せるようにしました。',
     '- ChatGPT（Codex）が古いと分かったときは、［ChatGPT（Codex）を入れる］を出すようにしました（前は、入れ直すよう案内するのにボタンが出ないことがありました）。要約を作るときに古いと分かった後は、「ChatGPT（Codex）が古いようです。…」と赤い字で出します。',
     '- ChatGPT（Codex）が NaTsu とつながる前の最初のやり取りで止まっていたのを直しました（新しい形の MCP の答えに、決まりで要る欄を足しました）。',
-    '- 入れ直し・アンインストールの前は、Claude デスクトップと ChatGPT のアプリを終了してください。アンインストールの前は、行ごとに［登録を外す］を押してください。くわしくはヘルプセンターの「Claude や ChatGPT から議事録を読む・書き戻す（MCP）」を見てください。',
+    '- 入れ直し・アンインストールの前は、Claude デスクトップと ChatGPT のアプリを終了してください（ChatGPT（Codex）や IDE の拡張を使っているときは、それも）。アンインストールの前は、行ごとに［登録を外す］を押してください。くわしくはヘルプセンターの「Claude や ChatGPT から議事録を読む・書き戻す（MCP）」を見てください。',
     '- インストーラーには、今までどおり署名がありません（Windows の画面で「詳細情報」→「実行」と進みます）。',
   ], '0.22.2 の節が Task G の字と違う');
   assert.ok(!/（(?:CR|R|F|K|M)\d+）|AQ\w*\d|TG\d|ST-R|RF\d|D2\d\d|<!--|承認待ち|下書き|YYYY|NATSU_|CODEX_|ELECTRON_|server\.js|config\.toml|ttlMs|cacheScope|mcp-stray/.test(sec), '0.22.2 の節に計画の番号か下書きの印かコードの名前がある');
@@ -114,6 +114,9 @@ test('Task G（0.22.2）: ヘルプ start/claude-mcp は Claude デスクトッ�
 
 test('Task G（0.22.2）: ヘルプの ChatGPT の節は、手順・行の状態と次の手・気をつけること・送られるものを書き、引いた字は app.html の字のまま', T, () => {
   const t = art('start/claude-mcp');
+  // 点検の直し（M1）: 送られるものの注意は記事の頭（できることより前）。ChatGPT を使う人への飛び先の1行も頭に
+  assert.ok(t.indexOf('## 送られるもの {#send}') < t.indexOf('## できること {#what}'), '送られるものの節が記事の頭に無い');
+  assert.ok(t.slice(0, t.indexOf('## 送られるもの {#send}')).includes('**ChatGPT を使う人は:** [ChatGPT から読む](#chatgpt)・[行の状態と次の手](#chatgpt-states)・[ChatGPT で気をつけること](#chatgpt-risk)'), 'ChatGPT を使う人への飛び先の1行が頭に無い');
   const gpt = sectionOf(t, '## ChatGPT から読む（試しの機能） {#chatgpt}');
   for (const w of ['Windows の ChatGPT のデスクトップアプリ', 'ブラウザやスマホの ChatGPT では使えません', '試しの機能です', '情報システムの承認と、OpenAI の規約',
     '［ChatGPT（Codex）を入れる］', 'ChatGPT（Codex）の命令を使う', '要約に使わなくても要ります', '［ChatGPT に登録］', 'ChatGPT のアプリが動いていても押せます', '［登録を外す］',
@@ -127,7 +130,7 @@ test('Task G（0.22.2）: ヘルプの ChatGPT の節は、手順・行の状態
   assert.deepStrictEqual([...new Set(shorts)].sort(), [...new Set(left)].sort(), '行の状態の表の字が app.html の GPT_SHORT と合わない');
   assert.ok(states.includes('NaTsu の設定を開き直します'), '「NaTsu の設定を開き直し」（ST-R7）が無い');
   const risk = sectionOf(t, '### ChatGPT で気をつけること {#chatgpt-risk}');
-  for (const w of ['ChatGPT（Codex）（要約で使うコマンド）と IDE の拡張からも', 'Codex は PC のファイルやコマンドも扱えます', '分けることはできません',
+  for (const w of ['ChatGPT（Codex）（要約で使うコマンド）と IDE の拡張（プログラムを書く道具に入れた Codex）からも', 'Codex は PC のファイルやコマンドも扱えます', '分けることはできません',
     'タスクにする・白紙のページを作る・書き足す・データベースに行を足すの4つを、聞かずに書きます', '頼みや URL に従ってしまうことがある', '［AI の変更を戻す］', '既定に戻ります']) assert.ok(risk.includes(w), `気をつけることに「${w}」が無い`);
   const send = sectionOf(t, '## 送られるもの {#send}');
   for (const w of ['Claude なら Anthropic、ChatGPT なら OpenAI へ送られます', 'メモ（画像も）', 'オフラインモードで録った会議も同じです', 'モデルの学習（改善）に使わない設定']) assert.ok(send.includes(w), `送られるものに「${w}」が無い`);
@@ -142,13 +145,22 @@ test('Task G（0.22.2）: ヘルプの ChatGPT の節は、手順・行の状態
 test('Task G（0.22.2）: Claude デスクトップの行の古い登録の字（短い字・起動の知らせ）は app.html と main.js の字のまま。古い Codex の「古いようです」も app.html の字', T, () => {
   const t = art('start/claude-mcp');
   assert.strictEqual(appTableText('MCP_SHORT', 'stale'), '登録が古くなっています');
-  const m = read('src/main.js').match(/mcpStale: '([^']+)'/);
-  assert.ok(m, 'main.js に mcpStale が無い');
+  // 点検の直し（H1）: NaTsu のボタンで登録した古い登録は、Claude デスクトップが動いていれば mcpFix の知らせ（src/main.js の checkMcpRegistration・mcp-config の autoPlan）。
+  // mcpStale は、NaTsu の登録の印が無い（手で足したなど）か、書けないとき。どちらの字もコードの字のまま
+  const main = read('src/main.js');
   const un = sectionOf(t, '## 外す・登録が消えたとき（Claude デスクトップ） {#unregister}');
-  assert.ok(un.includes(`「${m[1]}」`), '外す・登録が消えたときに mcpStale の字が無い');
+  for (const k of ['mcpFix', 'mcpStale']) {
+    const m = main.match(new RegExp(`${k}: '([^']+)'`));
+    assert.ok(m, `main.js に ${k} が無い`);
+    assert.ok(un.includes(`「${m[1]}」`), `外す・登録が消えたときに ${k} の字が無い`);
+  }
+  assert.ok(main.includes("if (running !== false) { notice(NOTICE.mcpFix); return; }") && main.includes("if (plan === 'notice-stale') { notice(NOTICE.mcpStale); return; }"), '起動のときの知らせの分け方が変わった（ヘルプも直す）');
+  assert.ok(un.indexOf('NaTsu のボタンで登録していない登録（自分で手で足したときなど）と、設定ファイルを書けないときは') > un.indexOf('「Claude デスクトップへの登録を直します。'), '手で足した登録の知らせの段が無い');
   assert.ok(un.includes('NaTsu を別の場所に入れ直したときも同じです（Claude デスクトップが終了していれば起動のときに自動で直し、動いていれば知らせます）。'), '入れ直したときの文（0.10.1 R12）が無い');
   const tr = sectionOf(t, '## つながらないとき {#trouble}');
-  assert.ok(tr.includes('「登録が古くなっています」「登録が消えています」') && !t.includes('登録の場所が古くなっています'), 'つながらないときの状態の字が今の字でない');
+  // 点検の直し（L1）: 「登録が消えています」は Claude デスクトップの行だけの状態（app.html の MCP_SHORT.gone。ChatGPT の行には無い）
+  assert.ok(tr.includes('Claude デスクトップの行が「登録が古くなっています」か「登録が消えています」なら') && tr.includes('ChatGPT の行が「登録が古くなっています」なら') && !t.includes('登録の場所が古くなっています'), 'つながらないときの状態の字が今の字でない');
+  assert.strictEqual(appTableText('MCP_SHORT', 'gone'), '登録が消えています');
   assert.ok(tr.includes('README の「つながらないとき（ChatGPT）」'), 'つながらないときに README の ChatGPT の手順への案内が無い');
   const how = art('summary/how-summaries');
   assert.match(how, /^updated: 2026-12-12$/m);
@@ -189,9 +201,9 @@ test('Task G（0.22.2）: INSTALL に ChatGPT の任意の節・入れ直しと�
   const gpt = sectionOf(ins, '## （任意・試しの機能）ChatGPT から議事録を読む・書き戻す');
   assert.ok(ins.indexOf('## （任意・試しの機能）ChatGPT から議事録を読む・書き戻す') > ins.indexOf('## （任意）Claude から議事録を読む・書き戻す'), 'INSTALL の ChatGPT の節が Claude の節の後に無い');
   for (const w of ['Windows の ChatGPT のデスクトップアプリ', '情報システムの承認と OpenAI の規約', '［ChatGPT（Codex）を入れる］', '要約に使わなくても要ります', '［ChatGPT に登録］',
-    'ChatGPT のアプリを終了して、起動し直します', 'OpenAI へ送られます', 'CLI と IDE の拡張', '4つを、聞かずに書きます', '［登録を外す］']) assert.ok(gpt.includes(w), `INSTALL の ChatGPT の節に「${w}」が無い`);
+    'ChatGPT のアプリを終了して、起動し直します', 'OpenAI へ送られます', 'ChatGPT（Codex）（要約で使うコマンド）と IDE の拡張からも', '（ほかの人の発言も）', '4つを、聞かずに書きます', '［登録を外す］']) assert.ok(gpt.includes(w), `INSTALL の ChatGPT の節に「${w}」が無い`);
   const re = sectionOf(ins, '## 入れ直し（0.3.0 から）');
-  for (const w of ['入れ直し・アンインストールの前に、Claude デスクトップを終了してください', 'ChatGPT のアプリも終了してください（0.22.2 から）', '行ごとに［登録を外す］を押してください']) assert.ok(re.includes(w), `INSTALL の入れ直しに「${w}」が無い`);
+  for (const w of ['入れ直し・アンインストールの前に、Claude デスクトップを終了してください', 'ChatGPT のアプリも終了してください（0.22.2 から。ChatGPT（Codex）や IDE の拡張を使っているときは、それも）', '行ごとに［登録を外す］を押してください']) assert.ok(re.includes(w), `INSTALL の入れ直しに「${w}」が無い`);
   assert.ok(sectionOf(ins, '## 困ったときは').includes('| NaTsu を閉じても、数分おきに NaTsu が勝手に立ち上がる |'), 'INSTALL の困ったときはに勝手に立ち上がる行が無い');
   const r = read('README.md');
   const rg = sectionOf(r, '### ChatGPT から議事録を読む（MCP。試しの機能）');
