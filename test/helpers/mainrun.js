@@ -845,6 +845,10 @@ const FAKE_CLAUDE = path.join(__dirname, 'fake-claude.js');
 //   --codex-login=<chatgpt|apikey|none|old> … 偽の codex の login status の答え（FAKE_CODEX_LOGIN）
 const codexMode = (flags.find((f) => f.startsWith('--codex=')) || '').slice(8);
 const codexLoginFlag = (flags.find((f) => f.startsWith('--codex-login=')) || '').slice(14);
+// 0.22.2 Task O（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 10）:
+//   --codex-status-after=<chatgpt|apikey|none|old> … 要約の後（codex の記録を取った後）に、偽の codex の login status をこの答えにして
+//                    codex:status を1回聞き、出力の codexStatusAfter に置く（要約で「古い版」を見たことを main が覚えたかを見る）
+const codexStatusAfter = (flags.find((f) => f.startsWith('--codex-status-after=')) || '').slice(21);
 const FAKE_CODEX = path.join(__dirname, 'fake-codex.js');
 const STT_KEY = 'gsk_test_0123456789';   // stage1c.main.test.js の KEY と同じ（どこにも漏れていないかを試験が探す）
 const sceneName = (flags.find((f) => f.startsWith('--json-scene=')) || '').slice(13);
@@ -4253,6 +4257,10 @@ process.on('exit', () => {
   }
   out.claude = claudeLines();
   out.codex = codexLines();   // 0.22.0 CX-1
+  if (codexStatusAfter && handlers['codex:status']) {   // 0.22.2 Task O
+    process.env.FAKE_CODEX_LOGIN = codexStatusAfter;
+    out.codexStatusAfter = await handlers['codex:status']({});
+  }
   out.mainProgress = sent.filter(([ch]) => ch === 'meeting:progress').map(([, p]) => (p ? p.message : undefined));
   out.notices = sent.filter(([ch]) => ch === 'app:notice').map(([, p]) => p);
   out.overlaySent = overlaySent.slice();

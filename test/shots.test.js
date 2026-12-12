@@ -1611,7 +1611,10 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 1・4・9）で意図して変えた: <script> の中だけ（Claude Code と ChatGPT（Codex）の行の、窓が開いている間の待つ字と
   // ボタンの止まり・閉じた知らせの受け口・待つ字の終わりの「窓を閉じるとボタンが戻ります。」・Codex の入れる窓は「PowerShell 7 の窓で」）。字が出るのは窓を待つ間だけで、
   // 撮る画面は窓を開かないので変わらない見込み（CI の shots の比べで確かめる）。RETAKE に足さない。値を今の app.html に合わせた（前の値は 4cb3f01f…）
-  assert.strictEqual(sha, '08fdb97c0c6e534d238ad65584bcd6d8e8fa579bd8af0b5b3fff8228582d9d21',
+  // 0.22.2 Task O（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 10）で意図して変えた: <script> の中だけ（ChatGPT（Codex）の行の［ChatGPT（Codex）を入れる］を、
+  // main が古い版を覚えている印 oldVersion でも出す）。Codex の行は既定では隠れていて、撮る画面に古い版の答えは無いので変わらない見込み（CI の shots の比べで確かめる）。
+  // RETAKE に足さない。値を今の app.html に合わせた（前の値は 08fdb97c…）
+  assert.strictEqual(sha, '553b7dea15c9d247ad1e9f887c091584c44ea231d11e0eb5669a5c6dbe92be23',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

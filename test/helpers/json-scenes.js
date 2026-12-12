@@ -1315,6 +1315,48 @@ module.exports = {
         Object.defineProperty(process, 'platform', { value: real, configurable: true });
       }
     } },
+  // 0.22.2 Task O（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 10・AQ2212-3「古いときは［入れる］を出す」）: 古い版の ChatGPT（Codex）を
+  // 状態の確かめ（login status）・［確かめる］（exec）・ログインの窓の後の確かめで見たら、main が覚えて codex:status・codex:test の答えに
+  // oldVersion の印を足す。exec の確かめが通るまで覚える（login status が通るだけでは忘れない）。要約の道は mainrun の --codex-status-after で見る
+  'codex-old-version': { codex: true,
+    files: { 'bin/codex.exe': '', 'settings.json': ({ userData }) => pretty({ ...TYPICAL, summaryAi: 'codex', codexNoticeShown: true, codexExe: require('node:path').join(userData, 'bin', 'codex.exe') }) },
+    act: async (c) => {
+      const p = require('node:path');
+      const h = (ch, ...a) => c.handlers[ch]({}, ...a);
+      process.env.FAKE_CODEX_LOG = p.join(c.userData, '..', 'codex-old-version.log');
+      const set = (login, mode) => { process.env.FAKE_CODEX_LOGIN = login; process.env.FAKE_CODEX_MODE = mode; };
+      const o = c.out;
+      // (1) 状態の確かめの道
+      set('chatgpt', 'ok');
+      o.fresh = await h('codex:status');
+      set('old', 'ok');
+      o.statusOld = await h('codex:status');
+      set('chatgpt', 'ok');
+      o.statusAfterOld = await h('codex:status');
+      o.testClears = await h('codex:test');
+      o.statusAfterClear = await h('codex:status');
+      // (2) ［確かめる］の道
+      set('chatgpt', 'badflag');
+      o.testOld = await h('codex:test');
+      set('chatgpt', 'ok');
+      o.statusAfterTestOld = await h('codex:status');
+      await h('codex:test');
+      o.statusAfterTestClear = await h('codex:status');
+      // ログインの窓の後の確かめ（codex:login の答えの status）も同じ印
+      const cli = require('../../src/codex-cli');
+      const realFind = cli.findPwsh;
+      const real = process.platform;
+      cli.findPwsh = () => ({ ok: true, exe: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' });
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+      try {
+        set('chatgpt', 'badflag');
+        o.loginOld = await h('codex:login');
+      } finally {
+        cli.findPwsh = realFind;
+        Object.defineProperty(process, 'platform', { value: real, configurable: true });
+        set('chatgpt', 'ok');
+      }
+    } },
   // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 9）: ［Claude Code を入れる］の窓が開いている間と閉じた後（Codex の場面と同じ形）
   'claude-window-open': { claude: true,
     files: { 'bin/claude.exe': '', 'settings.json': ({ userData }) => pretty({ ...TYPICAL, claudeExe: require('node:path').join(userData, 'bin', 'claude.exe') }) },

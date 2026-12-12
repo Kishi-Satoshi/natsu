@@ -3068,11 +3068,18 @@ function codexRunDir() {
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
+// 0.22.2 Task O（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 10・AQ2212-3「古いときは［入れる］を出す」）: 3つの道（状態の確かめ・［確かめる］・要約）の
+// どれかで「古い版」（old-version）を見たらメモリに覚え、codex:status・codex:test の答え（ログインと入れる窓の後の確かめも）に oldVersion の印を足す
+// （画面は［ChatGPT（Codex）を入れる］を出す。字は今のまま）。忘れるのは exec の確かめ（［確かめる］か要約）が通ったときか、起動し直したとき
+// （login status が通るだけでは忘れない: 要約の道では login status は通る）
+let codexOldVersion = false;
+const codexMarked = (s) => (codexOldVersion && s && s.ok === true ? { ...s, oldVersion: true } : s);
 // 利用者の Codex で要約する（探す → login status で ChatGPT のログインを確かめる → exec。文字起こしは標準入力）。指示文は Claude Code と同じ
 // （mainlib.buildClaudeInput）、役の字（MINUTES_SYS）は developer_instructions で渡す。メモの画像は渡さない（AQ220-8）。記録は符号だけ
 async function summarizeWithCodex(plain, memo, template) {
   const failWith = (r) => {
     engineLog(`要約: ChatGPT（Codex） → ${codexCli.runWhy(r)}`);
+    if (r && r.code === 'old-version') codexOldVersion = true;   // 0.22.2 Task O: 要約の道
     const e = new Error(codexCli.codexMessage(r));
     e.summaryCode = r && typeof r.code === 'string' ? r.code : '';
     e.summaryAi = 'codex';
@@ -3088,6 +3095,7 @@ async function summarizeWithCodex(plain, memo, template) {
   const input = lib.buildClaudeInput({ memoText, plain, template });
   const r = await codexCli.codexSummarize({ cmd: found.cmd, spawn, cwd, input, systemPrompt: MINUTES_SYS });
   if (!r.ok) failWith(r);
+  codexOldVersion = false;   // 0.22.2 Task O: exec が通った（古い版でない）
   engineLog('要約: ChatGPT（Codex） → ok');
   return { md: r.text, truncatedParts: [], finalTruncated: false };
 }
@@ -7045,6 +7053,7 @@ function setupIpc() {
     }
     const r = await codexCli.codexAuthStatus({ cmd: f.cmd, spawn, cwd: codexCwd() });
     engineLog(`ChatGPT（Codex）の確かめ: ${r.ok ? `ok（${r.method}）` : r.code}`);
+    if (r.code === 'old-version') codexOldVersion = true;   // 0.22.2 Task O: 状態の確かめの道
     const method = typeof r.method === 'string' ? r.method : '';
     if (r.ok) return { ok: true, found: true, cmdOnly: false, method, message: '' };
     return { ok: true, found: r.code !== 'not-found', cmdOnly: false, method, message: codexStatusText(r.code) };
@@ -7061,6 +7070,8 @@ function setupIpc() {
     if (!f.ok) return s;
     const r = await codexCli.codexPing({ cmd: f.cmd, spawn, cwd: codexCwd() });
     engineLog(`ChatGPT（Codex）の確かめの要求: ${codexCli.runWhy(r)}`);
+    if (r.ok) codexOldVersion = false;   // 0.22.2 Task O: exec が通った（古い版でない）
+    if (r.code === 'old-version') codexOldVersion = true;   // 0.22.2 Task O: ［確かめる］の道
     if (r.ok) return { ...s, verified: true };
     if (r.code === 'not-found') return { ...s, found: false, message: codexStatusText('not-found') };
     return { ...s, message: r.code === 'limit' ? codexLimitText(r) : codexStatusText(r.code) };
@@ -7070,8 +7081,9 @@ function setupIpc() {
     return codexTesting;
   };
   // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 4）: 窓が開いている間は、この口の答えにだけ windowOpen（'login' | 'install'）を足す（codexStatus の中には入れない: RF2211-6）
-  ipcMain.handle('codex:status', async () => { const s = await codexStatus(); return codexWindowKind ? { ...s, windowOpen: codexWindowKind } : s; });
-  ipcMain.handle('codex:test', () => codexTest());
+  // 0.22.2 Task O（決めたこと 10）: 古い版を覚えていれば、口の答えに oldVersion の印（codexStatus・codexTest の中には入れない: 同時に押された答えを分け合うため）
+  ipcMain.handle('codex:status', async () => { const s = codexMarked(await codexStatus()); return codexWindowKind ? { ...s, windowOpen: codexWindowKind } : s; });
+  ipcMain.handle('codex:test', async () => codexMarked(await codexTest()));
   const CODEX_OPEN_TEXT = {
     busy: `${CX}の窓がもう開いています。窓での操作が終わったら閉じてください。`,
     unsupported: `この画面から ${CX}の窓を開けるのは Windows だけです。ターミナルで \`codex login\` を実行してください。`,
@@ -7110,7 +7122,7 @@ function setupIpc() {
       return { ok: false, code: r.code, message };
     }
     const status = kind === 'login' ? await codexTest() : await codexStatus();
-    return { ok: true, status };
+    return { ok: true, status: codexMarked(status) };   // 0.22.2 Task O: 窓の後の確かめの答えにも古い版の印
   }
   // 0.22.1（決めたこと 4）: 窓を待つのに時間の限りを置かない（閉じるまで「開いている」。2つ目の窓を開かない）。閉じたら本体の窓へ codex:window-closed（RF2211-7）
   const codexOpen = (kind) => {
