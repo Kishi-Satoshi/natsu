@@ -78,9 +78,11 @@ test('表示名は NaTsu（画面・録音バー・ウィンドウ・トレイ�
 //（ローカル AI を最初の起動で自動で取り込む・build の印。Electron は 45.5.0 のまま）
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md のタスク 6）で意図して変えた: 版を 0.22.0 に（試しの版。総点検の直し・ChatGPT（Codex）の要約・議事録を新しいタブで・
 //［ヘルプ］をサイドバーへ・［状態をコピー］。Electron は 45.5.0 のまま）
-test('識別子: name は natsu・版は 0.22.0・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
+// 0.22.1 Task G（計画 docs/plans/2026-12-12-0.22.1.md のタスク 3・決めたこと 6）で意図して変えた: 版を 0.22.1 に（ChatGPT（Codex）を PowerShell 7 で入れる・入れた場所を探す・
+// 失敗しても次の手とボタンが戻る直しの版。Electron は 45.5.0 のまま）
+test('識別子: name は natsu・版は 0.22.1・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
   assert.strictEqual(pkg.name, 'natsu');
-  assert.strictEqual(pkg.version, '0.22.0');
+  assert.strictEqual(pkg.version, '0.22.1');
   assert.strictEqual(pkg.productName, undefined, 'top-level の productName は userData の名前を変える');
   assert.strictEqual(pkg.build.productName, 'NaTsu');
   assert.strictEqual(pkg.build.appId, 'local.natsu.app');
@@ -330,8 +332,9 @@ test('2a1: 試作の名前を持ち込んでいない（listener.db・Listener D
 // 0.20.0 Task G で意図して変えた: 版は 0.20.0（README の保存の説明は 0.7.0 のまま）
 // 0.21.0 Task G で意図して変えた: 版は 0.21.0（README の保存の説明は 0.7.0 のまま）
 // 0.22.0 Task G で意図して変えた: 版は 0.22.0（README の保存の説明は 0.7.0 のまま）
-test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2・0.19.0・0.20.0・0.21.0・0.22.0: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
-  assert.strictEqual(require('../package.json').version, '0.22.0');
+// 0.22.1 Task G で意図して変えた: 版は 0.22.1（README の保存の説明は 0.7.0 のまま）
+test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2・0.19.0・0.20.0・0.21.0・0.22.0・0.22.1: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
+  assert.strictEqual(require('../package.json').version, '0.22.1');
   const r = read('README.md');
   for (const w of ['natsu.db', 'data\\backup', '元の JSON', '古い版', '3 日', '2 週']) assert.ok(r.includes(w), w);
 });
@@ -1191,6 +1194,38 @@ test('0.19.0: CHANGELOG の 0.19.0 の節は日付つきの見出しで CHANGELO
   assert.ok(at > 0 && !draft.includes('\n- ') && draft.includes('移した'), '計画に下書きの本文が残っている（移したら「移した」の1行にする）');
 });
 
+// 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md のタスク 3・決めたこと 6）: 版を 0.22.1 に上げる commit（Task G）で書いた。
+// 字は持ち主の OK 待ち（直したらここも直す）。見出しの日は今は Task G の日で、下書きの通しか公開の commit で決める（0.22.0 と同じ）
+// 点検の直し（2026-12-12）で意図して変えた: 5.1 では「止まることがある」・置き換えの問いで止まるのは台本の古い形の Codex だけ（npm の Codex は止まらない）・「入れ方」の言い分け・ボタンの書き方
+test('0.22.1: CHANGELOG の 0.22.1 の節は日付つきの見出しで CHANGELOG の頭（0.22.0 の節のすぐ上）にあり、Task G の字で書き、PowerShell 7・問いを出さない・起動し直さずに見つける・窓の理由と次の手とボタンを書き、MCP（0.22.2）のことを書かず、計画の番号と下書きの印を写さず、引いた［…］は src/ にある', () => {
+  const cl = read('CHANGELOG.md');
+  const lines = cl.replace(/\r\n?/g, '\n').split('\n');
+  assert.ok(lines.includes('## natsu-v0.22.1 （2026-12-12）'), 'CHANGELOG.md に「## natsu-v0.22.1 （2026-12-12）」の見出しが無い');
+  assert.ok(cl.indexOf('\n## natsu-v') === cl.indexOf('\n## natsu-v0.22.1'), '0.22.1 の節が CHANGELOG の頭に無い');
+  assert.ok(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.22.1') + 1) === cl.indexOf('\n## natsu-v0.22.0'), '0.22.1 の節のすぐ下が 0.22.0 の節でない');
+  const sec = secOf(cl, '## natsu-v0.22.1');
+  const body = sec.replace(/\r\n?/g, '\n').split('\n').slice(1).filter((l) => l.trim());
+  assert.deepStrictEqual(body, [
+    'アプリの中の［更新して再起動］で当てられます（インストーラーの入れ直しは要りません）。',
+    '- **［ChatGPT（Codex）を入れる］を、PowerShell 7 の窓で動かすようにしました。** Windows に入っている PowerShell 5.1 では OpenAI の入れ方が途中で止まることがあるため、NaTsu は PowerShell 7 でだけ動かします（前は 5.1 で動かし、入れられない PC がありました）。PowerShell 7 が無い PC では、OpenAI の入れ方を動かさずに、PowerShell 7 を入れるよう案内します。PowerShell 7 を入れてから、もう一度押してください（会社の PC では、情報システムの承認が要ることがあります）。くわしい手順は、ヘルプセンターの「要約の作られ方」を見てください。',
+    '- OpenAI の入れ方の途中の問い（入れ終わった後にすぐ Codex を始めるか など）は出さずに進みます。ただし、前に OpenAI の入れ方で入れた古い形の Codex が既定の置き場所にあり、置き換えるかを問う PC では、途中で止まります（そのときは、ヘルプの手順で自分で入れてください）。npm で入れた Codex があっても止まらず、そのまま残ります。',
+    '- **入れた ChatGPT（Codex）を、NaTsu を起動し直さなくても見つけるようにしました。** 前は、入れた後も NaTsu を起動し直すまで「見つかりません」のままでした。',
+    '- **入れられなかったときは、窓に理由（赤い字）と次の手を出すようにしました。** 前は、途中で止まっても窓に案内が出ず、設定のボタンも押せないままになることがありました。今は、窓を閉じると NaTsu が確かめ直し、ボタンが戻ります。窓が開いている間は、設定を開き直してもボタンは押せません（「窓を閉じるとボタンが戻ります」と出ます）。',
+    '- ［Claude Code を入れる］の窓も、入れられなかったときは同じく理由と次の手を出します。ログインの窓も含め、どの窓も閉じるとボタンが戻ります。',
+    '- インストーラーには、今までどおり署名がありません（Windows の画面で「詳細情報」→「実行」と進みます）。',
+  ], '0.22.1 の節が Task G の字と違う');
+  for (const w of ['PowerShell 7', 'PowerShell 5.1', '情報システムの承認', '問い', '起動し直さなくても', '赤い字', 'ボタンが戻ります', '［Claude Code を入れる］', '署名がありません']) assert.ok(sec.includes(w), `0.22.1 の節に「${w}」が無い`);
+  assert.ok(!/MCP|デスクトップ|config\.toml/.test(sec), '0.22.1 の節に 0.22.2 へ移した MCP のことがある');
+  assert.ok(!/（(?:CR|R|F|K|M)\d+）|AQ\w*\d|CY-R?\d|RF\d|D2\d\d|<!--|承認待ち|下書き|YYYY|NATSU_|CODEX_|pwsh|no-pwsh|windowOpen/.test(sec), '0.22.1 の節に計画の番号か下書きの印かコードの名前がある');
+  assert.ok(!/notion|aqua|typeless/i.test(sec), '0.22.1 の節に参考にしたアプリの名前がある');
+  assert.ok(!/<[a-z]/i.test(sec) && !sec.includes('`'), '0.22.1 の節に生の HTML か「`」がある');
+  const src = ['src/renderer/app.html', 'src/main.js'].map(read).join('\n');
+  for (const m of sec.matchAll(/［([^］]+)］/g)) assert.ok(src.includes(m[1]), `0.22.1 の節の［${m[1]}］が src/ に無い`);
+  const help = read('help/articles/summary/how-summaries.md');
+  assert.ok(sec.includes(`「${(help.match(/^title: (.+)$/m) || [])[1]}」`), '0.22.1 の節にヘルプの記事の題が無い');
+  assert.strictEqual(pkg.devDependencies.electron, '45.5.0', 'Electron を入れ替えた（0.22.1 は入れ直しの要らない版）');
+});
+
 // 0.22.0（計画 docs/plans/2026-12-09-0.22.0.md のタスク 6・決めたこと 4 の知らせ）: 版を 0.22.0 に上げる commit（Task G）で書いた。
 // 字は持ち主の OK 待ち（直したらここも直す）。見出しの日は今は Task G の日で、下書きの通しか公開の commit で決める
 test('0.22.0: CHANGELOG の 0.22.0 の節は日付つきの見出しで CHANGELOG の頭（0.21.0 の節のすぐ上）にあり、Task G の字で書き、ChatGPT（Codex）の試しの機能の知らせ（決めたこと 4）を字のまま入れ、計画の番号と下書きの印を写さず、引いた［…］は src/ にある', () => {
@@ -1198,7 +1233,8 @@ test('0.22.0: CHANGELOG の 0.22.0 の節は日付つきの見出しで CHANGELO
   const lines = cl.replace(/\r\n?/g, '\n').split('\n');
   // 0.22.0 の公開の日（2026-12-11。持ち主の言葉「公開まで進めてください」）で意図して変えた: 見出しの日を Task G の日 2026-12-10 から公開の日へ（0.20.0 の AQ200-25 と同じ形）
   assert.ok(lines.includes('## natsu-v0.22.0 （2026-12-11）'), 'CHANGELOG.md に「## natsu-v0.22.0 （2026-12-11）」の見出しが無い');
-  assert.ok(cl.indexOf('\n## natsu-v') === cl.indexOf('\n## natsu-v0.22.0'), '0.22.0 の節が CHANGELOG の頭に無い');
+  // 0.22.1 Task G（計画 docs/plans/2026-12-12-0.22.1.md のタスク 3）で意図して変えた: CHANGELOG の頭は 0.22.1 の節になった（0.22.0 の節はそのすぐ下: 下の 0.22.1 のテスト）
+  assert.ok(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.22.1') + 1) === cl.indexOf('\n## natsu-v0.22.0'), '0.22.0 の節が 0.22.1 の節のすぐ下に無い');
   assert.ok(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.22.0') + 1) === cl.indexOf('\n## natsu-v0.21.0'), '0.22.0 の節のすぐ下が 0.21.0 の節でない');
   const sec = secOf(cl, '## natsu-v0.22.0');
   const body = sec.replace(/\r\n?/g, '\n').split('\n').slice(1).filter((l) => l.trim());

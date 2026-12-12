@@ -257,11 +257,11 @@ async function codexOpenWindow({ kind, exe = '', pwsh = '', spawn = cp.spawn, en
   return r.code === 0 ? { ok: true, code: 'closed' } : { ok: false, code: 'open-failed' };
 }
 
-// 要約の欄に書く文（直し方は［設定］→［要約］のボタンへ案内する）
+// 要約の欄に書く文（直し方は［設定］→［要約］のボタンへ案内する）。0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の AQ2211-8）: 入れる窓は PowerShell 7 と書く
 const RETRY = '［要約を生成］を押してください。';
 const MESSAGES = {
-  'not-found': `${NAME}が見つからないため、要約を作れませんでした。［設定］→［要約］の［${NAME}を入れる］で入れ（PowerShell の窓で \`${INSTALL_CMD}\` を実行します）、［${NAME}にログイン］でログインしてから、${RETRY}`,
-  'cmd-only': `${NAME}が \`codex.cmd\` の形（npm で入れたものなど）でしか見つからないため、NaTsu から呼べません。［設定］→［要約］の［${NAME}を入れる］で入れ直すか（PowerShell の窓で \`${INSTALL_CMD}\` を実行します）、「${NAME}の場所」に \`codex.exe\` を指定してから、${RETRY}`,
+  'not-found': `${NAME}が見つからないため、要約を作れませんでした。［設定］→［要約］の［${NAME}を入れる］で入れ（PowerShell 7 の窓で \`${INSTALL_CMD}\` を実行します。PowerShell 7 が要ります）、［${NAME}にログイン］でログインしてから、${RETRY}`,
+  'cmd-only': `${NAME}が \`codex.cmd\` の形（npm で入れたものなど）でしか見つからないため、NaTsu から呼べません。［設定］→［要約］の［${NAME}を入れる］で入れ直すか（PowerShell 7 の窓で \`${INSTALL_CMD}\` を実行します。PowerShell 7 が要ります）、「${NAME}の場所」に \`codex.exe\` を指定してから、${RETRY}`,
   'not-logged-in': `${NAME}にログインしていないか、ログインが切れています。［設定］→［要約］の［${NAME}にログイン］で ChatGPT のアカウントにログインしてから、${RETRY}`,
   'auth-expired': `${NAME}のログインが切れています。［設定］→［要約］の［${NAME}にログイン］を押してから、${RETRY}`,
   'api-billing': `${NAME}が API キー（従量課金）で動く設定になっているため、要約を作りませんでした（NaTsu は各自の ChatGPT のプランだけを使います）。［設定］→［要約］の［${NAME}にログイン］で ChatGPT のアカウントにログインし直してから、${RETRY}`,

@@ -1,7 +1,7 @@
 ---
 title: 要約の作られ方
 description: 要約はご自分の Claude Code で作る（試しの機能として ChatGPT（Codex）も選べる）。つながっていないときは要約待ちにして、つながったら自動で作る。作り直すときと、上限のとき
-updated: 2026-12-10
+updated: 2026-12-12
 sources: README.md, CHANGELOG.md, src/renderer/app.html, src/main.js, src/claude-cli.js, src/codex-cli.js
 related: summary/summary-types, summary/edit-summary, summary/citations
 ---
@@ -67,7 +67,7 @@ ChatGPT（Codex）を選んだときは、ご自分の ChatGPT のプランの�
 **選ぶ前に:** 議事録の文を OpenAI へ送ってよいかを、会社の情報システムの担当に確かめてください（承認）。下の入れ方（インターネットから取った PowerShell の台本を会社の PC で動かす）も、同じく確かめてください。OpenAI の利用の決まり（規約）も、選ぶ前に確かめてください。
 
 1. 「要約に使う AI」で「ChatGPT（Codex）」を選びます。初めて選んだときに1回、知らせが出ます。
-2. ChatGPT（Codex）が見つからないときは ［ChatGPT（Codex）を入れる］ が出ます。押すと PowerShell の窓が開き、OpenAI の公式の入れ方 `irm https://chatgpt.com/codex/install.ps1 | iex` を実行します。終わったら窓を閉じてください。NaTsu が確かめ直します。
+2. ChatGPT（Codex）が見つからないときは ［ChatGPT（Codex）を入れる］ が出ます。押すと PowerShell 7 の窓が開き、OpenAI の公式の入れ方 `irm https://chatgpt.com/codex/install.ps1 | iex` を実行します（PowerShell 7 が要ります: 下の「PowerShell 7 が要ります」）。入れ方の途中の問いは出さずに進みます。終わったら窓を閉じてください。NaTsu が確かめ直します（入れた後に NaTsu を起動し直す必要はありません）。
 3. ［ChatGPT（Codex）にログイン］ を押すと、ログインの窓が開きます。案内に従って ChatGPT のアカウントでログインし、終わったら窓を閉じます。
 4. ［ChatGPT（Codex）を確かめる］ を押します。「ChatGPT（Codex）：使えます（確かめました）」と出れば使えます（決まった短い要求を1つ送ります。文字起こしは送りません）。
 
@@ -76,3 +76,29 @@ ChatGPT（Codex）を選んだときは、ご自分の ChatGPT のプランの�
 - 個人のプラン（Free・Plus・Pro）は、既定で会話が学習に使われます。ChatGPT の設定で止めてください。
 - ChatGPT（Codex）の要約は、メモの画像を読みません（メモの字は読みます）。
 - 「要約待ち」の議事録は、作るときに選んでいる方で作ります。
+
+### PowerShell 7 が要ります {#codex-powershell7}
+
+［ChatGPT（Codex）を入れる］ は、PowerShell 7 の窓で OpenAI の入れ方を動かします（0.22.1 から）。Windows に入っている PowerShell 5.1 では OpenAI の入れ方が途中で止まることがあるため、NaTsu は PowerShell 7 でだけ動かします。
+PowerShell 7 が見つからないときは、窓を開かずに「ChatGPT（Codex）を入れるには PowerShell 7 が要ります」で始まる案内が出ます。PowerShell 7 を入れてから、もう一度 ［ChatGPT（Codex）を入れる］ を押してください。
+
+- PowerShell 7 の入れ方の一つは、PowerShell で `winget install --id Microsoft.PowerShell --source winget` を実行することです（Microsoft の入れ方）。
+- 会社の PC では、PowerShell 7 を入れるのに情報システムの承認が要ることがあります。会社の決まりに従ってください。
+
+### 入れられなかったとき {#codex-install-fails}
+
+途中で止まったときは、窓に元の理由が赤い字で出て、その下に「NaTsu: ChatGPT（Codex）を入れられませんでした。上の赤い字が理由です。この窓を閉じて、NaTsu の画面の案内を見てください。」と出ます。
+窓は、赤い字を読めるよう開いたままです。いちばん下には「NaTsu: この窓を閉じてください（閉じると NaTsu が確かめ直します）。」と出ます（うまく入ったときも出ます）。
+
+窓が開いている間は、［設定］→［要約］のボタン（［ChatGPT（Codex）を確かめる］など）は押せません（設定を開き直しても同じです）。窓を閉じると、NaTsu が確かめ直してボタンが戻ります。
+
+- インターネットにつながらないときや、会社の通信の決まりで止められたときも、赤い字が出ます。会社の PC では、赤い字を情報システムの担当に見せて相談してください。
+- 前に OpenAI の入れ方で入れた古い形の Codex が既定の置き場所にあり、置き換えるかを問う PC では、問いに答えられないため止まります。下の「自分で入れるとき」の手順で入れてください。
+- npm で入れた Codex があっても止まらず、npm の Codex はそのまま残ります（NaTsu は新しく入れた `codex.exe` を使います）。
+- 続くときは、赤い字を写して、Teams の NaTsu のチャンネルで担当に渡してください。
+
+### 自分で入れるとき {#codex-manual}
+
+1. PowerShell を開き、`pwsh` と打って PowerShell 7 に切り替えます（PowerShell 7 が無いときは、上の [PowerShell 7 が要ります](#codex-powershell7)）。
+2. `irm https://chatgpt.com/codex/install.ps1 | iex` を実行します。「Replace it with the current Codex setup now?」と問われたら `y`、「Start Codex now?」と問われたら `n` と答えます。
+3. NaTsu の ［設定］→［要約］を開き直し、［ChatGPT（Codex）にログイン］ を押します。

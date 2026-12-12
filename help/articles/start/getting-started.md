@@ -1,7 +1,7 @@
 ---
 title: NaTsu のはじめかた
 description: 初めて使う人が、インストール・ログイン・要約の準備・相手の声を録る設定を順に進め、会議を記録して議事録を作るまでの手順
-updated: 2026-12-11
+updated: 2026-12-12
 sources: INSTALL.md, README.md, src/renderer/app.html, src/renderer/overlay.html, src/main.js, src/settings.js, tools/help-appshots.js, docs/plans/2026-10-24-130.md
 related: start/overview, record/start-stop, trouble/banners
 ---
@@ -61,7 +61,7 @@ PowerShell を打たなくても、サイドバーの ［設定］ を押し、�
 
 出ているボタンを、上から順に押します。
 
-1. ［Claude Code を入れる］ が出ていれば押します。PowerShell の窓が開いて自動で入るので、終わったら窓を閉じます（NaTsu が確かめ直します）。
+1. ［Claude Code を入れる］ が出ていれば押します。PowerShell の窓が開いて自動で入るので、終わったら窓を閉じます（NaTsu が確かめ直します）。入れられなかったときは、窓に赤い字で理由が出ます。窓を閉じると、ボタンが戻ります。
 2. ［Claude Code にログイン］ を押し、窓の案内に従って claude.ai のアカウントでログインします。終わったら窓を閉じます。
 3. ［Claude Code を確かめる］ を押し、「ログイン済み（確かめ済み）」と出れば済みです。
 

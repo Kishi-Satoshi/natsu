@@ -637,7 +637,8 @@ test('Task G（F301）: 0.20.0 の natsu-update.json の electron（engines.elec
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   // 0.21.0 Task G で意図して変えた: 版は 0.21.0（Electron は 45.5.0 のまま。0.19.0・0.20.0 から［更新して再起動］で当たる）
   // 0.22.0 Task G で意図して変えた: 版は 0.22.0（Electron は 45.5.0 のまま。0.19.0〜0.21.0 から［更新して再起動］で当たる）
-  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.0', '45.5.0', '>=45.5.0']);
+  // 0.22.1 Task G で意図して変えた: 版は 0.22.1（Electron は 45.5.0 のまま。0.19.0〜0.22.0 から［更新して再起動］で当たる）
+  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.1', '45.5.0', '>=45.5.0']);
   assert.strictEqual(upd.needsReinstall({ electron: pkg.engines.electron }, '45.5.0'), false, '0.19.0 の PC に入れ直しを求める');
   assert.strictEqual(upd.needsReinstall({ electron: pkg.engines.electron }, '44.9.0'), true, '0.18 までの PC の見分けが壊れた');
 });

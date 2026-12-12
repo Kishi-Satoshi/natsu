@@ -7021,7 +7021,8 @@ function setupIpc() {
     'auth-expired': `${CX}のログインが切れています。［${CX}にログイン］を押してください。`,
     overloaded: `${CX}が混み合っています（ログインはできています）。少し待ってから［${CX}を確かめる］を押してください。`,
     timeout: `${CX}が ${Math.round(codexCli.PING_TIMEOUT_MS / 1000)} 秒たっても返事をしませんでした。少し待ってから［${CX}を確かめる］を押してください。`,
-    'not-found': `${CX}が見つかりません。［${CX}を入れる］を押すと、PowerShell の窓で OpenAI の公式の入れ方（\`${codexCli.INSTALL_CMD}\`）を実行します。入れ終わったら［${CX}にログイン］を押してください。`,
+    // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の AQ2211-8）: 押した後の待つ字とヘルプにそろえて PowerShell 7
+    'not-found': `${CX}が見つかりません。［${CX}を入れる］を押すと、PowerShell 7 の窓で OpenAI の公式の入れ方（\`${codexCli.INSTALL_CMD}\`）を実行します（PowerShell 7 が要ります）。入れ終わったら［${CX}にログイン］を押してください。`,
     'cmd-only': `${CX}が \`codex.cmd\` の形（npm で入れたものなど）でしか見つからないため、NaTsu から呼べません。［${CX}を入れる］で OpenAI の公式の入れ方（\`${codexCli.INSTALL_CMD}\`）で入れ直すか、下の「${CX}の場所」に \`codex.exe\` を指定してください。`,
     'not-logged-in': `${CX}にログインしていないか、ログインが切れています。［${CX}にログイン］を押して、ChatGPT のアカウントでログインしてください。`,
     'api-billing': `${CX}が API キー（従量課金）で動く設定になっています。NaTsu は各自の ChatGPT のプランだけを使うため、このままでは要約を作りません。［${CX}にログイン］で ChatGPT のアカウントにログインし直してください。`,

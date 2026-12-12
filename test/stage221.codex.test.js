@@ -353,3 +353,29 @@ test('CY-4: ［…を入れる］を押すと入れる窓の待つ字（Codex �
   assert.ok(preload.includes("onCodexWindowClosed: (cb) => ipcRenderer.on('codex:window-closed', () => cb()),"));
   assert.ok(preload.includes("onClaudeWindowClosed: (cb) => ipcRenderer.on('claude:window-closed', () => cb()),"));
 });
+
+// ---------------------------------------------------------------- AQ2211-8: 押す前の字も PowerShell 7
+// 持ち主の答え（2026-12-12）「「PowerShell 7 の窓で…（PowerShell 7 が要ります）」に直す（おすすめ）」で足した。
+// 設定の「見つかりません」の字（main の CODEX_STATUS_TEXT['not-found']）と、要約の欄の文（MESSAGES['not-found']・MESSAGES['cmd-only']）を、
+// 押した後の待つ字（「PowerShell 7 の窓で…」）とヘルプ・INSTALL にそろえる。Claude Code の字は変えない（Claude Code の入れ方は PowerShell 7 に頼らない）
+const CX_CMD = '`irm https://chatgpt.com/codex/install.ps1 | iex`';
+test('CY-8・cy-ps7-msg-nf・cy-ps7-msg-cmd（AQ2211-8）: 要約の欄の「見つからない」「codex.cmd しか無い」の文は「PowerShell 7 の窓で … を実行します。PowerShell 7 が要ります」。Claude Code の文は今のまま', T, () => {
+  const K = X();
+  assert.strictEqual(K.codexMessage({ code: 'not-found' }),
+    `ChatGPT（Codex）が見つからないため、要約を作れませんでした。［設定］→［要約］の［ChatGPT（Codex）を入れる］で入れ（PowerShell 7 の窓で ${CX_CMD} を実行します。PowerShell 7 が要ります）、［ChatGPT（Codex）にログイン］でログインしてから、［要約を生成］を押してください。`);
+  assert.strictEqual(K.codexMessage({ code: 'cmd-only' }),
+    `ChatGPT（Codex）が \`codex.cmd\` の形（npm で入れたものなど）でしか見つからないため、NaTsu から呼べません。［設定］→［要約］の［ChatGPT（Codex）を入れる］で入れ直すか（PowerShell 7 の窓で ${CX_CMD} を実行します。PowerShell 7 が要ります）、「ChatGPT（Codex）の場所」に \`codex.exe\` を指定してから、［要約を生成］を押してください。`);
+  const L = C();
+  for (const code of ['not-found', 'cmd-only']) {
+    const m = L.claudeMessage({ code });
+    assert.ok(m.includes('（PowerShell の窓で `irm https://claude.ai/install.ps1 | iex` を実行します）') && !m.includes('PowerShell 7'), `Claude Code の ${code} の文を変えた: ${m}`);
+  }
+});
+
+test('CY-8・cy-ps7-status（AQ2211-8）: 設定の「見つかりません」の字は「PowerShell 7 の窓で … を実行します（PowerShell 7 が要ります）」', { timeout: sceneTimeout(30000) }, async () => {
+  const o = await run(['text', '--json-scene=codex-status']);
+  assert.strictEqual(o.missing.found, false);
+  assert.strictEqual(o.missing.message,
+    `ChatGPT（Codex）が見つかりません。［ChatGPT（Codex）を入れる］を押すと、PowerShell 7 の窓で OpenAI の公式の入れ方（${CX_CMD}）を実行します（PowerShell 7 が要ります）。入れ終わったら［ChatGPT（Codex）にログイン］を押してください。`
+    + '「ChatGPT（Codex）の場所」に入れたファイルが見つからないときは、場所を空にすると自動で探します。');
+});
