@@ -1078,9 +1078,9 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の Task G の「取り直す画面（RETAKE）」）: カード「AI との連携（MCP）」（Task C・字の点検）・書き戻しと戻しの
 // 「AI」の字（Task A）・ゴミ箱の注（字の点検 M6）・経路の行（AQ2212-15）で変わる今の基準がある 14 枚と、足した2枚（まだ基準が無い）を取り直し待ちにする（RETAKE_222）。
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
-const RETAKE = new Set(['settings-summary-light', 'settings-info-claude-light', 'settings-mcp-light', 'settings-info-mcp-light', 'settings-mcp-running-light',
-  'settings-quality-light', 'trash-pop-light', 'trash-pop-rows-light', 'page-claude-light', 'page-menu-claude-light', 'page-menu-claude-dark',
-  'page-menu-claude-zoom200-light', 'claude-pop-light', 'claude-pop-dark', 'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light']);
+// 0.22.2（取り直し待ちを空にする commit。Task G: 持ち主の答え「この画面でよい（おすすめ）」（2026-12-12））: 持ち主が取り直した 16 枚に OK と答えたので、
+// CI run 49009107562（c30d5a5）の artifact `shots` の .after.png（16 枚）をバイトのまま基準にし、空に戻した（.before.png の 14 枚はどれも今までの基準とバイトが同じ）
+const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）

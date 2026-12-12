@@ -57,13 +57,13 @@
     {
       "name": "mcp",
       "from": "test/shots/win32/settings-mcp-light.png",
-      "fromSha256": "X1idyhmwCS-sy6yfEayMvMtudZ0fqxiwM6SeyKAC5jI",
-      "crop": [50, 40, 1020, 480]
+      "fromSha256": "Ixly3PZ9pnm3ZiYyj0biD-TKb9pQcDflcj2OCGeeoIM",
+      "crop": [50, 160, 1020, 480]
     },
     {
       "name": "settings-summary",
       "from": "test/shots/win32/settings-summary-light.png",
-      "fromSha256": "rVAVgb1CWgqX6e-7Bg2qn8Bi0OclSRl_1freesqjmQ4",
+      "fromSha256": "bCgKtL3v7HK5bPMpl0wDeD7VvcGqniLweZYGT0QjxJ8",
       "crop": [50, 40, 1020, 280]
     },
     {
@@ -288,17 +288,17 @@
       "r": 16,
       "marks": [
         {
-          "at": [-22, 158],
-          "box": [10, 141, 176, 34],
-          "to": [10, 158]
+          "at": [-22, 38],
+          "box": [10, 21, 176, 34],
+          "to": [10, 38]
         },
         {
-          "at": [500, 308],
-          "box": [235, 294, 232, 28]
+          "at": [424, 104],
+          "box": [233, 90, 158, 28]
         },
         {
-          "at": [530, 443],
-          "box": [326, 427, 179, 32]
+          "at": [530, 239],
+          "box": [325, 223, 180, 32]
         }
       ],
       "pad": [0, 0, 0, 44]
@@ -314,12 +314,12 @@
           "to": [10, 158]
         },
         {
-          "at": [214, 195],
-          "box": [234, 183, 200, 24]
+          "at": [214, 250],
+          "box": [234, 238, 202, 24]
         },
         {
-          "at": [640, 194],
-          "box": [440, 180, 178, 30]
+          "at": [640, 250],
+          "box": [439, 234, 174, 32]
         }
       ],
       "pad": [0, 0, 0, 44]
