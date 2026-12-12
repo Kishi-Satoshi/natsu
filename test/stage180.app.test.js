@@ -26,9 +26,9 @@ const moreItem = (l, label) => $(l, 'pMenu').querySelectorAll('.mitem').find((b)
 const popRows = (l) => $(l, 'claudeList').querySelectorAll('.tprow');
 const popBtns = (l) => $(l, 'claudeList').querySelectorAll('button');
 const active = (l) => l.document.activeElement;
-const UNDO_ITEM = 'Claude の変更を戻す';
-const LOST = 'Claude が書き換えたので、打ちかけの文は入りませんでした';
-const NOTE = 'Claude が書き換える前の形を、ページごとに 10 回分まで PC の中に残しています';
+const UNDO_ITEM = 'AI の変更を戻す';   // 0.22.2 Task A（AQ2212-7「「AI」と書く」）で意図して変えた（前は「Claude の変更を戻す」）
+const LOST = 'AI が書き換えたので、打ちかけの文は入りませんでした';   // 0.22.2 Task A で意図して変えた
+const NOTE = 'AI が書き換える前の形を、ページごとに 10 回分まで PC の中に残しています';   // 0.22.2 Task A で意図して変えた
 
 // Claude の書き込み（役 mcp。扉と同じ actor claude）。時刻は決まった時刻（控えの at になる）。答えの changed は main が窓へ送る形（claude:wrote）
 let txn = 0;
@@ -84,12 +84,12 @@ test('CU-1・F244: 開いている議事録に claude:wrote → 読み直して 
     assert.deepStrictEqual(s.wrote, { pageIds: ['pm1'], what: 'summary' }, '前提: DB の知らせの形');
     l.fire('onClaudeWrote', s.wrote); await l.drain(200);
     assert.ok(rowsOf(l).some((e) => e.textContent.includes('予算案は来月に回す')), `読み直していない: ${rowsOf(l).map((e) => e.textContent)}`);
-    assert.strictEqual(toastOf(l), `Claude が「${title}」を書き換えました（要約を書き戻した）戻す`);
+    assert.strictEqual(toastOf(l), `AI が「${title}」を書き換えました（要約を書き戻した）戻す`);   // 0.22.2 Task A で意図して変えた
     assert.strictEqual(toastBtn(l) && toastBtn(l).textContent, '戻す', '左下の知らせに［戻す］が無い');
     // 決めたこと 51: プロパティの行の札（頭の 🤖 は .ic に包む字のまま）
     const prop = $(l, 'pProps').querySelectorAll('.prop').find((r) => r.querySelector('.k').textContent.endsWith(' 要約'));
     assert.ok(prop, 'プロパティの行に「要約」が無い');
-    assert.deepStrictEqual([prop.querySelector('.ic').textContent, prop.querySelector('.k').textContent, prop.querySelector('.v').textContent], ['🤖', '🤖 要約', 'Claude（本人）']);
+    assert.deepStrictEqual([prop.querySelector('.ic').textContent, prop.querySelector('.k').textContent, prop.querySelector('.v').textContent], ['🤖', '🤖 要約', 'AI のアプリ（本人）']);   // 0.22.2 Task A で意図して変えた（前は「Claude（本人）」）
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });
@@ -116,7 +116,7 @@ test('CU-1・F244: 打ちかけの文は送ってから（flushEdits と答え�
     const blocks = l.call('page.get', { id: B }).page.blocks;
     assert.deepStrictEqual(blocks.map((b) => b.text), ['白紙の一行に足した', '書き足した行'], '打ちかけの文が入らない');
     assert.deepStrictEqual(rowsOf(l).map((e) => e.querySelector('.txt').textContent), ['白紙の一行に足した', '書き足した行'], '読み直していない');
-    assert.strictEqual(toastOf(l), 'Claude が「白紙の見本」を書き換えました（本文に書き足した）戻す');
+    assert.strictEqual(toastOf(l), 'AI が「白紙の見本」を書き換えました（本文に書き足した）戻す');   // 0.22.2 Task A で意図して変えた
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });
@@ -137,14 +137,14 @@ test('CU-1・F244: 開いているデータベースの表（白紙のページ�
     assert.ok(!add.wrote.pageIds.includes(P), '前提: 知らせに白紙のページが入っている');
     l.fire('onClaudeWrote', add.wrote); await l.drain(200);
     assert.ok(host().querySelectorAll('.dbrow').some((r) => r.dataset.id === add.result.id), '開いている表を描き直していない');
-    assert.strictEqual(toastOf(l), 'Claude が「本文の表」に行を足しました開く');
+    assert.strictEqual(toastOf(l), 'AI が「本文の表」に行を足しました開く');   // 0.22.2 Task A で意図して変えた
     // データベースのページを開いているとき（その表）も同じ。［開く］で足した行のページが開く
     const { D } = l.made;
     await open(l, D);
     const add2 = claude(l, 'mcp.addRow', { db: D, title: '三' }, AT3);   // 行の題名（D77 の外）
     l.fire('onClaudeWrote', add2.wrote); await l.drain(200);
     assert.ok($(l, 'pDb').querySelectorAll('.dbrow').some((r) => r.dataset.id === add2.result.id), 'データベースのページの表を描き直していない');
-    assert.strictEqual(toastOf(l), 'Claude が「名簿」に行を足しました開く');
+    assert.strictEqual(toastOf(l), 'AI が「名簿」に行を足しました開く');
     await clickEl(l, toastBtn(l), 200);
     assert.strictEqual($(l, 'pTitle').textContent, '三', '［開く］で足した行のページが開かない');
     assert.deepStrictEqual(l.errors.map(fmt), []);
@@ -158,7 +158,7 @@ test('CU-1: Claude がページを作った知らせ「Claude が「題名」を
     const c = claude(l, 'mcp.createPage', { title: '次回の議題（試し）', md: '- 一つ目' }, AT3);   // 白紙のページの題名（D77 の外。試しの字）
     assert.deepStrictEqual(c.wrote, { pageIds: [c.result.id], what: 'create' });
     l.fire('onClaudeWrote', c.wrote); await l.drain(200);
-    assert.strictEqual(toastOf(l), 'Claude が「次回の議題（試し）」を作りました開く');
+    assert.strictEqual(toastOf(l), 'AI が「次回の議題（試し）」を作りました開く');   // 0.22.2 Task A で意図して変えた
     await clickEl(l, toastBtn(l), 200);
     assert.strictEqual($(l, 'pTitle').textContent, '次回の議題（試し）', '［開く］で作ったページが開かない');
     assert.deepStrictEqual(l.errors.map(fmt), []);
@@ -272,8 +272,8 @@ test('CU-1・F234: ［この前に戻す］→ 後で直した所がある控え
     await clickEl(l, popBtns(l)[0]);
     await clickEl(l, popBtns(l)[1]);
     assert.deepStrictEqual(asked, [
-      `Claude が${hm(AT3)}に要約を書き戻した前の形に戻します。よろしいですか？`,
-      `Claude が${hm(AT2)}に名前を直した前の形に戻します。この後の Claude の変更と、あなたの直しも戻ります。よろしいですか？`,
+      `AI が${hm(AT3)}に要約を書き戻した前の形に戻します。よろしいですか？`,   // 0.22.2 Task A で意図して変えた（前は「Claude が」「この後の Claude の変更」）
+      `AI が${hm(AT2)}に名前を直した前の形に戻します。この後の AI の変更と、あなたの直しも戻ります。よろしいですか？`,
     ]);
     assert.deepStrictEqual(l.called('pageClaudeRevert'), [], 'いいえで戻した');
     assert.strictEqual($(l, 'claudePop').hidden, false, 'いいえで窓が閉じた');
@@ -303,7 +303,7 @@ test('CU-1・F244: 左下の知らせの［戻す］は、そのページの一�
     const asked = [];
     l.window.confirm = (m) => { asked.push(m); return true; };
     await clickEl(l, toastBtn(l), 240);
-    assert.deepStrictEqual(asked, [`Claude が${hm(AT3)}に要約を書き戻した前の形に戻します。よろしいですか？`]);
+    assert.deepStrictEqual(asked, [`AI が${hm(AT3)}に要約を書き戻した前の形に戻します。よろしいですか？`]);   // 0.22.2 Task A で意図して変えた
     // 点検 3（CR106）で意図して直した: 確かめた時のページの版（rev）も渡す
     assert.deepStrictEqual(l.called('pageClaudeRevert').map((c) => c.args), [['pm1', sid, rev]]);
     assert.ok(rowsOf(l).some((e) => e.dataset.id === 'b2'), '戻した形を描いていない');
@@ -336,9 +336,10 @@ test('CU-1・F244: 0.14.0 の Ctrl+Z: 自分で直した要約の行を Claude �
 });
 
 // ---------------------------------------------------------------- 点検 3（2026-11-23。CR106〜CR114。持ち主の決まり「実装中の確かめは Notion に合わせるかおすすめを選ぶ」）
-const ASK = (at, words) => `Claude が${hm(at)}に${words}前の形に戻します。よろしいですか？`;
-const ASK_LATER = (at, words) => `Claude が${hm(at)}に${words}前の形に戻します。この後の Claude の変更と、あなたの直しも戻ります。よろしいですか？`;
-const BACK_BAD = 'Claude の変更を戻せませんでした。';
+// 0.22.2 Task A（AQ2212-7「「AI」と書く」）で意図して変えた: 「Claude が」「この後の Claude の変更」「Claude の変更を戻せませんでした。」→「AI」
+const ASK = (at, words) => `AI が${hm(at)}に${words}前の形に戻します。よろしいですか？`;
+const ASK_LATER = (at, words) => `AI が${hm(at)}に${words}前の形に戻します。この後の AI の変更と、あなたの直しも戻ります。よろしいですか？`;
+const BACK_BAD = 'AI の変更を戻せませんでした。';
 const openPop = async (l) => { await clickEl(l, $(l, 'pMore'), 40); await clickEl(l, moreItem(l, UNDO_ITEM), 200); };
 const toasts = (l) => {
   const te = $(l, 'toast');
@@ -518,7 +519,7 @@ test('CU-1・点検 3: 打ちかけを送っている間に claude:wrote が続�
     l.fire('onClaudeWrote', n.wrote);
     await l.drain(400);
     assert.deepStrictEqual(l.errors.map(fmt), [], '続けて来た知らせで投げた');
-    assert.deepStrictEqual(seen, [`Claude が「${title}」を書き換えました（ToDo を更新した）`, `Claude が「${title}」を書き換えました（名前を直した）`]);
+    assert.deepStrictEqual(seen, [`AI が「${title}」を書き換えました（ToDo を更新した）`, `AI が「${title}」を書き換えました（名前を直した）`]);   // 0.22.2 Task A で意図して変えた
     assert.ok(l.call('page.get', { id: 'pm1' }).page.blocks.some((b) => b.id === 'b3' && b.text === '了解しました'), '打ちかけが入らない');
   } finally { l.done(); }
 });

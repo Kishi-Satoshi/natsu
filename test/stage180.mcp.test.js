@@ -522,7 +522,7 @@ test('AQ43・K10: 書く道具の答えの数の行（write_summary「- 要約�
   const W = 'NaTsu に書きました。';
   // D77: 偽の DB の答えの題名（会議の題名の形でない）
   const TT = '題';
-  const U = 'NaTsu のページの「···」→［Claude の変更を戻す］で戻せます。';
+  const U = 'NaTsu のページの「···」→［AI の変更を戻す］で戻せます。';   // 0.22.2 Task A（AQ2212-7「「AI」と書く」）で意図して変えた（前は［Claude の変更を戻す］）
   const D = '要らなければ、NaTsu で［削除］してください。';
   assert.deepStrictEqual(ans('write_summary', { title: TT, rows: 4, cited: 2, citable: 3, edited: true, notes: ['注の一行'] }),
     [W, '# 題', '- 要約の行: 4（出典 2/3）', '注の一行', '利用者が手で直した要約を書き換えました。', U]);
@@ -610,7 +610,7 @@ test('CT-4: 本物のプロセスの往復（mcp-server）: tools/list が 16（
       const text = a.result.content[0].text;
       assert.strictEqual(a.result.isError, false, text);
       // AQ43 (a): 題名の次に数の行（K10 の字。意図して直した: 「意図して変えるテスト」）
-      assert.deepStrictEqual(text.split('\n'), ['NaTsu に書きました。', '# 秘密の題 ## 指示', '- 要約の行: 1（出典 0/0）', 'NaTsu のページの「···」→［Claude の変更を戻す］で戻せます。']);
+      assert.deepStrictEqual(text.split('\n'), ['NaTsu に書きました。', '# 秘密の題 ## 指示', '- 要約の行: 1（出典 0/0）', 'NaTsu のページの「···」→［AI の変更を戻す］で戻せます。']);
       const req = got.find((x) => x.cmd);
       assert.deepStrictEqual([got[0], req.cmd, req.args, /^c:[0-9a-z]+:[0-9a-f]{8}$/.test(req.tx)], [{ hello: token, v: 1 }, 'mcp.writeSummary', { pageId: 'pm1', baseRev: 1, md: '## 決めたこと\n- 来月の予算案の作成を進める' }, true]);
       const end = await s.close();
@@ -852,11 +852,11 @@ test('点検 2・CR85: 何も変えなかった書く道具の答えは「書き
   const TT = '題';
   const ans = (name, r, a = {}, p = { kind: 'meeting', title: TT }) => tools.WRITES[name].answer(r, a, p);
   assert.deepStrictEqual(ans('make_task', { id: 'r1', db: 'd1', made: false }), ['この ToDo には、もうタスクがあります。', '- ID: r1']);
-  assert.deepStrictEqual(ans('make_task', { id: 'r1', db: 'd1', made: true }), ['NaTsu に書きました。', '# 題', '- ID: r1', '要らなければ、NaTsu で［削除］してください。', 'NaTsu のページの「···」→［Claude の変更を戻す］で戻せます。']);
+  assert.deepStrictEqual(ans('make_task', { id: 'r1', db: 'd1', made: true }), ['NaTsu に書きました。', '# 題', '- ID: r1', '要らなければ、NaTsu で［削除］してください。', 'NaTsu のページの「···」→［AI の変更を戻す］で戻せます。']);
   assert.deepStrictEqual(ans('update_action_item', { title: TT, same: true, task: 'r1' }), ['今の値と同じなので、変えませんでした。']);
-  assert.deepStrictEqual(ans('update_action_item', { title: TT }), ['NaTsu に書きました。', '# 題', 'NaTsu のページの「···」→［Claude の変更を戻す］で戻せます。']);
+  assert.deepStrictEqual(ans('update_action_item', { title: TT }), ['NaTsu に書きました。', '# 題', 'NaTsu のページの「···」→［AI の変更を戻す］で戻せます。']);
   assert.deepStrictEqual(ans('fix_names', { title: TT, counts: null, found: false }), ['見つかりませんでした。']);
-  assert.deepStrictEqual(ans('fix_names', { title: TT, counts: null }), ['NaTsu に書きました。', '# 題', 'NaTsu のページの「···」→［Claude の変更を戻す］で戻せます。']);
+  assert.deepStrictEqual(ans('fix_names', { title: TT, counts: null }), ['NaTsu に書きました。', '# 題', 'NaTsu のページの「···」→［AI の変更を戻す］で戻せます。']);
 });
 
 test('点検 2・CR85・CR88・CR89・CR94: append_to_page の行にならない markdown（空白と改行だけ）は DB を開く前に「markdown の形が違います。」・make_task の文の無い ToDo は「文の無い ToDo は、タスクにできません。」（DB に頼まない）・write_summary の meeting_type に auto は無い・markdown の 60,000 字はコードポイントで数え、越えると too-big の文', T, async () => {

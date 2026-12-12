@@ -246,7 +246,7 @@ test('PF-6 要約の行: 0.9.x で PC の中で作った要約（by local）は�
   assert.deepStrictEqual(L.routeLabel({ stt: { cloud: 0, local: 2 }, summary: { by: 'local' } }, ''), ['🖥 文字起こし: オフライン', '🖥 要約: オフライン']);
   assert.deepStrictEqual(L.routeLabel({ summary: { by: 'local' } }, ''), ['🖥 要約: オフライン']);
   assert.deepStrictEqual(L.routeLabel({ summary: { by: 'claude-code' } }, ''), ['✨ 要約: Claude Code']);
-  assert.deepStrictEqual(L.routeLabel({ summary: { by: 'claude' } }, ''), ['🤖 要約: Claude（本人）']);
+  assert.deepStrictEqual(L.routeLabel({ summary: { by: 'claude' } }, ''), ['🤖 要約: AI のアプリ（本人）']);   // 0.22.2 Task A（AQ2212-7）で意図して変えた
 });
 
 test('PF-6 字: ヘルプ（record/status-line・summary/how-summaries）と README の例の字が新しい名前。録音中の「文字起こし中（この PC）」・ローカル AI の設定の字は変えない', T, () => {

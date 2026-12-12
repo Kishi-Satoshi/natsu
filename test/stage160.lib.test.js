@@ -215,7 +215,7 @@ test('DS-1: fmtCell（数値の見せ方・日付の形・作成者は「自分�
   assert.strictEqual(M.fmtCell(MUL, ['o2', 'o1']), '資料, 会議');
   assert.strictEqual(M.fmtCell(CHK, true), '✓');
   assert.strictEqual(M.fmtCell({ id: 'x', name: 'x', type: 'cby' }, 'me'), '自分');
-  assert.strictEqual(M.fmtCell({ id: 'x', name: 'x', type: 'mby' }, 'claude'), 'Claude');
+  assert.strictEqual(M.fmtCell({ id: 'x', name: 'x', type: 'mby' }, 'claude'), 'AI');   // 0.22.2 Task A（AQ2212-7）で意図して変えた（値は claude のまま）
   assert.strictEqual(M.fmtCell({ id: 'x', name: 'x', type: 'cby' }, 'system'), 'NaTsu');
   assert.strictEqual(M.fmtCell({ id: 'x', name: 'x', type: 'no', prefix: 'TASK' }, 12), 'TASK-12');
   assert.strictEqual(M.fmtCell({ id: 'x', name: 'x', type: 'no', prefix: '' }, 12), '12');

@@ -1000,7 +1000,13 @@ test('ND-4・F155: 音声入力の語は案内の記事だけ。ほかの記事�
 });
 test('ND-4・F155・RF51: 記事の ［…］ の言葉は、今の画面に見える字（app.html の注釈と <style> の外・main.js の注釈の外）にちょうどある', { timeout: 10000 }, (t) => {
   const seen = L.seenLabelText(ROOT);
-  const bad = articles.flatMap((a) => L.missingLabels(a.text, seen).map((m) => `${a.file}:${m.line} ［${m.label}］`));
+  // 0.22.2 Task A（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」・「意図して変えるテスト」）で意図して変えた: アプリの
+  // 「···」の項目は［AI の変更を戻す］になった。案内の字（ヘルプ）は Task G で持ち主に見せてから直すので、それまでの間だけ前の字［Claude の変更を戻す］を
+  // 外して数える。Task G でヘルプを直したら、この除外を外す（ヘルプにもう無いのに除外が残っていれば赤にする）
+  const PENDING_G = 'Claude の変更を戻す';
+  const missing = articles.flatMap((a) => L.missingLabels(a.text, seen).map((m) => ({ ...m, file: a.file })));
+  assert.ok(missing.some((m) => m.label === PENDING_G), `ヘルプに［${PENDING_G}］がもう無い。0.22.2 Task A の除外（PENDING_G）を外す`);
+  const bad = missing.filter((m) => m.label !== PENDING_G).map((m) => `${m.file}:${m.line} ［${m.label}］`);
   assert.deepStrictEqual(bad, [], '今の画面に見えない ［…］ がある（注釈・凍結の録音バー・ほかのファイルの字だけで通っていた）');
   // 照らしの元は注釈を数えない（決まった小さな src/ で見る）
   const dir = tmpDir(t, 'nd4-seen-');

@@ -1622,7 +1622,12 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // ［登録を外す］・［ChatGPT（Codex）を入れる］・手で入れる値と［値を写す］・押した後の字）と CSS（.mcp-msg・.mcp-manual・.mcp-values）を足した。変わる画面は
   // 項目「要約」を写す settings-summary-light・settings-mcp-light・settings-info-mcp-light・settings-mcp-running-light・settings-quality-light・settings-info-claude-light（撮る検索の画面
   // settings-search-light の「マイク」は当たりが変わらない見込み）。取り直しは Task G（持ち主の OK の後）で、ここでは RETAKE に足さない。値を今の app.html に合わせた（前の値は f2758c50…）
-  assert.strictEqual(sha, '1e43bee0bf53c1c112bce34400ac6b2fae78baf9fac06ad5288b099584ad34e0',
+  // 0.22.2 Task A（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」）で意図して変えた: 書き戻しと戻しの見せる字の「Claude」を「AI」に
+  // （#claudePopHead・#claudeNote・#trashNote の字と、<script> の中の「···」の項目・左下の知らせ・戻す前の確かめ・戻せなかった字・打ちかけの字・作成者の名前の写し）。
+  // 変わる画面は page-claude-light（左下の知らせと議事録の上の行）・page-menu-claude-light・page-menu-claude-dark・page-menu-claude-zoom200-light（「···」の項目）・
+  // claude-pop-light・claude-pop-dark（窓の見出しと注）・trash-pop-light・trash-pop-rows-light（ゴミ箱の注）。データベースの表の画面の作成者は「自分」だけなので変わらない。
+  // 取り直しは Task G（持ち主の OK の後）で、ここでは RETAKE に足さない。値を今の app.html に合わせた（前の値は 1e43bee0…）
+  assert.strictEqual(sha, 'bff2532fc66ddd0329abe5508bd998d24ef491c281c49b7f066c08f1387b09a9',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

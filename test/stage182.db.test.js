@@ -330,7 +330,7 @@ const tools = require('../src/mcp/tools');
 const WROTE = 'NaTsu に書きました。';
 const DB_MADE = '「タスク管理」を作りました（サイドバーの「議事録」の下）。';
 const DELETE_HINT = '要らなければ、NaTsu で［削除］してください。';
-const UNDO_HINT = 'NaTsu のページの「···」→［Claude の変更を戻す］で戻せます。';
+const UNDO_HINT = 'NaTsu のページの「···」→［AI の変更を戻す］で戻せます。';   // 0.22.2 Task A（AQ2212-7）で意図して変えた（前は［Claude の変更を戻す］）
 const HAS_TASK = 'この ToDo には、もうタスクがあります。';
 const answerOf = (r) => tools.WRITES.make_task.answer(r.result, {}, { title: '題', kind: 'meeting' });   // D77: 偽の題名（会議の題名の形でない）
 

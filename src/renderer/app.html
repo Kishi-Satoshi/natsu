@@ -1585,15 +1585,15 @@
   <div class="movepop" id="trashPop" role="dialog" aria-modal="true" aria-labelledby="trashPopHead" aria-describedby="trashNote" hidden>
     <div class="mpbox">
       <div class="mphead" id="trashPopHead">ゴミ箱</div>
-      <div class="tpnote" id="trashNote">ゴミ箱のページは、戻すまで一覧と検索と Claude には出ません</div>
+      <div class="tpnote" id="trashNote">ゴミ箱のページは、戻すまで一覧と検索と、AI のアプリ（MCP）には出ません</div>
       <div class="mplist" id="trashList" role="list" aria-labelledby="trashPopHead"></div>
     </div>
   </div>
   <!-- 0.18.0 CU-1（決めたこと 50・F234）: ［Claude の変更を戻す］の窓（控えの新しい順の行・時刻と道具の言葉・行ごとの［この前に戻す］）。見た目はゴミ箱の窓と同じ浮く部品。描くのは textContent だけ -->
   <div class="movepop" id="claudePop" role="dialog" aria-modal="true" aria-labelledby="claudePopHead" aria-describedby="claudeNote" hidden>
     <div class="mpbox">
-      <div class="mphead" id="claudePopHead">Claude の変更を戻す</div>
-      <div class="tpnote" id="claudeNote">Claude が書き換える前の形を、ページごとに 10 回分まで PC の中に残しています</div>
+      <div class="mphead" id="claudePopHead">AI の変更を戻す</div>
+      <div class="tpnote" id="claudeNote">AI が書き換える前の形を、ページごとに 10 回分まで PC の中に残しています</div>
       <div class="mplist" id="claudeList" role="list" aria-labelledby="claudePopHead"></div>
     </div>
   </div>
@@ -5574,7 +5574,7 @@
       join: ', ',                                                       // 複数選択・ユーザー・リレーションのつなぎ
       arrow: ' → ',                                                     // 日付の期間
       noJoin: '-',                                                      // ID の接頭辞と番号の間（TASK-12）
-      who: Object.freeze({ me: '自分', claude: 'Claude', system: 'NaTsu' }),   // 作成者・最終更新者（決めたこと 11）
+      who: Object.freeze({ me: '自分', claude: 'AI', system: 'NaTsu' }),   // 作成者・最終更新者（決めたこと 11。0.22.2 Task A・AQ2212-7: claude は「AI」と見せる。値は claude のまま）
       yen: '¥',
       dollar: '$',
       percent: '%',
@@ -8229,10 +8229,11 @@
   // 左下に「Claude が「題名」を書き換えました（道具の言葉）」と［戻す］（そのページの一番新しい控えで、確かめを通す）。作ったページ・足した行は［開く］
   // （DB の知らせの pageIds の頭が作ったページ・addRow は頭がデータベースで次が足した行: CR97）。Windows の知らせ・音は出さない
   const CLAUDE_WORDS = { summary: '要約を書き戻した', names: '名前を直した', action: 'ToDo を更新した', task: 'ToDo をタスクにした', append: '本文に書き足した', row: '行を直した' };
-  const CLAUDE_POP = 'Claude の変更を戻す';
-  const CLAUDE_LOST = 'Claude が書き換えたので、打ちかけの文は入りませんでした';
+  // 0.22.2 Task A（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」）: ChatGPT も同じ口で書くので、見せる字は「AI」（内側の名前は claude のまま）
+  const CLAUDE_POP = 'AI の変更を戻す';
+  const CLAUDE_LOST = 'AI が書き換えたので、打ちかけの文は入りませんでした';
   const CLAUDE_BACK = '戻しました';
-  const CLAUDE_BACK_BAD = 'Claude の変更を戻せませんでした。';   // CR98
+  const CLAUDE_BACK_BAD = 'AI の変更を戻せませんでした。';   // CR98
   const claudeSnaps = new Map();   // ページの ID → page.claudeSnaps の答え（新しい順・10 まで）。openPage と書き込み・戻しの後に読む
   let claudeFlush = null;   // 打ちかけの文を送っている間 { lost }
   const snapsOf = (id) => claudeSnaps.get(id) || [];
@@ -8329,17 +8330,17 @@
     if (curId && ids.includes(curId)) { const id = curId; lost = await claudeSettle(id, true); await claudeReopen(id); }
     for (const st of [...dbTables.values()]) if (ids.includes(st.id)) dbLoad(true, st);   // 開いているデータベースの表（同じ印なら描き直さない）
     if (claudePopOn && ids.includes(claudePopId)) await claudePopReread();   // 0.18.0 点検 3（CR106）: 開いている［Claude の変更を戻す］の窓の行も
-    if (what === 'create') { const id = ids[0]; toast(`Claude が「${await claudeTitleOf(id)}」を作りました`, { label: '開く', run: () => openPageTab(id) }); return; }
-    if (what === 'addRow') { const row = ids[1]; if (row) toast(`Claude が「${await claudeTitleOf(ids[0])}」に行を足しました`, { label: '開く', run: () => openPageTab(row) }); return; }
+    if (what === 'create') { const id = ids[0]; toast(`AI が「${await claudeTitleOf(id)}」を作りました`, { label: '開く', run: () => openPageTab(id) }); return; }
+    if (what === 'addRow') { const row = ids[1]; if (row) toast(`AI が「${await claudeTitleOf(ids[0])}」に行を足しました`, { label: '開く', run: () => openPageTab(row) }); return; }
     if (!Object.hasOwn(CLAUDE_WORDS, what)) return;
     const id = ids[0];
     const back = { label: '戻す', run: () => claudeUndoLast(id) };
-    toast(lost ? CLAUDE_LOST : `Claude が「${await claudeTitleOf(id)}」を書き換えました（${CLAUDE_WORDS[what]}）`, back);
+    toast(lost ? CLAUDE_LOST : `AI が「${await claudeTitleOf(id)}」を書き換えました（${CLAUDE_WORDS[what]}）`, back);
   }
   // 戻す前の確かめ（決めたこと 14）: その後に誰かが書いた控え（later）は、後の変更も戻ることを言う
   const claudeAsk = (s) => (s.later
-    ? `Claude が${claudeTime(s.at)}に${CLAUDE_WORDS[s.what]}前の形に戻します。この後の Claude の変更と、あなたの直しも戻ります。よろしいですか？`
-    : `Claude が${claudeTime(s.at)}に${CLAUDE_WORDS[s.what]}前の形に戻します。よろしいですか？`);
+    ? `AI が${claudeTime(s.at)}に${CLAUDE_WORDS[s.what]}前の形に戻します。この後の AI の変更と、あなたの直しも戻ります。よろしいですか？`
+    : `AI が${claudeTime(s.at)}に${CLAUDE_WORDS[s.what]}前の形に戻します。よろしいですか？`);
   // 0.18.0 点検 3（CR106）: 確かめは今の控えで（控えを読み直し、sid の行で。無くなっていれば確かめずに戻せなかった字）。DB には確かめた時のページの版（rev）を
   // 渡し、確かめの間に Claude か利用者が書いていれば（stale）読み直して、今の文（later）でもう一度確かめる。pop なら「はい」で窓を閉じる。戻したら真
   async function claudeAskRevert(id, sid, pop = false) {

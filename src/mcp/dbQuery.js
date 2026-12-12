@@ -23,8 +23,9 @@ const DM = require('../dbModel');
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const NO_VALUE = ['empty', 'notEmpty', 'today', 'yes', 'no'];
 const OPT_TYPES = ['select', 'status', 'multi'];
-// 作成者・最終更新者の名前（画面の「自分」「Claude」「NaTsu」）→ 値
-const WHO_NAMES = Object.freeze([['自分', 'me'], ['Claude', 'claude'], ['NaTsu', 'system']]);
+// 作成者・最終更新者の名前（画面の「自分」「AI」「NaTsu」）→ 値。0.22.2 Task A（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7）:
+// 前の名前「Claude」と「ChatGPT」も別名として同じ値 claude に読む（前に覚えた頼み方が通るように）。答えに出す名前は画面と同じ3つだけ（dbModel の SHOW.who）
+const WHO_NAMES = Object.freeze([['自分', 'me'], ['AI', 'claude'], ['NaTsu', 'system'], ['Claude', 'claude'], ['ChatGPT', 'claude']]);
 
 const liveCols = (cols) => (Array.isArray(cols) ? cols.filter((c) => isObj(c) && !c.gone && Object.hasOwn(DM.COLS, c.type)) : []);
 // 名前で探す: ちょうど同じ名前の最初、無ければ寄せた名前（大文字小文字・全角半角）が1つだけ当たるもの
@@ -52,7 +53,7 @@ const whoIds = (v) => {
   for (const name of listOf(v)) {
     const w = byName(WHO_NAMES, name, (x) => x[0]);
     if (!w) return null;
-    out.push(w[1]);
+    if (!out.includes(w[1])) out.push(w[1]);   // 0.22.2 Task A: 別名で同じ値が2つにならない（dbView の照らしは値が重ならないこと）
   }
   return out;
 };

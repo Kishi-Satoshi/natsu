@@ -395,7 +395,7 @@ const SHOW = Object.freeze({
   join: ', ',                                                       // 複数選択・ユーザー・リレーションのつなぎ
   arrow: ' → ',                                                     // 日付の期間
   noJoin: '-',                                                      // ID の接頭辞と番号の間（TASK-12）
-  who: Object.freeze({ me: '自分', claude: 'Claude', system: 'NaTsu' }),   // 作成者・最終更新者（決めたこと 11）
+  who: Object.freeze({ me: '自分', claude: 'AI', system: 'NaTsu' }),   // 作成者・最終更新者（決めたこと 11。0.22.2 Task A・AQ2212-7: claude は「AI」と見せる。値は claude のまま）
   yen: '¥',
   dollar: '$',
   percent: '%',

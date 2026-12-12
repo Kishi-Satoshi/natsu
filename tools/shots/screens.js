@@ -236,7 +236,7 @@ const OPEN_CLAUDE_AT = (then) => `(async () => {
   document.querySelector('#plist .pitem').click();
   const until = async (ok, what) => { for (let i = 0; i < 50 && !ok(); i++) await new Promise((r) => setTimeout(r, 100)); if (!ok()) throw new Error(what); };
   await until(() => document.getElementById('pTitle').textContent !== '', 'ページが開かない');
-  const item = () => [...document.querySelectorAll('#pMenu .mitem')].find((b) => b.textContent === 'Claude の変更を戻す');
+  const item = () => [...document.querySelectorAll('#pMenu .mitem')].find((b) => b.textContent === 'AI の変更を戻す');   // 0.22.2 Task A（AQ2212-7）: 前は「Claude の変更を戻す」
   ${then}
   return 1;
 })()`;
@@ -247,7 +247,7 @@ const OPEN_CLAUDE_PAGE = OPEN_CLAUDE_AT(`document.getElementById('paneBtnNote').
 // 0.18.0 Task G（前半）の直し（計画の CR163）: 本物の Chromium で、「···」のメニューの項目がどれも1行（高さがいちばん低い項目と同じ）・メニューは窓の中・
 // 右の端は「···」に揃う、を見る（違えば投げて撮れない。明暗と拡大 200% の3枚で）
 const OPEN_CLAUDE_MENU = OPEN_CLAUDE_AT(`document.getElementById('pMore').click();
-  await until(() => item(), '［Claude の変更を戻す］が無い');
+  await until(() => item(), '［AI の変更を戻す］が無い');
   const m = document.getElementById('pMenu').getBoundingClientRect();
   const hs = [...document.querySelectorAll('#pMenu .mitem')].map((b) => b.getBoundingClientRect().height);
   if (Math.max(...hs) > Math.min(...hs) + 1) throw new Error('「···」のメニューの項目が折り返している: ' + hs.map((h) => Math.round(h)).join(','));
@@ -276,7 +276,7 @@ const SEARCH_NEWTAB = `(async () => {
   return 1;
 })()`;
 const OPEN_CLAUDE_POP = OPEN_CLAUDE_AT(`document.getElementById('pMore').click();
-  await until(() => item(), '［Claude の変更を戻す］が無い');
+  await until(() => item(), '［AI の変更を戻す］が無い');
   item().click();
   await until(() => !document.getElementById('claudePop').hidden && document.querySelectorAll('#claudeList .tprow').length === 3, '窓が開かない');`);
 // 0.17.0 TK-1: いちばん上の「タスク管理」を開く（ビュー「マイタスク」）

@@ -155,6 +155,21 @@ test('CG-3・cg-notfound（決めたこと 5）: get の答えの読み。0 で 
   assert.deepStrictEqual(CM.readGet({ code: 0, stdout: '', stderr: '', tooBig: true }), { code: 'failed' });
 });
 
+// 0.22.2 Task A の作り手が Task C の残り（CG-R2「本物の Codex では確かめていない」）を Codex のコードで確かめた（計画の「作ったときの裁定（Task C）」の CG-R16）:
+// タグ rust-v0.177.3 の codex-rs/cli/src/mcp_cmd.rs の run_get と transport_json。--json の答えは整えた JSON の1つ（頭に name・enabled・disabled_reason・
+// transport・enabled_tools・disabled_tools・startup_timeout_sec・tool_timeout_sec。transport は stdio なら type・command・args・env（名前 → 値の表か null。
+// 値は伏せない）・env_vars・cwd）。無い名前は bail!（0 でない終わり。字は「No MCP server named '<名前>' found.」）
+test('CG-3b（CG-R16）: Codex v0.177.3 の get --json の形そのまま（env が null・オフの理由の字・transport の type）を読む', T, () => {
+  const real = (o) => `${JSON.stringify({ name: 'natsu', enabled: true, disabled_reason: null, transport: { type: 'stdio', command: WIN.exe, args: [WIN.script], env: { ...ENTRY.env }, env_vars: [], cwd: null },
+    enabled_tools: null, disabled_tools: null, startup_timeout_sec: null, tool_timeout_sec: null, ...o }, null, 2)}\n`;
+  const read = (o) => { const r = CM.readGet({ code: 0, stdout: real(o), stderr: '' }); return r.server ? CM.entryState(r.server, ENTRY) : r; };
+  assert.strictEqual(read({}), 'same');
+  assert.strictEqual(read({ enabled: false, disabled_reason: 'disabled by user' }), 'off');
+  assert.strictEqual(read({ transport: { type: 'stdio', command: WIN.exe, args: [WIN.script], env: null, env_vars: [], cwd: null } }), 'other', 'env が null の同じ名前を自分のものとみなした');
+  assert.strictEqual(read({ transport: { type: 'stdio', command: WIN.exe, args: [WIN.script], env: { ...ENTRY.env }, env_vars: ['PATH'], cwd: 'C:\\work' }, startup_timeout_sec: 20, tool_timeout_sec: 120.5 }), 'same', 'env_vars・cwd・待ちの秒は状態に関わらない');
+  assert.strictEqual(read({ transport: { type: 'streamable_http', url: 'http://127.0.0.1:1/mcp', bearer_token_env_var: null, http_headers: null, env_http_headers: null, http_headers_helper_env_vars: [], http_headers_helper: null } }), 'other');
+});
+
 // ---------------------------------------------------------------- CODEX_HOME
 
 test('CG-4・cg-home・cg-relhome（決めたこと 5）: 場所は CODEX_HOME（絶対の場所でフォルダがあるときだけ）か、無ければ %USERPROFILE%\\.codex。相対・無いフォルダは断る', T, () => {

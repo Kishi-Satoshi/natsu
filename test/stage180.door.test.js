@@ -510,7 +510,7 @@ test('AQ41・CS-2: main が parentPort で知らせた設定「打ち合わせ�
 const tools = require('../src/mcp/tools');
 const reader = require('../src/mcp/reader');
 const WROTE = 'NaTsu に書きました。';
-const UNDO_HINT = 'NaTsu のページの「···」→［Claude の変更を戻す］で戻せます。';
+const UNDO_HINT = 'NaTsu のページの「···」→［AI の変更を戻す］で戻せます。';   // 0.22.2 Task A（AQ2212-7）で意図して変えた（前は［Claude の変更を戻す］）
 const DELETE_HINT = '要らなければ、NaTsu で［削除］してください。';
 const BAD_CHARS = /[‮​\u0000-\u0009\u000b-\u001f]/;
 const mcpCall = (d, extra = {}) => (name, args = {}) => tools.callTool(name, args, { sqlite, dataDir: d.dataDir, ...extra });

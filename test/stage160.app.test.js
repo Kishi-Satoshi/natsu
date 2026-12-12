@@ -86,7 +86,7 @@ async function openDb(o = {}) {
     for (let i = 0; i < o.many; i += 1) list.push({ op: 'add', id: `rz${i}`, row: ops.rowBlock({ id: `rz${i}`, db: id, ord: `z${String(i).padStart(5, '0')}`, title: `行 ${i}`, cells: { [c1]: `メモ ${i}`, ...(o.manyCells ? o.manyCells(i, { c3 }) : {}) }, by: { c: 'me', u: 'me' }, no: 10 + i, at: new Date(clock).toISOString() }) });
     db.exec('BEGIN'); ops.applyOps(db, list); db.exec('COMMIT');
   }
-  const more = o.before ? o.before(call, { id, c1, c2, c3, c4, rows }) || {} : {};
+  const more = o.before ? o.before(call, { id, c1, c2, c3, c4, rows }, db) || {} : {};   // 0.22.2 Task A: 3つ目に DB（役 mcp の行を足す場面のため）
   let L = null;
   const steps = [];
   const K = realPreload(db, (s) => { steps.push(s); if (L) L.fire('onEditStep', s); });
@@ -807,6 +807,27 @@ test('DV-2: 数値の見せ方 ▸（数・3桁区切り・%・円・ドル）�
   } finally { l.done(); }
 });
 
+// 0.22.2 Task A（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」）: AI（役 mcp。Claude デスクトップも ChatGPT も同じ口）が
+// 足した行・直した行の作成者と最終更新者のセルは「AI」（値は claude のまま）。自分の行は「自分」
+test('AI-6・決めたこと 7: AI が足した行の作成者・最終更新者のセルは「AI」（DB の値は claude のまま）、自分の行は「自分」', T, async () => {
+  let made = null;
+  const l = await openDb({ before: (call, d, db) => {
+    const t = withTypes(call, d);
+    const c15 = call('col.add', { db: d.id, type: 'mby', name: '直した人' }).col.id;
+    clock += 1000;
+    const r = core.call(db, { role: 'mcp', cmd: 'mcp.addRow', args: { db: d.id, title: 'AI の行' }, tx: 'c:ai6-000001' }, ctx);   // データベースの行の題名（D77 の外）
+    assert.strictEqual(r.ok, true, r.code);
+    made = r.result.id;
+    return { ...t, c15 };
+  } });
+  try {
+    assert.deepStrictEqual(JSON.parse(l.db.prepare('select attrs from blocks where id = ?').get(made).attrs).by, { c: 'claude', u: 'claude' });
+    assert.deepStrictEqual([cellOf(l, made, l.c14).textContent, cellOf(l, made, l.c15).textContent], ['AI', 'AI']);
+    assert.deepStrictEqual([cellOf(l, l.rows[0], l.c14).textContent, cellOf(l, l.rows[0], l.c15).textContent], ['自分', '自分']);
+    assert.deepStrictEqual(l.errors.map(fmt), []);
+  } finally { l.done(); }
+});
+
 test('DV-2・F146: セルを選んで Ctrl+C → 値を写す。表計算の形（タブと改行）を Ctrl+V → rowsPaste の1回・知らせ・Ctrl+Z の1回で戻る。1つの値はそのセルに（読めなければ断る）・2,001 個は断る', T, async () => {
   let clip = { text: '' };
   const l = await openDb({ returns: { clipReadRows: () => clip } });
@@ -1280,7 +1301,7 @@ test('DV-3・F138: 絞り込み（条件・かつ／または・グループを�
     assert.strictEqual(cond(1).querySelectorAll('input').length, 0);
     await change(l, cond(1).querySelectorAll('select')[0], l.c14);
     assert.deepStrictEqual(optLabels(cond(1).querySelectorAll('select')[1]), ['どれか', 'どれでもない']);
-    assert.deepStrictEqual(cond(1).querySelectorAll('input').map((b) => b.getAttribute('aria-label')), ['自分', 'Claude', 'NaTsu']);
+    assert.deepStrictEqual(cond(1).querySelectorAll('input').map((b) => b.getAttribute('aria-label')), ['自分', 'AI', 'NaTsu']);   // 0.22.2 Task A（AQ2212-7）で意図して変えた（前は「Claude」）
     await change(l, cond(1).querySelectorAll('select')[0], l.c6);
     assert.deepStrictEqual(optLabels(cond(1).querySelectorAll('select')[1]), ['どれかを含む', '全部を含む', '空']);
     // グループを足す: 3 段まで（3 段目のグループに［グループを足す］は灰色）

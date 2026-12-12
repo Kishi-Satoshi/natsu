@@ -1624,7 +1624,7 @@ function routeLabel(route, providerLabel) {
   if (by === 'claude-code') out.push('✨ 要約: Claude Code');
   else if (by === 'codex') out.push('✨ 要約: ChatGPT（Codex）');   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4）: Codex で作った要約
   else if (by === 'local') out.push('🖥 要約: オフライン');
-  else if (by === 'claude') out.push('🤖 要約: Claude（本人）');   // 0.18.0 CS-2（決めたこと 19）: Claude デスクトップが書き戻した要約（mcp.writeSummary）
+  else if (by === 'claude') out.push('🤖 要約: AI のアプリ（本人）');   // 0.18.0 CS-2（決めたこと 19）: Claude デスクトップが書き戻した要約（mcp.writeSummary）。0.22.2 Task A（AQ2212-7）: ChatGPT も同じ口で書くので「AI のアプリ」（値 by は claude のまま）
   return out;
 }
 
