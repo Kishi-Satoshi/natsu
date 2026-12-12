@@ -58,7 +58,51 @@ const ANSWERS = {
   huge: () => ({ out: `${'x'.repeat(6 * 1024 * 1024)}\n`, code: 0 }),
 };
 
-if (args[0] === 'login' && args[1] === 'status') {
+// 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 5）: codex mcp get <名前> --json・add・remove。設定の場所は本物と同じく CODEX_HOME、
+// 無ければ USERPROFILE（Windows）か HOME の下の .codex（mainrun の --codex-mcp が一時フォルダに向ける。本物の ~/.codex には触れない）。
+// config.toml の中身は、この偽物だけが読む JSON（{ mcp_servers: { 名前: 項目 }, ほかの鍵 }。NaTsu は中身を読まず、控えを写すだけ）。
+// FAKE_CODEX_MCP で答え方を変える: ok（既定）・add-noop（add が 0 で終わるのに何も書かない）・add-fail（add が場所と名前の字を標準エラーに書いて 1）・
+// get-error（get が同じ字を標準エラーと標準出力に書いて 1）・old（mcp を知らない古い版）。受けた引数・作業フォルダの名前・課金の変数の名前を記録に書く
+function codexMcp() {
+  const mode = env.FAKE_CODEX_MCP || 'ok';
+  const homeDir = (env.CODEX_HOME || '').trim() || path.join(process.platform === 'win32' ? env.USERPROFILE : env.HOME, '.codex');
+  const file = path.join(homeDir, 'config.toml');
+  note({ kind: 'mcp', args, envKeys, cwd, cwdEntries, hasRunAsNode: Object.keys(env).some((k) => k.toUpperCase() === 'ELECTRON_RUN_AS_NODE') });
+  const SECRET_ERR = `Error: failed to read ${path.join(homeDir, '秘密のフォルダ', 'config.toml')} (利用者𠮷)\n`;
+  if (mode === 'old') { finish({ errText: "error: unrecognized subcommand 'mcp'\n", code: 2 }); return; }
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { cfg = {}; }
+  const servers = cfg.mcp_servers || {};
+  const name = args[2];
+  const save = () => { fs.mkdirSync(homeDir, { recursive: true }); fs.writeFileSync(file, JSON.stringify({ ...cfg, mcp_servers: servers }, null, 2)); };
+  if (args[1] === 'get') {
+    if (mode === 'get-error') { finish({ out: SECRET_ERR, errText: SECRET_ERR, code: 1 }); return; }
+    const e = servers[name];
+    if (!e) { finish({ errText: `Error: No MCP server named '${name}' found.\n`, code: 1 }); return; }
+    const out = { name, enabled: e.enabled !== false, transport: { type: 'stdio', command: e.command, args: e.args || [], env: e.env || null, env_vars: [], cwd: null },
+      enabled_tools: null, disabled_tools: null, startup_timeout_sec: null, tool_timeout_sec: null };
+    finish({ out: `${JSON.stringify(out, null, 2)}\n`, code: 0 });
+  } else if (args[1] === 'add') {
+    if (mode === 'add-fail') { finish({ errText: SECRET_ERR, code: 1 }); return; }
+    if (mode !== 'add-noop') {
+      const dd = args.indexOf('--');
+      const envOut = {};
+      for (let i = 3; i < dd; i += 2) { const kv = args[i + 1]; const at = kv.indexOf('='); envOut[kv.slice(0, at)] = kv.slice(at + 1); }
+      servers[name] = { command: args[dd + 1], args: args.slice(dd + 2), env: envOut };   // 同じ名前の項目を丸ごと置き換える（本物と同じ）
+      save();
+    }
+    finish({ out: `Added global MCP server '${name}'.\n`, code: 0 });
+  } else if (args[1] === 'remove') {
+    if (servers[name]) { delete servers[name]; save(); }
+    finish({ out: `Removed global MCP server '${name}'.\n`, code: 0 });
+  } else {
+    finish({ errText: `fake-codex: unknown mcp args ${JSON.stringify(args)}\n`, code: 2 });
+  }
+}
+
+if (args[0] === 'mcp') {
+  codexMcp();
+} else if (args[0] === 'login' && args[1] === 'status') {
   note({ kind: 'login', args, envKeys, cwd });
   const m = env.FAKE_CODEX_LOGIN || 'chatgpt';
   if (m === 'old') finish({ errText: "error: unrecognized subcommand 'status'\n", code: 2 });

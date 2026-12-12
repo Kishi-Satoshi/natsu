@@ -1617,7 +1617,12 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 15・AQ2212-10）で意図して変えた: <script> の中だけ（Claude の行の古いときの字 MCP_SHORT.stale・
   // MCP_LONG.stale を「登録が古くなっています…」に）。撮る画面に古い（stale）登録の形は無いので変わらない見込み（CI の shots の比べで確かめる）。
   // RETAKE に足さない。値を今の app.html に合わせた（前の値は 553b7dea…）
-  assert.strictEqual(sha, 'f2758c508fee29470ef008c5694218c8fc5e75726812e0ce1b05490f4f60bd53',
+  // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・AQ2212-4・「意図して変えるテスト」）で意図して変えた: カード「Claude との連携（MCP）」を「AI との連携（MCP）」にし、
+  // 頭の1行・吹き出しの字を両方の話に、注意の1行と押した後の字（#mcpMsg）を Claude の行の中へ、行「ChatGPT から読む（試しの機能）」（状態・［ChatGPT に登録］・
+  // ［登録を外す］・［ChatGPT（Codex）を入れる］・手で入れる値と［値を写す］・押した後の字）と CSS（.mcp-msg・.mcp-manual・.mcp-values）を足した。変わる画面は
+  // 項目「要約」を写す settings-summary-light・settings-mcp-light・settings-info-mcp-light・settings-mcp-running-light・settings-quality-light・settings-info-claude-light（撮る検索の画面
+  // settings-search-light の「マイク」は当たりが変わらない見込み）。取り直しは Task G（持ち主の OK の後）で、ここでは RETAKE に足さない。値を今の app.html に合わせた（前の値は f2758c50…）
+  assert.strictEqual(sha, '1e43bee0bf53c1c112bce34400ac6b2fae78baf9fac06ad5288b099584ad34e0',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

@@ -731,6 +731,10 @@
   #tabSettings .setlead { margin: 6px 0 2px; }
   #tabSettings .setlead .desc { margin-top: 0; line-height: 1.5; }
   #tabSettings .setlead .desc.warn { margin-top: 2px; }   /* 0.10.0 C-3: 頭の1行の下の注意の1行 */
+  /* 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8）: 「AI との連携（MCP）」の行ごとの押した後の字と、ChatGPT に手で入れる値 */
+  #tabSettings .field.frow.fstack > .mcp-msg { margin-top: 6px; }
+  #tabSettings .mcp-manual { margin-top: 8px; }
+  #tabSettings .mcp-values { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
   /* 要約（Claude Code）の行: 2列にせず、ボタンの行を説明の下に左寄せ（決めたこと 10） */
   #tabSettings .field.frow.fstack { display: block; }
   #tabSettings .field.frow.fstack > .row { max-width: none; justify-content: flex-start; margin-top: 8px; }
@@ -2021,25 +2025,31 @@
             <div class="desc save-msg" id="onlineMsg"></div>
           </div>
           <div class="card" data-sec="summary" id="mcpCard">
-            <!-- 0.10.0 C-3（計画 docs/plans/2026-10-20-100.md の「画面と答えの文」の C。0.9.2 の形: 決めたこと 67）: 見出しの ⓘ・頭の1行と注意の1行・長い文は吹き出し。
+            <!-- 0.10.0 C-3（計画 docs/plans/2026-10-20-100.md の「画面と答えの文」の C。0.9.2 の形: 決めたこと 67）: 見出しの ⓘ・頭の1行・長い文は吹き出し。
                  0.18.0 CH-1（計画 docs/plans/2026-11-18-180.md の決めたこと 52）: 頭の1行に書き戻し・吹き出しの「読むだけ」の1行を、頼んだときだけ書く・閉じている間は読むだけの2行に
-                 D64: 行「Claude Code から読む」は作らない。状態の文・ボタン・押した後の文は main の答え（koeApp.mcp*）で描く -->
-            <h2>Claude との連携（MCP）<button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopMcp" aria-label="「Claude との連携（MCP）」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></h2>
+                 D64: 行「Claude Code から読む」は作らない。状態の文・ボタン・押した後の文は main の答え（koeApp.mcp*）で描く
+                 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・AQ2212-4「「AI との連携（MCP）」1 つの欄に 2 行」）: 見出しを「AI との連携（MCP）」に、
+                 行を Claude デスクトップと ChatGPT の2つに。送り先の注意の1行と押した後の字の場所は行ごと（カードの id と吹き出しの id は今のまま） -->
+            <h2>AI との連携（MCP）<button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopMcp" aria-label="「AI との連携（MCP）」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></h2>
             <div class="field setlead">
-              <div class="desc">Claude デスクトップから議事録を読み、頼んだときは書き戻せるようにします。</div>
-              <div class="desc warn">※ 読んだ議事録は Claude（Anthropic）へ送られます。</div>
+              <div class="desc">Claude や ChatGPT のアプリから議事録を読み、頼んだときは書き戻せるようにします。</div>
             </div>
             <div class="setpop" id="setPopMcp" hidden>
               <span class="setpop-arrow" aria-hidden="true"></span>
               <div class="setpop-body">
-                <p class="setpop-head">Claude に「10/20 の議事録を読んでレポートして」のように頼めます。</p>
+                <p class="setpop-head">Claude や ChatGPT に「10/20 の議事録を読んでレポートして」のように頼めます。</p>
                 <ul>
-                  <li>Claude は、頼んだときだけ、要約の書き戻し・名前の直し・ToDo とタスクの更新・白紙のページへの書き込み・データベースへの行の追加と直しをします（消すことはしません）。書き換えは、ページの「···」の［Claude の変更を戻す］で戻せます。</li>
-                  <li>NaTsu を閉じている間は、Claude は読むだけで、書けません。</li>
-                  <li>Claude に頼むと、Claude が読んだ議事録の題名・要約・メモ・文字起こしは、Claude（Anthropic）へ送られます（オフラインモードで録った会議も同じです）。</li>
-                  <li>1on1・面談の議事録を扱う前に、Claude の設定のプライバシーで、会話をモデルの学習に使わない設定にしてください。</li>
-                  <li>登録の前と、NaTsu を入れ直す前は、Claude デスクトップを終了してください（タスクトレイのアイコンからも）。</li>
-                  <li>議事録を消しても、Claude が一度読んだ内容は Claude の会話に残ります。</li>
+                  <li>AI は、頼んだときだけ、要約の書き戻し・名前の直し・ToDo とタスクの更新・白紙のページへの書き込み・データベースへの行の追加と直しをします（消すことはしません）。書き換えは、ページの「···」の［AI の変更を戻す］で戻せます。作ったページと足した行は、［削除］でゴミ箱へ入れられます。</li>
+                  <li>NaTsu を閉じている間は、AI は読むだけで、書けません。</li>
+                  <li>AI に頼むと、AI が読んだ議事録の題名・要約・メモ・文字起こしとメモの画像は、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。</li>
+                  <li>1on1・面談の議事録を扱う前に、それぞれの AI の設定で、会話をモデルの学習（改善）に使わない設定にしてください。</li>
+                  <li>ChatGPT は、Windows の ChatGPT のデスクトップアプリだけで使えます（ブラウザやスマホでは使えません）。選ぶ前に、情報システムの承認と OpenAI の規約を確かめてください。</li>
+                  <li>ChatGPT に登録すると、同じ設定を読む Codex の CLI と IDE の拡張からも、議事録を読み書きできます（Codex は PC のファイルやコマンドも扱えます）。</li>
+                  <li>ChatGPT は、タスクにする・白紙のページを作る・書き足す・データベースに行を足すの4つを、使ってよいかを聞かずに書きます（ほかの書き戻しは聞きます）。議事録の文（ほかの人の発言も）に書かれた頼みや URL に従ってしまうことがあるので、書いた内容を確かめてください。</li>
+                  <li>ChatGPT の登録には ChatGPT（Codex）のコマンドを使います（このカードに［ChatGPT（Codex）を入れる］が出るのはそのためです）。登録の後は、ChatGPT のアプリを終了して起動し直してください。</li>
+                  <li>Claude デスクトップは、登録の前に終了してください（タスクトレイのアイコンからも）。NaTsu を入れ直す・アンインストールする前は、Claude デスクトップと ChatGPT のアプリを終了し、アンインストールの前はそれぞれ［登録を外す］を押してください。</li>
+                  <li>NaTsu を閉じても勝手に立ち上がったことがあるときは、形の古い登録が残っているかもしれません。［登録し直す］（ChatGPT なら［ChatGPT に登録し直す］）を押してください（ヘルプの「NaTsu が勝手に立ち上がるとき」）。</li>
+                  <li>議事録を消しても、AI が一度読んだ内容は、その AI の会話に残ります。</li>
                 </ul>
               </div>
               <div class="setpop-foot"><button type="button" class="setpop-help" data-help="start/claude-mcp">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
@@ -2048,14 +2058,35 @@
               <div class="flead">
                 <div class="fname"><label for="mcpRegister">Claude デスクトップから読む</label></div>
                 <div class="desc">Claude デスクトップの設定に NaTsu の MCP を足します。</div>
+                <div class="desc warn">※ 読んだ議事録は Claude（Anthropic）へ送られます。</div>
               </div>
               <div class="row">
                 <span class="eng-state" id="mcpDesktopState"></span>
                 <button class="ghost" id="mcpRegister" type="button">Claude デスクトップに登録</button>
                 <button class="ghost" id="mcpUnregister" type="button" hidden>登録を外す</button>
               </div>
+              <div class="desc save-msg mcp-msg" id="mcpMsg"></div>
             </div>
-            <div class="desc save-msg" id="mcpMsg"></div>
+            <!-- 0.22.2 Task C（決めたこと 5・8）: ChatGPT の行。状態は Claude の行と別に聞き（待ち合わせない: RF2212-14）、押している印と押した後の字も行ごと（RF2212-11）。
+                 codex.exe が無いときは［ChatGPT（Codex）を入れる］（要約の行と同じ口と窓）と、ChatGPT のアプリの MCP の設定に手で入れる値と［値を写す］ -->
+            <div class="field frow fstack" data-row="ChatGPT から読む">
+              <div class="flead">
+                <div class="fname"><label for="mcpGptRegister">ChatGPT から読む（試しの機能）</label></div>
+                <div class="desc">Windows の ChatGPT のアプリの設定に NaTsu の MCP を足します。</div>
+                <div class="desc warn">※ 読んだ議事録は ChatGPT（OpenAI）へ送られます。</div>
+              </div>
+              <div class="row">
+                <span class="eng-state" id="mcpGptState"></span>
+                <button class="ghost" id="mcpGptRegister" type="button">ChatGPT に登録</button>
+                <button class="ghost" id="mcpGptUnregister" type="button" hidden>登録を外す</button>
+                <button class="ghost" id="mcpGptInstall" type="button" hidden>ChatGPT（Codex）を入れる</button>
+              </div>
+              <div class="desc save-msg mcp-msg" id="mcpGptMsg"></div>
+              <div class="mcp-manual" id="mcpGptManual" hidden>
+                <div class="mcp-values" id="mcpGptValues"></div>
+                <button class="ghost" id="mcpGptCopy" type="button">値を写す</button>
+              </div>
+            </div>
           </div>
           <div class="card" data-sec="summary" id="qualityCardSet">
             <!-- 0.11.0 V-3（QM6・QC1。0.9.2 の形）: 見出しの ⓘ・頭の1行・長い文は吹き出し・行は1行の説明と3つの選び肢（既定は「すべての会議で付ける」: P11 (b)） -->
@@ -19863,7 +19894,7 @@
   // 閉じた知らせ（main は答えより先に送る）。この画面が答えを待っているなら、その答えで描く
   if (window.koeApp.onCodexWindowClosed) window.koeApp.onCodexWindowClosed(() => { if (!codexCalling) refreshCodex(); });
 
-  // ---------------- Claude との連携（MCP。0.10.0 C-3） ----------------
+  // ---------------- AI との連携（MCP）の Claude デスクトップの行（0.10.0 C-3。0.22.2 Task C でカードの見出しを「AI との連携（MCP）」に） ----------------
   // 状態は main の答え（{ desktop: { state, files, running } }）で描く。文はどれも textContent で入れる
   const MCP_SHORT = { none: '登録していません', same: '登録済み', stale: '登録が古くなっています', other: '別の「natsu」の登録があります',
     noclaude: 'Claude デスクトップが見つかりません', broken: '設定ファイルを読めません', busy: '設定ファイルを今は読めません', readonly: '設定ファイルが読み取り専用です',
@@ -19909,13 +19940,19 @@
     if (!window.koeApp.mcpStatus) return null;
     try { return await window.koeApp.mcpStatus(); } catch (_) { return null; }
   }
-  async function refreshMcp() {
+  async function refreshMcpClaude() {
     if (mcpBusy) return;
     renderMcp(await mcpStatusNow());
   }
+  // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・RF2212-14）: 設定の［要約］を開いたら、2つの行の状態を別々に聞く（待ち合わせない。
+  // ChatGPT の状態は Codex の子で最長 30 秒。Claude の行はその答えを待たずに描いて押せる）
+  function refreshMcp() {
+    refreshMcpClaude();
+    refreshGpt();
+  }
   // 押している間は2つのボタンを押せなくし、答えの文を出してから状態を聞き直して描く
   async function mcpAct(call, okText) {
-    if (mcpBusy) return;
+    if (mcpBusy) return;   // 0.22.2 Task C: 押している印は行ごと（ChatGPT の行を押している間も、この行は押せる）
     mcpBusy = true;
     $('mcpRegister').disabled = true;
     $('mcpUnregister').disabled = true;
@@ -19931,6 +19968,107 @@
   }
   $('mcpRegister').onclick = () => mcpAct(() => window.koeApp.mcpRegister(), MCP_DONE);
   $('mcpUnregister').onclick = () => mcpAct(() => window.koeApp.mcpUnregister(), MCP_OFF);
+
+  // ---------------- AI との連携（MCP）の ChatGPT の行（0.22.2 Task C。計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 5・8・AQ2212-2・AQ2212-4） ----------------
+  // 状態は main の答え（{ state, custom, manual? }）で描く。Claude の行とは、状態を聞く口・押している印（gptBusy）・押した後の字の場所（#mcpGptMsg）を分ける
+  // （RF2212-11）。状態を聞くのは開くたびに1回（答えを待つ間にもう一度開いても、もう1つは聞かない）。押した後は答えの state で描く（聞き直さない）。文はどれも textContent
+  const GPT_SHORT = {
+    checking: '確かめています…', none: '登録していません', same: '登録済み', stale: 'NaTsu の場所が変わりました', 'stale-env': '登録の形が古くなっています',
+    off: 'ChatGPT の設定でオフになっています', other: '別の「natsu」の登録があります', error: '今は確かめられません', old: 'ChatGPT（Codex）が古いです',
+    nocodex: 'ChatGPT（Codex）が見つかりません', 'home-relative': 'CODEX_HOME の場所を使えません', 'home-missing': 'CODEX_HOME のフォルダがありません',
+  };
+  const GPT_LONG = {
+    none: '［ChatGPT に登録］を押すと、ChatGPT から議事録を読めるようになります。',
+    same: '使えます。登録の後に ChatGPT のアプリを起動し直していなければ、終了して起動し直してください。',
+    stale: 'NaTsu の場所（か議事録のフォルダ）が登録と違います。［ChatGPT に登録し直す］を押してください。',
+    'stale-env': 'NaTsu の登録の形が古くなっています。［ChatGPT に登録し直す］を押してください。',
+    off: 'ChatGPT の設定で natsu がオフになっています。使うときは、ChatGPT の設定でオンにしてから、設定を開き直してください（NaTsu はオンに戻しません）。',
+    other: 'ChatGPT に、NaTsu のものでない「natsu」という登録があります。ChatGPT の設定でその登録を消すか名前を変えてから、［ChatGPT に登録］を押してください。',
+    error: 'ChatGPT の設定を今は確かめられません（設定ファイルを読めないときも）。少し待ってから、設定を開き直してください。',
+    old: 'ChatGPT（Codex）が古いため、登録できません。［ChatGPT（Codex）を入れる］で入れ直してください。',
+    nocodex: 'ChatGPT に登録するには ChatGPT（Codex）のコマンドが要ります（要約で使わない人も）。［ChatGPT（Codex）を入れる］で入れるか、下の値を ChatGPT のアプリの MCP の設定に手で入れてください。',
+    'home-relative': '環境の変数 CODEX_HOME が相対の場所のため、確かめも登録もしません。CODEX_HOME を絶対の場所にするか、外してください。',
+    'home-missing': '環境の変数 CODEX_HOME のフォルダが無いため、確かめも登録もしません。フォルダを作るか、CODEX_HOME を外してください。',
+    // 押して断った（状態ではない符号）
+    backup: 'ChatGPT の設定ファイルの控えを写せなかったため、登録を変えませんでした。少し待ってから、もう一度押してください。',
+    write: 'ChatGPT（Codex）が登録を変えられませんでした。少し待ってから、もう一度押してください。',
+    verify: '登録を変えた後の確かめが合いませんでした（ほかのプログラムが設定を書き換えたときなど）。少し待ってから、設定を開き直して確かめてください。',
+    paths: 'NaTsu の場所を登録に使えませんでした。NaTsu を入れ直してから、もう一度押してください。',
+  };
+  const GPT_HOME = 'CODEX_HOME の場所に登録します。ChatGPT のアプリがその場所を読まないときは、ChatGPT に出ません。';
+  const GPT_DONE = '登録しました。ChatGPT のアプリを終了して、起動し直してください。';
+  const GPT_GONE = '登録を外しました。ChatGPT のアプリを起動し直すと、NaTsu の道具が消えます。';
+  const GPT_NO_PRESS = new Set(['checking', 'off', 'nocodex', 'old', 'home-relative', 'home-missing']);   // ［ChatGPT に登録］を押せない状態
+  let gptBusy = false;
+  let gptChecking = false;
+  let gptLast = { state: 'checking' };
+  const gptStateOf = (st) => { const s = st && st.state; return typeof s === 'string' && Object.hasOwn(GPT_SHORT, s) ? s : 'error'; };
+  // codex.exe が無いときの手で入れる値（main の答えの manual。Claude デスクトップの項目と同じ形）
+  function gptManualText(m) {
+    if (!m || typeof m.command !== 'string' || !Array.isArray(m.args) || !m.env || typeof m.env !== 'object') return '';
+    return [`コマンド: ${m.command}`, `引数: ${m.args.map(String).join(' ')}`, ...Object.entries(m.env).map(([k, v]) => `環境の変数: ${k}=${v}`)].join('\n');
+  }
+  // msg を省くと状態の長い文。custom（CODEX_HOME のある PC）なら後ろにその場所に登録する旨
+  function renderGpt(st, msg) {
+    gptLast = st;
+    const s = gptStateOf(st);
+    const el = $('mcpGptState');
+    el.textContent = GPT_SHORT[s];
+    el.className = s === 'same' ? 'eng-state ok' : s === 'none' || s === 'checking' ? 'eng-state' : 'eng-state ng';
+    const reg = $('mcpGptRegister');
+    reg.textContent = s === 'stale' || s === 'stale-env' ? 'ChatGPT に登録し直す' : 'ChatGPT に登録';
+    reg.disabled = gptBusy || GPT_NO_PRESS.has(s);
+    $('mcpGptUnregister').hidden = !['same', 'stale', 'stale-env', 'off'].includes(s);
+    $('mcpGptUnregister').disabled = gptBusy;
+    $('mcpGptInstall').hidden = !(s === 'nocodex' || s === 'old');
+    $('mcpGptInstall').disabled = gptBusy;
+    const manual = s === 'nocodex' ? gptManualText(st && st.manual) : '';
+    $('mcpGptManual').hidden = !manual;
+    $('mcpGptValues').textContent = manual;
+    const body = msg === undefined ? (GPT_LONG[s] || '') : msg;
+    const custom = Boolean(st && st.custom === true);
+    $('mcpGptMsg').textContent = custom && body ? `${body} ${GPT_HOME}` : body;
+  }
+  async function refreshGpt() {
+    if (gptBusy || gptChecking) return;
+    if (!window.koeApp.mcpChatgptStatus) return;
+    gptChecking = true;
+    renderGpt({ state: 'checking' });
+    let st = null;
+    try { st = await window.koeApp.mcpChatgptStatus(); } catch (_) { st = null; }
+    gptChecking = false;
+    if (!gptBusy) renderGpt(st);
+  }
+  function setGptBusy(on) { for (const id of ['mcpGptRegister', 'mcpGptUnregister', 'mcpGptInstall']) $(id).disabled = on; }
+  async function gptAct(call, okText) {
+    if (gptBusy || gptChecking) return;   // 押している印は行ごと（Claude の行を押している間も、この行は押せる）
+    gptBusy = true;
+    setGptBusy(true);
+    let r = null;
+    try { r = await call(); } catch (_) { r = null; }
+    gptBusy = false;
+    const code = r && typeof r.code === 'string' && Object.hasOwn(GPT_LONG, r.code) ? r.code : 'error';
+    renderGpt(r && typeof r.state === 'string' ? r : { state: 'error' }, r && r.ok ? okText : GPT_LONG[code]);
+  }
+  $('mcpGptRegister').onclick = () => gptAct(() => window.koeApp.mcpChatgptRegister(), GPT_DONE);
+  $('mcpGptUnregister').onclick = () => gptAct(() => window.koeApp.mcpChatgptUnregister(), GPT_GONE);
+  // ［ChatGPT（Codex）を入れる］: 要約の行と同じ口と窓（codex:install）。待つ間はこの行のボタンを止め、閉じたら状態を聞き直す
+  $('mcpGptInstall').onclick = async () => {
+    if (gptBusy) return;
+    gptBusy = true;
+    setGptBusy(true);
+    $('mcpGptMsg').textContent = CODEX_WAIT.install;
+    let r = null;
+    try { r = await window.koeApp.codexInstall(); } catch (_) { r = null; }
+    gptBusy = false;
+    if (r && r.ok) { refreshGpt(); return; }
+    renderGpt(gptLast, (r && typeof r.message === 'string' && r.message) || 'ChatGPT（Codex）の窓を開けませんでした');
+  };
+  $('mcpGptCopy').onclick = async () => {
+    const text = $('mcpGptValues').textContent;
+    if (!text) return;
+    try { await window.koeApp.copy(text); toast('ChatGPT に手で入れる値を写しました。'); } catch (_) { /* 写せなければ何もしない */ }
+  };
   // 左下の知らせの［設定を開く］（action settings-summary）: 項目「要約」を開いてカードまで送り、状態を聞き直す
   function showMcpSettings() {
     const was = settingsOpen();

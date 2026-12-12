@@ -41,16 +41,19 @@ const openSummary = async (o) => { const l = await open(o); await l.drain(); awa
 // 0.18.0 CH-1（計画 docs/plans/2026-11-18-180.md の決めたこと 52・「意図して変えるテスト」）で意図して変えた: 頭の1行に「頼んだときは書き戻せる」・吹き出しの
 // 「読むだけで、書き換えません」を2行（頼んだときだけ書く・消さない・［Claude の変更を戻す］で戻せる／閉じている間は読むだけ）に替えた
 // 0.18.0 点検 3（持ち主の答え AQ46「「行の追加と直し」に直す（おすすめ）」）で意図して変えた: 「データベースへの行の追加」を「データベースへの行の追加と直し」に
-const C0 = 'Claude デスクトップから議事録を読み、頼んだときは書き戻せるようにします。';
+// 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・AQ2212-4「「AI との連携（MCP）」1 つの欄に 2 行」・「意図して変えるテスト」）で意図して変えた:
+// 見出しを「AI との連携（MCP）」に、頭の1行を両方の話に、注意の1行（Anthropic）を Claude の行の中へ、吹き出しを両方の話に、#mcpMsg を Claude の行の中へ
+// （行と字の細かい確かめは test/stage222.chatgpt-mcp.app.test.js）
+const C0 = 'Claude や ChatGPT のアプリから議事録を読み、頼んだときは書き戻せるようにします。';
 const C2 = '※ 読んだ議事録は Claude（Anthropic）へ送られます。';
 const C3 = 'Claude デスクトップの設定に NaTsu の MCP を足します。';
-const POP = ['Claude に「10/20 の議事録を読んでレポートして」のように頼めます。',
-  'Claude は、頼んだときだけ、要約の書き戻し・名前の直し・ToDo とタスクの更新・白紙のページへの書き込み・データベースへの行の追加と直しをします（消すことはしません）。書き換えは、ページの「···」の［Claude の変更を戻す］で戻せます。',
-  'NaTsu を閉じている間は、Claude は読むだけで、書けません。',
-  'Claude に頼むと、Claude が読んだ議事録の題名・要約・メモ・文字起こしは、Claude（Anthropic）へ送られます（オフラインモードで録った会議も同じです）。',
-  '1on1・面談の議事録を扱う前に、Claude の設定のプライバシーで、会話をモデルの学習に使わない設定にしてください。',
-  '登録の前と、NaTsu を入れ直す前は、Claude デスクトップを終了してください（タスクトレイのアイコンからも）。',
-  '議事録を消しても、Claude が一度読んだ内容は Claude の会話に残ります。'];
+const POP = ['Claude や ChatGPT に「10/20 の議事録を読んでレポートして」のように頼めます。',
+  'AI は、頼んだときだけ、要約の書き戻し・名前の直し・ToDo とタスクの更新・白紙のページへの書き込み・データベースへの行の追加と直しをします（消すことはしません）。書き換えは、ページの「···」の［AI の変更を戻す］で戻せます。',
+  'NaTsu を閉じている間は、AI は読むだけで、書けません。',
+  'AI に頼むと、AI が読んだ議事録の題名・要約・メモ・文字起こしとメモの画像は、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。',
+  '1on1・面談の議事録を扱う前に、それぞれの AI の設定で、会話をモデルの学習（改善）に使わない設定にしてください。',
+  'Claude デスクトップは、登録の前に終了してください（タスクトレイのアイコンからも）。',
+  '議事録を消しても、AI が一度読んだ内容は、その AI の会話に残ります。'];
 const SHORT = { none: '登録していません', same: '登録済み', stale: '登録が古くなっています', other: '別の「natsu」の登録があります', noclaude: 'Claude デスクトップが見つかりません',
   broken: '設定ファイルを読めません', busy: '設定ファイルを今は読めません', readonly: '設定ファイルが読み取り専用です', gone: '登録が消えています' };
 const LONG = {
@@ -71,7 +74,7 @@ const SONNET = '要約のモデルは Claude の Sonnet の最新版に固定し
 
 // ---------------------------------------------------------------- 形（静的）
 
-test('MR8: 項目「要約」の、要約（Claude Code）の次にカード「Claude との連携（MCP）」。見出しの ⓘ・頭の1行 C0・注意の1行 C2（吹き出しの外・隠れていない）・吹き出し #setPopMcp の文・行は1つ・最後に #mcpMsg', T, () => {
+test('MR8: 項目「要約」の、要約（Claude Code）の次にカード「AI との連携（MCP）」。見出しの ⓘ・頭の1行 C0・注意の1行 C2（Claude の行の中・隠れていない）・吹き出し #setPopMcp の文・行は2つ・Claude の行の最後に #mcpMsg', T, () => {
   const cards = doc.querySelector('#tabSettings').querySelector('.scroll').children.filter((c) => c.classList.contains('card'));
   const i = cards.findIndex((c) => c.id === 'mcpCard');
   assert.ok(i > 0, 'カード #mcpCard が無い');
@@ -81,12 +84,13 @@ test('MR8: 項目「要約」の、要約（Claude Code）の次にカード「C
   const h2 = card.querySelector('h2');
   assert.ok(!h2.id, '見出しに id がある');
   const info = h2.querySelector('.setinfo');
-  assert.ok(info && info.getAttribute('aria-controls') === 'setPopMcp' && info.getAttribute('aria-label') === '「Claude との連携（MCP）」の説明', '見出しの ⓘ が無い');
-  assert.strictEqual(norm(h2.textContent), 'Claude との連携（MCP）');
+  assert.ok(info && info.getAttribute('aria-controls') === 'setPopMcp' && info.getAttribute('aria-label') === '「AI との連携（MCP）」の説明', '見出しの ⓘ が無い');
+  assert.strictEqual(norm(h2.textContent), 'AI との連携（MCP）');
   const lead = card.children.find((k) => k.classList.contains('setlead'));
   assert.ok(lead, 'カードの頭が無い');
   assert.strictEqual(norm(lead.querySelectorAll('.desc').filter((d) => !d.classList.contains('warn'))[0].textContent), C0);
-  const w = lead.querySelectorAll('.warn');
+  assert.strictEqual(lead.querySelectorAll('.warn').length, 0, '頭に注意が残っている（行へ移す）');
+  const w = card.querySelector('[data-row="Claude デスクトップから読む"]').querySelectorAll('.warn');
   assert.strictEqual(w.length, 1);
   assert.strictEqual(norm(w[0].textContent), C2);
   for (let n = w[0]; n && n !== card; n = n.parentNode) assert.ok(!n.hasAttribute('hidden'), '注意が隠れている');
@@ -96,18 +100,18 @@ test('MR8: 項目「要約」の、要約（Claude Code）の次にカード「C
   for (const s of POP) assert.ok(t.includes(s), `吹き出しに「${s}」が無い`);
   assert.ok(lib.HELP_ARTICLES.includes(pop.querySelector('.setpop-help').dataset.help));
   const rows = card.querySelectorAll('[data-row]');
-  assert.deepStrictEqual(rows.map((r) => r.dataset.row), ['Claude デスクトップから読む']);
+  assert.deepStrictEqual(rows.map((r) => r.dataset.row), ['Claude デスクトップから読む', 'ChatGPT から読む']);
   const row = rows[0];
   assert.ok(row.classList.contains('field') && row.classList.contains('frow') && row.classList.contains('fstack'));
   assert.strictEqual(norm(row.querySelector('.flead .desc').textContent), C3);
   const st = row.querySelector('#mcpDesktopState');
   assert.ok(st && st.classList.contains('eng-state') && st.tagName === 'span');
   for (const id of ['mcpRegister', 'mcpUnregister']) { const b = row.querySelector(`#${id}`); assert.ok(b && b.tagName === 'button' && b.getAttribute('type') === 'button', id); }
-  const last = card.children[card.children.length - 1];
-  assert.ok(last.id === 'mcpMsg' && last.classList.contains('desc') && last.classList.contains('save-msg'), '最後が #mcpMsg でない');
-  // D64: Claude Code の行・コマンドを写すボタンは作らない
+  const last = row.children[row.children.length - 1];
+  assert.ok(last.id === 'mcpMsg' && last.classList.contains('desc') && last.classList.contains('save-msg'), 'Claude の行の最後が #mcpMsg でない');
+  // D64: Claude Code の行・コマンドを写すボタンは作らない（0.22.2 Task C で意図して変えた: ChatGPT の行の［値を写す］は決めたこと 5 の手で入れる値のため。Claude の行に写すボタンは無い）
   assert.ok(!rows.some((r) => /Claude Code/.test(r.dataset.row)));
-  assert.ok(!/写す|コピー/.test(card.textContent), 'コマンドを写すボタンがある');
+  assert.ok(!/写す|コピー/.test(row.textContent) && !/Claude Code/.test(card.textContent), 'コマンドを写すボタンがある');
 });
 
 test('D34: 要約（Claude Code）の吹き出しに、要約のモデルは Sonnet の最新版に固定の1行。claude-cli の CLAUDE_MODEL は sonnet（片方だけ変えると赤）', T, () => {

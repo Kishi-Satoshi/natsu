@@ -539,6 +539,17 @@ const { titleAt } = require('./titles');
 //                        どちらも、その後に本体の窓へ送った claude:wrote と pages:updated（一覧は ID の並び）を out.wrote に1つずつ）・
 //                        ["files", 名前]（その時の設定ファイルを out.snaps に）・["sleep", ms]・["save", 足す設定]（画面と同じ settings:save）・["second-instance", argv]（2つ目の起動）・["ipc-raw", 名前, 引数]。出力: bootConfigs（0.10.1 CD-4: 手順の前の claudeConfigs）・claudeConfigs（roaming・msix・data・data2 ごとに text（BOM も含む）・
 //                        backups（NaTsu の控えの名前）・backupTexts・others（ほかのファイルの名前）。フォルダが無ければ null）・notices・engineLog・settingsText・dataDir
+//   0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 5・8）: ChatGPT への MCP の登録（偽の codex の mcp。helpers/fake-codex.js）
+//     --codex-mcp=<ok|add-noop|add-fail|get-error|old|missing> … 設定の codexExe を偽の codex（missing は無いファイル）にし、偽の codex の答え方
+//                        （FAKE_CODEX_MCP）を決める。main を読む前に HOME と USERPROFILE を一時フォルダ（日本語と 𠮷）に向け（本物の ~/.codex に触れない）、
+//                        子に渡らないはずの OPENAI_API_KEY を置く
+//     --codex-home=<default|custom|relative|missing> … CODEX_HOME を外す・一時フォルダ（ある）・相対の場所・無いフォルダにする
+//     --codex-mcp-config=<empty|others|same|stale|stale-env|off-stale|other> … 起動の前に Codex の設定（config.toml。偽の codex だけが読む JSON）を置く
+//                        （empty: 置かない・others: ほかのサーバー1つと好みの設定・same: others に今の NaTsu の natsu・stale: 場所の違う natsu・
+//                        stale-env: ELECTRON_RUN_AS_NODE の無い natsu・off-stale: 場所が違ってオフの natsu・other: 印の無い natsu）
+//     --mcp-steps の手順 ["gpt-status"]・["gpt-register"]・["gpt-unregister"]（mcp:chatgpt- の IPC。答えは out.ipc に）・["gpt-files", 名前]（その時の
+//                        Codex の設定を out.snaps に）・["gpt-mode", 答え方]（FAKE_CODEX_MCP を変える）。出力に codexConfig（text・backups・backupTexts・dir）と
+//                        codexCalls（偽の codex の記録）を足す
 //   0.18.1 PF-1（計画 docs/plans/2026-11-25-181.md）:
 //     --cpus=N      … main.js が読む os.cpus() の数を N にする（スレッドの既定と前の版の既定の移しを、機械の CPU の数に関わらず見る）
 //   0.18.1 PF-4:
@@ -712,6 +723,9 @@ const argvFlag = flagVal('--argv') ? JSON.parse(flagVal('--argv')) : null;
 // 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・14・15。頭の注釈）
 const defaultAppFlag = flags.includes('--default-app');   // process.defaultApp を真に（開発の起動 electron . の形）
 const freshFlag = flags.includes('--fresh');               // settings.json を置かない（何も無い userData。初めての PC）
+const codexMcpFlag = flagVal('--codex-mcp');                // 0.22.2 Task C（頭の注釈）: ok・add-noop・add-fail・get-error・old・missing
+const codexMcpConfigFlag = flagVal('--codex-mcp-config') || 'empty';
+const codexHomeFlag = flagVal('--codex-home') || 'default';
 const mcpNodeEnvFlag = flagVal('--mcp-node-env');          // missing・0・empty: 今の場所の印のある natsu の env の ELECTRON_RUN_AS_NODE を無い・'0'・空に
 // 0.9.1 Q-4: 話し声が無いときに自動で止める場面（頭の注釈）
 const quietSeq = flagVal('--quiet-seq') ? flagVal('--quiet-seq').split(',').flatMap((t) => {
@@ -1146,6 +1160,48 @@ process.on('exit', () => {
     process.env.OPENAI_API_KEY = 'sk-test-codex';
     process.env.Codex_Api_Key = 'sk-test-codex-2';
   }
+  // 0.22.2 Task C（頭の注釈）: ChatGPT への MCP の登録の場面。HOME と USERPROFILE を一時フォルダに向けてから、Codex の設定を置く
+  const codexHomeDir = path.join(tmp, 'Home-利用者𠮷', '.codex');
+  const codexCustomDir = path.join(tmp, 'CodexHome-設定𠮷');
+  const codexDirNow = () => (codexHomeFlag === 'custom' ? codexCustomDir : codexHomeDir);
+  if (codexMcpFlag) {
+    process.env.HOME = path.dirname(codexHomeDir);
+    process.env.USERPROFILE = path.dirname(codexHomeDir);
+    for (const k of Object.keys(process.env)) if (k.toUpperCase() === 'CODEX_HOME') delete process.env[k];
+    if (codexHomeFlag === 'custom') { fs.mkdirSync(codexCustomDir, { recursive: true }); process.env.CODEX_HOME = codexCustomDir; }
+    else if (codexHomeFlag === 'relative') process.env.CODEX_HOME = 'codex-home-rel';
+    else if (codexHomeFlag === 'missing') process.env.CODEX_HOME = path.join(tmp, 'no-such-codex-home');
+    else if (codexHomeFlag !== 'default') { process.stderr.write(`mainrun: --codex-home=${codexHomeFlag} が読めない\n`); process.exit(1); }
+    process.env.FAKE_CODEX_MCP = codexMcpFlag === 'missing' ? 'ok' : codexMcpFlag;
+    if (!codexMode) process.env.FAKE_CODEX_LOG = codexLog;
+    process.env.OPENAI_API_KEY = 'sk-test-codex-mcp';
+    process.env.Codex_Api_Key = 'sk-test-codex-mcp-2';
+    const natsuNow = { command: process.execPath, args: [path.join(ROOT, 'src', 'mcp', 'server.js')], env: { ELECTRON_RUN_AS_NODE: '1', NATSU_MCP: '1', NATSU_DATA_DIR: path.join(userData, 'data') } };
+    const others = { model: '見本のモデル', mcp_servers: { memory: { command: 'node', args: ['mem.js'], env: { K: 'v' } } } };
+    const old = { ...natsuNow, command: 'D:\\old\\NaTsu.exe' };
+    const CONFIGS = {
+      empty: null,
+      others,
+      same: { ...others, mcp_servers: { ...others.mcp_servers, natsu: natsuNow } },
+      stale: { ...others, mcp_servers: { natsu: old, ...others.mcp_servers } },
+      'stale-env': { ...others, mcp_servers: { ...others.mcp_servers, natsu: { ...natsuNow, env: { NATSU_MCP: '1', NATSU_DATA_DIR: natsuNow.env.NATSU_DATA_DIR } } } },
+      'off-stale': { ...others, mcp_servers: { ...others.mcp_servers, natsu: { ...old, enabled: false } } },
+      other: { ...others, mcp_servers: { ...others.mcp_servers, natsu: { command: 'other.exe', args: [], env: { K: 'v' } } } },
+    };
+    if (!Object.hasOwn(CONFIGS, codexMcpConfigFlag)) { process.stderr.write(`mainrun: --codex-mcp-config=${codexMcpConfigFlag} が読めない\n`); process.exit(1); }
+    if (CONFIGS[codexMcpConfigFlag]) {
+      fs.mkdirSync(codexDirNow(), { recursive: true });
+      fs.writeFileSync(path.join(codexDirNow(), 'config.toml'), JSON.stringify(CONFIGS[codexMcpConfigFlag], null, 2));
+    }
+  }
+  const codexConfigNow = () => {
+    const dir = codexDirNow();
+    if (!fs.existsSync(dir)) return null;
+    const names = fs.readdirSync(dir).sort();
+    const backups = names.filter((n) => n.startsWith('config.toml.natsu-') && n.endsWith('.bak'));
+    const read = (n) => { try { return fs.readFileSync(path.join(dir, n), 'utf8'); } catch (_) { return null; } };
+    return { text: read('config.toml'), backups, backupTexts: Object.fromEntries(backups.map((n) => [n, read(n)])), dir };
+  };
   if (claudeMode) {
     process.env.FAKE_CLAUDE_MODE = claudeMode;
     if (flagVal('--claude-delay')) process.env.FAKE_CLAUDE_DELAY = flagVal('--claude-delay');   // 0.10.0 LS-2: --claude=slow の待ち（ミリ秒）
@@ -1568,6 +1624,7 @@ process.on('exit', () => {
       ...(mcpGoneFlag ? { mcpRegisteredFor: { files: 1, version: '0.9.4' } } : {}),   // 0.10.0 C-2
       claudeExe,
       ...(codexMode ? { summaryAi: 'codex', codexExe } : {}),   // 0.22.0 CX-1
+      ...(codexMcpFlag ? { codexExe: codexMcpFlag === 'missing' ? path.join(tmp, 'no-such-codex.exe') : FAKE_CODEX } : {}),   // 0.22.2 Task C（要約に使う AI は Claude Code のまま）
       ...(pillSettings || {}),
       ...(settingsAdd || {}),   // 0.14.0 DQ-3
       ...(oldSettings ? OLD_SETTINGS : {}),   // 0.15.1 ND-2
@@ -2225,7 +2282,7 @@ process.on('exit', () => {
         setTimeout(() => p.emit('exit', 3221225781, null), 30);
         return p;
       }
-      if ((codexMode || (scene && scene.codex)) && cmd === FAKE_CODEX) {
+      if ((codexMode || codexMcpFlag || (scene && scene.codex)) && cmd === FAKE_CODEX) {   // 0.22.2 Task C: --codex-mcp も
         // 0.22.0 CX-1: 偽の codex を node で起こす（env は main が API キーの変数を外したもの）
         const k = realSpawn(process.execPath, [FAKE_CODEX, ...args], { ...opts, env: fakeClaudeEnv(opts && opts.env) });
         kids.push(k);
@@ -3444,11 +3501,14 @@ process.on('exit', () => {
     out.bootConfigs = claudeConfigsNow();   // 0.10.1 CD-4: 起動の後（手順の前）の設定ファイル
     out.ipc = [];
     out.snaps = {};
-    const CH = { status: 'mcp:status', register: 'mcp:register', unregister: 'mcp:unregister' };
+    const CH = { status: 'mcp:status', register: 'mcp:register', unregister: 'mcp:unregister',
+      'gpt-status': 'mcp:chatgpt-status', 'gpt-register': 'mcp:chatgpt-register', 'gpt-unregister': 'mcp:chatgpt-unregister' };   // 0.22.2 Task C
     for (const step of mcpSteps) {
       const [k, ...a] = step;
       if (Object.hasOwn(CH, k)) out.ipc.push([CH[k], handlers[CH[k]] ? await handlers[CH[k]]({}) : 'no-such-channel']);
       else if (k === 'files') out.snaps[a[0]] = claudeConfigsNow();
+      else if (k === 'gpt-files') out.snaps[a[0]] = codexConfigNow();   // 0.22.2 Task C
+      else if (k === 'gpt-mode') process.env.FAKE_CODEX_MCP = a[0];
       // 0.10.1 点検の直し: Claude のフォルダを隠す・戻す（見つけた場所が無い noclaude の押しを作る）
       else if (k === 'claude-hide') fs.renameSync(claudeDirs[a[0]], `${claudeDirs[a[0]]}.hidden`);
       // 0.10.1 2回目の点検の直し: 次の N 回の Claude の設定ファイルの読み（readFileSync）を EBUSY にする（先に見る読みだけが掴まれた形）
@@ -3482,6 +3542,7 @@ process.on('exit', () => {
       qualityTrace: trace.filter((t) => t.kind === 'quality'),   // 0.18.0 AQ41
       winGuards: wins.map((w) => w.guarded === true),   // 0.22.0 AUDIT A2-2
       ...launchOut(),   // 0.22.2 Task L（engineLog は上と同じ行）
+      ...(codexMcpFlag ? { codexConfig: codexConfigNow(), codexCalls: codexLines() } : {}),   // 0.22.2 Task C
     });
     for (const dir of Object.values(claudeDirs)) { try { for (const n of fs.readdirSync(dir)) fs.chmodSync(path.join(dir, n), 0o644); } catch (_) { /* 無ければ飛ばす */ } }
     process.stdout.write(`\n${JSON.stringify(out)}\n`);

@@ -286,4 +286,6 @@ module.exports = {
   STRIP, STDIN_MAX, RUN_TIMEOUT_MS, AUTH_TIMEOUT_MS, PING_TIMEOUT_MS, ASK, PING_ASK, INSTALL_CMD, LOGIN_ARGS, LOGIN_PS, INSTALL_PS, NAME,
   findCodex, findPwsh, childEnv, summaryArgs, pingArgs, authArgs, parseLoginStatus, classifyRun, windowLaunch, codexMessage, runWhy,
   codexAuthStatus, codexSummarize, codexPing, codexOpenWindow,
+  // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 5）: ChatGPT への MCP の登録（src/codex-mcp.js）が古い版の見分けに使う
+  UNKNOWN_FLAG_RE,
 };

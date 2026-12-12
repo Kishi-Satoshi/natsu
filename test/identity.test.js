@@ -598,7 +598,9 @@ test('0.10.0: CHANGELOG の 0.10.0 の節（計画の下書きから移した）
   const names = [...new Set([...sec.matchAll(/［([^］]+)］/g)].map((m) => m[1]))];
   assert.ok(names.length >= 5, `引いた［…］が少ない: ${names.join('・')}`);
   for (const n of names) assert.ok(src.includes(n), `0.10.0 の節の［${n}］が src/ に無い`);
-  for (const q of ['Claude との連携（MCP）', '要約待ち（つながったら作ります）']) assert.ok(src.includes(q), `0.10.0 の節の「${q}」が画面に無い`);
+  // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・AQ2212-4・「意図して変えるテスト」）で意図して変えた: カードの見出しを「AI との連携（MCP）」にしたので、
+  // 0.10.0 の節の前の見出し「Claude との連携（MCP）」の代わりに今の見出しを見る（0.10.0 の節は前の版の記録なので直さない）
+  for (const q of ['AI との連携（MCP）', '要約待ち（つながったら作ります）']) assert.ok(src.includes(q), `0.10.0 の節の「${q}」が画面に無い`);
   assert.ok(!/notion/i.test(sec) && !/(?<![\w-])[a-z0-9-]+\.cloudflareaccess\.com/i.test(sec), '0.10.0 の節に書いてはいけない字面がある');
 });
 
@@ -620,7 +622,8 @@ test('0.10.1: CHANGELOG の 0.10.1 の節（計画の下書きから移した）
   const names = [...new Set([...sec.matchAll(/［([^］]+)］/g)].map((m) => m[1]))];
   assert.ok(names.length >= 4, `引いた［…］が少ない: ${names.join('・')}`);
   for (const n of names) assert.ok(src.includes(n), `0.10.1 の節の［${n}］が src/ に無い`);
-  assert.ok(src.includes('Claude との連携の登録を直します。'), '0.10.1 の節の知らせの文が main に無い');
+  // 0.22.2 Task C（決めたこと 7・8・「意図して変えるテスト」）で意図して変えた: 知らせ mcpFix の頭を「Claude デスクトップへの登録を直します。」に（カードの見出しが変わったため）
+  assert.ok(src.includes('Claude デスクトップへの登録を直します。'), '0.10.1 の節の知らせの文が main に無い');
 });
 
 // 0.11.0（計画 docs/plans/2026-10-22-110.md の「CHANGELOG の 0.11.0 の節（下書き）」）: 版を 0.11.0 に上げる commit（G）で、下書きを日付つきの見出し

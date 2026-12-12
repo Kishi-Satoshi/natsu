@@ -1779,8 +1779,10 @@ function fixtures() {
     // 第1d回 A-12: カード「アカウント」はログインしていない形（AR1・AR2 と［ログイン］）。main の account:status の形（cookie は入っていない）
     'koeApp.accountStatus': { ok: true, signedIn: false, email: '', method: 'access', until: null, canStore: true, online: { up: true, why: 'ok' } },
     'koeApp.promptInfo': { ok: true, kept: 2, total: 2, over: false },
-    // 0.10.0 C-3: カード「Claude との連携（MCP）」は登録していない形（Claude デスクトップは動いていない）
+    // 0.10.0 C-3: カード「Claude との連携（MCP）」（0.22.2 Task C で「AI との連携（MCP）」）は登録していない形（Claude デスクトップは動いていない）
     'koeApp.mcpStatus': { desktop: { state: 'none', files: 1, running: false } },
+    // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8）: カード「AI との連携（MCP）」の ChatGPT の行も登録していない形
+    'koeApp.mcpChatgptStatus': { state: 'none', custom: false },
     'koeApp.meetingTypes': lib.typesForView(),   // 0.11.0 V-1・V-5: { types, selectable }
     'koeApp.memoTypes': memoTypes.listMemoTypes(),
     'koeApp.appVersion': { version: '0.4.0', repo: '' },   // 版を上げても画面が変わらないように決まった値

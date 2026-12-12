@@ -404,6 +404,11 @@ contextBridge.exposeInMainWorld('koeApp', {
   mcpStatus: () => ipcRenderer.invoke('mcp:status'),
   mcpRegister: () => ipcRenderer.invoke('mcp:register'),
   mcpUnregister: () => ipcRenderer.invoke('mcp:unregister'),
+  // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 5・8）: ChatGPT（Codex）への MCP の登録（引数なし。場所は main が決める）。
+  // 答えは { state, custom, manual? }（manual は codex.exe が無いときの手で入れる値）と { ok, state, code?, changed?, custom }
+  mcpChatgptStatus: () => ipcRenderer.invoke('mcp:chatgpt-status'),
+  mcpChatgptRegister: () => ipcRenderer.invoke('mcp:chatgpt-register'),
+  mcpChatgptUnregister: () => ipcRenderer.invoke('mcp:chatgpt-unregister'),
   // 0.10.0 L-1: 議事録のリンクの住所の頭（https://…/open#p=。住所は main だけが持つ）
   linkBase: () => ipcRenderer.invoke('app:link-base'),
   // 0.10.0 LN-4: 検索の窓に貼ったリンクの照らし（main で。→ { id, anchor } か null）と、リンクで起こされたときに開くページ（{ id, anchor }）

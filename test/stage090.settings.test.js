@@ -405,7 +405,8 @@ const CARDS = [
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: カード「要約（Claude Code）」の頭に「要約に使う AI」、後ろに ChatGPT（Codex）の2行（Codex を選んだときだけ出す）
   ['summary', '要約（Claude Code）', ['要約に使う AI', 'Claude Code', 'Claude Code の場所', 'ChatGPT（Codex）', 'ChatGPT（Codex）の場所']],
   // 0.10.0 C-3（MR8）で意図して足した: 要約（Claude Code）の次にカード「Claude との連携（MCP）」（行は1つ。D64 で Claude Code の行は作らない）
-  ['summary', 'Claude との連携（MCP）', ['Claude デスクトップから読む']],
+  // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・AQ2212-4・「意図して変えるテスト」）で意図して変えた: 見出しを「AI との連携（MCP）」に、行に「ChatGPT から読む」を足した
+  ['summary', 'AI との連携（MCP）', ['Claude デスクトップから読む', 'ChatGPT から読む']],
   // 0.11.0 V-3（QM6）で意図して足した: Claude との連携（MCP）の次にカード「打ち合わせの質」（行は1つ）
   ['summary', '打ち合わせの質', ['打ち合わせの質の点数']],
   // 0.9.3 M-0（D54）で意図して変えた: カードの名前は「ローカル AI」
@@ -423,12 +424,14 @@ const ROW_IDS = {
   話し声が無いときに自動で止める: ['autoStopQuiet'], 知らせるまでの時間: ['autoStopMin'],
   フィラー除去: ['removeFillers'],   // 0.15.1 ND-3 で自動貼り付けの行を外した
   ユーザー辞書: ['dictionary', 'dictWarn'], 業務でよく使う言葉のヒントも渡す: ['useBuiltinTerms'],
-  'Claude Code': ['claudeState', 'claudeTest', 'claudeLogin', 'claudeInstall', 'claudeHelp'], 'Claude Code の場所': ['claudeExe'], 'Claude デスクトップから読む': ['mcpDesktopState', 'mcpRegister', 'mcpUnregister'], 'ローカル AI': ['engineState', 'testBtn'],   // 0.22.0 Task G（決めたこと 6）で意図して変えた: 行の名前は「ローカル AI」
+  'Claude Code': ['claudeState', 'claudeTest', 'claudeLogin', 'claudeInstall', 'claudeHelp'], 'Claude Code の場所': ['claudeExe'], 'Claude デスクトップから読む': ['mcpDesktopState', 'mcpRegister', 'mcpUnregister', 'mcpMsg'], 'ローカル AI': ['engineState', 'testBtn'],   // 0.22.0 Task G（決めたこと 6）で意図して変えた: 行の名前は「ローカル AI」
   'ローカル AI を取り込む': ['engineFetchBtn', 'engineFetchSummary'], 詳細設定: ['localServerExe', 'localThreads', 'engineIdleMin'],   // 0.10.0 LS-3 で要約の文脈長（sumCtx）の欄を外した
   更新を確認: ['verNow', 'chkUpdBtn', 'applyUpdBtn', 'updMsg'],
   打ち合わせの質の点数: ['qualityScore'],   // 0.11.0 V-3 で意図して足した
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: 要約に使う AI と ChatGPT（Codex）の2行
   '要約に使う AI': ['summaryAi'], 'ChatGPT（Codex）': ['codexState', 'codexTest', 'codexLogin', 'codexInstall'], 'ChatGPT（Codex）の場所': ['codexExe'],
+  // 0.22.2 Task C（決めたこと 8）で意図して変えた: 「Claude デスクトップから読む」に押した後の字 #mcpMsg（カードの終わりから行の中へ移した）・行「ChatGPT から読む」を足した
+  'ChatGPT から読む': ['mcpGptState', 'mcpGptRegister', 'mcpGptUnregister', 'mcpGptInstall', 'mcpGptMsg', 'mcpGptManual', 'mcpGptValues', 'mcpGptCopy'],
   // 0.14.0 DQ-3 で足した「口述の文を AI で整える」の行は 0.15.1 ND-3 で外した
 };
 const cardsOf = (root) => root.querySelector('#tabSettings').querySelector('.scroll').children.filter((c) => c.classList.contains('card'));
@@ -484,7 +487,9 @@ test('SP4: カードの data-sec と見出しの並びが「設定の項目と�
 // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: カード「要約（Claude Code）」に「要約に使う AI」・
 // 「要約（ChatGPT（Codex））」・「ChatGPT（Codex）の場所」の label を3つ（34 → 37。前の値は 0e4752f8…）と、説明を2つ（要約に使う AI と Codex の行。20 → 22。前の値は d0dc5bcb…）足した
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」の頭の1行を「文字起こしを PC の中でする AI です。…」に（説明の数は 22 のまま。前の値は 3bf29d78…）
-const TEXTS_080 = { labels: [37, '82f26b23e40c58da368e483fb3cf51c12ab721dcc8cd91f23e86cad60b090a89'], descs: [22, 'd2433b32457d55f4959904c5c119af81130f0ba934505fd54231d90317c8ea12'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
+// 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・「意図して変えるテスト」）で意図して変えた: カード「AI との連携（MCP）」に行「ChatGPT から読む（試しの機能）」の
+// label を1つ（37 → 38。前の値は 82f26b23…）と、説明を2つ（ChatGPT の行の説明と注意。頭の1行を両方の話に替え、頭の注意の1行は Claude の行へ移した。22 → 24。前の値は d2433b32…）足した
+const TEXTS_080 = { labels: [38, 'e6c5e89813b94201b7ac1ad32d28fe8fd360a2ca9f47c544646dfeda4b2d4cb9'], descs: [24, '0c3e536c39131057d6e453f55f4d4db79aef8acd20412620a3af897e21f3938e'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
 test('SP4: 動かした入力の id が全部あり、その行の中にある。文が 0.8.0 と同じ（label の文・.check の文・説明の文）', T, () => {
   const sec = doc.querySelector('#tabSettings');
   for (const [name, ids] of Object.entries(ROW_IDS)) {
@@ -519,7 +524,8 @@ test('SP4: 『録音』を選ぶと、録音バー・マイクと相手の声・
   assert.deepStrictEqual(shownCards(l), ['会議の検出', '録音バー', 'マイクと相手の声', '話し声が無いとき', '文字起こし', 'ユーザー辞書（認識ヒント）']);   // 0.9.3 M-4 で意図して足した
   assert.strictEqual($(l, 'setTitle').textContent, '録音');
   assert.ok(visible($(l, 'openDataBtn')) && visible($(l, 'saveMsg')), '保存の文と［データ保存先を開く］が隠れた');
-  for (const [sec, want] of [['account', ['アカウント']], ['summary', ['要約（Claude Code）', 'Claude との連携（MCP）', '打ち合わせの質']], ['offline', ['ローカル AI']], ['update', ['アップデート']]]) {
+  // 0.22.2 Task C（決めたこと 8）で意図して変えた: 「Claude との連携（MCP）」を「AI との連携（MCP）」に
+  for (const [sec, want] of [['account', ['アカウント']], ['summary', ['要約（Claude Code）', 'AI との連携（MCP）', '打ち合わせの質']], ['offline', ['ローカル AI']], ['update', ['アップデート']]]) {
     await pick(l, sec);
     assert.deepStrictEqual(shownCards(l), want, sec);
   }
@@ -566,9 +572,10 @@ test('SP5: 『マイク』で使用するマイクの行だけ、『ﾏｲｸ』
   assert.deepStrictEqual(groups(), ['アカウント', '録音', '要約', 'ローカル AI']);   // 0.9.3 M-0（D54）で意図して変えた
   // 0.9.2 I-2 で意図して変えた: 吹き出しの中の言葉でも当たる（前は「説明の長い文の中までは探さない」）。文字起こしのカードの頭が出る（行は出ない）
   // 0.9.2 I-3 で意図して変えた: ログインの行の吹き出し（「…OpenAI で文字起こしします」）でも当たる
+  // 0.22.2 Task C（決めたこと 8）で意図して変えた: 「AI との連携（MCP）」の ChatGPT の行の注意（「…ChatGPT（OpenAI）へ送られます」）と吹き出しでも当たる
   await search(l, 'OpenAI');
-  assert.deepStrictEqual(shownRows(l), ['ログイン'], '吹き出しの言葉で行が出ない・行でない所の言葉で行を出した');
-  assert.deepStrictEqual(shownCards(l), ['アカウント', '文字起こし'], 'カードの吹き出しの言葉でカードの頭が出ない');
+  assert.deepStrictEqual(shownRows(l), ['ログイン', 'ChatGPT から読む'], '吹き出しの言葉で行が出ない・行でない所の言葉で行を出した');
+  assert.deepStrictEqual(shownCards(l), ['アカウント', '文字起こし', 'AI との連携（MCP）'], 'カードの吹き出しの言葉でカードの頭が出ない');
   // 消すと前の項目に戻る
   await search(l, '');
   assert.strictEqual(secOf(l), 'general');
@@ -634,7 +641,7 @@ test('SP5: 検索の欄で Esc を押すと文字が消えて、前の項目に�
   assert.ok(isOpen(l), '検索の欄の Esc で閉じた');
   assert.strictEqual(sb.value, '', '文字が消えない');
   assert.strictEqual(secOf(l), 'summary', '前の項目に戻らない');
-  assert.deepStrictEqual(shownCards(l), ['要約（Claude Code）', 'Claude との連携（MCP）', '打ち合わせの質']);   // 0.10.0 C-3 で意図して足した。0.11.0 V-3 で「打ち合わせの質」を意図して足した
+  assert.deepStrictEqual(shownCards(l), ['要約（Claude Code）', 'AI との連携（MCP）', '打ち合わせの質']);   // 0.10.0 C-3 で意図して足した。0.11.0 V-3 で「打ち合わせの質」を意図して足した。0.22.2 Task C で見出しを「AI との連携（MCP）」に意図して変えた
   await key(l, { key: 'Escape' }, sb);
   assert.ok(!isOpen(l), '空の検索の欄の Esc で閉じない');
   await click(l, 'tabBtnSettings');
@@ -875,8 +882,9 @@ test('見た目の直し（モック 案C）: 設定の行は、名前（と説�
   // 0.9.2 I-3 で意図して変えた: ログインの行も名前（と ⓘ）が左・［ログイン］が右の2列
   // 0.9.3 M-4 で意図して変えた: 「通知を出さないアプリ」も名前が左・札が右の2列
   // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 音声入力ホットキーの行を外した
+  // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8）で意図して足した: ChatGPT から読む（.fstack で縦に積む行）
   assert.deepStrictEqual(doc.querySelectorAll('.frow').map((f) => f.dataset.row), ['ログイン', '外観', '議事録ホットキー', '通知を出さないアプリ', '録音バーの置き場所', '使用するマイク',
-    '録音されるスピーカー', '知らせるまでの時間', '認識言語', '要約に使う AI', 'Claude Code', 'Claude Code の場所', 'ChatGPT（Codex）', 'ChatGPT（Codex）の場所', 'Claude デスクトップから読む', '打ち合わせの質の点数']);   // 0.10.0 C-3 で意図して足した（.fstack で縦に積む行）。0.11.0 V-3 で打ち合わせの質の点数を意図して足した。0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で要約に使う AI と ChatGPT（Codex）の2行を意図して足した
+    '録音されるスピーカー', '知らせるまでの時間', '認識言語', '要約に使う AI', 'Claude Code', 'Claude Code の場所', 'ChatGPT（Codex）', 'ChatGPT（Codex）の場所', 'Claude デスクトップから読む', 'ChatGPT から読む', '打ち合わせの質の点数']);   // 0.10.0 C-3 で意図して足した（.fstack で縦に積む行）。0.11.0 V-3 で打ち合わせの質の点数を意図して足した。0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で要約に使う AI と ChatGPT（Codex）の2行を意図して足した
   for (const [id, name] of Object.entries(TWO_COL)) {
     const field = doc.querySelector(`#${id}`).closest('.field');
     assert.ok(field.classList.contains('frow'), `#${id} の欄が2列（.frow）でない`);

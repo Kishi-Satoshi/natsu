@@ -665,20 +665,24 @@ test('CU-1・点検 3・F234: #claudePop の Tab・Shift+Tab は窓の中で回�
 
 // ---------------------------------------------------------------- CH-1（決めたこと 52）
 // 0.18.0 点検 3（持ち主の答え AQ46「「行の追加と直し」に直す（おすすめ）」）で意図して直した: 吹き出しの1行目の「データベースへの行の追加」を「データベースへの行の追加と直し」に
-test('CH-1: 設定のカード「Claude との連携（MCP）」の頭の1行と、吹き出しの2行（決めたこと 52）。行の名前「Claude デスクトップから読む」と注意の1行は今のまま', T, async () => {
+// 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・AQ2212-4・AQ2212-1・「意図して変えるテスト」）で意図して変えた: カードを「AI との連携（MCP）」にし、
+// 頭の1行を両方の話に（注意の1行は Claude の行の中へ）、吹き出しの書き戻しと閉じている間の2行を「AI は…」に（書き戻しの1行は［AI の変更を戻す］と作ったページの［削除］を足した）
+test('CH-1: 設定のカード「AI との連携（MCP）」の頭の1行と、吹き出しの書き戻しの2行（決めたこと 52。0.22.2 で両方の話に）。行の名前「Claude デスクトップから読む」と、その行の注意の1行は今のまま', T, async () => {
   const l = await seeded();
   try {
     const card = $(l, 'mcpCard');
     const lead = card.querySelector('.setlead').querySelectorAll('.desc').map((d) => d.textContent);
-    assert.deepStrictEqual(lead, ['Claude デスクトップから議事録を読み、頼んだときは書き戻せるようにします。', '※ 読んだ議事録は Claude（Anthropic）へ送られます。']);
+    assert.deepStrictEqual(lead, ['Claude や ChatGPT のアプリから議事録を読み、頼んだときは書き戻せるようにします。']);
     const items = $(l, 'setPopMcp').querySelectorAll('li').map((li) => li.textContent);
     assert.deepStrictEqual(items.slice(0, 3), [
-      'Claude は、頼んだときだけ、要約の書き戻し・名前の直し・ToDo とタスクの更新・白紙のページへの書き込み・データベースへの行の追加と直しをします（消すことはしません）。書き換えは、ページの「···」の［Claude の変更を戻す］で戻せます。',
-      'NaTsu を閉じている間は、Claude は読むだけで、書けません。',
-      'Claude に頼むと、Claude が読んだ議事録の題名・要約・メモ・文字起こしは、Claude（Anthropic）へ送られます（オフラインモードで録った会議も同じです）。',
+      'AI は、頼んだときだけ、要約の書き戻し・名前の直し・ToDo とタスクの更新・白紙のページへの書き込み・データベースへの行の追加と直しをします（消すことはしません）。書き換えは、ページの「···」の［AI の変更を戻す］で戻せます。作ったページと足した行は、［削除］でゴミ箱へ入れられます。',
+      'NaTsu を閉じている間は、AI は読むだけで、書けません。',
+      'AI に頼むと、AI が読んだ議事録の題名・要約・メモ・文字起こしとメモの画像は、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。',
     ]);
     assert.ok(!items.some((t) => t.includes('読むだけで、書き換えません')), '前の文が残る');
-    assert.ok(card.querySelector('[data-row="Claude デスクトップから読む"]'), '行の名前「Claude デスクトップから読む」が無い');
+    const row = card.querySelector('[data-row="Claude デスクトップから読む"]');
+    assert.ok(row, '行の名前「Claude デスクトップから読む」が無い');
+    assert.deepStrictEqual(row.querySelectorAll('.warn').map((d) => d.textContent), ['※ 読んだ議事録は Claude（Anthropic）へ送られます。']);
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });

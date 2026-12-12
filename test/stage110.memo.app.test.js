@@ -408,11 +408,12 @@ const openSettings = async (settings = {}, o = {}) => {
 };
 const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim();
 
-test('0.11.0 V-3（QC1）: カード「打ち合わせの質」は「Claude との連携（MCP）」の次。頭の1行・ⓘ の吹き出しの文・行「打ち合わせの質の点数」と3つの選び肢（「すべての会議で付ける」が先頭）', T, async () => {
+// 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・「意図して変えるテスト」）で意図して変えた: 前のカードの見出しを「AI との連携（MCP）」に
+test('0.11.0 V-3（QC1）: カード「打ち合わせの質」は「AI との連携（MCP）」の次。頭の1行・ⓘ の吹き出しの文・行「打ち合わせの質の点数」と3つの選び肢（「すべての会議で付ける」が先頭）', T, async () => {
   const l = await openSettings();
   const cards = $(l, 'tabSettings').querySelector('.scroll').children.filter((c) => c.classList.contains('card'));
   const titles = cards.map((c) => norm(c.querySelector('h2').textContent));
-  const i = titles.indexOf('Claude との連携（MCP）');
+  const i = titles.indexOf('AI との連携（MCP）');
   assert.strictEqual(titles[i + 1], '打ち合わせの質');
   const card = cards[i + 1];
   assert.strictEqual(card.dataset.sec, 'summary');

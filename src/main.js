@@ -275,7 +275,8 @@ const NOTICE = {
   mcpStale: 'Claude デスクトップへの登録が古くなっているため（NaTsu を別の場所に入れ直したときなど）、Claude から議事録を読めなくなっています。設定の「要約」で［登録し直す］を押してください。',
   mcpGone: 'Claude デスクトップへの登録が消えています。［設定を開く］で［登録し直す］を押してください。',
   // 0.10.1 CD-4（D86・RN4）: 起動のときの書き直しが、Claude デスクトップが動いている（か分からない）ためにできなかった
-  mcpFix: 'Claude との連携の登録を直します。Claude デスクトップを終了してから［登録し直す］を押してください（タスクトレイのアイコンからも終了してください）。',
+  // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・8）: カードの見出しが「AI との連携（MCP）」になったので、頭を「Claude デスクトップへの登録」に
+  mcpFix: 'Claude デスクトップへの登録を直します。Claude デスクトップを終了してから［登録し直す］を押してください（タスクトレイのアイコンからも終了してください）。',
 };
 // 起動の途中（本体の窓がまだ無い）なら startupNotices に貯め、窓ができた後なら画面へ（読み込み中なら読み終えてから）
 function laterNotice(msg) {
@@ -2491,6 +2492,36 @@ function mcpRegister() {
 }
 function mcpUnregister() {
   return mcpGuarded(false);
+}
+// ---------------------------------------------------------------- AI との連携（MCP）: ChatGPT の行（0.22.2 Task C。計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 5・8）
+// Codex の公式の命令（codex mcp get natsu --json・add・remove）を子で呼んで、ChatGPT（Codex）の設定に Claude デスクトップと同じ形の1項目を足す・外す
+// （AQ2212-2。決め方と呼び方は src/codex-mcp.js）。場所は main が決める（画面はパスを渡さない）。Claude デスクトップの設定ファイルには触れない（RF2212-6）。
+// ChatGPT が動いていても断らない（AQ2212-2 の帰結。押した後に「起動し直してください」）。起動のときの確かめ・黙った書き直し・知らせは作らない。
+// 状態は開くたびに1回（答えを待つ間にもう一度聞かれても子を2つ起こさない）。押した登録・外すは1つずつ順に
+const CM = require('./codex-mcp');
+function chatgptCtx() {
+  const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch (_) { return false; } };
+  let cwd;
+  try { cwd = codexRunDir(); } catch (_) { cwd = path.join(app.getPath('userData'), 'codex-run'); }
+  return {
+    found: codexCli.findCodex({ configured: settings.codexExe }), home: CM.codexHome({ env: process.env, isDir }), entry: MC.serverEntry(mcpPaths()),
+    spawn, cwd, env: process.env, platform: process.platform,
+  };
+}
+let chatgptChecking = null;
+function chatgptStatus() {
+  if (!chatgptChecking) {
+    chatgptChecking = Promise.resolve().then(() => CM.chatgptStatus(chatgptCtx())).catch(() => ({ state: 'error', custom: false }))
+      .finally(() => { chatgptChecking = null; });
+  }
+  return chatgptChecking;
+}
+let chatgptQueue = Promise.resolve();
+function chatgptAct(register) {
+  const deps = { exists: (f) => fs.existsSync(f), backup: (f) => mcpBackup(f), log: (line) => engineLog(line) };
+  const run = chatgptQueue.then(() => CM.chatgptApply(register, chatgptCtx(), deps)).catch(() => ({ ok: false, state: 'error', code: 'error', custom: false }));
+  chatgptQueue = run;
+  return run;
 }
 // natsu:// を利用者ごとに登録する（0.10.0 LN-3。起動のたび。パックした NaTsu で、今の場所の登録でないときだけ。判断は lib.protocolPlan）。投げない
 function registerNatsuProtocol() {
@@ -6984,6 +7015,10 @@ function setupIpc() {
   ipcMain.handle('mcp:status', () => mcpStatus());
   ipcMain.handle('mcp:register', () => mcpRegister());
   ipcMain.handle('mcp:unregister', () => mcpUnregister());
+  // 0.22.2 Task C（決めたこと 5・8）: ChatGPT の行（引数なし: 場所は main が決める）
+  ipcMain.handle('mcp:chatgpt-status', () => chatgptStatus());
+  ipcMain.handle('mcp:chatgpt-register', () => chatgptAct(true));
+  ipcMain.handle('mcp:chatgpt-unregister', () => chatgptAct(false));
   // 議事録のリンクの住所の頭（0.10.0 L-1。D78・決めたこと 153: ヘルプのサイトの /open のページ。# の後ろの ID はサーバーへ送られない）
   ipcMain.handle('app:link-base', () => `${HELP_URL}open#p=`);
   // 画面の検索の窓に貼ったリンク（natsu:// か https の住所）の照らし（0.10.0 LN-4・決めたこと 148。画面は住所を持たないので main で照らす）。→ { id, anchor } か null
