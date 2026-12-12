@@ -41,7 +41,8 @@ function verdict({ code, timedOut, stdout, before, after }) {
   const problems = [];
   if (timedOut) problems.push(`時間切れ（${WAIT_MS / 1000} 秒の中で終わらない。窓のあるアプリとして動き続けた見込み）`);
   else if (code !== 0) problems.push(`終了コード ${code}`);
-  if (String(stdout || '') !== '') problems.push('標準出力が空でない');
+  // 空でないときは、何が出たかを短く見せる（CI の記録だけ。120 字まで）
+  if (String(stdout || '') !== '') problems.push(`標準出力が空でない: ${JSON.stringify(String(stdout).slice(0, 120))}`);
   const added = after - before;
   if (added !== 1) problems.push(`engine.log の mcp-stray の行が ${added} 増えた（ちょうど 1 のはず）`);
   return problems;
