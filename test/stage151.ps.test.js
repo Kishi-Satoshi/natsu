@@ -15,7 +15,6 @@ const assert = require('node:assert');
 const SS = require('../src/sideSection');
 const W = require('../src/winstate');
 const PT = require('../src/pageTree');
-const PF = require('../tools/perf');
 const path = require('node:path');
 const { execScene, sceneTimeout } = require('./helpers/scene-slots');
 
@@ -892,23 +891,29 @@ test('PS-2 直し: 「最終更新」の間は、兄弟の前後へ落とす印�
 // 測った中央値の 2 倍ほどにする）と同じく、Windows だけ目安を 80 ミリ秒にした（Linux は 40 のまま）。（0.18.1 点検の直し（計画の M12）で注を直した: 今の
 // BUDGETS_WIN は空で前例ではない。借りたのは決め方だけ）。日時を比べのたびに読む前の形は
 // この PC で 5 倍ほど（17 → 95 ミリ秒）遅いので、Windows でも 80 を越える
+// 0.22.2 Task P（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 11・RF2212-8）で意図して変えた: 0.22.1 の下書きの通し（Linux）で、計り直しを合わせた3回が
+// 41.5・47.8・24.3 ミリ秒（中央値 41.5）の赤になった（1回だけ。回し直して通った）。込み合いは遅い側にしか振れないので、中央値でなく、7回のいちばん速い回で
+// 目安と比べる。越えたらもう1組（7回）計り、全部のいちばん速い回で決める（PF.recheck の決め方は変えない: このテストが使うのをやめただけ）。目安の値（40・
+// Windows は 80）は変えない。日時を比べのたびに読む前の形（変異 ps2-no-memo）は、いちばん速い回でも 100 ミリ秒ほど（この PC）で、目安を越える
 const SS_BUDGET = process.platform === 'win32' ? 80 : 40;
-test('PS-2 直し: sectionRows の「最終更新」は 5,000 ページでも速い（日時を木ごとに1回だけ読む。一覧の読み直しの4回で 40 ミリ秒以内（Windows は 80）・3 回の中央値・越えたら PF.recheck で計り直す）', { timeout: 30000 }, async () => {
+const SS_RUNS = 7;
+test('PS-2 直し: sectionRows の「最終更新」は 5,000 ページでも速い（日時を木ごとに1回だけ読む。一覧の読み直しの4回で 40 ミリ秒以内（Windows は 80）・7 回のいちばん速い回・越えたらもう7回計り、全部のいちばん速い回で決める）', { timeout: 30000 }, async () => {
   const rows = [];
   for (let i = 0; i < 5000; i++) rows.push({ id: `q${i.toString(36)}`, parentId: null, ord: 'i', createdAt: new Date(Date.UTC(2026, 0, 1) + i * 60000).toISOString(), updatedAt: new Date(Date.UTC(2026, 5, 1) - ((i * 7919) % 100000) * 60000).toISOString() });
-  const med3 = () => {
+  const runs = () => {
     const times = [];
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < SS_RUNS; k++) {
       const tree = PT.pageTree(rows);   // 一覧を読み直すたびに木は組み直す
       const t0 = process.hrtime.bigint();
       for (let j = 0; j < 4; j++) SS.sectionRows(tree, new Set(), { sort: 'edited', show: j % 2 ? 5 : 0 });
       times.push(Number(process.hrtime.bigint() - t0) / 1e6);
     }
-    return Number(PF.median(times).toFixed(1));
+    return times;
   };
-  const ms = med3();
-  const [x] = await PF.recheck([{ name: 'sectionRows', ms, budget: SS_BUDGET, ok: ms <= SS_BUDGET }], async () => { await new Promise((r) => setTimeout(r, 200)); return med3(); }, { rounds: 2 });
-  assert.ok(x.ok, `中央値 ${x.ms} ms${x.tries ? `（計り直し ${x.tries.join('・')}）` : ''}`);
+  let times = runs();
+  if (Math.min(...times) > SS_BUDGET) { await new Promise((r) => setTimeout(r, 200)); times = [...times, ...runs()]; }
+  const best = Number(Math.min(...times).toFixed(1));
+  assert.ok(best <= SS_BUDGET, `いちばん速い回 ${best} ms（目安 ${SS_BUDGET} ms・${times.length} 回: ${times.map((t) => t.toFixed(1)).join('・')}）`);
   const r = SS.sectionRows(PT.pageTree(rows), new Set(), { sort: 'edited', show: 5 });
   assert.deepStrictEqual([r.rows.length, r.hidden], [5, 4995]);
 });
