@@ -377,6 +377,12 @@ jobs:
         shell: bash
         run: node tools/mcp-probe.js --exe dist/win-unpacked/NaTsu.exe --script dist/win-unpacked/resources/app/src/mcp/server.js
 
+      # 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・M2）: ELECTRON_RUN_AS_NODE の無い MCP の登録と同じ形（exe に server.js・窓のあるアプリ）で起こすと、
+      # 起動の守りで窓を出さずに 0 で終わり、%APPDATA%\natsu\engine.log の mcp-stray の行がちょうど1つ増える
+      - name: 詰めた NaTsu.exe を窓のある形で server.js 付きで起こすと、何もせずに終わることを確かめる
+        shell: bash
+        run: node tools/launch-probe.js --exe dist/win-unpacked/NaTsu.exe --script dist/win-unpacked/resources/app/src/mcp/server.js
+
   # 変異確認（第1a回 G3）。tools/mutants.js の変異を1つずつ当て、決めたテストが赤になるか（殺せるか）を見る。
   # 生き残り・当たらない変異が1つでもあれば赤。release.yml は ci.yml を呼ぶので、リリースも止まる
   mutate-1:

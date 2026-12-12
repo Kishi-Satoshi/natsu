@@ -336,6 +336,27 @@ test('release.yml の installer: 本体を取り込んで煙テストを通し�
   assert.ok(ex && ex.includes('gh api "repos/$DIST_REPO/releases/tags/$TAG" --jq \'.assets[].name\'') && /GH_TOKEN: \$\{\{ github\.token \}\}/.test(ex), '公開済みの配る側の exe を github.token で見ていない');
   assert.match(job, /^      built: \$\{\{ steps\.exists\.outputs\.skip == 'false' && 'true' \|\| 'false' \}\}/m);
 });
+// 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・M2）: 詰めた NaTsu.exe を ELECTRON_RUN_AS_NODE の無い形（形の古い MCP の登録と同じ）で
+// server.js 付きで起こし、守りで何もせずに終わることを tools/launch-probe.js で見る。ci.yml の electron-smoke と release.yml の installer の、詰めた NaTsu.exe の MCP の往復の後
+const LAUNCH_PROBE = 'node tools/launch-probe.js --exe dist/win-unpacked/NaTsu.exe --script dist/win-unpacked/resources/app/src/mcp/server.js';
+test('XL-11 ci.yml の electron-smoke と release.yml の installer: 詰めた NaTsu.exe の MCP の往復の後に launch-probe の段（bash・ELECTRON_RUN_AS_NODE を置かない）。release は exe があるときは走らず、artifact で渡す前', () => {
+  const PACKED_MCP = /node tools\/mcp-probe\.js --exe dist\/win-unpacked\/NaTsu\.exe --script dist\/win-unpacked\/resources\/app\/src\/mcp\/server\.js/;
+  for (const [f, job] of [['.github/workflows/ci.yml', 'electron-smoke'], ['.github/workflows/release.yml', 'installer']]) {
+    const st = stepsOf(jobsOf(read(f))[job]);
+    const iMcp = idxOf(st, PACKED_MCP);
+    const hits = st.map((s, k) => (s.includes('tools/launch-probe.js') ? k : -1)).filter((k) => k >= 0);
+    assert.deepStrictEqual(hits, [iMcp + 1], `${f}: launch-probe の段が詰めた NaTsu.exe の MCP の往復のすぐ後に1つだけでない（${hits.join(',')}・${iMcp}）`);
+    const s = st[hits[0]];
+    assert.match(s, new RegExp(`^\\s+run: ${LAUNCH_PROBE.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$`, 'm'), `${f}: 引数が違う`);
+    assert.match(s, /^\s+shell: bash$/m, `${f}: bash でない`);
+    assert.ok(!/ELECTRON_RUN_AS_NODE/.test(s), `${f}: launch-probe の段に ELECTRON_RUN_AS_NODE がある（窓のある形で起こせない）`);
+    if (job === 'installer') {
+      assert.match(s, /^\s*if: steps\.exists\.outputs\.skip == 'false'$/m, 'release の launch-probe の段が、既に exe があるときも走る');
+      assert.ok(hits[0] < idxOf(st, /uses: actions\/upload-artifact@/), 'release の launch-probe の段が artifact で渡した後');
+    }
+  }
+});
+
 test('ci.yml の electron-smoke: 小さなアプリと、テスト全部を Electron の Node で回す段が、煙テストの後・exe を作る前にある', () => {
   const st = stepsOf(jobsOf(read('.github/workflows/ci.yml'))['electron-smoke']);
   const i = [/ELECTRON_RUN_AS_NODE=1 node_modules\/electron\/dist\/electron\.exe tools\/sqlite-probe\.js/,

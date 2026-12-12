@@ -2376,6 +2376,30 @@ function linkFromArgv(argv) {
   if (s === undefined) return null;
   return natsulink.parseNatsuLink(s) || 'bad';
 }
+// ---------------------------------------------------------------- 窓のある形で起こされた MCP の登録の見分けと、起動の形（0.22.2 Task L。計画
+// docs/plans/2026-12-12-0.22.2.md の決めたこと 12・14・AQ2212-8・AQ2212-9）
+// ELECTRON_RUN_AS_NODE=1 の無い MCP の登録は、NaTsu.exe を src\mcp\server.js 付きで「窓のあるアプリ」として起こす。main はそれを鍵より前に見分けて、
+// 窓を出さずに終わる。見るのは引数だけ: argv[0]（実行ファイル）より後ろ・最初の -- より前（-- の後ろは natsu:// のリンク: linkFromArgv と同じ区切り）で、
+// :// を含まず、末尾が src\mcp\server.js（/ でも。Windows では大文字と小文字を区別しない）の引数。今の NaTsu の場所の下に限らない（前の場所を指した登録も同じ）。
+// 環境の変数（印 NATSU_MCP=1）は見ない: 利用者の環境に印が残っても NaTsu が開かなくならないように
+const MCP_SCRIPT_TAIL = /(^|\/)src\/mcp\/server\.js$/;
+function strayMcpLaunch({ argv, platform } = {}) {
+  if (!Array.isArray(argv)) return false;
+  const at = argv.indexOf('--');
+  const win = platform === 'win32';
+  return argv.slice(1, at < 0 ? argv.length : at).some((a) => {
+    if (typeof a !== 'string' || a.includes('://')) return false;
+    const s = a.replace(/\\/g, '/');
+    return MCP_SCRIPT_TAIL.test(win ? s.toLowerCase() : s);
+  });
+}
+// 起動の形（記録の1行のため。値は書かない）: 'link'（-- の後ろに natsu: の引数。読めないリンクも）・'none'（実行ファイルの後ろに何も無い。
+// 開発の起動 electron . はアプリの場所の引数も数えない: defaultApp）・'other'（そのほか）
+function launchShape({ argv, defaultApp } = {}) {
+  if (!Array.isArray(argv)) return 'other';
+  if (linkFromArgv(argv) !== null) return 'link';
+  return argv.length <= (defaultApp === true ? 2 : 1) ? 'none' : 'other';
+}
 // 2 秒に 5 回まで（越えたリンクは捨てる）。times は受けた時刻の並び（変えない）→ { ok, times }
 const LINK_RATE_MS = 2000;
 const LINK_RATE_MAX = 5;
@@ -2645,7 +2669,7 @@ function gpuLogLine(kind, info = {}) {
 module.exports = {
   draftHasMemo, backupStale,   // 0.22.0 AUDIT AU-2・AU-3
   summaryImages, cutAfterRow,   // 0.20.0 IM-5
-  PROTOCOL, protocolPlan, linkFromArgv, linkRate,
+  PROTOCOL, protocolPlan, linkFromArgv, linkRate, strayMcpLaunch, launchShape,
   STATE_NAMES: SL.STATE_NAMES, BY_NAMES: SL.BY_NAMES, stateLogAdd: SL.stateLogAdd, cleanStateLog: SL.cleanStateLog, stateLogLine: SL.stateLogLine,
   meetingTitleAt,
   saveIfExists, fitMemoDoc, memoDocBare, meetingDurationSec, promptTail,

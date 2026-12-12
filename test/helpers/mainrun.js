@@ -526,6 +526,14 @@ const { titleAt } = require('./titles');
 //                        （0.10.1 CD-3: 「fail,running,fail」のように並べると呼ばれるたびに順に答える。MCP の場面で旗が無ければ stopped）
 //     --packaged・--protocol-default … app.isPackaged を真に・isDefaultProtocolClient を真に（LN-3。呼んだ口は out.protocolCalls）
 //     --argv=<JSON> … main を読む前の process.argv（[execPath, ...JSON]。LN-4 のリンクで起こされた形）
+//   0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・14・15）:
+//     --default-app … main を読む前に process.defaultApp を真にする（開発の起動 electron . の形。--argv=["."] と組む）
+//     --fresh       … settings.json を置かない（何も無い userData の初めての PC。--keep-user-data と組むと2回の起動で同じ userData）
+//     --mcp-node-env=missing|0|empty … --claude-config（BODIES の形）の設定ファイルの頭に、今の場所の印のある natsu を、env の ELECTRON_RUN_AS_NODE を
+//                        無い・'0'・空にして置く（形の古い登録。決めたこと 15）
+//     main.js を読んだ後で、app.requestSingleInstanceLock が呼ばれていなければ（起動の守りに当たって頭の return で止まった）、場面を回さずに
+//     { stray: true, lockCalls, whenReadyCalls, exitCalls（app.exit の番号の並び）, wins（窓の数）, trays, secondInstanceListeners, engineLog, files } を出して終える。
+//     --mcp-steps の出力にも lockCalls・whenReadyCalls・exitCalls・trays・secondInstanceListeners・files を足す
 //     --mcp-steps=<JSON> … 起動の後に手順を順に行い、出力して終える: ["status"]・["register"]・["unregister"]（mcp: の IPC。答えは out.ipc に）・
 //                        ["claude-door", 命令, 引数, 待つ ms]（0.18.0 CU-1: 扉の客で DB に Claude の書き込みを頼む）・["db-event", 知らせ, 待つ ms]（main の客の onEvent へ直に。
 //                        どちらも、その後に本体の窓へ送った claude:wrote と pages:updated（一覧は ID の並び）を out.wrote に1つずつ）・
@@ -701,6 +709,10 @@ const protocolDefaultFlag = flags.includes('--protocol-default');
 const protocolCalls = [];
 // 0.10.0 LN-4: --argv=<JSON>（main を読む前の process.argv の後ろ。起動の引数にリンクを渡す形）
 const argvFlag = flagVal('--argv') ? JSON.parse(flagVal('--argv')) : null;
+// 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・14・15。頭の注釈）
+const defaultAppFlag = flags.includes('--default-app');   // process.defaultApp を真に（開発の起動 electron . の形）
+const freshFlag = flags.includes('--fresh');               // settings.json を置かない（何も無い userData。初めての PC）
+const mcpNodeEnvFlag = flagVal('--mcp-node-env');          // missing・0・empty: 今の場所の印のある natsu の env の ELECTRON_RUN_AS_NODE を無い・'0'・空に
 // 0.9.1 Q-4: 話し声が無いときに自動で止める場面（頭の注釈）
 const quietSeq = flagVal('--quiet-seq') ? flagVal('--quiet-seq').split(',').flatMap((t) => {
   const m = /^([stbkxXPdSRTL])(?::(.))?(?:\*(\d+))?$/.exec(t);
@@ -1257,9 +1269,15 @@ process.on('exit', () => {
       mcpServers: { filesystem: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', 'C:\\docs'] }, memory: { command: 'node', args: ['mem.js'], env: { K: 'v' } } },
       theme: 'dark',
     };
-    const withStale = (cfg) => (mcpStaleFlag
+    const withStale0 = (cfg) => (mcpStaleFlag
       ? { ...cfg, mcpServers: { natsu: { command: 'D:\\old\\NaTsu.exe', args: ['D:\\old\\resources\\app\\src\\mcp\\server.js'], env: { ELECTRON_RUN_AS_NODE: '1', NATSU_MCP: '1', NATSU_DATA_DIR: 'D:\\old\\data' } }, ...cfg.mcpServers } }
       : cfg);
+    // 0.22.2 Task L（決めたこと 15）: --mcp-node-env。今の場所の印のある natsu で、ELECTRON_RUN_AS_NODE だけが '1' でない（形の古い登録）
+    const nodeEnvOf = { missing: {}, 0: { ELECTRON_RUN_AS_NODE: '0' }, empty: { ELECTRON_RUN_AS_NODE: '' } };
+    if (mcpNodeEnvFlag && !Object.hasOwn(nodeEnvOf, mcpNodeEnvFlag)) { process.stderr.write(`mainrun: --mcp-node-env=${mcpNodeEnvFlag} が読めない\n`); process.exit(1); }
+    const withStale = (cfg) => (mcpNodeEnvFlag
+      ? { ...cfg, mcpServers: { natsu: { command: process.execPath, args: [path.join(ROOT, 'src', 'mcp', 'server.js')], env: { ...nodeEnvOf[mcpNodeEnvFlag], NATSU_MCP: '1', NATSU_DATA_DIR: path.join(userData, 'data') } }, ...cfg.mcpServers } }
+      : withStale0(cfg));
     const text = (v) => JSON.stringify(withStale(v), null, 2);
     const BODIES = {
       none: null,
@@ -1533,7 +1551,7 @@ process.on('exit', () => {
     const cur = JSON.parse(fs.readFileSync(f, 'utf8'));
     fs.writeFileSync(f, JSON.stringify({ ...cur, ...(managedMode || noEngine || fetchMode ? {} : { localServerExe: exe, localModelPath: model }), localPort, sumPort, claudeExe }, null, 2));
     settingsPlacedText = fs.readFileSync(f, 'utf8');
-  } else if (!((pillSettings || retiredSum || claudeScenePlaced) && keepUserData && fs.existsSync(path.join(userData, 'settings.json')))) {
+  } else if (!freshFlag && !((pillSettings || retiredSum || claudeScenePlaced) && keepUserData && fs.existsSync(path.join(userData, 'settings.json')))) {
     fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({
       ...(managedMode || noEngine || fetchMode ? {} : { localServerExe: exe, localModelPath: model }), localPort, sumPort, autoLaunch: false,
       ...(withSum ? { sumServerExe: FAKE_SUM, sumModelPath: sumModel } : {}),
@@ -1935,6 +1953,7 @@ process.on('exit', () => {
   const fakeImage = (file) => { const img = { trayFile: path.basename(String(file)), isEmpty: () => false, resize: () => img }; return img; };
   class FakeTray {
     constructor(img) {
+      trayCount += 1;   // 0.22.2 Task L
       trayIcon = img && img.trayFile ? img.trayFile : '';
       return withFallback(makeEmitter({
         setImage: (i) => { trayIcon = i && i.trayFile ? i.trayFile : ''; },
@@ -2029,6 +2048,11 @@ process.on('exit', () => {
   const answerDialog = (i) => { const r = heldDialogs.shift(); if (r) r({ response: i, checkboxChecked: false }); return Boolean(r); };
   // app.quit() の呼ばれた回数（第2a1回 M-4）。場面の quitEmits なら本物と同じく before-quit を出す（main は DB を閉じてから app.quit() をもう一度呼ぶ）
   let quitCalls = 0;
+  // 0.22.2 Task L: 鍵（requestSingleInstanceLock）と whenReady を求めた回数・app.exit の番号・作ったトレイの数
+  let lockCalls = 0;
+  let whenReadyCalls = 0;
+  const exitCalls = [];
+  let trayCount = 0;
   // 第1d回 A-9: 再起動（relaunch）の回数と、そのときの DB の客の状態（閉じてから再起動したか）。取り込み（updater.apply）の回数
   let relaunches = 0;
   const relaunchDb = [];
@@ -2037,7 +2061,6 @@ process.on('exit', () => {
   let releaseClose = null;   // --restart-during=closing: 止めている main の db.close を始める
   const restartApp = (restartDuring || updateScene) ? {
     relaunch() { relaunches += 1; relaunchDb.push(dbClient ? dbClient.state() : 'none'); },
-    exit() {},
     getAppPath() { const d = path.join(tmp, 'アプリ𠮷'); fs.mkdirSync(d, { recursive: true }); return d; },
   } : {};
   // 0.9.3 M-3: 偽の nativeTheme（--dark で暗い。場面の ["theme", dark] で変えて updated を出す）
@@ -2063,7 +2086,9 @@ process.on('exit', () => {
     clipboard,
     ClipboardItem: FakeClipboardItem,
     app: withFallback(Object.assign(appEvents, {
-      getPath: (name) => (name === 'appData' ? appDataDir : userData), whenReady: () => ready, requestSingleInstanceLock: () => true,   // 0.10.0 C-2: appData
+      getPath: (name) => (name === 'appData' ? appDataDir : userData),   // 0.10.0 C-2: appData
+      whenReady: () => { whenReadyCalls += 1; return ready; }, requestSingleInstanceLock: () => { lockCalls += 1; return true; },   // 0.22.2 Task L: 数える
+      exit(code) { exitCalls.push(code); },   // 0.22.2 Task L: 番号を覚える（終わらない。第1d回 A-9 の再起動の場面も同じ）
       getVersion: () => require(path.join(ROOT, 'package.json')).version, isPackaged: packagedFlag,   // 0.10.0 LN-3: --packaged
       isDefaultProtocolClient: (...a) => { protocolCalls.push(['isDefaultProtocolClient', ...a]); return protocolDefaultFlag; },
       setAsDefaultProtocolClient: (...a) => { protocolCalls.push(['setAsDefaultProtocolClient', ...a]); return true; },
@@ -2586,7 +2611,30 @@ process.on('exit', () => {
     };
   }
   if (argvFlag) process.argv = [process.execPath, ...argvFlag];   // 0.10.0 LN-4: 起動の引数（フラグは読み終えている）
+  if (defaultAppFlag) process.defaultApp = true;   // 0.22.2 Task L: 開発の起動（electron .）の形
   require(path.join(ROOT, 'src', 'main.js'));
+  // 0.22.2 Task L（決めたこと 12）: 鍵を求めずに main.js が返った（起動の守りに当たり、頭の return で止まった）。場面を回さずに出して終える
+  const filesOf = (root) => {
+    const files = [];
+    const walk = (dir, rel) => {
+      let ents = [];
+      try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+      for (const e of ents) { const r = rel ? `${rel}/${e.name}` : e.name; if (e.isDirectory()) walk(path.join(dir, e.name), r); else files.push(r); }
+    };
+    walk(root, '');
+    return files.sort();
+  };
+  const launchOut = () => {
+    let log = '';
+    try { log = fs.readFileSync(path.join(userData, 'engine.log'), 'utf8'); } catch (_) { log = ''; }
+    return { lockCalls, whenReadyCalls, exitCalls: exitCalls.slice(), trays: trayCount, secondInstanceListeners: appEvents.listenerCount('second-instance'),
+      engineLog: log.split('\n').filter(Boolean).map((l) => l.replace(/^\[[^\]]+\] /, '')), files: filesOf(userData) };
+  };
+  if (lockCalls === 0) {
+    await sleep(50);
+    process.stdout.write(`\n${JSON.stringify({ mode, stray: true, wins: wins.length, ...launchOut() })}\n`, () => process.exit(0));
+    return;
+  }
   // 議事録の読みは natsu.db を読み取り専用で見る（第2a1回 M-2b。main は議事録を DB のプロセスに書き、元の JSON の索引を読まない）。
   // 読むたびに開いて閉じる（DB のプロセスが閉じた後・戻した後でも今のファイルを見る。掴んだままにしない）。下書きなどは本物の store
   const realStore = require(path.join(ROOT, 'src', 'store.js'));
@@ -3433,6 +3481,7 @@ process.on('exit', () => {
       mainSent: sent.filter(([ch]) => ch === 'page:open-link'), mainWinCalls: mainWinCalls.slice(),
       qualityTrace: trace.filter((t) => t.kind === 'quality'),   // 0.18.0 AQ41
       winGuards: wins.map((w) => w.guarded === true),   // 0.22.0 AUDIT A2-2
+      ...launchOut(),   // 0.22.2 Task L（engineLog は上と同じ行）
     });
     for (const dir of Object.values(claudeDirs)) { try { for (const n of fs.readdirSync(dir)) fs.chmodSync(path.join(dir, n), 0o644); } catch (_) { /* 無ければ飛ばす */ } }
     process.stdout.write(`\n${JSON.stringify(out)}\n`);

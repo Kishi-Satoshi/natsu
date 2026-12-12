@@ -26,7 +26,7 @@ const run = (steps, ...flags) => new Promise((resolve, reject) => {
 const parse = (text) => JSON.parse(text.replace(/^﻿/, ''));
 const ipcOf = (o, ch) => o.ipc.filter(([c]) => c === ch).map(([, r]) => r);
 const mcpLog = (o) => o.engineLog.filter((l) => l.startsWith('MCP'));
-const STALE_TEXT = 'NaTsu の置き場所が変わったため、Claude から議事録を読めなくなっています。設定の「要約」で［登録し直す］を押してください。';
+const STALE_TEXT = 'Claude デスクトップへの登録が古くなっているため（NaTsu を別の場所に入れ直したときなど）、Claude から議事録を読めなくなっています。設定の「要約」で［登録し直す］を押してください。';
 const GONE_TEXT = 'Claude デスクトップへの登録が消えています。［設定を開く］で［登録し直す］を押してください。';
 const mcpNotices = (o) => o.notices.filter((n) => n && typeof n === 'object' && (n.text === STALE_TEXT || n.text === GONE_TEXT));
 const entryOf = (o) => ({ command: process.execPath, args: [SERVER], env: { ELECTRON_RUN_AS_NODE: '1', NATSU_MCP: '1', NATSU_DATA_DIR: o.dataDir } });

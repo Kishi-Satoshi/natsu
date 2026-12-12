@@ -94,6 +94,26 @@ test('entryState の表（none・same・stale（command・args・NATSU_DATA_DIR 
   assert.strictEqual(C.entryState({ mcpServers: { natsu: 'x' } }, ENTRY), 'other');
 });
 
+// 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 15・AQ2212-10「Claude も「登録し直す」にする」）: 場所が同じでも、印のある natsu の
+// env.ELECTRON_RUN_AS_NODE が '1' でない（無い・'0'・空・ほかの値）登録は、NaTsu が窓のある形で起こされて守り（決めたこと 12）で終わるので stale
+test('XL-9 entryState: 印のある natsu で ELECTRON_RUN_AS_NODE が 1 でない（無い・0・空・ほか）なら stale、1 なら same。mergeEntry はその場所で今の項目に置き換える', T, () => {
+  const { ELECTRON_RUN_AS_NODE: _drop, ...noNode } = ENTRY.env;
+  for (const env of [noNode, { ...ENTRY.env, ELECTRON_RUN_AS_NODE: '0' }, { ...ENTRY.env, ELECTRON_RUN_AS_NODE: '' }, { ...ENTRY.env, ELECTRON_RUN_AS_NODE: 'true' }, { ...ENTRY.env, ELECTRON_RUN_AS_NODE: 1 }]) {
+    const cfg = { ...OTHERS(), mcpServers: { natsu: { ...ENTRY, env }, ...OTHERS().mcpServers } };
+    assert.strictEqual(C.entryState(cfg, ENTRY), 'stale', JSON.stringify(env));
+    const m = C.mergeEntry(cfg, ENTRY);
+    assert.strictEqual(m.ok, true);
+    assert.strictEqual(m.changed, true, JSON.stringify(env));
+    assert.deepStrictEqual(Object.keys(m.config.mcpServers), ['natsu', 'filesystem', 'memory'], '置き換えでなく足した');
+    assert.deepStrictEqual(m.config.mcpServers.natsu, ENTRY);
+  }
+  assert.strictEqual(C.entryState({ mcpServers: { natsu: { ...ENTRY, env: { ...ENTRY.env } } } }, ENTRY), 'same');
+  // 印の無い同じ名前は今どおり他人のもの（ELECTRON_RUN_AS_NODE が無くても奪わない）
+  assert.strictEqual(C.entryState({ mcpServers: { natsu: { ...ENTRY, env: { NATSU_DATA_DIR: ENTRY.env.NATSU_DATA_DIR } } } }, ENTRY), 'other');
+  // 起動のときの黙った書き直し（CD-4）は stale を書き直す
+  assert.strictEqual(C.autoPlan({ states: [C.entryState({ mcpServers: { natsu: { ...ENTRY, env: noNode } } }, ENTRY)], marked: true }), 'rewrite');
+});
+
 // 0.10.1 CD-1 で意図して変えた（Ruling R2）: Packages の子も名前の小文字の順に並べる（決めたこと 7）ので、Anthropic.Claude_x9 が Claude_abc123 の前
 test('configFiles: Claude のフォルダがあれば1つ目・Packages の下の Claude_ と Anthropic.Claude_ で LocalCache\\Roaming\\Claude があればそれも・どれも無ければ空', T, () => {
   const appData = path.join('/u', 'Roaming');

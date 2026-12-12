@@ -51,10 +51,10 @@ const POP = ['Claude に「10/20 の議事録を読んでレポートして」�
   '1on1・面談の議事録を扱う前に、Claude の設定のプライバシーで、会話をモデルの学習に使わない設定にしてください。',
   '登録の前と、NaTsu を入れ直す前は、Claude デスクトップを終了してください（タスクトレイのアイコンからも）。',
   '議事録を消しても、Claude が一度読んだ内容は Claude の会話に残ります。'];
-const SHORT = { none: '登録していません', same: '登録済み', stale: '登録の場所が古くなっています', other: '別の「natsu」の登録があります', noclaude: 'Claude デスクトップが見つかりません',
+const SHORT = { none: '登録していません', same: '登録済み', stale: '登録が古くなっています', other: '別の「natsu」の登録があります', noclaude: 'Claude デスクトップが見つかりません',
   broken: '設定ファイルを読めません', busy: '設定ファイルを今は読めません', readonly: '設定ファイルが読み取り専用です', gone: '登録が消えています' };
 const LONG = {
-  stale: 'NaTsu を別の場所に入れ直したため、登録の場所が古くなっています。［登録し直す］を押してください。',
+  stale: '登録が古くなっています（NaTsu を別の場所に入れ直したときなど）。［登録し直す］を押してください。',
   other: 'Claude デスクトップに、NaTsu のものでない「natsu」という登録があります。Claude デスクトップの設定でその登録を消すか名前を変えてから、もう一度押してください。',
   noclaude: 'Claude デスクトップが見つかりません。Claude デスクトップを入れて一度起動してから、もう一度押してください。',
   broken: 'Claude デスクトップの設定ファイルが正しく読めないため、登録しませんでした（ファイルは変えていません）。Claude デスクトップの設定の「開発者」（Developer）の「設定を編集」（Edit Config）で、中身を確かめてください。',
@@ -200,7 +200,7 @@ test('D76: 左下の知らせの action settings-summary は［設定を開く�
   const l = await open({ mcpStatus: () => ST('stale') });
   await l.drain();
   const before = l.called('mcpStatus').length;
-  l.fire('onNotice', { text: 'NaTsu の置き場所が変わったため、Claude から議事録を読めなくなっています。設定の「要約」で［登録し直す］を押してください。', action: 'settings-summary' });
+  l.fire('onNotice', { text: 'Claude デスクトップへの登録が古くなっているため（NaTsu を別の場所に入れ直したときなど）、Claude から議事録を読めなくなっています。設定の「要約」で［登録し直す］を押してください。', action: 'settings-summary' });
   await l.drain();
   const b = $(l, 'toast').querySelector('button');
   assert.ok(b, '知らせにボタンが無い');

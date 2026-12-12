@@ -19865,11 +19865,11 @@
 
   // ---------------- Claude との連携（MCP。0.10.0 C-3） ----------------
   // 状態は main の答え（{ desktop: { state, files, running } }）で描く。文はどれも textContent で入れる
-  const MCP_SHORT = { none: '登録していません', same: '登録済み', stale: '登録の場所が古くなっています', other: '別の「natsu」の登録があります',
+  const MCP_SHORT = { none: '登録していません', same: '登録済み', stale: '登録が古くなっています', other: '別の「natsu」の登録があります',
     noclaude: 'Claude デスクトップが見つかりません', broken: '設定ファイルを読めません', busy: '設定ファイルを今は読めません', readonly: '設定ファイルが読み取り専用です',
     gone: '登録が消えています' };
   const MCP_LONG = {
-    stale: 'NaTsu を別の場所に入れ直したため、登録の場所が古くなっています。［登録し直す］を押してください。',
+    stale: '登録が古くなっています（NaTsu を別の場所に入れ直したときなど）。［登録し直す］を押してください。',
     other: 'Claude デスクトップに、NaTsu のものでない「natsu」という登録があります。Claude デスクトップの設定でその登録を消すか名前を変えてから、もう一度押してください。',
     noclaude: 'Claude デスクトップが見つかりません。Claude デスクトップを入れて一度起動してから、もう一度押してください。',
     broken: 'Claude デスクトップの設定ファイルが正しく読めないため、登録しませんでした（ファイルは変えていません）。Claude デスクトップの設定の「開発者」（Developer）の「設定を編集」（Edit Config）で、中身を確かめてください。',

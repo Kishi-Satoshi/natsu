@@ -1614,7 +1614,10 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.22.2 Task O（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 10）で意図して変えた: <script> の中だけ（ChatGPT（Codex）の行の［ChatGPT（Codex）を入れる］を、
   // main が古い版を覚えている印 oldVersion でも出す）。Codex の行は既定では隠れていて、撮る画面に古い版の答えは無いので変わらない見込み（CI の shots の比べで確かめる）。
   // RETAKE に足さない。値を今の app.html に合わせた（前の値は 08fdb97c…）
-  assert.strictEqual(sha, '553b7dea15c9d247ad1e9f887c091584c44ea231d11e0eb5669a5c6dbe92be23',
+  // 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 15・AQ2212-10）で意図して変えた: <script> の中だけ（Claude の行の古いときの字 MCP_SHORT.stale・
+  // MCP_LONG.stale を「登録が古くなっています…」に）。撮る画面に古い（stale）登録の形は無いので変わらない見込み（CI の shots の比べで確かめる）。
+  // RETAKE に足さない。値を今の app.html に合わせた（前の値は 553b7dea…）
+  assert.strictEqual(sha, 'f2758c508fee29470ef008c5694218c8fc5e75726812e0ce1b05490f4f60bd53',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

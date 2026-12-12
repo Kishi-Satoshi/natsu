@@ -27,7 +27,10 @@ function serverEntry({ exe, script, dbDir }) {
 
 const marked = (e) => isObj(e) && isObj(e.env) && e.env[MARK] === '1';
 
-// 'none'・'same'・'stale'（印があって command・args・NATSU_DATA_DIR のどれかが違う）・'other'（同じ名前で印が無い）・'shape'
+// 'none'・'same'・'stale'（印があって command・args・NATSU_DATA_DIR のどれかが違う。0.22.2 Task L から env.ELECTRON_RUN_AS_NODE が '1' でないときも）・
+// 'other'（同じ名前で印が無い）・'shape'
+// 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 15・AQ2212-10「Claude も「登録し直す」にする」）: ELECTRON_RUN_AS_NODE が '1' でない（無い・'0'・空）
+// 登録は、NaTsu を窓のある形で起こし、起動の守り（決めたこと 12）で終わるのでつながらない。stale にして［登録し直す］と起動のときの書き直し（CD-4）で直す
 function entryState(config, entry) {
   if (!isObj(config)) return 'shape';
   if (config.mcpServers !== undefined && !isObj(config.mcpServers)) return 'shape';
@@ -37,7 +40,8 @@ function entryState(config, entry) {
   if (!marked(e)) return 'other';
   const same = e.command === entry.command
     && JSON.stringify(e.args) === JSON.stringify(entry.args)
-    && e.env.NATSU_DATA_DIR === entry.env.NATSU_DATA_DIR;
+    && e.env.NATSU_DATA_DIR === entry.env.NATSU_DATA_DIR
+    && e.env.ELECTRON_RUN_AS_NODE === '1';
   return same ? 'same' : 'stale';
 }
 

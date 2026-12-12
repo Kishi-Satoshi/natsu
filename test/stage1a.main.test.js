@@ -322,7 +322,11 @@ describe('第1a回 保存の守り（main）', { concurrency: Number(process.env
 
   test('JS8: app.exit( は relaunchAndExit の中だけで、その前に書き出す。process の exit でも書き出す。窓ができたら session-end と query-session-end を付ける', { timeout: 5000 }, () => {
     const m = require('node:fs').readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8').replace(/^[ \t]*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-    assert.strictEqual((m.match(/app\.exit\(/g) || []).length, 1);
+    // 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12）で意図して変えた: もう1つは起動の守り（ほかの部品を読む前で、書き出すものがまだ無い）。
+    // 守りの app.exit(0) は store を読む前・鍵の前にある1つだけ
+    assert.strictEqual((m.match(/app\.exit\(/g) || []).length, 2);
+    const guardExit = m.indexOf('app.exit(0);\n  return;\n}');
+    assert.ok(guardExit >= 0 && guardExit < m.indexOf("require('./store')") && m.indexOf('app.exit(', guardExit + 1) > m.indexOf('function relaunchAndExit()'), '守りのほかに app.exit( がある');
     const fn = m.slice(m.indexOf('function relaunchAndExit()'), m.indexOf('\n', m.indexOf('function relaunchAndExit()')));
     assert.ok(fn.indexOf('flushAllWriters()') >= 0 && fn.indexOf('flushAllWriters()') < fn.indexOf('app.relaunch()') && fn.indexOf('app.relaunch()') < fn.indexOf('app.exit(0)'), fn);
     assert.strictEqual((m.match(/relaunchAndExit\(\);/g) || []).length, 2);

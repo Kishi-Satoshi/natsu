@@ -1617,6 +1617,17 @@ test('0.10.0 E-1 EL8: ci.yml と release.yml が node_modules の Electron と�
     assert.ok(y.includes(PACKED), `${f}: 詰めた NaTsu.exe で回していない`);
   }
 });
+// 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・M2）: 同じ2つで、詰めた NaTsu.exe の MCP の往復の後に、窓のある形の起動の守りを tools/launch-probe.js で見る
+test('0.22.2 Task L: ci.yml と release.yml が詰めた NaTsu.exe の MCP の往復の後に tools/launch-probe.js を走らせる（道具とテストがある）', () => {
+  const PACKED = 'node tools/mcp-probe.js --exe dist/win-unpacked/NaTsu.exe --script dist/win-unpacked/resources/app/src/mcp/server.js';
+  const PROBE = 'node tools/launch-probe.js --exe dist/win-unpacked/NaTsu.exe --script dist/win-unpacked/resources/app/src/mcp/server.js';
+  for (const f of ['.github/workflows/ci.yml', '.github/workflows/release.yml']) {
+    const y = read(f);
+    assert.strictEqual(y.split(PROBE).length - 1, 1, `${f}: launch-probe の段がちょうど1つでない`);
+    assert.ok(y.indexOf(PROBE) > y.indexOf(PACKED) && y.indexOf(PACKED) >= 0, `${f}: launch-probe が詰めた NaTsu.exe の MCP の往復より前`);
+  }
+  assert.ok(fs.existsSync(path.join(ROOT, 'tools', 'launch-probe.js')) && fs.existsSync(path.join(ROOT, 'test', 'launch-probe.test.js')));
+});
 
 // 0.10.0 LS-1・LS-2（D63・D69・決めたこと 111）: 要約の欄の鍵は main・DB（mainlib.summaryLock）と画面（app.html の summaryLockView）で同じ表。
 // 同じ並びのページを両方に当てて同じ答え、一言の表も同じ

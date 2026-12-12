@@ -376,6 +376,12 @@ jobs:
         shell: bash
         run: node tools/mcp-probe.js --exe dist/win-unpacked/NaTsu.exe --script dist/win-unpacked/resources/app/src/mcp/server.js
 
+      # 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・M2）: 形の古い MCP の登録と同じ形で起こすと、窓を出さずに 0 で終わる（通らなければ出さない）
+      - name: 詰めた NaTsu.exe を窓のある形で server.js 付きで起こすと、何もせずに終わることを確かめる（配る exe。無ければ出さない）
+        if: steps.exists.outputs.skip == 'false'
+        shell: bash
+        run: node tools/launch-probe.js --exe dist/win-unpacked/NaTsu.exe --script dist/win-unpacked/resources/app/src/mcp/server.js
+
       - name: インストーラーを publish の仕事へ渡す
         if: steps.exists.outputs.skip == 'false'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
