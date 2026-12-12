@@ -50,7 +50,7 @@ test('Task G（0.22.2）: 版は 0.22.2（Electron は 45.5.0 のまま）', T, 
 
 test('Task G（0.22.2）: CHANGELOG の 0.22.2 の節は日付つきの見出しで頭（0.22.1 の節のすぐ上）にあり、字のまま。計画の番号・コードの名前・「`」を写さず、引いた［…］は src/ にあり、ヘルプの記事の題がある', T, () => {
   const cl = read('CHANGELOG.md').replace(/\r\n?/g, '\n');
-  assert.ok(cl.split('\n').includes('## natsu-v0.22.2 （2026-12-12）'), 'CHANGELOG.md に「## natsu-v0.22.2 （2026-12-12）」の見出しが無い');
+  assert.ok(cl.split('\n').includes('## natsu-v0.22.2 （2026-12-13）'), 'CHANGELOG.md に「## natsu-v0.22.2 （2026-12-13）」の見出しが無い');
   assert.strictEqual(cl.indexOf('\n## natsu-v'), cl.indexOf('\n## natsu-v0.22.2'), '0.22.2 の節が CHANGELOG の頭に無い');
   assert.strictEqual(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.22.2') + 1), cl.indexOf('\n## natsu-v0.22.1'), '0.22.2 の節のすぐ下が 0.22.1 の節でない');
   const at = cl.indexOf('\n## natsu-v0.22.2');
