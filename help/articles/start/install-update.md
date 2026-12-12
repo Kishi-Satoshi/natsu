@@ -1,7 +1,7 @@
 ---
 title: インストールと更新
 description: インストーラーで入れる・ローカル AI の自動の取り込みと［取り込まない］・アプリの中で更新する・版と build の印・入れ直しが要る版のとき・0.19.0 の入れ直し（0.18 までの版から）
-updated: 2026-12-10
+updated: 2026-12-12
 sources: INSTALL.md, README.md, src/updater.js, src/main.js, src/renderer/app.html
 related: start/getting-started, start/login, start/claude-code
 ---
@@ -48,7 +48,7 @@ NaTsu は Windows 10 / 11（64bit）で動きます。管理者の権限は要�
 アプリの土台を入れ替える版では、［更新して再起動］ の代わりに「この版はアプリの土台を入れ替えるため、インストーラーで入れ直してください。…」と ［ダウンロード］ が出ます。
 ［ダウンロード］ で開くページから新しい `NaTsu-<版>-setup.exe` を落として実行してください。同じ場所に入り、設定・議事録・エンジンはそのまま残ります。
 
-Claude デスクトップに NaTsu を登録しているときは、入れ直す前に Claude デスクトップを終了してください（タスクトレイのアイコンからも）。動いたままだと、インストーラーが「NaTsu が起動しています」「NaTsu が終了できません」と止まります（[Claude から議事録を読む](start/claude-mcp.md#reinstall)）。
+Claude デスクトップや ChatGPT のアプリに NaTsu を登録しているときは、入れ直す前にそのアプリを終了してください（Claude デスクトップはタスクトレイのアイコンからも）。動いたままだと、インストーラーが「NaTsu が起動しています」「NaTsu が終了できません」と止まります。アンインストールの前は、［設定］→［要約］ の「AI との連携（MCP）」で ［登録を外す］ を押してください（[登録・入れ直し・アンインストールの前に](start/claude-mcp.md#reinstall)）。
 
 ## 0.19.0 の入れ直し（0.18 までの版から） {#reinstall-019}
 

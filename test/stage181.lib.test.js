@@ -250,14 +250,19 @@ test('PF-6 要約の行: 0.9.x で PC の中で作った要約（by local）は�
 });
 
 test('PF-6 字: ヘルプ（record/status-line・summary/how-summaries）と README の例の字が新しい名前。録音中の「文字起こし中（この PC）」・ローカル AI の設定の字は変えない', T, () => {
-  const ex = '「☁ 文字起こし: クラウド（OpenAI）12・オフライン 2」「✨ 要約: Claude Code」のように出ます';
-  const old = '（0.9.x で PC の中で作った要約は「🖥 要約: オフライン」と出ます）';
+  // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の Task G の ST-R11・AQ2212-15「この欄の絵文字を全部外す（おすすめ）」）で意図して変えた: 例の字から絵文字を外し、
+  // 0.9.x の要約の字の後ろに AI のアプリが書き戻した要約の字を足した（how-summaries は 0.9.x の字の括弧を閉じる形のまま）。どこにも経路の行の絵文字が残らない
+  const ex = '「文字起こし: クラウド（OpenAI）12・オフライン 2」「要約: Claude Code」のように出ます';
+  const old = '（0.9.x で PC の中で作った要約は「要約: オフライン」';
   const status = read('help', 'articles', 'record', 'status-line.md');
   const how = read('help', 'articles', 'summary', 'how-summaries.md');
   const readme = read('README.md');
-  assert.ok(status.includes(ex) && status.includes(old), 'record/status-line.md');
-  assert.ok(how.includes('「✨ 要約: Claude Code」のように出ます') && how.includes(old), 'summary/how-summaries.md');
-  assert.ok(readme.includes(ex) && readme.includes(old), 'README.md');
+  assert.ok(status.includes(ex) && status.includes(old) && status.includes('AI のアプリが書き戻した要約は「要約: AI（書き戻し）」と出ます）'), 'record/status-line.md');
+  assert.ok(how.includes('「要約: Claude Code」のように出ます') && how.includes(`${old}と出ます）`) && how.includes('「要約: ChatGPT（Codex）」と出ます'), 'summary/how-summaries.md');
+  assert.ok(readme.includes(ex) && readme.includes(old) && readme.includes('AI のアプリが書き戻した要約は「要約: AI（書き戻し）」と出ます）'), 'README.md');
+  for (const [f, t] of [['record/status-line.md', status], ['summary/how-summaries.md', how], ['README.md', readme]]) {
+    assert.ok(!/[☁🖥✨🤖]\uFE0F? ?(?:文字起こし|要約):/u.test(t), `${f} に経路の行の絵文字が残っている`);
+  }
   for (const [f, t] of [['record/status-line.md', status], ['summary/how-summaries.md', how]]) assert.ok(/^updated: 2026-(?:11-2[6-9]|12-\d\d)$/m.test(t), `${f}: updated を直していない`);   // 0.22.0 Task G（決めたこと 4）で意図して変えた: how-summaries に ChatGPT（Codex）を足したので、後の版の日も許す
   for (const [f, t] of [['record/status-line.md', status], ['summary/how-summaries.md', how], ['README.md', readme]]) {
     assert.ok(!/文字起こし: PC|・PC \d|要約: PC/.test(t), `${f} に前の名前が残っている`);

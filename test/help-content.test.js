@@ -735,7 +735,8 @@ test('EK-7（E6・E7・E8・E9）: summary/edit-summary に文字の飾り・元
 test('EK-7（BQ11・BQ22・BQ23・BQ25・BQ29）: メモの欄も行の欄だと書く。今までのメモは「■」の行だけ見出しになり、開いただけでは変わらない。Claude に渡る文と［コピー］は今と同じ形。元に戻すは要約と別', { timeout: 5000 }, () => {
   const t = read(fileOf('summary/edit-summary'));
   const memo = ek7Sec(t, 'memo');
-  for (const w of ['［メモ］', '「■ 」', '見出し', '開いただけでは', '［コピー］', 'Claude', '書いた順', '別々']) assert.ok(memo.includes(w), `メモの節に「${w}」が無い`);
+  // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」・Task G）で意図して変えた: メモを渡す先は「AI に渡すメモ」（要約の AI と AI のアプリ）。前の「Claude に渡る文」の意図（1文字も変わらない）は同じ
+  for (const w of ['［メモ］', '「■ 」', '見出し', '開いただけでは', '［コピー］', 'AI に渡る文は1文字も変わりません', '書いた順', '別々']) assert.ok(memo.includes(w), `メモの節に「${w}」が無い`);
   const st = read(fileOf('summary/summary-types'));
   assert.ok(st.includes('](summary/edit-summary.md#memo)'), 'summary/summary-types からメモの行の節へのリンクが無い');
   assert.ok(!st.includes('選んだ型の見出し（「■ 課題・要望（N）」など）がメモに入ります'), '前の版の「■ の文がメモに入る」が残っている（0.14.0 は見出しの行）');
@@ -798,8 +799,10 @@ test('PH-8・BQ4・BQ6・RF60: 「録音中のページは動かせません」�
   // 0.17.0 IH-1 で意図して変えた: 新しい議事録は「議事録」データベースに入る（決めたこと 56 が BQ4 を替えた。画面の文「ヘルプ（第3部。IH-1）」の字）
   for (const w of ['録音中のページは動かせません', '録音した議事録は、サイドバーのいちばん上の「議事録」データベースに入ります。']) assert.ok(pt.includes(w), `find/page-tree に「${w}」が無い`);
   assert.ok(!pt.includes('新しい議事録はいちばん上にできます'), 'find/page-tree に前の置き場の文が残る');
-  for (const w of ['一緒に消した中のページも戻ります', 'ゴミ箱のページは Claude に出ません']) assert.ok(del.includes(w), `find/delete-and-backups に「${w}」が無い`);
-  assert.ok(read(fileOf('start/claude-mcp')).includes('ゴミ箱のページは Claude に出ません'), 'start/claude-mcp に「ゴミ箱のページは Claude に出ません」が無い');
+  // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」・Task G）で意図して変えた: ゴミ箱のページの字は画面の注（字の点検 M6）と同じ「AI（Claude や ChatGPT）には出ません」
+  for (const w of ['一緒に消した中のページも戻ります', 'ゴミ箱のページは、AI（Claude や ChatGPT）には出ません']) assert.ok(del.includes(w), `find/delete-and-backups に「${w}」が無い`);
+  assert.ok(read(fileOf('start/claude-mcp')).includes('ゴミ箱のページは、AI（Claude や ChatGPT）には出ません'), 'start/claude-mcp に「ゴミ箱のページは、AI（Claude や ChatGPT）には出ません」が無い');
+  for (const f of ['find/delete-and-backups', 'start/claude-mcp']) assert.ok(!read(fileOf(f)).includes('ゴミ箱のページは Claude に出ません'), `${f} に前の字が残っている`);
   assert.ok(!del.includes('戻す画面はありません'), '前の版の「戻す画面はありません」が残っている');
   // 検索の場所の行と、白紙のページも Claude から読めること（BQ8 (a)）
   assert.ok(read(fileOf('find/search')).includes('場所: '), 'find/search に場所の行が無い');
@@ -871,7 +874,8 @@ test('PL-3: 記事 find/page-look の ［…］ はアプリにある文字だ�
   assert.ok(metaOf(a).updated >= '2026-11-04');
   assert.ok(!/<pre|```/.test(a.text), 'pre の要素を使った');
   assert.ok(site.categories.find((c) => c.id === 'find').articles.includes('page-look'));
-  for (const w of ['［全幅］', '［小さい文字］', '［書体 ▸］', '［外す］', '［最近使ったもの］', '標準・明朝・等幅', '{#icon}', '{#look}', '{#live}', '[[Esc]]', '約 500', '旗', 'Claude から読む答えには出ません', 'ほかのページには効きません', '録音中の会議のページでは、アイコンと見た目は変えられません']) {
+  for (const w of ['［全幅］', '［小さい文字］', '［書体 ▸］', '［外す］', '［最近使ったもの］', '標準・明朝・等幅', '{#icon}', '{#look}', '{#live}', '[[Esc]]', '約 500', '旗', 'AI のアプリ（MCP）から読む答えには出ません',   // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」・Task G）で意図して変えた
+    'ほかのページには効きません', '録音中の会議のページでは、アイコンと見た目は変えられません']) {
     assert.ok(a.text.includes(w), `find/page-look に「${w}」が無い`);
   }
   assert.ok(!/notion/i.test(a.text), 'Notion の名前がある');
@@ -1002,11 +1006,10 @@ test('ND-4・F155・RF51: 記事の ［…］ の言葉は、今の画面に見�
   const seen = L.seenLabelText(ROOT);
   // 0.22.2 Task A（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」・「意図して変えるテスト」）で意図して変えた: アプリの
   // 「···」の項目は［AI の変更を戻す］になった。案内の字（ヘルプ）は Task G で持ち主に見せてから直すので、それまでの間だけ前の字［Claude の変更を戻す］を
-  // 外して数える。Task G でヘルプを直したら、この除外を外す（ヘルプにもう無いのに除外が残っていれば赤にする）
-  const PENDING_G = 'Claude の変更を戻す';
+  // 外して数える除外（PENDING_G）を置いた。
+  // 0.22.2 Task G（計画の Task G・AI-R5「Task G で外す」）で意図して変えた: ヘルプを［AI の変更を戻す］に直したので、除外を外した（どの ［…］ も今の画面の字）
   const missing = articles.flatMap((a) => L.missingLabels(a.text, seen).map((m) => ({ ...m, file: a.file })));
-  assert.ok(missing.some((m) => m.label === PENDING_G), `ヘルプに［${PENDING_G}］がもう無い。0.22.2 Task A の除外（PENDING_G）を外す`);
-  const bad = missing.filter((m) => m.label !== PENDING_G).map((m) => `${m.file}:${m.line} ［${m.label}］`);
+  const bad = missing.map((m) => `${m.file}:${m.line} ［${m.label}］`);
   assert.deepStrictEqual(bad, [], '今の画面に見えない ［…］ がある（注釈・凍結の録音バー・ほかのファイルの字だけで通っていた）');
   // 照らしの元は注釈を数えない（決まった小さな src/ で見る）
   const dir = tmpDir(t, 'nd4-seen-');
@@ -1428,7 +1431,8 @@ const IH1_SAY = [   // 画面の文（承認済み: IQ13「この文で作る（
   // 「マイタスク」の開き方の文をそれに合わせた（前は「サイドバーの「タスク管理」の ▸ から開けます。」）
   // 0.18.2 点検の直し（計画 docs/plans/2026-11-28-182.md の CR9）で意図して変えた: 「初めて押したとき」でなく「「タスク管理」が無いとき」（消した後にもう一度押したときと、
   // Claude にタスクを作らせたときもできる）
-  ['find/tasks', '「タスク管理」が無いときに ［タスクにする］ を押すと（Claude にタスクを作らせたときも）、サイドバーの「議事録」の下にできます。'],
+  // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」・Task G）で意図して変えた: 「Claude にタスクを作らせたときも」→「AI にタスクを作らせたときも」
+  ['find/tasks', '「タスク管理」が無いときに ［タスクにする］ を押すと（AI にタスクを作らせたときも）、サイドバーの「議事録」の下にできます。'],
   ['find/tasks', 'タスクにした ToDo には ［タスクを開く］ が出ます。ToDo とタスクの済みは、それぞれで付けます。'],
   ['find/tasks', '「マイタスク」には、担当に「自分」があり、済んでいないタスクが期限の順に並びます。サイドバーにできた「タスク管理」の ▸ から開けます。'],
   ['find/tasks', 'データベースの ［＋ 新しい行］ の横の ▾ で、行のテンプレートを作り、既定にできます。'],
@@ -1891,24 +1895,27 @@ test('CH-1: 直した記事の ［…］ はアプリにある文字だけで、
 
 test('CH-1: start/claude-mcp の題は「Claude から議事録を読む・書き戻す（MCP）」。書き戻し・名前の直し・ToDo とタスク・白紙のページ・データベースの問い合わせと行・戻す・指示書・閉じているときは読むだけ・道具が増えたら起動し直す・許し・議事録の中の頼みでは書かない・消すことはしない・10 回分', { timeout: 5000 }, () => {
   const a = articles.find((x) => x.ref === 'start/claude-mcp');
-  assert.strictEqual(metaOf(a).title, 'Claude から議事録を読む・書き戻す（MCP）');
+  // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」・Task G）で意図して変えた: 記事は Claude デスクトップと ChatGPT の両方の記事（題は「Claude や ChatGPT から…」）。書き戻しと戻しの字は「AI」（［AI の変更を戻す］・
+  // 「NaTsu を閉じている間は、AI は読むだけ」・議事録の上の行「要約: AI（書き戻し）」（AQ2212-13・AQ2212-15 で絵文字なし））
+  assert.strictEqual(metaOf(a).title, 'Claude や ChatGPT から議事録を読む・書き戻す（MCP）');
   const t = a.text;
   for (const w of ['write_summary', 'fix_names', 'update_action_item', 'make_task', 'create_page', 'append_to_page', 'query_database', 'add_database_row', 'update_database_row',
-    'NaTsu を閉じている間は、Claude は読むだけ', '消すことはしません', '［Claude の変更を戻す］', '10 回分', '起動し直して', '許し', '議事録の文の中', '「＋」', '🤖 要約: Claude（本人）']) {
+    'NaTsu を閉じている間は、AI は読むだけ', '消すことはしません', '［AI の変更を戻す］', '10 回分', '起動し直して', '許し', '議事録の文の中', '「＋」', '「要約: AI（書き戻し）」']) {
     assert.ok(t.includes(w), `start/claude-mcp に ${w} が無い`);
   }
   for (const id of ['write', 'undo', 'prompts', 'closed']) assert.ok(t.includes(`{#${id}}`), `start/claude-mcp に {#${id}} の節が無い`);
   assert.ok(!/後の版で/.test(t), 'start/claude-mcp に「後の版で」が残る');
   // 削除と戻すの記事・データベースの記事・全体像・できること
   const del = read(fileOf('find/delete-and-backups'));
-  for (const w of ['［Claude の変更を戻す］', '10 回分', '取り消した会議', 'ゴミ箱']) assert.ok(del.includes(w), `find/delete-and-backups に ${w} が無い`);
+  for (const w of ['［AI の変更を戻す］', '10 回分', '取り消した会議', 'ゴミ箱']) assert.ok(del.includes(w), `find/delete-and-backups に ${w} が無い`);   // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」・Task G）で意図して変えた
   assert.ok(del.includes('{#claude}'), 'find/delete-and-backups に {#claude} の節が無い');
   const db = read(fileOf('find/database'));
   assert.ok(db.includes('{#claude}') && db.includes('query_database') && db.includes('add_database_row') && db.includes('update_database_row'), 'find/database に Claude から読む・足す・直すの節が無い');
   assert.ok(read(fileOf('start/overview')).includes('頼んだときは書き戻します'), 'start/overview の Claude デスクトップの段が今の形でない');
   assert.ok(read(fileOf('start/what-natsu-does')).includes('頼んだときは書き戻します'), 'start/what-natsu-does の Claude の節が今の形でない');
   // site.json の「はじめに」の説明
-  assert.ok(site.categories.find((c) => c.id === 'start').description.includes('Claude から議事録を読む・書き戻す'), 'site.json の「はじめに」の説明に Claude の書き戻しが無い');
+  // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」・Task G）で意図して変えた: 「はじめに」の説明は記事の題と同じく「Claude や ChatGPT から議事録を読む・書き戻す」
+  assert.ok(site.categories.find((c) => c.id === 'start').description.includes('Claude や ChatGPT から議事録を読む・書き戻す'), 'site.json の「はじめに」の説明に Claude と ChatGPT の書き戻しが無い');
 });
 
 // ---------------------------------------------------------------- 0.18.0 Task XN-6（計画 docs/plans/2026-11-18-180.md の決めたこと 67・設計書の直しの案 6）
@@ -2125,8 +2132,9 @@ test('0.18.0 Task G の前半: README の Claude の節と画面の使い方・C
   const readme = read('README.md');
   const mcp = readme.slice(readme.indexOf('### Claude から議事録を読む（MCP）'), readme.indexOf('\n## ', readme.indexOf('### Claude から議事録を読む（MCP）')));
   for (const w of ['0.18.0 から、頼んだときは、Claude が要約・名前・ToDo・白紙のページ・データベースへ書き戻します（NaTsu が動いているときだけ）。',
-    '- **書き戻す（0.18.0 から）:**', '- **書き換えを戻す（0.18.0 から）:**', '- **指示書（0.18.0 から）:**', '［Claude の変更を戻す］', '［この前に戻す］',
-    'ページごとに 10 回分まで', '`Ctrl+Z` では、Claude の書き換えは戻りません。', 'ページ・行・列を消すことはしません', '「Claude から議事録を読む・書き戻す（MCP）」']) {
+    // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」・Task G）で意図して変えた: 戻す項目は［AI の変更を戻す］、ヘルプの記事の題は「Claude や ChatGPT から議事録を読む・書き戻す（MCP）」
+    '- **書き戻す（0.18.0 から）:**', '- **書き換えを戻す（0.18.0 から）:**', '- **指示書（0.18.0 から）:**', '［AI の変更を戻す］', '［この前に戻す］',
+    'ページごとに 10 回分まで', '`Ctrl+Z` では、Claude の書き換えは戻りません。', 'ページ・行・列を消すことはしません', '「Claude や ChatGPT から議事録を読む・書き戻す（MCP）」']) {
     assert.ok(mcp.includes(w), `README の Claude の節に「${w}」が無い`);
   }
   for (const old of ['Claude は議事録を読むだけで、書き換えません。', 'Claude から行を絞り込んで読むことは後の版でできるようになります。', '詳しくはヘルプの記事「Claude から議事録を読む（MCP）」']) {
@@ -2156,7 +2164,8 @@ test('0.18.0 Task G の前半: README の Claude の節と画面の使い方・C
   // 0.21.0 Task G（計画 docs/plans/2026-12-09-engine-auto.md の EA-2）で意図して変えた: CHANGELOG の頭は 0.21.0 の節・その下が 0.20.0・0.19.0・0.18.2・0.18.1 の節になったので、その下の2つ
   // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md のタスク 6）で意図して変えた: CHANGELOG の頭は 0.22.0 の節・その下が 0.21.0・0.20.0・0.19.0・0.18.2・0.18.1 の節になったので、その下の2つ
   // 0.22.1 Task G（計画 docs/plans/2026-12-12-0.22.1.md のタスク 3）で意図して変えた: CHANGELOG の頭は 0.22.1 の節・その下が 0.22.0・0.21.0・0.20.0・0.19.0・0.18.2・0.18.1 の節になったので、その下の2つ
-  assert.deepStrictEqual(heads.slice(7, 9), ['## natsu-v0.18.0 （2026-11-25）', '## natsu-v0.17.1 （2026-11-21）'], 'CHANGELOG の 0.18.1 の節の下が日付つきの 0.18.0 の節と 0.17.1 の節でない');
+  // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の Task G）で意図して変えた: CHANGELOG の頭は 0.22.2 の節・その下が 0.22.1・0.22.0・0.21.0・0.20.0・0.19.0・0.18.2・0.18.1 の節になったので、その下の2つ
+  assert.deepStrictEqual(heads.slice(8, 10), ['## natsu-v0.18.0 （2026-11-25）', '## natsu-v0.17.1 （2026-11-21）'], 'CHANGELOG の 0.18.1 の節の下が日付つきの 0.18.0 の節と 0.17.1 の節でない');
   const sec = cl.slice(cl.indexOf('## natsu-v0.18.0'), cl.indexOf('## natsu-v0.17.1'));
   for (const w of ['Claude デスクトップから、NaTsu に書き戻せるようになりました。', 'Claude の変更を戻せます。', '［Claude の変更を戻す］', '🤖 要約: Claude（本人）',
     '約 0.5 秒', 'すぐ下に入ります', '見た目の1行ずつ', '新しいタブは後ろに開き', '［複製］（Ctrl+D）', '見出し4', '当たらない字を5つ続けて打つと閉じます', '文字の色のメニュー',
@@ -2248,7 +2257,8 @@ test('0.18.1 Task G: 設計書の版の表の 0.18.1 の書き添えに D205〜D
 test('0.18.2 点検の直し: README の「ロック・タスク管理・行のテンプレート」の項は、「タスク管理」データベースが無いときに［タスクにする］を押すと（Claude にタスクを作らせたときも）「議事録」の下にできると書き、「初めて押したとき」と書かない', { timeout: 5000 }, () => {
   const line = read('README.md').split('\n').find((l) => l.startsWith('- **ロック・タスク管理・行のテンプレート（0.17.0 から）:**'));
   assert.ok(line, 'README に「ロック・タスク管理・行のテンプレート」の項が無い');
-  assert.ok(line.includes('「タスク管理」データベースが無いときに［タスクにする］を押すと（Claude にタスクを作らせたときも）、サイドバーの「議事録」の下にできます。'), `README の項の字: ${line.slice(0, 80)}`);
+  // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・AQ2212-7「「AI」と書く」・Task G）で意図して変えた: 「Claude にタスクを作らせたときも」→「AI にタスクを作らせたときも」
+  assert.ok(line.includes('「タスク管理」データベースが無いときに［タスクにする］を押すと（AI にタスクを作らせたときも）、サイドバーの「議事録」の下にできます。'), `README の項の字: ${line.slice(0, 80)}`);
   assert.ok(!line.includes('初めて押したとき'), 'README の項に「初めて押したとき」が残る');
   assert.ok(line.includes('（担当と期限は ToDo に書いてあるときだけ入ります。タスクにした ToDo には［タスクを開く］）'), 'README の項の括弧の中を変えた');
 });

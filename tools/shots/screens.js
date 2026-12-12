@@ -885,6 +885,14 @@ const SCREENS = [
   { name: 'memo-image-light', page: 'app', theme: 'light', get answers() { return memoImageAnswers(); }, act: OPEN_MEMO_IMAGES(false) },
   { name: 'memo-image-dark', page: 'app', theme: 'dark', get answers() { return memoImageAnswers(); }, act: OPEN_MEMO_IMAGES(false) },
   { name: 'memo-image-viewer-light', page: 'app', theme: 'light', get answers() { return memoImageAnswers(); }, act: OPEN_MEMO_IMAGES(true) },
+  // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の Task G の「取り直す画面（RETAKE）」・決めたこと 8）: カード「AI との連携（MCP）」まで捲った形の2枚。
+  // 2つの行とも登録済み（緑の「登録済み」と［登録を外す］）の形と、ChatGPT（Codex）が無い PC の ChatGPT の行（［ChatGPT（Codex）を入れる］と長い字）。足した画面（まだ基準が無い）
+  { name: 'settings-mcp-chatgpt-light', page: 'app', theme: 'light',
+    answers: { 'koeApp.mcpStatus': { desktop: { state: 'same', files: 1, running: false } }, 'koeApp.mcpChatgptStatus': { state: 'same', custom: false } },
+    act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}; document.getElementById('mcpCard').scrollIntoView({ block: 'start' })` },
+  { name: 'settings-mcp-nocodex-light', page: 'app', theme: 'light',
+    answers: { 'koeApp.mcpChatgptStatus': { state: 'nocodex', custom: false } },
+    act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}; document.getElementById('mcpCard').scrollIntoView({ block: 'start' })` },
 ];
 // 0.9.0 O-3（RP9）: 録音バーの画面（形 → 地 → 拡大率 → 状態の順。撮る道具は形・地・拡大率の組ごとに窓を1つ開いて状態を act で替える）。
 // 録音は始めずに見た目だけを撮る（act は pill-states の見本を録音バーの DOM に当てる。撮るときだけ体の地にデスクトップの色を塗る）。
@@ -1067,7 +1075,12 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 0.22.0（取り直し待ちを空にする commit。Task G: 持ち主の答え「OK（おすすめ）」・「この形でよい（おすすめ）」・「このままでよい（おすすめ）」）: 持ち主が字の一覧と取り直した画面に「OK（おすすめ）」（2026-12-10）と答えたので、
 // CI run 48665596430（dd20f22）の artifact 16466135278 の .after.png（161 枚）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ。
 // notes-collapsed-light はサイドバーを畳んだ画面で基準と同じだったので、成果物に無く、基準を替えていない）
-const RETAKE = new Set([]);
+// 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の Task G の「取り直す画面（RETAKE）」）: カード「AI との連携（MCP）」（Task C・字の点検）・書き戻しと戻しの
+// 「AI」の字（Task A）・ゴミ箱の注（字の点検 M6）・経路の行（AQ2212-15）で変わる今の基準がある 14 枚と、足した2枚（まだ基準が無い）を取り直し待ちにする（RETAKE_222）。
+// 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
+const RETAKE = new Set(['settings-summary-light', 'settings-info-claude-light', 'settings-mcp-light', 'settings-info-mcp-light', 'settings-mcp-running-light',
+  'settings-quality-light', 'trash-pop-light', 'trash-pop-rows-light', 'page-claude-light', 'page-menu-claude-light', 'page-menu-claude-dark',
+  'page-menu-claude-zoom200-light', 'claude-pop-light', 'claude-pop-dark', 'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）

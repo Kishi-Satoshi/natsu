@@ -1,14 +1,14 @@
 ---
 title: タスク管理と行のテンプレート
 description: 議事録の ToDo の［タスクにする］・「タスク管理」の「マイタスク」・データベースの行のテンプレート
-updated: 2026-11-28
+updated: 2026-12-12
 sources: src/db/commands.js, src/renderer/app.html
 related: find/minutes-db, find/database, summary/edit-summary
 ---
 
 議事録の ToDo に乗せると出る ［タスクにする］ で、「タスク管理」に行ができます。担当と期限は ToDo に書いてあるときだけ入ります。
 
-「タスク管理」が無いときに ［タスクにする］ を押すと（Claude にタスクを作らせたときも）、サイドバーの「議事録」の下にできます。
+「タスク管理」が無いときに ［タスクにする］ を押すと（AI にタスクを作らせたときも）、サイドバーの「議事録」の下にできます。
 
 タスクにした ToDo には ［タスクを開く］ が出ます。ToDo とタスクの済みは、それぞれで付けます。
 

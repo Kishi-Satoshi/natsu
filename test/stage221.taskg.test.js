@@ -81,7 +81,8 @@ test('Task G（0.22.1）: 設計書の D216 に 2026-12-12 の書き添え（AQ2
   for (const w of ['AQ2211-1', 'AQ2211-2', 'AQ2211-3', '`CODEX_NON_INTERACTIVE=1`', '`%LOCALAPPDATA%\\Programs\\OpenAI\\Codex\\bin`', 'PowerShell 7']) assert.ok(row.includes(w), `D216 の書き添えに「${w}」が無い`);
   assert.strictEqual(row.split('|').length, 5, 'D216 の行の欄の数が変わった');
   const ver = d.split('\n').find((l) => l.startsWith('| 版 | 0.1.0'));
-  assert.ok(/ \| 0\.22\.0（試しの版: [^|]*D216〜D219[^|]*直しの版 0\.22\.1: [^|]*`docs\/plans\/2026-12-12-0\.22\.1\.md`[^|]*D216 の書き添え） \| 1\.0\.0 \|/.test(ver), '版の表の 0.22.0 の欄に直しの版 0.22.1 が無い');
+  // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の Task G）で意図して変えた: 0.22.0 の欄の「D216 の書き添え」の後ろに「直しの版 0.22.2: …」が続く（後ろは 1.0.0 の欄のまま）
+  assert.ok(/ \| 0\.22\.0（試しの版: [^|]*D216〜D219[^|]*直しの版 0\.22\.1: [^|]*`docs\/plans\/2026-12-12-0\.22\.1\.md`[^|]*D216 の書き添え[。）][^|]* \| 1\.0\.0 \|/.test(ver), '版の表の 0.22.0 の欄に直しの版 0.22.1 が無い');
   const head = d.split('\n').find((l) => l.startsWith('| 回 | 0a'));
   assert.strictEqual(head.split('|').length, ver.split('|').length, '版の表の見出しと版の行の欄の数が違う');
   const plan = read('docs/plans/2026-12-12-0.22.1.md');

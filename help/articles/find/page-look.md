@@ -1,7 +1,7 @@
 ---
 title: ページのアイコンと見た目
 description: ページの頭のアイコンを押して、アイコンか絵文字を選ぶ（日本語の名前とよみで探せる）。「···」でページごとに全幅・小さい文字・書体（標準・明朝・等幅）を選ぶ
-updated: 2026-11-15
+updated: 2026-12-12
 sources: src/renderer/app.html, src/emojiDict.js, src/pageIcons.js, src/licenses/page-icons.txt, src/pageLook.js, src/db/commands.js
 related: find/page-tree, settings/appearance, settings/hotkeys
 ---
@@ -19,7 +19,7 @@ related: find/page-tree, settings/appearance, settings/hotkeys
 - [[Esc]] で閉じると、アイコンは変わりません。
 - ［絵文字］ で選べるのは NaTsu の絵文字の一覧（約 500）にあるものだけです。旗の絵文字はありません。
 
-選んだアイコンは、サイドバーの行・ページのタブ・上の帯のパンくず・検索の窓の結果・白紙のページの本文の中のページの行・議事録の「このページの中のページ」にも出ます。Claude から読む答えには出ません。
+選んだアイコンは、サイドバーの行・ページのタブ・上の帯のパンくず・検索の窓の結果・白紙のページの本文の中のページの行・議事録の「このページの中のページ」にも出ます。AI のアプリ（MCP）から読む答えには出ません。
 
 ## 見た目を選ぶ {#look}
 

@@ -1,7 +1,7 @@
 ---
 title: 外観
 description: ［設定］の「一般」の「外観」で配色を「システム設定を使用」「ライト」「ダーク」から選ぶ。Ctrl+Shift+L で切り替える。設定の画面の使い方（ⓘ の説明・検索・［状態をコピー］）
-updated: 2026-12-10
+updated: 2026-12-12
 sources: CHANGELOG.md, README.md, src/renderer/app.html, src/main.js
 related: settings/account, settings/hotkeys
 ---
@@ -39,7 +39,7 @@ NaTsu の窓で [[Ctrl+Shift+L]] を押すと、ライトとダークを切り�
 | ［アカウント］ | ログイン・ログアウト |
 | ［一般］ | 外観・ホットキー・起動と終了（自動起動・トレイに残す・効果音） |
 | ［録音］ | 録音バーの置き場所・マイクと相手の声・話し声が無いとき（自動で止める）・文字起こし・ユーザー辞書 |
-| ［要約］ | 要約に使う AI（Claude Code か ChatGPT（Codex））・Claude との連携（MCP）・打ち合わせの質 |
+| ［要約］ | 要約に使う AI（Claude Code か ChatGPT（Codex））・AI との連携（MCP）・打ち合わせの質 |
 | ［ローカル AI］ | 文字起こしを PC の中でする AI（最初の起動で自動で取り込みます） |
 | ［更新］ | 更新の確認 |
 

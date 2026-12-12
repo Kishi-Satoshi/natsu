@@ -1,7 +1,7 @@
 ---
 title: ページを消す・戻す・毎日の控え
-description: 「···」の［削除］でページをゴミ箱へ入れる（中のページも一緒に）。［ゴミ箱］から戻す。消した中身の行き先と、Claude の変更の控え・毎日の控え・保存が壊れたときの戻り方・PC を替えるとき
-updated: 2026-12-10
+description: 「···」の［削除］でページをゴミ箱へ入れる（中のページも一緒に）。［ゴミ箱］から戻す。消した中身の行き先と、AI の変更の控え・毎日の控え・保存が壊れたときの戻り方・PC を替えるとき
+updated: 2026-12-12
 sources: CHANGELOG.md, README.md, src/renderer/app.html, src/main.js, src/db/snapshot.js, src/db/commands.js, src/media.js
 related: find/search, find/page-tree, record/start-stop
 ---
@@ -24,12 +24,12 @@ related: find/search, find/page-tree, record/start-stop
 - 中のページ（[ページの中のページ](find/page-tree.md)）のあるページを消すと、中のページも全部一緒にゴミ箱へ入ります。
 - 白紙のページの本文の中のページの行を消したときは、確かめずにそのページをゴミ箱へ入れ、[[Ctrl+Z]] で戻せます（[ページの中のページの見え方](find/page-tree.md#kids)）。
 - データベースの行は、確かめずにゴミ箱へ入り、[[Ctrl+Z]] で戻せます（[データベース](find/database.md#table)）。データベースをゴミ箱へ入れると、その行も見えなくなり、データベースを戻すと行も一緒に戻ります。
-- ゴミ箱のページは Claude に出ません。一覧と検索の窓にも、戻すまで出ません。
+- ゴミ箱のページは、AI（Claude や ChatGPT）には出ません。一覧と検索の窓にも、戻すまで出ません。
 
 録音中にサイドバーの ［破棄］ で捨てた会議の文字は、ゴミ箱に入れず、保存のファイルに残しません（[録音を捨てる](record/start-stop.md#discard)）。
-その会議のメモに貼った画像（[メモに画像を貼る](summary/edit-summary.md#memo-image)）も、ほかのページが使っていなければ PC から消えます。録音の前のページを閉じたときも同じです。ゴミ箱へ入れたページの画像は消えません（戻すと画像も戻ります）。捨てるより前に要約や Claude デスクトップへ渡した画像は、NaTsu からは消せません。
+その会議のメモに貼った画像（[メモに画像を貼る](summary/edit-summary.md#memo-image)）も、ほかのページが使っていなければ PC から消えます。録音の前のページを閉じたときも同じです。ゴミ箱へ入れたページの画像は消えません（戻すと画像も戻ります）。捨てるより前に要約や AI のアプリ（Claude デスクトップや ChatGPT）へ渡した画像は、NaTsu からは消せません。
 
-Claude デスクトップに NaTsu を登録していると、ページを消しても、Claude が一度読んだ内容は Claude の会話に残ります。Claude の側の会話も消してください（[Claude から議事録を読む](start/claude-mcp.md#delete)）。
+AI のアプリ（Claude デスクトップや ChatGPT）に NaTsu を登録していると、ページを消しても、AI が一度読んだ内容はその AI の会話に残ります。AI の側の会話も消してください（[Claude や ChatGPT から議事録を読む](start/claude-mcp.md#delete)）。
 
 ## ゴミ箱から戻す {#restore}
 
@@ -51,11 +51,11 @@ Claude デスクトップに NaTsu を登録していると、ページを消し
 
 - まだ文字起こししていない音声がある議事録（つながらなかった会議など）をゴミ箱へ入れても、その音声は PC に残ります（0.22.0 から）。ゴミ箱から戻すと、続きから文字起こしします（ゴミ箱を空にする機能ができるまで、この音声は PC に残ります）。
 
-## Claude の変更の控え {#claude}
+## AI の変更の控え {#claude}
 
-Claude（[Claude から議事録を読む・書き戻す](start/claude-mcp.md#write)）が議事録・白紙のページ・データベースの行を書き換える前の形を、ページごとに 10 回分まで、この PC の中に残します。ページの「···」の ［Claude の変更を戻す］ で、その形に戻せます（[書き換えを戻す](start/claude-mcp.md#undo)）。
+AI（Claude や ChatGPT。[Claude や ChatGPT から議事録を読む・書き戻す](start/claude-mcp.md#write)）が議事録・白紙のページ・データベースの行を書き換える前の形を、ページごとに 10 回分まで、この PC の中に残します。ページの「···」の ［AI の変更を戻す］ で、その形に戻せます（[書き換えを戻す](start/claude-mcp.md#undo)）。
 
-- ゴミ箱に入れても控えは残ります。ゴミ箱から戻したページでも ［Claude の変更を戻す］ を使えます。
+- ゴミ箱に入れても控えは残ります。ゴミ箱から戻したページでも ［AI の変更を戻す］ を使えます。
 - 録音中に ［破棄］ で捨てた会議（取り消した会議）は、控えも一緒に消えます。
 - 10 回分を越えると、古い控えから消えます。
 

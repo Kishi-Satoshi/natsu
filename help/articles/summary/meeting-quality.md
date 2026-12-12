@@ -1,7 +1,7 @@
 ---
 title: 打ち合わせの質
 description: 要約の最後に付く、会議の進め方の目安（25 点）。5 つの見方・付かないとき・設定で外す方法。人の評価ではない
-updated: 2026-10-24
+updated: 2026-12-12
 sources: src/quality.js, src/main.js, src/renderer/app.html, src/settings.js
 related: summary/how-summaries, summary/summary-types, start/claude-mcp
 ---
@@ -36,4 +36,4 @@ AI が付ける点には、理由と、根拠になった発言へのリンク�
 - **1on1 と採用面接・事前面談を除いて付ける:** 1on1 と採用面接・事前面談には付けません。
 - **付けない:** どの会議にも付けません。次に ［要約を再生成］ したとき、前の点は消えます。
 
-Claude デスクトップから NaTsu を読むときも、点が見えます（[Claude との連携（MCP）](start/claude-mcp.md)）。
+AI のアプリ（Claude デスクトップや ChatGPT）から NaTsu を読むときも、点が見えます（[AI との連携（MCP）](start/claude-mcp.md)）。

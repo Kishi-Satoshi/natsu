@@ -1,7 +1,7 @@
 ---
 title: NaTsu の全体像
 description: 画面のどこに何があるか、1回の会議で何が起きるか、音声と文字がどこへ行きどこに保存されるかを、画面の写真と図で説明する
-updated: 2026-12-10
+updated: 2026-12-12
 sources: README.md, src/renderer/app.html, src/renderer/overlay.html, src/main.js, src/mcp-config.js, tools/help-appshots.js, docs/plans/2026-10-24-130.md
 related: start/what-natsu-does, record/start-stop, record/pc-only
 ---
@@ -80,7 +80,7 @@ NaTsu は、会議を録音して文字起こしし、要約まで作る Windows
 4. **OpenAI:** 音声を文字にします。
 5. **ご自分の Claude Code:** 会議が終わると、NaTsu が文字起こしの文とメモを渡し、Claude Code が Claude（Anthropic）で要約を作ります。
 6. **Anthropic（Claude）:** 要約を作ります。Claude デスクトップから議事録を読んでもらうときも、Claude が読んだ文はここへ送られます。
-7. **Claude デスクトップ:** NaTsu を登録すると、議事録を読めます。頼んだときは書き戻します（NaTsu を閉じている間は読むだけです。書き換えはページの「···」の ［Claude の変更を戻す］ で戻せます）。
+7. **Claude デスクトップ:** NaTsu を登録すると、議事録を読めます。頼んだときは書き戻します（NaTsu を閉じている間は読むだけです。書き換えはページの「···」の ［AI の変更を戻す］ で戻せます）。0.22.2 から、Windows の ChatGPT のデスクトップアプリにも登録できます（試しの機能。[Claude や ChatGPT から議事録を読む](start/claude-mcp.md#chatgpt)）。
 
 | とき | 音声の行き先 | 文字起こし | 要約 |
 | --- | --- | --- | --- |
@@ -89,7 +89,7 @@ NaTsu は、会議を録音して文字起こしし、要約まで作る Windows
 | ［オフラインモード］ の会議 | 押した後は外へ送らない | PC の中（準備をしていない PC は音声だけを残す） | ご自分の Claude Code |
 
 > [!WARNING]
-> ［オフラインモード］ は、守秘のためのボタンではありません。要約を作るときと、Claude に議事録を読んでもらうときは、その会議の文も Claude（Anthropic）へ送られます（要約に ChatGPT（Codex）を選んだときは、要約のための文は OpenAI へ送られます）。1on1・面談の前に [ネットワークが不安定なときの会議](record/pc-only.md) を読んでください。
+> ［オフラインモード］ は、守秘のためのボタンではありません。要約を作るときと、Claude に議事録を読んでもらうときは、その会議の文も Claude（Anthropic）へ送られます（要約に ChatGPT（Codex）を選んだときと、ChatGPT に議事録を読んでもらうときは、OpenAI へ送られます）。1on1・面談の前に [ネットワークが不安定なときの会議](record/pc-only.md) を読んでください。
 
 ## どこに保存されるか {#storage}
 
