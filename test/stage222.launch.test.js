@@ -4,7 +4,7 @@
  * - 見分け（mainlib.strayMcpLaunch）: argv[0] より後ろ・最初の -- より前・:// を含まない引数の末尾が src\mcp\server.js（/ でも。Windows では大文字と小文字を区別しない）。
  *   環境の変数 NATSU_MCP=1 だけでは守らない（印は記録の1行に符号で書くだけ）。
  * - 守り（src/main.js）: ./mainlib を読んだすぐ後・app.requestSingleInstanceLock より前。engine.log に符号だけの1行・app.exit(0)・頭の return。
- * - 起動の記録: 鍵を取った窓のあるアプリの起動ごとに「起動: NaTsu <版>・引数なし|リンク|そのほか（ログインで起動する設定: 入|切）」の1行、
+ * - 起動の記録: 鍵を取った窓のあるアプリの起動ごとに「起動: NaTsu <版>・引数なし|リンク|そのほか（サインイン時の自動起動: 入|切）」の1行、
  *   2つ目の起動ごとに「2つ目の起動: リンクあり|なし」の1行。どれも引数・場所・名前・リンクの ID を書かない。
  * 場面は helpers/mainrun.js を別のプロセスで回す（Electron は偽物。本物の Electron の確かめは CI の Windows の tools/launch-probe.js）。
  */
@@ -26,7 +26,8 @@ const S = { timeout: sceneTimeout(60000) };
 
 // 記録の行（決めたこと 12・14 の字）
 const STRAY = (mark) => `起動: MCP の登録から窓のある形で起こされたので、何もせずに終わりました（mcp-stray・印 ${mark}）`;
-const START = (shape, login = '切') => `起動: NaTsu ${PKG.version}・${shape}（ログインで起動する設定: ${login}）`;
+// 0.22.2 字の点検（L7）で意図して変えた: 「ログインで起動する設定」→「サインイン時の自動起動」
+const START = (shape, login = '切') => `起動: NaTsu ${PKG.version}・${shape}（サインイン時の自動起動: ${login}）`;
 const SECOND = (has) => `2つ目の起動: リンク${has ? 'あり' : 'なし'}`;
 // 引数に混ぜる字（記録に写らないこと: RF2212-13）。利用者名（日本語と 𠮷）・NaTsu の場所・リンクの ID
 const USER = '利用者𠮷';
@@ -156,7 +157,7 @@ test('XL-5 守りに当たらない起動（RF2212-12・決めたこと 14）: �
     ['リンク', [argvFlag(['--', `natsu://page/${LINK_ID}`])], NO_MARK, 'リンク'],
     ['server.js の字を混ぜたリンク', [argvFlag(['--', `natsu://page/${LINK_ID}`, WIN_SCRIPT, 'natsu://page/x/src/mcp/server.js'])], { NATSU_MCP: '1' }, 'リンク'],
     [':// を含む引数', [argvFlag(['natsu://page/x\\src\\mcp\\server.js'])], NO_MARK, 'そのほか'],
-    ['ログインで起動する設定が入', [argvFlag([]), '--settings-add={"autoLaunch":true}'], NO_MARK, '引数なし', '入'],
+    ['サインイン時の自動起動が入', [argvFlag([]), '--settings-add={"autoLaunch":true}'], NO_MARK, '引数なし', '入'],
   ];
   for (const [what, flags, env, shape, login] of cases) {
     const o = await run([steps(), ...flags], env);
@@ -215,7 +216,8 @@ test('XL-7 初めての PC（H2）: 空の userData で守りに当たる起動�
 // ---------------------------------------------------------------- Claude デスクトップの行（決めたこと 15・AQ2212-10「Claude も「登録し直す」にする」）
 // 今の場所の印のある natsu でも、env の ELECTRON_RUN_AS_NODE が '1' でない（無い・'0'・空）登録は stale。起動のときの黙った書き直し（CD-4）と［登録し直す］で直る
 const SERVER = path.join(ROOT, 'src', 'mcp', 'server.js');
-const STALE_NOTICE = 'Claude デスクトップへの登録が古くなっているため（NaTsu を別の場所に入れ直したときなど）、Claude から議事録を読めなくなっています。設定の「要約」で［登録し直す］を押してください。';
+// 0.22.2 字の点検（計画の「字の点検と持ち主の答え（2026-12-12）」M9）で意図して変えた: mcpStale の字を短く、［設定を開く］で（mcpGone と同じ形）
+const STALE_NOTICE = 'Claude デスクトップへの登録が古くなっていて、Claude から議事録を読めません。［設定を開く］で［登録し直す］を押してください。';
 const entryOf = (o) => ({ command: process.execPath, args: [SERVER], env: { ELECTRON_RUN_AS_NODE: '1', NATSU_MCP: '1', NATSU_DATA_DIR: o.dataDir } });
 const natsuOf = (cfg) => JSON.parse(String(cfg.text).replace(/^\uFEFF/, '')).mcpServers.natsu;
 const ipcOf = (o, ch) => o.ipc.filter(([c]) => c === ch).map(([, r]) => r);

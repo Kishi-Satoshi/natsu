@@ -1522,7 +1522,7 @@ function lookAnswers(look) {
 }
 
 /**
- * 0.18.0 CU-1（決めたこと 49〜51）: Claude が要約を書き戻した議事録（main が page:get に添える routeText の「🤖 要約: Claude（本人）」）と、その控え3つ
+ * 0.18.0 CU-1（決めたこと 49〜51）: Claude が要約を書き戻した議事録（main が page:get に添える routeText の「🤖 要約: Claude（本人）」。0.22.2 字の点検の AQ2212-13・AQ2212-15 で「要約: AI（書き戻し）」）と、その控え3つ
  * （DB の page.claudeSnaps の形。新しい順: 要約を書き戻した・名前を直した（12 か所）・ToDo を更新した。時刻は止めた時計より前の決まった日）
  */
 function claudeAnswers() {

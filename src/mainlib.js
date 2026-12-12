@@ -1610,6 +1610,7 @@ function buildClaudeInput({ memoText, plain, template }) {
 // providerLabel はその文字起こしの送り先の表示の名前。画面は mainlib を読めないので、main が page:get の返事に添える。
 // 文字起こしは区間の数（クラウドと PC）、要約は1回ごとの経路。形の違う欄は出さない（古いページ・壊れたページは []）
 // 0.18.1 PF-6（計画 docs/plans/2026-11-25-181.md の決めたこと 10・AQ181-10〜AQ181-12）: PC の中で文字起こし・要約した分は「オフライン」と呼ぶ（前は「PC」。保存の形 route.stt.local・summary.by は同じ）
+// 0.22.2 字の点検（AQ2212-13「🤖は使わないで。おすすめの案で。」→「絵文字は使わないで。」・AQ2212-15「この欄の絵文字を全部外す（おすすめ）」）: どの行にも絵文字を付けない
 function routeLabel(route, providerLabel) {
   const out = [];
   if (!route || typeof route !== 'object') return out;
@@ -1617,14 +1618,14 @@ function routeLabel(route, providerLabel) {
   const stt = route.stt;
   if (stt && typeof stt === 'object') {
     const cloud = n(stt.cloud), local = n(stt.local);
-    if (cloud) out.push(`☁ 文字起こし: クラウド（${String(providerLabel || stt.provider || '')}）${cloud}${local ? `・オフライン ${local}` : ''}`);
-    else if (local) out.push('🖥 文字起こし: オフライン');
+    if (cloud) out.push(`文字起こし: クラウド（${String(providerLabel || stt.provider || '')}）${cloud}${local ? `・オフライン ${local}` : ''}`);
+    else if (local) out.push('文字起こし: オフライン');
   }
   const by = route.summary && typeof route.summary === 'object' ? route.summary.by : '';
-  if (by === 'claude-code') out.push('✨ 要約: Claude Code');
-  else if (by === 'codex') out.push('✨ 要約: ChatGPT（Codex）');   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4）: Codex で作った要約
-  else if (by === 'local') out.push('🖥 要約: オフライン');
-  else if (by === 'claude') out.push('🤖 要約: AI のアプリ（本人）');   // 0.18.0 CS-2（決めたこと 19）: Claude デスクトップが書き戻した要約（mcp.writeSummary）。0.22.2 Task A（AQ2212-7）: ChatGPT も同じ口で書くので「AI のアプリ」（値 by は claude のまま）
+  if (by === 'claude-code') out.push('要約: Claude Code');
+  else if (by === 'codex') out.push('要約: ChatGPT（Codex）');   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4）: Codex で作った要約
+  else if (by === 'local') out.push('要約: オフライン');
+  else if (by === 'claude') out.push('要約: AI（書き戻し）');   // 0.18.0 CS-2（決めたこと 19）: Claude デスクトップが書き戻した要約（mcp.writeSummary）。0.22.2 Task A（AQ2212-7）: ChatGPT も同じ口で書くので「AI」（値 by は claude のまま）
   return out;
 }
 

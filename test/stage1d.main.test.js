@@ -67,7 +67,7 @@ test('RL11: ログインしてオンラインなら、会議の全部の区間�
   assert.match(up[1].fields.prompt, /確認です。区間1$/, '2つ目の区間の認識ヒントの終わりに、直前の区間の尻尾が無い（#15）');
   assert.strictEqual(whisperSpawned(o), false, 'オンラインでログインしているのに手元の whisper を起動した');
   assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 2, local: 0, provider: 'openai' });
-  assert.deepStrictEqual(o.pages[0].routeText.slice(0, 1), ['☁ 文字起こし: クラウド（OpenAI）2']);
+  assert.deepStrictEqual(o.pages[0].routeText.slice(0, 1), ['文字起こし: クラウド（OpenAI）2']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   assert.ok(allText(o.pages[0].segments));
   assert.strictEqual(o.statusCloud, true, 'ログインしているのに会議の状態の cloud が true でない（［PC の中だけ］のボタンが出ない）');
   assert.strictEqual(count(o, L1), 1, `L1 が1回でない: ${JSON.stringify(o.notices)}`);

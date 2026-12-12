@@ -25,7 +25,7 @@ const logOf = (appData) => path.join(appData, 'natsu', 'engine.log');
 // 前の起動の行（数の差で見ることを確かめる）
 const seed = (appData, n) => {
   fs.mkdirSync(path.dirname(logOf(appData)), { recursive: true });
-  fs.writeFileSync(logOf(appData), Array.from({ length: n }, () => '[t] 起動: MCP の登録から窓のある形で起こされたので、何もせずに終わりました（mcp-stray・印 あり）\n').join('') + '[t] 起動: NaTsu 0.22.1・引数なし（ログインで起動する設定: 切）\n');
+  fs.writeFileSync(logOf(appData), Array.from({ length: n }, () => '[t] 起動: MCP の登録から窓のある形で起こされたので、何もせずに終わりました（mcp-stray・印 あり）\n').join('') + '[t] 起動: NaTsu 0.22.1・引数なし（サインイン時の自動起動: 切）\n');
 };
 const probeWith = (appData, mode, more = {}) => P.probe({ exe: process.execPath, script: FAKE, env: { ...process.env, APPDATA: appData, FAKE_LAUNCH: mode, ELECTRON_RUN_AS_NODE: '1' }, ...more });
 

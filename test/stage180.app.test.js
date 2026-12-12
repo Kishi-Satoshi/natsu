@@ -89,7 +89,11 @@ test('CU-1・F244: 開いている議事録に claude:wrote → 読み直して 
     // 決めたこと 51: プロパティの行の札（頭の 🤖 は .ic に包む字のまま）
     const prop = $(l, 'pProps').querySelectorAll('.prop').find((r) => r.querySelector('.k').textContent.endsWith(' 要約'));
     assert.ok(prop, 'プロパティの行に「要約」が無い');
-    assert.deepStrictEqual([prop.querySelector('.ic').textContent, prop.querySelector('.k').textContent, prop.querySelector('.v').textContent], ['🤖', '🤖 要約', 'AI のアプリ（本人）']);   // 0.22.2 Task A で意図して変えた（前は「Claude（本人）」）
+    // 0.22.2 字の点検（AQ2212-13「🤖は使わないで。おすすめの案で。」・「絵文字は使わないで。」・AQ2212-15「この欄の絵文字を全部外す（おすすめ）」）で意図して変えた:
+    // 値は「AI（書き戻し）」・頭に絵文字は無い（.ic は空で、線の絵と同じ幅の印 route）
+    const ic = prop.querySelector('.ic');
+    assert.ok(ic && ic.classList.contains('route'), '経路の行の頭の .ic（空の幅）が無い');
+    assert.deepStrictEqual([ic.textContent, prop.querySelector('.k').textContent, prop.querySelector('.v').textContent], ['', ' 要約', 'AI（書き戻し）']);   // 0.22.2 Task A で意図して変えた（前は「Claude（本人）」）
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });
@@ -675,10 +679,11 @@ test('CH-1: 設定のカード「AI との連携（MCP）」の頭の1行と、�
     const lead = card.querySelector('.setlead').querySelectorAll('.desc').map((d) => d.textContent);
     assert.deepStrictEqual(lead, ['Claude や ChatGPT のアプリから議事録を読み、頼んだときは書き戻せるようにします。']);
     const items = $(l, 'setPopMcp').querySelectorAll('li').map((li) => li.textContent);
+    // 0.22.2 字の点検（計画の「字の点検と持ち主の答え（2026-12-12）」AQ2212-12）で意図して変えた: 書き戻しの1行を短く（何を書くかの並びは外し、頼んだときだけ・消さない・戻し方は残す）・送り先の1行に会話に残る旨
     assert.deepStrictEqual(items.slice(0, 3), [
-      'AI は、頼んだときだけ、要約の書き戻し・名前の直し・ToDo とタスクの更新・白紙のページへの書き込み・データベースへの行の追加と直しをします（消すことはしません）。書き換えは、ページの「···」の［AI の変更を戻す］で戻せます。作ったページと足した行は、［削除］でゴミ箱へ入れられます。',
+      'AI は、頼んだときだけ議事録に書き戻します（消すことはしません）。書き換えは「···」の［AI の変更を戻す］で戻せ、作ったページと足した行は［削除］でゴミ箱へ入れられます。',
       'NaTsu を閉じている間は、AI は読むだけで、書けません。',
-      'AI に頼むと、AI が読んだ議事録の題名・要約・メモ・文字起こしとメモの画像は、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。',
+      'AI が読んだ題名・要約・メモ（画像も）・文字起こしは、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。議事録を消しても、読んだ内容はその AI の会話に残ります。',
     ]);
     assert.ok(!items.some((t) => t.includes('読むだけで、書き換えません')), '前の文が残る');
     const row = card.querySelector('[data-row="Claude デスクトップから読む"]');

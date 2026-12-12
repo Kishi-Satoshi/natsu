@@ -2349,7 +2349,7 @@ test('PH-6・BQ6 (a)・F121（決めたこと 31・32）: ゴミ箱が空なら�
     const pop = $(l, 'trashPop');
     assert.strictEqual(pop.hidden, false, '［ゴミ箱］を押しても窓が出ない');
     assert.strictEqual($(l, 'trashPopHead').textContent, 'ゴミ箱');
-    assert.strictEqual($(l, 'trashNote').textContent, 'ゴミ箱のページは、戻すまで一覧と検索と、AI のアプリ（MCP）には出ません');   // 0.22.2 Task A（AQ2212-7）で意図して変えた（前は「…一覧と検索と Claude には出ません」）
+    assert.strictEqual($(l, 'trashNote').textContent, 'ゴミ箱のページは、戻すまで一覧と検索と、AI（Claude や ChatGPT）には出ません');   // 0.22.2 Task A（AQ2212-7）・字の点検（M6）で意図して変えた（前は「…一覧と検索と Claude には出ません」）
     assert.deepStrictEqual(trashRows(l).map((e) => e.dataset.pid), ['pa1', 'pb1'], '頭の行だけを消した新しい順に出さない');
     const pb = trashRows(l)[1];
     assert.strictEqual(lead(pb.querySelector('.tpt')), `${DOC} 計画`);

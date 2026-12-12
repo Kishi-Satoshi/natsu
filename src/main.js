@@ -272,7 +272,8 @@ const NOTICE = {
   // 画面の覚え書き（第1b回 W1。P16）
   winStateBroken: (name) => `画面の覚え書き（窓の大きさ・開いていたタブ）のファイルが壊れていたため、脇へ退けて最初の大きさで開きました（退けた先: ${name}）。`,
   // Claude との連携（0.10.0 C-2。計画の「左下の知らせ（N）」と決めたこと 151。どちらも［設定を開く］で項目「要約」）
-  mcpStale: 'Claude デスクトップへの登録が古くなっているため（NaTsu を別の場所に入れ直したときなど）、Claude から議事録を読めなくなっています。設定の「要約」で［登録し直す］を押してください。',
+  // 0.22.2 字の点検（M9）: mcpGone と同じく、知らせの［設定を開く］で（action settings-summary）
+  mcpStale: 'Claude デスクトップへの登録が古くなっていて、Claude から議事録を読めません。［設定を開く］で［登録し直す］を押してください。',
   mcpGone: 'Claude デスクトップへの登録が消えています。［設定を開く］で［登録し直す］を押してください。',
   // 0.10.1 CD-4（D86・RN4）: 起動のときの書き直しが、Claude デスクトップが動いている（か分からない）ためにできなかった
   // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・8）: カードの見出しが「AI との連携（MCP）」になったので、頭を「Claude デスクトップへの登録」に
@@ -2511,7 +2512,10 @@ function chatgptCtx() {
 let chatgptChecking = null;
 function chatgptStatus() {
   if (!chatgptChecking) {
-    chatgptChecking = Promise.resolve().then(() => CM.chatgptStatus(chatgptCtx())).catch(() => ({ state: 'error', custom: false }))
+    // 0.22.2 字の点検（L3）: 確かめられない（error）ときは符号だけの1行（画面の長い字が「理由の記録」を案内する）。押したときの前後の確かめは書かない（断った行がある）
+    const logError = (why) => engineLog(`ChatGPT の MCP の登録の確かめ: 確かめられなかった（${why}）`);
+    chatgptChecking = Promise.resolve().then(() => CM.chatgptStatus({ ...chatgptCtx(), logError }))
+      .catch(() => { logError('exception'); return { state: 'error', custom: false }; })
       .finally(() => { chatgptChecking = null; });
   }
   return chatgptChecking;
@@ -7379,7 +7383,7 @@ if (!gotLock) {
     loadStores();
     // 0.22.2 Task L（決めたこと 14。AQ2212-9 の目的からの広げ）: 鍵を取った窓のあるアプリの起動ごとに1回、起動の形だけの1行（引数の値・場所・名前を書かない。
     // 更新の後の起動し直しは今の起動と同じ引数なので見分けない・ログインの起動は引数が無いので設定の入と切だけ）
-    engineLog(`起動: NaTsu ${app.getVersion()}・${LAUNCH_SHAPE_TEXT[lib.launchShape({ argv: process.argv, defaultApp: process.defaultApp === true })]}（ログインで起動する設定: ${settings.autoLaunch ? '入' : '切'}）`);
+    engineLog(`起動: NaTsu ${app.getVersion()}・${LAUNCH_SHAPE_TEXT[lib.launchShape({ argv: process.argv, defaultApp: process.defaultApp === true })]}（サインイン時の自動起動: ${settings.autoLaunch ? '入' : '切'}）`);
     // 録音バーの前の位置を、置き場所の名前に1回だけ直す（0.9.0 O-1・RP2。screen は ready の後でしか使えない。窓と IPC の前に直さないと、
     // 画面の最初の settings:get が既定の置き場所を出し、ほかの欄の自動保存がそれを書いて直しを潰す: 計画の調べた結果の 41）
     migratePillSlot();

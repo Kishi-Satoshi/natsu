@@ -4,6 +4,7 @@
  * - 「古い」と分かる道は3つ: (1) 状態の確かめ（login status）、(2) ［確かめる］（exec）、(3) 要約（exec。このとき状態の確かめは通る）。
  * - main は3つの道のどれかで「古い」を見たらメモリに覚え（exec の確かめが通るか起動し直すまで）、codex:status・codex:test の答えに oldVersion の印を足す。
  * - 画面は found === false か oldVersion の印があるとき［ChatGPT（Codex）を入れる］を出す。字は今の2つ（CODEX_STATUS_TEXT・MESSAGES の old-version）のまま。
+ *   0.22.2 字の点検（AQ2212-11）: 印だけ（状態の確かめは通る）のときは、緑の「ログイン済み」でなく「古いようです」の字（緑にしない）。
  * 本物の codex は走らせない（偽の codex: helpers/fake-codex.js）。
  */
 'use strict';
@@ -20,6 +21,8 @@ const T = { timeout: 20000 };
 // 今の字（変えない: 決めたこと 10）
 const STATUS_OLD = 'ChatGPT（Codex）が古いため、NaTsu から呼べません。［ChatGPT（Codex）を入れる］で入れ直してください。';
 const SUMMARY_OLD = /^ChatGPT（Codex）が古いため、NaTsu から呼べませんでした。［設定］→［要約］の［ChatGPT（Codex）を入れる］で入れ直してから、/;
+// 0.22.2 字の点検（AQ2212-11「「古いようです」の字を出す（おすすめ）」）: 要約で古い版を見た後（状態の確かめは通る）は、緑の「ログイン済み」でなくこの字（緑にしない）
+const SEEN_OLD = 'ChatGPT（Codex）が古いようです。［ChatGPT（Codex）を入れる］で入れ直し、終わったら［ChatGPT（Codex）を確かめる］を押してください。';
 
 const run = (args) => new Promise((resolve, reject) => {
   execScene(process.execPath, [RUN, ...args], { env: { ...process.env, NATSU_TEST_STT_SLEEP_SCALE: '0.01' }, maxBuffer: 1 << 24, timeout: 30000 },
@@ -82,7 +85,7 @@ const sim = async (returns) => {
 };
 const OK = { ok: true, found: true, cmdOnly: false, method: 'chatgpt', message: '' };
 
-test('OV-3・ov-ui（決めたこと 10・RF2212-7）: 画面は found === false か oldVersion の印があるとき［ChatGPT（Codex）を入れる］を出す（状態・［確かめる］・ログインの窓の答えの3つとも）。印が無く見つかっていれば出さない', T, async () => {
+test('OV-3・ov-ui・ov-seen-text（決めたこと 10・RF2212-7・AQ2212-11）: 画面は found === false か oldVersion の印があるとき［ChatGPT（Codex）を入れる］を出す（状態・［確かめる］・ログインの窓の答えの3つとも）。印が無く見つかっていれば出さない。印だけ（字の無い答え）のときは「古いようです」の字（緑にしない）', T, async () => {
   const install = (l) => l.byId.get('codexInstall').hidden;
   // (1) 状態の確かめ: 古い版の字と印
   let status = { ...OK, message: STATUS_OLD, oldVersion: true };
@@ -90,17 +93,28 @@ test('OV-3・ov-ui（決めたこと 10・RF2212-7）: 画面は found === false
   assert.strictEqual(l.byId.get('codexState').textContent, STATUS_OLD);
   assert.strictEqual(install(l), false, '状態の確かめで古い版なのに［入れる］が出ない');
   assert.strictEqual(l.byId.get('codexLogin').hidden, false);
-  // 要約で古い版を見た後（状態の確かめは通る・字は無い）も、印があれば出す
+  // 要約で古い版を見た後（状態の確かめは通る・字は無い）も、印があれば出す。字は「古いようです」で、緑にしない
+  // （0.22.2 字の点検 AQ2212-11 で意図して変えた: 前は緑の「ChatGPT（Codex）：ログイン済み」のまま［入れる］が並んだ: OV-R3）
   status = { ...OK, oldVersion: true };
   l.fire('onCodexWindowClosed');
   await l.drain();
-  assert.strictEqual(l.byId.get('codexState').textContent, 'ChatGPT（Codex）：ログイン済み');
+  const st = l.byId.get('codexState');
+  assert.strictEqual(st.textContent, SEEN_OLD);
+  assert.ok(st.classList.contains('eng-state') && st.classList.contains('ng') && !st.classList.contains('ok'), `緑のまま: ${st.className}`);
   assert.strictEqual(install(l), false, '要約で古い版を見た後に［入れる］が出ない');
-  // 印が無く見つかっていれば出さない（今のまま）
+  assert.strictEqual(l.byId.get('codexLogin').hidden, false);
+  // 確かめた（verified）答えに印が残っていても、字は「古いようです」（main は exec が通れば印を外すので、ふつうは来ない）
+  status = { ...OK, verified: true, oldVersion: true };
+  l.fire('onCodexWindowClosed');
+  await l.drain();
+  assert.strictEqual(st.textContent, SEEN_OLD);
+  // 印が無く見つかっていれば出さない（今のまま）。字は緑の「ログイン済み」に戻る（［確かめる］が通って main が印を外した後）
   status = { ...OK };
   l.fire('onCodexWindowClosed');
   await l.drain();
   assert.strictEqual(install(l), true, '古くないのに［入れる］が出た');
+  assert.strictEqual(st.textContent, 'ChatGPT（Codex）：ログイン済み');
+  assert.ok(st.classList.contains('ok'), '戻った後に緑でない');
   // (2) ［確かめる］の答え
   l.byId.get('codexTest').dispatchEvent({ type: 'click' });
   await l.drain();
@@ -115,4 +129,13 @@ test('OV-3・ov-ui（決めたこと 10・RF2212-7）: 画面は found === false
   await l.drain();
   assert.strictEqual(install(l), false, 'ログインの窓の後の確かめで古い版なのに［入れる］が出ない');
   assert.deepStrictEqual(l.errors.map((e) => e.message), []);
+  // ［確かめる］が通る（main が印を外した答え）と、緑の「使えます（確かめました）」に戻り、［入れる］も消える
+  const v = await sim({ codexStatus: () => ({ ...OK, oldVersion: true }), codexTest: () => ({ ...OK, verified: true }) });
+  assert.strictEqual(v.byId.get('codexState').textContent, SEEN_OLD);
+  v.byId.get('codexTest').dispatchEvent({ type: 'click' });
+  await v.drain();
+  assert.strictEqual(v.byId.get('codexState').textContent, 'ChatGPT（Codex）：使えます（確かめました）');
+  assert.ok(v.byId.get('codexState').classList.contains('ok'));
+  assert.strictEqual(install(v), true);
+  assert.deepStrictEqual(v.errors.map((e) => e.message), []);
 });

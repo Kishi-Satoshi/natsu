@@ -72,8 +72,8 @@ test('AI-2・決めたこと 7: 字の表（道具の答えの戻し方・誤り
   // 誤りの字 newer（起動し直すアプリの名前を AI の名前に依らない字に）
   assert.strictEqual(tools.ERROR_TEXT.newer, 'NaTsu が新しくなっています。AI のアプリ（Claude デスクトップや ChatGPT）を起動し直すと読めます。');
   // 議事録の上の行（保存する値 by は claude のまま。ほかの札は変えない）
-  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'claude' } }, ''), ['🤖 要約: AI のアプリ（本人）']);
-  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'claude-code' } }, ''), ['✨ 要約: Claude Code']);
+  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'claude' } }, ''), ['要約: AI（書き戻し）']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'claude-code' } }, ''), ['要約: Claude Code']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   // 作成者・最終更新者（値は me・claude・system のまま）
   assert.deepStrictEqual(DM.WHO, ['me', 'claude', 'system']);
   assert.deepStrictEqual(['me', 'claude', 'system'].map((v) => DM.fmtCell({ id: 'x', name: 'x', type: 'cby' }, v)), ['自分', 'AI', 'NaTsu']);
@@ -82,9 +82,30 @@ test('AI-2・決めたこと 7: 字の表（道具の答えの戻し方・誤り
   const html = read('src/renderer/app.html');
   assert.ok(html.includes('<div class="mphead" id="claudePopHead">AI の変更を戻す</div>'), '窓の見出しが「AI の変更を戻す」でない');
   assert.ok(html.includes('<div class="tpnote" id="claudeNote">AI が書き換える前の形を、ページごとに 10 回分まで PC の中に残しています</div>'), '窓の注が「AI が書き換える前の形…」でない');
-  assert.ok(html.includes('<div class="tpnote" id="trashNote">ゴミ箱のページは、戻すまで一覧と検索と、AI のアプリ（MCP）には出ません</div>'), 'ゴミ箱の注が「…AI のアプリ（MCP）には出ません」でない');
+  // 字の点検（M6）で意図して変えた: 「AI のアプリ（MCP）」でなく「AI（Claude や ChatGPT）」
+  assert.ok(html.includes('<div class="tpnote" id="trashNote">ゴミ箱のページは、戻すまで一覧と検索と、AI（Claude や ChatGPT）には出ません</div>'), 'ゴミ箱の注が「…AI（Claude や ChatGPT）には出ません」でない');
   // 左下の知らせ mcpFix（Claude デスクトップの登録の話なので「Claude デスクトップ」と書く。Task C で直した: CG-R13）
   assert.ok(read('src/main.js').includes("  mcpFix: 'Claude デスクトップへの登録を直します。Claude デスクトップを終了してから"), 'mcpFix の字が Claude デスクトップへの登録の話でない');
+});
+
+// ---------------------------------------------------------------- RT-1: 議事録の上の経路の行に絵文字を付けない
+// 0.22.2 字の点検（計画の「字の点検と持ち主の答え（2026-12-12）」）: AQ2212-13（「🤖は使わないで。おすすめの案で。」の後に「絵文字は使わないで。」）・
+// AQ2212-15「この欄の絵文字を全部外す（おすすめ）」。Claude デスクトップや ChatGPT が書き戻した要約（by claude）は「要約: AI（書き戻し）」
+test('RT-1・rs-emoji・rs-emoji-stt・ai-route（AQ2212-13・AQ2212-15）: routeLabel のどの行にも絵文字が無く、書き戻した要約は「要約: AI（書き戻し）」', () => {
+  const all = [
+    [{ stt: { cloud: 3, local: 0, provider: 'openai' } }, 'OpenAI', ['文字起こし: クラウド（OpenAI）3']],
+    [{ stt: { cloud: 3, local: 2, provider: 'openai' } }, 'OpenAI', ['文字起こし: クラウド（OpenAI）3・オフライン 2']],
+    [{ stt: { cloud: 0, local: 2 } }, '', ['文字起こし: オフライン']],
+    [{ summary: { by: 'claude-code' } }, '', ['要約: Claude Code']],
+    [{ summary: { by: 'codex' } }, '', ['要約: ChatGPT（Codex）']],
+    [{ summary: { by: 'local' } }, '', ['要約: オフライン']],
+    [{ summary: { by: 'claude' } }, '', ['要約: AI（書き戻し）']],
+  ];
+  for (const [route, label, want] of all) {
+    const got = lib.routeLabel(route, label);
+    assert.deepStrictEqual(got, want, JSON.stringify(route));
+    for (const t of got) assert.ok(!/\p{Extended_Pictographic}/u.test(t), `絵文字が残っている: ${t}`);
+  }
 });
 
 // ---------------------------------------------------------------- AI-3: 作成者の名前で絞る（src/mcp/dbQuery.js）

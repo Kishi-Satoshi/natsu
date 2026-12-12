@@ -405,7 +405,7 @@ contextBridge.exposeInMainWorld('koeApp', {
   mcpRegister: () => ipcRenderer.invoke('mcp:register'),
   mcpUnregister: () => ipcRenderer.invoke('mcp:unregister'),
   // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 5・8）: ChatGPT（Codex）への MCP の登録（引数なし。場所は main が決める）。
-  // 答えは { state, custom, manual? }（manual は codex.exe が無いときの手で入れる値）と { ok, state, code?, changed?, custom }
+  // 答えは { state, custom } と { ok, state, code?, changed?, custom }（0.22.2 字の点検 AQ2212-14 で手で入れる値 manual を外した）
   mcpChatgptStatus: () => ipcRenderer.invoke('mcp:chatgpt-status'),
   mcpChatgptRegister: () => ipcRenderer.invoke('mcp:chatgpt-register'),
   mcpChatgptUnregister: () => ipcRenderer.invoke('mcp:chatgpt-unregister'),

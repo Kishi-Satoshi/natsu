@@ -166,12 +166,12 @@ test('CS-1・F236: 同じ Markdown と同じページで、prepareSummary の答
 
 // ---------------------------------------------------------------- CS-2
 test('CS-2: routeLabel の表に「🤖 要約: Claude（本人）」（今の2つの札は同じ字）', () => {
-  // 0.22.2 Task A（AQ2212-7「「AI」と書く」）で意図して変えた: 見せる字は「AI のアプリ（本人）」（保存する値 by は claude のまま）
-  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'claude', at: '2026-11-22T00:00:00.000Z' } }, ''), ['🤖 要約: AI のアプリ（本人）']);
-  assert.deepStrictEqual(lib.routeLabel({ stt: { cloud: 2, local: 0, provider: 'openai' }, summary: { by: 'claude' } }, 'OpenAI'), ['☁ 文字起こし: クラウド（OpenAI）2', '🤖 要約: AI のアプリ（本人）']);
-  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'claude-code' } }, ''), ['✨ 要約: Claude Code']);
+  // 0.22.2 Task A（AQ2212-7「「AI」と書く」）で意図して変えた: 見せる字は「AI のアプリ（本人）」（字の点検の AQ2212-13・AQ2212-15 で「要約: AI（書き戻し）」に。保存する値 by は claude のまま）
+  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'claude', at: '2026-11-22T00:00:00.000Z' } }, ''), ['要約: AI（書き戻し）']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(lib.routeLabel({ stt: { cloud: 2, local: 0, provider: 'openai' }, summary: { by: 'claude' } }, 'OpenAI'), ['文字起こし: クラウド（OpenAI）2', '要約: AI（書き戻し）']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'claude-code' } }, ''), ['要約: Claude Code']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   // 0.18.1 PF-6（計画 docs/plans/2026-11-25-181.md の決めたこと 10）で意図して変えた: PC の中の文字起こし・要約は「オフライン」（前は「PC」）
-  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'local' } }, ''), ['🖥 要約: オフライン']);
+  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'local' } }, ''), ['要約: オフライン']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
 });
 
 // ---------------------------------------------------------------- CS-3（決めたこと 23〜26・F237）: 名前の直しの部品（src/nameFix.js）

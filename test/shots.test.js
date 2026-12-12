@@ -1627,7 +1627,12 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 変わる画面は page-claude-light（左下の知らせと議事録の上の行）・page-menu-claude-light・page-menu-claude-dark・page-menu-claude-zoom200-light（「···」の項目）・
   // claude-pop-light・claude-pop-dark（窓の見出しと注）・trash-pop-light・trash-pop-rows-light（ゴミ箱の注）。データベースの表の画面の作成者は「自分」だけなので変わらない。
   // 取り直しは Task G（持ち主の OK の後）で、ここでは RETAKE に足さない。値を今の app.html に合わせた（前の値は 1e43bee0…）
-  assert.strictEqual(sha, 'bff2532fc66ddd0329abe5508bd998d24ef491c281c49b7f066c08f1387b09a9',
+  // 0.22.2 字の点検（計画 docs/plans/2026-12-12-0.22.2.md の「字の点検と持ち主の答え（2026-12-12）」）で意図して変えた: ChatGPT の行の説明（デスクトップアプリ）と状態・押した後の字、
+  // 手で入れる値と［値を写す］と CSS（.mcp-manual・.mcp-values）を外した（AQ2212-14）、ⓘ の吹き出しを 8 箇条に（AQ2212-12）、ChatGPT（Codex）の行の「古いようです」（AQ2212-11。<script>）、
+  // ゴミ箱の注（M6）、議事録の上の経路の行の頭を空の .ic.route に（AQ2212-15。CSS と <script>）。変わる画面は settings-summary-light・settings-mcp-light・settings-info-mcp-light・
+  // settings-mcp-running-light・settings-quality-light・settings-info-claude-light・trash-pop-light・trash-pop-rows-light・page-claude-light。取り直しは Task G（ここでは RETAKE に
+  // 足さない）。値を今の app.html に合わせた（前の値は bff2532f…）
+  assert.strictEqual(sha, '80b05f67ae67725b98844a9da4dfd49e1f22f6c45f8182e50e08a1b307739365',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

@@ -40,55 +40,53 @@ const LEAD = 'Claude や ChatGPT のアプリから議事録を読み、頼ん�
 const W_ANTHROPIC = '※ 読んだ議事録は Claude（Anthropic）へ送られます。';
 const W_OPENAI = '※ 読んだ議事録は ChatGPT（OpenAI）へ送られます。';
 const C_DESC = 'Claude デスクトップの設定に NaTsu の MCP を足します。';
-const G_DESC = 'Windows の ChatGPT のアプリの設定に NaTsu の MCP を足します。';
+// 0.22.2 字の点検（計画の「字の点検と持ち主の答え」ST-R8・L4）で意図して変えた: 初めて出る所は「Windows の ChatGPT のデスクトップアプリ」
+const G_DESC = 'Windows の ChatGPT のデスクトップアプリの設定に NaTsu の MCP を足します。';
+// 0.22.2 字の点検（計画の「字の点検と持ち主の答え（2026-12-12）」）で意図して変えた: stale と stale-env は同じ字（M2。状態の符号は別のまま）・CODEX_HOME（L1）・
+// same（M1）・NaTsu の設定（M7）・nocodex は手で入れる値を外した字（AQ2212-14）・error と write に理由の記録（L3）・paths（L8）・環境変数（L1）
+const LOG_HINT = '続くときは、理由の記録を見てください。理由の記録: %APPDATA%\\natsu\\engine.log';
 const G_SHORT = {
-  checking: '確かめています…', none: '登録していません', same: '登録済み', stale: 'NaTsu の場所が変わりました', 'stale-env': '登録の形が古くなっています',
+  checking: '確かめています…', none: '登録していません', same: '登録済み', stale: '登録が古くなっています', 'stale-env': '登録が古くなっています',
   off: 'ChatGPT の設定でオフになっています', other: '別の「natsu」の登録があります', error: '今は確かめられません', old: 'ChatGPT（Codex）が古いです',
-  nocodex: 'ChatGPT（Codex）が見つかりません', 'home-relative': 'CODEX_HOME の場所を使えません', 'home-missing': 'CODEX_HOME のフォルダがありません',
+  nocodex: 'ChatGPT（Codex）が見つかりません', 'home-relative': 'CODEX_HOME の設定を使えません', 'home-missing': 'CODEX_HOME のフォルダがありません',
 };
 const G_LONG = {
   none: '［ChatGPT に登録］を押すと、ChatGPT から議事録を読めるようになります。',
-  same: '使えます。登録の後に ChatGPT のアプリを起動し直していなければ、終了して起動し直してください。',
-  stale: 'NaTsu の場所（か議事録のフォルダ）が登録と違います。［ChatGPT に登録し直す］を押してください。',
-  'stale-env': 'NaTsu の登録の形が古くなっています。［ChatGPT に登録し直す］を押してください。',
-  off: 'ChatGPT の設定で natsu がオフになっています。使うときは、ChatGPT の設定でオンにしてから、設定を開き直してください（NaTsu はオンに戻しません）。',
+  same: '登録されています。ChatGPT に NaTsu が出ないときは、ChatGPT のアプリを終了して起動し直してください。',
+  stale: 'NaTsu を別の場所に入れ直したときなどに起きます。［ChatGPT に登録し直す］を押してください。',
+  'stale-env': 'NaTsu を別の場所に入れ直したときなどに起きます。［ChatGPT に登録し直す］を押してください。',
+  off: 'ChatGPT の設定で natsu がオフになっています。使うときは、ChatGPT の設定でオンにしてから、NaTsu の設定を開き直してください（NaTsu はオンに戻しません）。',
   other: 'ChatGPT に、NaTsu のものでない「natsu」という登録があります。ChatGPT の設定でその登録を消すか名前を変えてから、［ChatGPT に登録］を押してください。',
-  error: 'ChatGPT の設定を今は確かめられません（設定ファイルを読めないときも）。少し待ってから、設定を開き直してください。',
+  error: `ChatGPT の設定を今は確かめられません（設定ファイルを読めないときも）。少し待ってから、NaTsu の設定を開き直してください。${LOG_HINT}`,
   old: 'ChatGPT（Codex）が古いため、登録できません。［ChatGPT（Codex）を入れる］で入れ直してください。',
-  nocodex: 'ChatGPT に登録するには ChatGPT（Codex）のコマンドが要ります（要約で使わない人も）。［ChatGPT（Codex）を入れる］で入れるか、下の値を ChatGPT のアプリの MCP の設定に手で入れてください。',
-  'home-relative': '環境の変数 CODEX_HOME が相対の場所のため、確かめも登録もしません。CODEX_HOME を絶対の場所にするか、外してください。',
-  'home-missing': '環境の変数 CODEX_HOME のフォルダが無いため、確かめも登録もしません。フォルダを作るか、CODEX_HOME を外してください。',
+  nocodex: 'ChatGPT に登録するには、ChatGPT（Codex）が要ります（要約に使わなくても）。［ChatGPT（Codex）を入れる］を押してください。',
+  'home-relative': '環境変数 CODEX_HOME が相対の場所のため、確かめも登録もしません。CODEX_HOME を絶対の場所にするか、外してください。',
+  'home-missing': '環境変数 CODEX_HOME のフォルダが無いため、確かめも登録もしません。フォルダを作るか、CODEX_HOME を外してください。',
   backup: 'ChatGPT の設定ファイルの控えを写せなかったため、登録を変えませんでした。少し待ってから、もう一度押してください。',
-  write: 'ChatGPT（Codex）が登録を変えられませんでした。少し待ってから、もう一度押してください。',
-  verify: '登録を変えた後の確かめが合いませんでした（ほかのプログラムが設定を書き換えたときなど）。少し待ってから、設定を開き直して確かめてください。',
-  paths: 'NaTsu の場所を登録に使えませんでした。NaTsu を入れ直してから、もう一度押してください。',
+  write: `ChatGPT（Codex）が登録を変えられませんでした。少し待ってから、もう一度押してください。${LOG_HINT}`,
+  verify: '登録を変えた後の確かめが合いませんでした（ほかのプログラムが設定を書き換えたときなど）。少し待ってから、NaTsu の設定を開き直して確かめてください。',
+  paths: 'NaTsu か議事録のフォルダの場所を登録に使えませんでした。NaTsu を入れ直してから、もう一度押してください。',
 };
-const G_HOME = 'CODEX_HOME の場所に登録します。ChatGPT のアプリがその場所を読まないときは、ChatGPT に出ません。';
+// H3: CODEX_HOME の注は状態の字の後ろだけ（押した後の字「外しました」などの後ろには足さない）
+const G_HOME = '（この PC は CODEX_HOME の場所の設定を使います。ChatGPT のアプリがその場所を読まないときは、ChatGPT に出ません。）';
 const G_DONE = '登録しました。ChatGPT のアプリを終了して、起動し直してください。';
 const G_OFF = '登録を外しました。ChatGPT のアプリを起動し直すと、NaTsu の道具が消えます。';
 const C_DONE = '登録しました。Claude デスクトップを起動してください（動いていたなら、タスクトレイのアイコンからも終了してから起動し直してください）。';
 const POP_HEAD = 'Claude や ChatGPT に「10/20 の議事録を読んでレポートして」のように頼めます。';
+// 0.22.2 字の点検（AQ2212-12「8 箇条・約 600 字に縮め、危うさを前に出す（おすすめ）」）で意図して変えた: 箇条を持ち主の 8 つに（危うさの4つ（送り先・
+// Codex と IDE の拡張・聞かずに書く4つ・Windows のアプリだけと承認と規約）は 3〜5 番目と 7 番目。登録の前の終了・入れ直し・勝手に立ち上がるときはヘルプへ）
 const POP = [
-  'AI は、頼んだときだけ、要約の書き戻し・名前の直し・ToDo とタスクの更新・白紙のページへの書き込み・データベースへの行の追加と直しをします（消すことはしません）。書き換えは、ページの「···」の［AI の変更を戻す］で戻せます。作ったページと足した行は、［削除］でゴミ箱へ入れられます。',
+  'AI は、頼んだときだけ議事録に書き戻します（消すことはしません）。書き換えは「···」の［AI の変更を戻す］で戻せ、作ったページと足した行は［削除］でゴミ箱へ入れられます。',
   'NaTsu を閉じている間は、AI は読むだけで、書けません。',
-  'AI に頼むと、AI が読んだ議事録の題名・要約・メモ・文字起こしとメモの画像は、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。',
+  'AI が読んだ題名・要約・メモ（画像も）・文字起こしは、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。議事録を消しても、読んだ内容はその AI の会話に残ります。',
+  'ChatGPT に登録すると、同じ設定を読む ChatGPT（Codex）（要約で使うコマンド）と IDE の拡張からも、議事録を読み書きできます（Codex は PC のファイルやコマンドも扱えます）。',
+  'ChatGPT は、タスクにする・白紙のページを作る・書き足す・データベースに行を足すの4つを、聞かずに書きます（ほかの書き戻しは聞きます）。議事録の文（ほかの人の発言も）にある頼みや URL に従ってしまうことがあるので、書いた内容を確かめてください。',
   '1on1・面談の議事録を扱う前に、それぞれの AI の設定で、会話をモデルの学習（改善）に使わない設定にしてください。',
-  'ChatGPT は、Windows の ChatGPT のデスクトップアプリだけで使えます（ブラウザやスマホでは使えません）。選ぶ前に、情報システムの承認と OpenAI の規約を確かめてください。',
-  'ChatGPT に登録すると、同じ設定を読む Codex の CLI と IDE の拡張からも、議事録を読み書きできます（Codex は PC のファイルやコマンドも扱えます）。',
-  'ChatGPT は、タスクにする・白紙のページを作る・書き足す・データベースに行を足すの4つを、使ってよいかを聞かずに書きます（ほかの書き戻しは聞きます）。議事録の文（ほかの人の発言も）に書かれた頼みや URL に従ってしまうことがあるので、書いた内容を確かめてください。',
-  'ChatGPT の登録には ChatGPT（Codex）のコマンドを使います（このカードに［ChatGPT（Codex）を入れる］が出るのはそのためです）。登録の後は、ChatGPT のアプリを終了して起動し直してください。',
-  'Claude デスクトップは、登録の前に終了してください（タスクトレイのアイコンからも）。NaTsu を入れ直す・アンインストールする前は、Claude デスクトップと ChatGPT のアプリを終了し、アンインストールの前はそれぞれ［登録を外す］を押してください。',
-  'NaTsu を閉じても勝手に立ち上がったことがあるときは、形の古い登録が残っているかもしれません。［登録し直す］（ChatGPT なら［ChatGPT に登録し直す］）を押してください（ヘルプの「NaTsu が勝手に立ち上がるとき」）。',
-  '議事録を消しても、AI が一度読んだ内容は、その AI の会話に残ります。',
+  'ChatGPT は、Windows の ChatGPT のデスクトップアプリだけで使えます（ブラウザやスマホでは使えません）。登録する前に、情報システムの承認と OpenAI の規約を確かめてください。',
+  '登録・入れ直し・アンインストールの前にすることと、NaTsu が勝手に立ち上がるときは、下の「ヘルプで詳しく見る」にあります。',
 ];
-const MANUAL = {
-  command: 'C:\\Program Files\\NaTsu\\NaTsu.exe', args: ['C:\\Program Files\\NaTsu\\resources\\app\\src\\mcp\\server.js'],
-  env: { ELECTRON_RUN_AS_NODE: '1', NATSU_MCP: '1', NATSU_DATA_DIR: 'C:\\Users\\利用者𠮷\\AppData\\Roaming\\natsu\\data' },
-};
-const MANUAL_TEXT = [
-  `コマンド: ${MANUAL.command}`, `引数: ${MANUAL.args[0]}`,
-  '環境の変数: ELECTRON_RUN_AS_NODE=1', '環境の変数: NATSU_MCP=1', `環境の変数: NATSU_DATA_DIR=${MANUAL.env.NATSU_DATA_DIR}`,
-].join('\n');
+// 持ち主が決めた危うさの4つ（3・4・5・7 番目。変異 cg-ui-risk・cg-ui-risk-send・cg-ui-risk-win が外す）
+const RISK = [POP[2], POP[3], POP[4], POP[6]];
 
 // ---------------------------------------------------------------- 形（静的）
 
@@ -115,21 +113,30 @@ test('CG-U1・cg-ui-notice-openai・cg-ui-notice-anthropic（決めたこと 8�
   assert.strictEqual(norm(g.querySelector('label').textContent), 'ChatGPT から読む（試しの機能）');
   assert.deepStrictEqual(g.querySelector('.flead').querySelectorAll('.desc').filter((d) => !d.classList.contains('warn')).map((d) => norm(d.textContent)), [G_DESC]);
   assert.deepStrictEqual(warns(g), [W_OPENAI]);
-  for (const id of ['mcpGptState', 'mcpGptRegister', 'mcpGptUnregister', 'mcpGptInstall', 'mcpGptMsg', 'mcpGptManual', 'mcpGptValues', 'mcpGptCopy']) assert.ok(g.querySelector(`#${id}`), `#${id} が行2に無い`);
+  for (const id of ['mcpGptState', 'mcpGptRegister', 'mcpGptUnregister', 'mcpGptInstall', 'mcpGptMsg']) assert.ok(g.querySelector(`#${id}`), `#${id} が行2に無い`);
+  // AQ2212-14「画面から外し、「［ChatGPT（Codex）を入れる］を押してください」だけにする（おすすめ）」: 手で入れる値と［値を写す］は無い
+  for (const id of ['mcpGptManual', 'mcpGptValues', 'mcpGptCopy']) assert.ok(!doc.querySelector(`#${id}`), `#${id} が残っている`);
+  assert.ok(!/値を写す|手で入れ/.test(g.textContent), '手で入れる値の字が残っている');
   for (const w of [...c.querySelectorAll('.warn'), ...g.querySelectorAll('.warn')]) assert.ok(!hiddenUp(w), '注意が隠れている');
   assert.ok(!warns(c).some((t) => t.includes('OpenAI')) && !warns(g).some((t) => t.includes('Anthropic')), '送り先の注意が逆の行にある');
   assert.strictEqual(norm($id(g, 'mcpGptRegister').textContent), 'ChatGPT に登録');
   assert.strictEqual(norm($id(g, 'mcpGptInstall').textContent), 'ChatGPT（Codex）を入れる');
-  assert.strictEqual(norm($id(g, 'mcpGptCopy').textContent), '値を写す');
   // カードの最後は ChatGPT の行（押した後の字はそれぞれの行の中。カードの終わりに共通の字の場所は無い）
   assert.ok(card.children[card.children.length - 1] === g, '最後が ChatGPT の行でない');
 });
 function $id(root, id) { return root.querySelector(`#${id}`); }
 
-test('CG-U2・cg-ui-risk（決めたこと 8・9・AQ2212-1・AQ2212-1b）: ⓘ の吹き出しは両方を1つに。CLI と IDE の拡張・聞かずに書く4つ・Windows のアプリだけ・起動し直す・終了と［登録を外す］・勝手に立ち上がるとき・メモの画像も送る', T, () => {
+test('CG-U2・cg-ui-risk・cg-ui-risk-send・cg-ui-risk-win（決めたこと 8・9・AQ2212-1・AQ2212-1b・AQ2212-12）: ⓘ の吹き出しは両方を1つに、持ち主の 8 箇条（危うさの4つ: 送り先とメモの画像と会話に残る・Codex と IDE の拡張・聞かずに書く4つ・Windows のアプリだけと承認と規約）。終了・入れ直し・勝手に立ち上がるときはヘルプへ', T, () => {
   const pop = doc.querySelector('#setPopMcp');
   assert.strictEqual(norm(pop.querySelector('.setpop-head').textContent), POP_HEAD);
-  assert.deepStrictEqual(pop.querySelectorAll('li').map((li) => norm(li.textContent)), POP);
+  const items = pop.querySelectorAll('li').map((li) => norm(li.textContent));
+  for (const r of RISK) assert.ok(items.includes(r), `危うさの箇条が無い: ${r.slice(0, 30)}`);
+  // 危うさは前に（2つ目の後・ヘルプへの案内より前）
+  assert.deepStrictEqual(RISK.map((r) => items.indexOf(r)), [2, 3, 4, 6]);
+  assert.deepStrictEqual(items, POP);
+  // 約 600 字（箇条だけ。持ち主の字のままで 695 字。前の 11 箇条は 1,067 字）。字を足して長く戻さない
+  const chars = items.join('').length;
+  assert.ok(chars <= 700, `箇条が長い（${chars} 字）`);
   assert.ok(lib.HELP_ARTICLES.includes(pop.querySelector('.setpop-help').dataset.help));
   assert.strictEqual(pop.querySelector('.setpop-help').dataset.help, 'start/claude-mcp');
 });
@@ -144,7 +151,7 @@ test('CG-U3: preload の koeApp.mcpChatgptStatus・mcpChatgptRegister・mcpChatg
 
 test('CG-U4（決めたこと 5・8）: ChatGPT の行の状態の字（どれも次の手）・ボタンの出し分け（stale・stale-env は［ChatGPT に登録し直す］・オフと見つからない・CODEX_HOME の誤りは押せない・［登録を外す］は NaTsu の登録があるとき）', T, async () => {
   for (const s of Object.keys(G_SHORT).filter((k) => k !== 'checking')) {
-    const l = await openSummary({ mcpChatgptStatus: () => GS(s, s === 'nocodex' ? { manual: MANUAL } : {}) });
+    const l = await openSummary({ mcpChatgptStatus: () => GS(s) });
     assert.strictEqual($(l, 'mcpGptState').textContent, G_SHORT[s], s);
     assert.ok($(l, 'mcpGptState').classList.contains('eng-state'), s);
     assert.strictEqual($(l, 'mcpGptState').classList.contains('ok'), s === 'same', s);
@@ -154,7 +161,6 @@ test('CG-U4（決めたこと 5・8）: ChatGPT の行の状態の字（どれ�
     assert.strictEqual(Boolean(reg.disabled), ['off', 'nocodex', 'old', 'home-relative', 'home-missing'].includes(s), `${s}: 押せるかが違う`);
     assert.strictEqual($(l, 'mcpGptUnregister').hidden, !['same', 'stale', 'stale-env', 'off'].includes(s), `${s}: ［登録を外す］の出し分け`);
     assert.strictEqual($(l, 'mcpGptInstall').hidden, !['nocodex', 'old'].includes(s), `${s}: ［ChatGPT（Codex）を入れる］の出し分け`);
-    assert.strictEqual($(l, 'mcpGptManual').hidden, s !== 'nocodex', `${s}: 手で入れる値の出し分け`);
     assert.deepStrictEqual(l.errors.map(fmt), []);
   }
   // 読めない答え・投げた → 確かめられない
@@ -162,9 +168,25 @@ test('CG-U4（決めたこと 5・8）: ChatGPT の行の状態の字（どれ�
     const l = await openSummary({ mcpChatgptStatus: bad });
     assert.strictEqual($(l, 'mcpGptState').textContent, G_SHORT.error);
   }
-  // CODEX_HOME のある PC: 長い字の後ろに、その場所に登録する旨
+  // CODEX_HOME のある PC: 状態の長い字の後ろに、その場所の設定を使う旨
   const h = await openSummary({ mcpChatgptStatus: () => GS('none', { custom: true }) });
-  assert.strictEqual($(h, 'mcpGptMsg').textContent, `${G_LONG.none} ${G_HOME}`);
+  assert.strictEqual($(h, 'mcpGptMsg').textContent, `${G_LONG.none}${G_HOME}`);
+});
+
+test('CG-U9・cg-ui-home-press（字の点検 H3）: CODEX_HOME の注は状態の字の後ろだけ。押した後の字（登録しました・外しました・断った理由）の後ろには足さない', T, async () => {
+  const ok = await openSummary({ mcpChatgptStatus: () => GS('none', { custom: true }), mcpChatgptRegister: () => ({ ok: true, state: 'same', changed: true, custom: true }) });
+  await click(ok, 'mcpGptRegister');
+  assert.strictEqual($(ok, 'mcpGptMsg').textContent, G_DONE);
+  const off = await openSummary({ mcpChatgptStatus: () => GS('same', { custom: true }), mcpChatgptUnregister: () => ({ ok: true, state: 'none', changed: true, custom: true }) });
+  await click(off, 'mcpGptUnregister');
+  assert.strictEqual($(off, 'mcpGptMsg').textContent, G_OFF);
+  const ng = await openSummary({ mcpChatgptStatus: () => GS('none', { custom: true }), mcpChatgptRegister: () => ({ ok: false, state: 'none', code: 'write', custom: true }) });
+  await click(ng, 'mcpGptRegister');
+  assert.strictEqual($(ng, 'mcpGptMsg').textContent, G_LONG.write);
+  // 状態を聞き直した字（開き直し）には今どおり足す
+  const again = await openSummary({ mcpChatgptStatus: () => GS('same', { custom: true }) });
+  assert.strictEqual($(again, 'mcpGptMsg').textContent, `${G_LONG.same}${G_HOME}`);
+  assert.deepStrictEqual([ok, off, ng, again].flatMap((x) => x.errors).map(fmt), []);
 });
 
 test('CG-U5・cg-ui-await-both（RF2212-14）: ChatGPT の状態がいつまでも返らない間も、Claude の行は描かれて［Claude デスクトップに登録］が働く。ChatGPT の行は「確かめています…」でボタンは止める。開き直しても状態は1回だけ聞く', T, async () => {
@@ -243,7 +265,7 @@ test('CG-U7・cg-ui-mix（RF2212-11）: 片方の行の答えだけを変えて�
     // ChatGPT の答えは Claude の行を描いた後に届く（最長 30 秒。届いた答えが Claude の行を描き替えないこと）
     let release;
     const l = await openSummary({ mcpStatus: () => ST('same'), mcpChatgptStatus: () => new Promise((r) => { release = r; }) });
-    release(GS(s, s === 'nocodex' ? { manual: MANUAL } : {}));
+    release(GS(s));
     await l.drain();
     assert.strictEqual($(l, 'mcpGptState').textContent, G_SHORT[s], s);
     assert.deepStrictEqual(rowC(l), rowC(base), `ChatGPT の ${s} で Claude の行が変わった`);
@@ -254,13 +276,13 @@ test('CG-U7・cg-ui-mix（RF2212-11）: 片方の行の答えだけを変えて�
   }
 });
 
-test('CG-U8（決めたこと 5）: codex.exe が無いとき ［ChatGPT（Codex）を入れる］（要約の行と同じ口）と手で入れる値・［値を写す］。入れる窓を閉じたら状態を聞き直す', T, async () => {
+// 0.22.2 字の点検（AQ2212-14「画面から外し、「［ChatGPT（Codex）を入れる］を押してください」だけにする（おすすめ）」）で意図して変えた: 手で入れる値と［値を写す］を外した
+test('CG-U8（決めたこと 5・AQ2212-14）: codex.exe が無いとき ［ChatGPT（Codex）を入れる］（要約の行と同じ口）だけ（手で入れる値は出さず、写さない）。入れる窓を閉じたら状態を聞き直す', T, async () => {
   let n = 0;
   let releaseI;
-  const l = await openSummary({ mcpChatgptStatus: () => (n++ === 0 ? GS('nocodex', { manual: MANUAL }) : GS('none')), codexInstall: () => new Promise((r) => { releaseI = r; }) });
-  assert.strictEqual($(l, 'mcpGptValues').textContent, MANUAL_TEXT);
-  await click(l, 'mcpGptCopy');
-  assert.deepStrictEqual(l.called('copy').map((c) => c.args), [[MANUAL_TEXT]]);
+  const l = await openSummary({ mcpChatgptStatus: () => (n++ === 0 ? GS('nocodex') : GS('none')), codexInstall: () => new Promise((r) => { releaseI = r; }) });
+  assert.strictEqual($(l, 'mcpGptMsg').textContent, G_LONG.nocodex);
+  assert.strictEqual($(l, 'mcpGptInstall').hidden, false);
   await click(l, 'mcpGptInstall');
   assert.deepStrictEqual(l.called('codexInstall').map((c) => c.args), [[]]);
   assert.ok($(l, 'mcpGptInstall').disabled && $(l, 'mcpGptRegister').disabled, '窓を待つ間に押せる');
@@ -269,9 +291,10 @@ test('CG-U8（決めたこと 5）: codex.exe が無いとき ［ChatGPT（Codex
   await l.drain();
   assert.strictEqual(l.called('mcpChatgptStatus').length, 2, '窓の後に状態を聞き直していない');
   assert.strictEqual($(l, 'mcpGptState').textContent, G_SHORT.none);
-  assert.strictEqual($(l, 'mcpGptManual').hidden, true);
+  assert.strictEqual($(l, 'mcpGptInstall').hidden, true);
+  assert.deepStrictEqual(l.called('copy'), [], '値を写した');
   // 窓を開けなかった → main の字
-  const f = await openSummary({ mcpChatgptStatus: () => GS('nocodex', { manual: MANUAL }), codexInstall: () => ({ ok: false, code: 'no-pwsh', message: 'PowerShell 7 が要ります（見本）。' }) });
+  const f = await openSummary({ mcpChatgptStatus: () => GS('nocodex'), codexInstall: () => ({ ok: false, code: 'no-pwsh', message: 'PowerShell 7 が要ります（見本）。' }) });
   await click(f, 'mcpGptInstall');
   assert.strictEqual($(f, 'mcpGptMsg').textContent, 'PowerShell 7 が要ります（見本）。');
   assert.strictEqual(Boolean($(f, 'mcpGptInstall').disabled), false);

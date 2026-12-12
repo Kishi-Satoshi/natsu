@@ -136,14 +136,14 @@ test('Lane F-b: ［Claude Code を確かめる］で要求まで通れば「ロ�
 // ---- 第1c回 Task C-3（OL6・OL4・RF28）----
 test('OL6: ページのプロパティの行に経路が出る（古いページは何も足さない）', async () => {
   const page = { id: 'p1', title: titleAt('2026-10-18T01:00:00.000Z'), createdAt: '2026-10-18T01:00:00.000Z', durationSec: 60, blocks: [], memo: '', meetingType: 'general',
-    routeText: ['☁ 文字起こし: クラウド（Groq（無料枠））2', '✨ 要約: Claude Code'] };
+    routeText: ['文字起こし: クラウド（Groq（無料枠））2', '要約: Claude Code'] };   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   const l = await load(APP, { returns: { pagesSearch: () => [{ id: 'p1', title: titleAt('2026-10-18T01:00:00.000Z'), date: '10/18', durationSec: 60, hasSummary: true }], pageGet: () => ({ page, segments: [] }) } });
   await l.drain();
   l.byId.get('plist').querySelector('.pitem').dispatchEvent({ type: 'click' });
   await l.drain();
   // 第1b回 B-4 で意図して変えた: プロパティは「アイコン・名前・値」の行なので、routeText の1行を最初の ': ' で名前と値に分けて出す（意図はそのまま: どこで処理したかがページに出る）
   const rows = l.byId.get('pProps').querySelectorAll('.prop').map((r) => [r.querySelector('.k').textContent, r.querySelector('.v').textContent]);
-  assert.deepStrictEqual(rows.filter((r) => /文字起こし|要約/.test(r[0])), [['☁ 文字起こし', 'クラウド（Groq（無料枠））2'], ['✨ 要約', 'Claude Code']]);
+  assert.deepStrictEqual(rows.filter((r) => /文字起こし|要約/.test(r[0])), [[' 文字起こし', 'クラウド（Groq（無料枠））2'], [' 要約', 'Claude Code']]);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
 });
 
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）

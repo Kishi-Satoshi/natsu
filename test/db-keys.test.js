@@ -94,7 +94,7 @@ test('D-1: json-backend の残りの命令（経路の行・page.put は DB が�
     assert.notStrictEqual(p.id, 'pignored');
     const got = await jb.call('page.get', { id: p.id });
     // 0.18.1 PF-6（計画 docs/plans/2026-11-25-181.md の決めたこと 10）で意図して変えた: PC の中の文字起こし・要約は「オフライン」（前は「PC」）
-    assert.deepStrictEqual(got.page.routeText, ['☁ 文字起こし: クラウド（Groq（無料枠））2・オフライン 1']);
+    assert.deepStrictEqual(got.page.routeText, ['文字起こし: クラウド（Groq（無料枠））2・オフライン 1']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
     assert.strictEqual(await jb.call('page.get', { id: 'nope' }), null);
     // page.put: page.get の答え（rev・routeText つき）をそのまま渡しても、その2つはファイルに残らない
     const put = await jb.call('page.put', { page: { ...got.page, rev: 7, summaryError: '要約の文' }, baseRev: 7 });

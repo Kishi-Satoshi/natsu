@@ -44,7 +44,7 @@ test('ST4: 画面の 14 の命令は json-backend（今の保存）と同じ答�
     // 点検で足した確かめ: 足した行は afterBlockId のすぐ後（型の並びだけでは、前に足しても同じに見える）
     const ids = ins.result.page.blocks.map((b) => b.id);
     assert.strictEqual(ids.indexOf(ins.result.blockId), ids.indexOf('b2') + 1, '足した行が afterBlockId のすぐ後でない（Enter で上に行が増える）');
-    assert.strictEqual(call(db, 'page.get', { id: 'pa1' }).result.page.routeText[0], '☁ 文字起こし: クラウド（Groq（無料枠））3');
+    assert.strictEqual(call(db, 'page.get', { id: 'pa1' }).result.page.routeText[0], '文字起こし: クラウド（Groq（無料枠））3');   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   } finally { t.done(); j.done(); }
 });
 

@@ -233,20 +233,20 @@ test('PF-5 ヘルプ: trouble/slow-pc は「3 回まで試して」が時間内�
 
 // ---------------------------------------------------------------- PF-6（決めたこと 10・AQ181-10〜AQ181-12 の (a)）
 // 議事録の上の行（lib.routeLabel）で、PC の中で文字起こしした区間を「オフライン」と呼ぶ。保存の形（route.stt.local）は変えない
-test('PF-6 経路の行: PC の中だけの会議は「🖥 文字起こし: オフライン」、クラウドと混ざった会議は「…12・オフライン 2」。クラウドだけは今どおり。「PC」の字は出さない', T, () => {
-  assert.deepStrictEqual(L.routeLabel({ stt: { cloud: 0, local: 3 } }, ''), ['🖥 文字起こし: オフライン']);
-  assert.deepStrictEqual(L.routeLabel({ stt: { cloud: 12, local: 2, provider: 'openai' } }, 'OpenAI'), ['☁ 文字起こし: クラウド（OpenAI）12・オフライン 2']);
-  assert.deepStrictEqual(L.routeLabel({ stt: { cloud: 5, local: 0, provider: 'openai' } }, 'OpenAI'), ['☁ 文字起こし: クラウド（OpenAI）5']);
+test('PF-6 経路の行: PC の中だけの会議は「文字起こし: オフライン」、クラウドと混ざった会議は「…12・オフライン 2」。クラウドだけは今どおり。「PC」の字は出さない', T, () => {   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(L.routeLabel({ stt: { cloud: 0, local: 3 } }, ''), ['文字起こし: オフライン']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(L.routeLabel({ stt: { cloud: 12, local: 2, provider: 'openai' } }, 'OpenAI'), ['文字起こし: クラウド（OpenAI）12・オフライン 2']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(L.routeLabel({ stt: { cloud: 5, local: 0, provider: 'openai' } }, 'OpenAI'), ['文字起こし: クラウド（OpenAI）5']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   for (const r of [{ stt: { cloud: 0, local: 1 } }, { stt: { cloud: 1, local: 1 } }, { stt: { cloud: 0, local: 2 }, summary: { by: 'local' } }]) {
     for (const l of L.routeLabel(r, 'OpenAI')) assert.ok(!/PC/.test(l), `「PC」が残っている: ${l}`);
   }
 });
 
-test('PF-6 要約の行: 0.9.x で PC の中で作った要約（by local）は「🖥 要約: オフライン」。ほかの要約の行は今どおり', T, () => {
-  assert.deepStrictEqual(L.routeLabel({ stt: { cloud: 0, local: 2 }, summary: { by: 'local' } }, ''), ['🖥 文字起こし: オフライン', '🖥 要約: オフライン']);
-  assert.deepStrictEqual(L.routeLabel({ summary: { by: 'local' } }, ''), ['🖥 要約: オフライン']);
-  assert.deepStrictEqual(L.routeLabel({ summary: { by: 'claude-code' } }, ''), ['✨ 要約: Claude Code']);
-  assert.deepStrictEqual(L.routeLabel({ summary: { by: 'claude' } }, ''), ['🤖 要約: AI のアプリ（本人）']);   // 0.22.2 Task A（AQ2212-7）で意図して変えた
+test('PF-6 要約の行: 0.9.x で PC の中で作った要約（by local）は「要約: オフライン」。ほかの要約の行は今どおり', T, () => {   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(L.routeLabel({ stt: { cloud: 0, local: 2 }, summary: { by: 'local' } }, ''), ['文字起こし: オフライン', '要約: オフライン']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(L.routeLabel({ summary: { by: 'local' } }, ''), ['要約: オフライン']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(L.routeLabel({ summary: { by: 'claude-code' } }, ''), ['要約: Claude Code']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(L.routeLabel({ summary: { by: 'claude' } }, ''), ['要約: AI（書き戻し）']);   // 0.22.2 Task A（AQ2212-7）・字の点検（AQ2212-13・AQ2212-15）で意図して変えた
 });
 
 test('PF-6 字: ヘルプ（record/status-line・summary/how-summaries）と README の例の字が新しい名前。録音中の「文字起こし中（この PC）」・ローカル AI の設定の字は変えない', T, () => {

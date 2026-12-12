@@ -47,17 +47,18 @@ const openSummary = async (o) => { const l = await open(o); await l.drain(); awa
 const C0 = 'Claude や ChatGPT のアプリから議事録を読み、頼んだときは書き戻せるようにします。';
 const C2 = '※ 読んだ議事録は Claude（Anthropic）へ送られます。';
 const C3 = 'Claude デスクトップの設定に NaTsu の MCP を足します。';
+// 0.22.2 字の点検（計画の「字の点検と持ち主の答え（2026-12-12）」の AQ2212-12「8 箇条・約 600 字に縮め、危うさを前に出す（おすすめ）」）で意図して変えた:
+// 吹き出しを持ち主の 8 箇条に（登録の前に Claude デスクトップを終了する1行は、ヘルプへの案内の箇条に入れた。全文は test/stage222.chatgpt-mcp.app.test.js の CG-U2）
 const POP = ['Claude や ChatGPT に「10/20 の議事録を読んでレポートして」のように頼めます。',
-  'AI は、頼んだときだけ、要約の書き戻し・名前の直し・ToDo とタスクの更新・白紙のページへの書き込み・データベースへの行の追加と直しをします（消すことはしません）。書き換えは、ページの「···」の［AI の変更を戻す］で戻せます。',
+  'AI は、頼んだときだけ議事録に書き戻します（消すことはしません）。書き換えは「···」の［AI の変更を戻す］で戻せ、作ったページと足した行は［削除］でゴミ箱へ入れられます。',
   'NaTsu を閉じている間は、AI は読むだけで、書けません。',
-  'AI に頼むと、AI が読んだ議事録の題名・要約・メモ・文字起こしとメモの画像は、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。',
+  'AI が読んだ題名・要約・メモ（画像も）・文字起こしは、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。議事録を消しても、読んだ内容はその AI の会話に残ります。',
   '1on1・面談の議事録を扱う前に、それぞれの AI の設定で、会話をモデルの学習（改善）に使わない設定にしてください。',
-  'Claude デスクトップは、登録の前に終了してください（タスクトレイのアイコンからも）。',
-  '議事録を消しても、AI が一度読んだ内容は、その AI の会話に残ります。'];
+  '登録・入れ直し・アンインストールの前にすることと、NaTsu が勝手に立ち上がるときは、下の「ヘルプで詳しく見る」にあります。'];
 const SHORT = { none: '登録していません', same: '登録済み', stale: '登録が古くなっています', other: '別の「natsu」の登録があります', noclaude: 'Claude デスクトップが見つかりません',
   broken: '設定ファイルを読めません', busy: '設定ファイルを今は読めません', readonly: '設定ファイルが読み取り専用です', gone: '登録が消えています' };
 const LONG = {
-  stale: '登録が古くなっています（NaTsu を別の場所に入れ直したときなど）。［登録し直す］を押してください。',
+  stale: 'NaTsu を別の場所に入れ直したときなどに起きます。［登録し直す］を押してください。',   // 0.22.2 字の点検（M2・L6）で意図して変えた: 短い字をくり返さない
   other: 'Claude デスクトップに、NaTsu のものでない「natsu」という登録があります。Claude デスクトップの設定でその登録を消すか名前を変えてから、もう一度押してください。',
   noclaude: 'Claude デスクトップが見つかりません。Claude デスクトップを入れて一度起動してから、もう一度押してください。',
   broken: 'Claude デスクトップの設定ファイルが正しく読めないため、登録しませんでした（ファイルは変えていません）。Claude デスクトップの設定の「開発者」（Developer）の「設定を編集」（Edit Config）で、中身を確かめてください。',
@@ -109,7 +110,7 @@ test('MR8: 項目「要約」の、要約（Claude Code）の次にカード「A
   for (const id of ['mcpRegister', 'mcpUnregister']) { const b = row.querySelector(`#${id}`); assert.ok(b && b.tagName === 'button' && b.getAttribute('type') === 'button', id); }
   const last = row.children[row.children.length - 1];
   assert.ok(last.id === 'mcpMsg' && last.classList.contains('desc') && last.classList.contains('save-msg'), 'Claude の行の最後が #mcpMsg でない');
-  // D64: Claude Code の行・コマンドを写すボタンは作らない（0.22.2 Task C で意図して変えた: ChatGPT の行の［値を写す］は決めたこと 5 の手で入れる値のため。Claude の行に写すボタンは無い）
+  // D64: Claude Code の行・コマンドを写すボタンは作らない（0.22.2 Task C で ChatGPT の行に足した［値を写す］は、字の点検の AQ2212-14 で外した）
   assert.ok(!rows.some((r) => /Claude Code/.test(r.dataset.row)));
   assert.ok(!/写す|コピー/.test(row.textContent) && !/Claude Code/.test(card.textContent), 'コマンドを写すボタンがある');
 });
@@ -204,7 +205,7 @@ test('D76: 左下の知らせの action settings-summary は［設定を開く�
   const l = await open({ mcpStatus: () => ST('stale') });
   await l.drain();
   const before = l.called('mcpStatus').length;
-  l.fire('onNotice', { text: 'Claude デスクトップへの登録が古くなっているため（NaTsu を別の場所に入れ直したときなど）、Claude から議事録を読めなくなっています。設定の「要約」で［登録し直す］を押してください。', action: 'settings-summary' });
+  l.fire('onNotice', { text: 'Claude デスクトップへの登録が古くなっていて、Claude から議事録を読めません。［設定を開く］で［登録し直す］を押してください。', action: 'settings-summary' });
   await l.drain();
   const b = $(l, 'toast').querySelector('button');
   assert.ok(b, '知らせにボタンが無い');

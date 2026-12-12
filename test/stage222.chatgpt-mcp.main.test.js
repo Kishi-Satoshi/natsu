@@ -97,7 +97,8 @@ test('CG-M4・cg-verify・cg-log-stderr（決めたこと 5・RF2212-4・RF2212-
   const f = await run([['gpt-register'], ['gpt-mode', 'get-error'], ['gpt-status'], ['gpt-register']], '--codex-mcp=add-fail', '--codex-mcp-config=others');
   assert.deepStrictEqual(ipcOf(f, 'mcp:chatgpt-register'), [{ ok: false, state: 'none', code: 'write', custom: false }, { ok: false, state: 'error', code: 'error', custom: false }]);
   assert.deepStrictEqual(ipcOf(f, 'mcp:chatgpt-status'), [{ state: 'error', custom: false }]);
-  assert.deepStrictEqual(gptLog(f), ['ChatGPT の MCP の登録: 断った（write）（控え 1）', 'ChatGPT の MCP の登録: 断った（error）（控え 0）']);
+  // 0.22.2 字の点検（L3）で意図して変えた: 状態の確かめが error になったら、符号だけの1行（error の長い字が「理由の記録」を案内する）
+  assert.deepStrictEqual(gptLog(f), ['ChatGPT の MCP の登録: 断った（write）（控え 1）', 'ChatGPT の MCP の登録の確かめ: 確かめられなかった（failed）', 'ChatGPT の MCP の登録: 断った（error）（控え 0）']);
   const all = `${f.engineLog.join('\n')}\n${JSON.stringify(f.ipc)}`;
   for (const w of ['秘密', '利用者𠮷', 'failed to read']) assert.ok(!all.includes(w), `子の字「${w}」が記録か答えに出た`);
   assert.ok(!/Error|config\.toml/.test(gptLog(f).join('\n')), gptLog(f).join('\n'));
@@ -120,9 +121,12 @@ test('CG-M5・cg-home・cg-relhome（決めたこと 5）: CODEX_HOME があれ�
   }
 });
 
-test('CG-M6（決めたこと 5）: codex.exe が無い → 状態 nocodex と手で入れる値（Claude の項目と同じ形）。登録は子を起こさずに断る。値は記録に書かない。古い Codex は old', S, async () => {
+// 0.22.2 字の点検（AQ2212-14「画面から外し、「［ChatGPT（Codex）を入れる］を押してください」だけにする（おすすめ）」）で意図して変えた: 手で入れる値（manual）を答えない
+test('CG-M6（決めたこと 5・AQ2212-14）: codex.exe が無い → 状態 nocodex（手で入れる値は答えない）。登録は子を起こさずに断る。場所は記録にも答えにも書かない。古い Codex は old。どちらも確かめの記録の行は無い', S, async () => {
   const o = await run([['gpt-status'], ['gpt-register']], '--codex-mcp=missing');
-  assert.deepStrictEqual(ipcOf(o, 'mcp:chatgpt-status')[0], { state: 'nocodex', custom: false, manual: entryOf(o) });
+  assert.deepStrictEqual(ipcOf(o, 'mcp:chatgpt-status')[0], { state: 'nocodex', custom: false });
+  assert.ok(!JSON.stringify(o.ipc).includes(o.dataDir), '場所を答えに書いた');
+  assert.deepStrictEqual(gptLog(o), ['ChatGPT の MCP の登録: 断った（nocodex）（控え 0）']);
   assert.deepStrictEqual(ipcOf(o, 'mcp:chatgpt-register')[0], { ok: false, state: 'nocodex', code: 'nocodex', custom: false });
   assert.deepStrictEqual(o.codexCalls, []);
   assert.ok(!o.engineLog.join('\n').includes(o.dataDir), '場所を記録に書いた');

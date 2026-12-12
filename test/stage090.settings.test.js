@@ -431,7 +431,8 @@ const ROW_IDS = {
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: 要約に使う AI と ChatGPT（Codex）の2行
   '要約に使う AI': ['summaryAi'], 'ChatGPT（Codex）': ['codexState', 'codexTest', 'codexLogin', 'codexInstall'], 'ChatGPT（Codex）の場所': ['codexExe'],
   // 0.22.2 Task C（決めたこと 8）で意図して変えた: 「Claude デスクトップから読む」に押した後の字 #mcpMsg（カードの終わりから行の中へ移した）・行「ChatGPT から読む」を足した
-  'ChatGPT から読む': ['mcpGptState', 'mcpGptRegister', 'mcpGptUnregister', 'mcpGptInstall', 'mcpGptMsg', 'mcpGptManual', 'mcpGptValues', 'mcpGptCopy'],
+  // 0.22.2 字の点検（AQ2212-14）で意図して変えた: 手で入れる値と［値を写す］（mcpGptManual・mcpGptValues・mcpGptCopy）を外した
+  'ChatGPT から読む': ['mcpGptState', 'mcpGptRegister', 'mcpGptUnregister', 'mcpGptInstall', 'mcpGptMsg'],
   // 0.14.0 DQ-3 で足した「口述の文を AI で整える」の行は 0.15.1 ND-3 で外した
 };
 const cardsOf = (root) => root.querySelector('#tabSettings').querySelector('.scroll').children.filter((c) => c.classList.contains('card'));
@@ -489,7 +490,8 @@ test('SP4: カードの data-sec と見出しの並びが「設定の項目と�
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」の頭の1行を「文字起こしを PC の中でする AI です。…」に（説明の数は 22 のまま。前の値は 3bf29d78…）
 // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・「意図して変えるテスト」）で意図して変えた: カード「AI との連携（MCP）」に行「ChatGPT から読む（試しの機能）」の
 // label を1つ（37 → 38。前の値は 82f26b23…）と、説明を2つ（ChatGPT の行の説明と注意。頭の1行を両方の話に替え、頭の注意の1行は Claude の行へ移した。22 → 24。前の値は d2433b32…）足した
-const TEXTS_080 = { labels: [38, 'e6c5e89813b94201b7ac1ad32d28fe8fd360a2ca9f47c544646dfeda4b2d4cb9'], descs: [24, '0c3e536c39131057d6e453f55f4d4db79aef8acd20412620a3af897e21f3938e'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
+// 0.22.2 字の点検（計画の「字の点検と持ち主の答え（2026-12-12）」L4）で意図して変えた: ChatGPT の行の説明を「Windows の ChatGPT のデスクトップアプリの設定に…」に（説明の数は 24 のまま。前の値は 0c3e536c…）
+const TEXTS_080 = { labels: [38, 'e6c5e89813b94201b7ac1ad32d28fe8fd360a2ca9f47c544646dfeda4b2d4cb9'], descs: [24, '3486c3144098b0ec27dd9e43f12bb563f46a0d81b52c82a9f66b584ccd2b11d3'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
 test('SP4: 動かした入力の id が全部あり、その行の中にある。文が 0.8.0 と同じ（label の文・.check の文・説明の文）', T, () => {
   const sec = doc.querySelector('#tabSettings');
   for (const [name, ids] of Object.entries(ROW_IDS)) {

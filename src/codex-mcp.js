@@ -13,6 +13,7 @@
  * - 場所（CODEX_HOME）は main が決めて渡す: 絶対の場所でフォルダがあるときだけ使い、相対・無いフォルダなら子を起こさずに断る。無ければ %USERPROFILE%\.codex。
  * - 書く前に config.toml の控え（呼び手の backup。.natsu-<時刻>.bak を新しい3つ）。写せなければ書かない。書いた後に get で確かめる。
  * - 記録は「ChatGPT の MCP の登録: <足した|直した|外した|変えなかった|断った（符号）>（控え N）」だけ（場所・中身・環境の変数の値・子の字を書かない）。
+ *   0.22.2 字の点検（L3）: 設定の画面の状態の確かめが error のときは、main が「ChatGPT の MCP の登録の確かめ: 確かめられなかった（符号）」の1行（符号は logError で渡す）。
  * Electron を読まない。ファイルに触れるのは呼び手の口（backup・exists）だけ。
  */
 const path = require('node:path');
@@ -27,7 +28,6 @@ const NOT_FOUND_TEXT = `No MCP server named '${MC.ENTRY_NAME}' found.`;
 const BLOCKING = new Set(['nocodex', 'home-relative', 'home-missing', 'old', 'error']);
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-const clone = (v) => JSON.parse(JSON.stringify(v));
 
 // 引数（決まった字と、照らした場所だけ。-- の後ろは NaTsu.exe と server.js）
 function addArgs(entry) {
@@ -94,16 +94,20 @@ function runCodexMcp({ found, spawn, env, cwd, timeoutMs = MCP_TIMEOUT_MS }, arg
   return runChild({ cmd: found.cmd, args, spawn, env: codexCli.childEnv(env), cwd, input: '', timeoutMs });
 }
 
-// → { state, custom, manual? }。state: none・same・stale・stale-env・off・other・error・old・nocodex・home-relative・home-missing
+// → { state, custom }。state: none・same・stale・stale-env・off・other・error・old・nocodex・home-relative・home-missing
+// （0.22.2 字の点検 AQ2212-14: codex.exe が無いときの手で入れる値（manual）は答えない）。ctx.logError があれば、error の理由の符号（failed・timeout）を1回渡す（字の点検 L3）
 async function chatgptStatus(ctx) {
   const custom = Boolean(ctx.home && ctx.home.ok && ctx.home.custom);
-  if (!ctx.found || !ctx.found.ok) return { state: 'nocodex', custom, manual: clone(ctx.entry) };
+  if (!ctx.found || !ctx.found.ok) return { state: 'nocodex', custom };
   if (!ctx.home || !ctx.home.ok) return { state: ctx.home ? ctx.home.code : 'home-missing', custom: false };
   const g = readGet(await runCodexMcp(ctx, getArgs()));
   if (g.none) return { state: 'none', custom };
-  if (g.code === 'nocodex') return { state: 'nocodex', custom, manual: clone(ctx.entry) };
+  if (g.code === 'nocodex') return { state: 'nocodex', custom };
   if (g.code === 'old-version') return { state: 'old', custom };
-  if (g.code) return { state: 'error', custom };
+  if (g.code) {
+    if (typeof ctx.logError === 'function') ctx.logError(g.code);
+    return { state: 'error', custom };
+  }
   return { state: entryState(g.server, ctx.entry), custom };
 }
 

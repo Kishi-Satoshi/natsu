@@ -219,7 +219,8 @@ test('CG-5・cg-timeout（決めたこと 5）: get が返らないときは時�
   assert.strictEqual(f.calls[0].killed >= 1, true, '時間切れの子を止めていない');
 });
 
-test('CG-5・cg-relhome（決めたこと 5）: CODEX_HOME が相対・無いフォルダ・codex.exe が無いときは子を起こさない。codex.exe が無いときは手で入れる値（Claude の項目と同じ形）', T, async () => {
+// 0.22.2 字の点検（AQ2212-14「画面から外し、「［ChatGPT（Codex）を入れる］を押してください」だけにする（おすすめ）」）で意図して変えた: 答えに手で入れる値（manual）を付けない
+test('CG-5・cg-relhome（決めたこと 5・AQ2212-14）: CODEX_HOME が相対・無いフォルダ・codex.exe が無いときは子を起こさない。codex.exe が無いときも手で入れる値は答えない', T, async () => {
   for (const code of ['home-relative', 'home-missing']) {
     const f = fakeSpawn(codexSim({}).answer);
     assert.deepStrictEqual(await CM.chatgptStatus(ctxOf(f.spawn, { home: { ok: false, code } })), { state: code, custom: false }, code);
@@ -233,7 +234,7 @@ test('CG-5・cg-relhome（決めたこと 5）: CODEX_HOME が相対・無いフ
   for (const found of [{ ok: false, code: 'not-found' }, { ok: false, code: 'cmd-only' }]) {
     const f = fakeSpawn(codexSim({}).answer);
     const s = await CM.chatgptStatus(ctxOf(f.spawn, { found }));
-    assert.deepStrictEqual(s, { state: 'nocodex', custom: false, manual: ENTRY }, found.code);
+    assert.deepStrictEqual(s, { state: 'nocodex', custom: false }, found.code);
     assert.strictEqual(f.calls.length, 0);
   }
   // 起こせなかった（codex.exe が消えた）も codex.exe が無いのと同じ
@@ -248,6 +249,25 @@ test('CG-5・RF2212-9: 子の標準出力と標準エラーの字（場所・利
   assert.ok(!JSON.stringify(s).includes('秘密'));
   const o = fakeSpawn(() => ({ code: 2, stderr: "error: unrecognized subcommand 'mcp'\n" }));
   assert.deepStrictEqual(await CM.chatgptStatus(ctxOf(o.spawn)), { state: 'old', custom: false });
+});
+
+// 0.22.2 字の点検（L3）: 「確かめられない」（error）の長い字は「理由の記録」を見るよう案内するので、状態の確かめが error になった理由を符号だけで記録に渡す
+test('CG-5b・cg-log-check（字の点検 L3）: 状態の確かめが error になったら、呼び手の logError に符号（failed・timeout）だけを1回渡す。ほかの状態では呼ばない。子の字は渡さない', T, async () => {
+  const seen = [];
+  const logError = (why) => seen.push(why);
+  const f = fakeSpawn(() => ({ code: 1, stdout: SECRET, stderr: `Error: failed to read ${SECRET}\n` }));
+  assert.deepStrictEqual(await CM.chatgptStatus({ ...ctxOf(f.spawn), logError }), { state: 'error', custom: false });
+  const h = fakeSpawn(() => 'hang');
+  assert.deepStrictEqual(await within(CM.chatgptStatus({ ...ctxOf(h.spawn, { timeoutMs: 40 }), logError }), 3000), { state: 'error', custom: false });
+  assert.deepStrictEqual(seen, ['failed', 'timeout']);
+  for (const answer of [codexSim({}).answer, () => ({ code: 2, stderr: "error: unrecognized subcommand 'mcp'\n" })]) {
+    const g = fakeSpawn(answer);
+    await CM.chatgptStatus({ ...ctxOf(g.spawn), logError });
+  }
+  await CM.chatgptStatus({ ...ctxOf(f.spawn, { found: { ok: false, code: 'not-found' } }), logError });
+  assert.deepStrictEqual(seen, ['failed', 'timeout'], 'error でない状態で記録した');
+  // 呼び手が logError を渡さなければ（押したときの前後の確かめ）何もしない
+  assert.deepStrictEqual(await CM.chatgptStatus(ctxOf(f.spawn)), { state: 'error', custom: false });
 });
 
 // ---------------------------------------------------------------- 登録・登録し直す・外す
