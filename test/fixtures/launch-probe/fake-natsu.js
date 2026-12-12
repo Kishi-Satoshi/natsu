@@ -2,7 +2,7 @@
 // tools/launch-probe.js は「exe に server.js を渡す」形で起こすので、テストは exe に Node・script にこのファイルを渡す。
 // 環境の変数 FAKE_LAUNCH で振る舞いを変える:
 //   ok（既定）… 守りに当たった NaTsu と同じ: %APPDATA%\natsu\engine.log に mcp-stray の1行を足して 0 で終わる（標準出力は空）
-//   code1 … 1行足して 1 で終わる・stdout … 1行足して標準出力に字を出す・none … 足さずに 0・twice … 2行足して 0・hang … 終わらない
+//   code1 … 1行足して 1 で終わる・stdout … 1行足して標準出力に字を出す・crlf … 1行足して改行 1 つだけ出す・none … 足さずに 0・twice … 2行足して 0・hang … 終わらない
 // ELECTRON_RUN_AS_NODE が環境にあれば（probe が外し忘れた）、本物の MCP のサーバーとして動いた形にする（標準出力に JSON-RPC・行を足さない）
 'use strict';
 const fs = require('node:fs');
@@ -26,5 +26,6 @@ else if (mode === 'none') process.exit(0);
 else {
   add(mode === 'twice' ? 2 : 1);
   if (mode === 'stdout') process.stdout.write('ようこそ\n');
+  if (mode === 'crlf') process.stdout.write('\r\n');   // 本物の NaTsu.exe が Windows で終わるときに出す改行 1 つ
   process.exitCode = mode === 'code1' ? 1 : 0;
 }

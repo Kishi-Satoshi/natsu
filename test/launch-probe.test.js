@@ -38,6 +38,12 @@ test('XL-10 launch-probe の決め方: 0 で終わる・標準出力が空・eng
     // 子は ELECTRON_RUN_AS_NODE を外した環境で起こし（外さなければ偽の子は MCP のサーバーとして答える）、印 NATSU_MCP=1 は形の古い登録と同じに渡す
     assert.match(fs.readFileSync(logOf(appData), 'utf8').trim().split('\n').pop(), /mcp-stray・印 あり）$/);
   });
+  // 改行だけ（Windows の本物の NaTsu.exe が終わるときに出す \r\n。2026-12-12 の CI）は空と見て OK
+  await withAppData(async (appData) => {
+    seed(appData, 1);
+    const r = await probeWith(appData, 'crlf');
+    assert.deepStrictEqual([r.ok, r.problems], [true, []]);
+  });
   for (const [mode, want] of [['code1', /終了コード 1/], ['stdout', /標準出力が空でない/], ['none', /mcp-stray の行が 0 増えた/], ['twice', /mcp-stray の行が 2 増えた/]]) {
     await withAppData(async (appData) => {
       seed(appData, 1);
