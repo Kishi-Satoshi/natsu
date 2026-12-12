@@ -206,7 +206,10 @@ test('CX-1: 見える窓（ログイン・入れる）は Windows だけ。codex
   assert.ok(!('OPENAI_API_KEY' in L.env), 'API キーの変数を窓に渡した');
   const decode = (args) => Buffer.from(args[args.length - 1], 'base64').toString('utf16le');
   assert.ok(decode(L.args).includes("-ArgumentList 'login'") && !decode(L.args).includes('C:\\c\\codex.exe'));
-  const I = K.windowLaunch('install', { env, platform: 'win32' });
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 1）で意図して変えた: 入れる窓は PowerShell 7 の場所（main が findPwsh で探す）を渡したときだけ開く
+  // （渡さなければ no-pwsh。PowerShell 7 の形は test/stage221.codex.test.js の CY-1 が見る）
+  assert.deepStrictEqual(K.windowLaunch('install', { env, platform: 'win32' }), { ok: false, code: 'no-pwsh' });
+  const I = K.windowLaunch('install', { env, platform: 'win32', pwsh: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' });
   const outer = decode(I.args);
   const inner = Buffer.from(/-EncodedCommand','([A-Za-z0-9+/=]+)'/.exec(outer)[1], 'base64').toString('utf16le');
   assert.ok(inner.includes('irm https://chatgpt.com/codex/install.ps1 | iex'), inner);

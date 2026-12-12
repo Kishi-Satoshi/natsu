@@ -397,6 +397,9 @@ contextBridge.exposeInMainWorld('koeApp', {
   codexTest: () => ipcRenderer.invoke('codex:test'),
   codexLogin: () => ipcRenderer.invoke('codex:login'),
   codexInstall: () => ipcRenderer.invoke('codex:install'),
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 4・9）: 見える窓が閉じた（中身なし。設定を開き直した画面が確かめ直してボタンを戻す）
+  onClaudeWindowClosed: (cb) => ipcRenderer.on('claude:window-closed', () => cb()),
+  onCodexWindowClosed: (cb) => ipcRenderer.on('codex:window-closed', () => cb()),
   // 0.10.0 C-3: Claude デスクトップへの MCP の登録（引数なし。設定ファイルの場所は main が決める）。答えは { desktop: { state, files, running } } と { ok, state, code?, running? }
   mcpStatus: () => ipcRenderer.invoke('mcp:status'),
   mcpRegister: () => ipcRenderer.invoke('mcp:register'),

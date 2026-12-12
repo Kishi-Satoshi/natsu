@@ -1250,6 +1250,11 @@ module.exports = {
       const lines = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
       const o = c.out;
       const real = process.platform;
+      // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 1）で意図して変えた: 入れる窓は PowerShell 7 が見つかったときだけ開く。
+      // Linux の CI に本物の pwsh は無いので、main が探す codexCli.findPwsh をこの場面の間だけ「見つかった」にする（無いときは codex-window-open の場面）
+      const cli = require('../../src/codex-cli');
+      const realFind = cli.findPwsh;
+      cli.findPwsh = () => ({ ok: true, exe: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' });
       Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
       try {
         o.login = await h('codex:login');
@@ -1258,8 +1263,93 @@ module.exports = {
         o.install = await h('codex:install');
         o.launches = c.launches.slice();
       } finally {
+        cli.findPwsh = realFind;
         Object.defineProperty(process, 'platform', { value: real, configurable: true });
         delete process.env.OPENAI_API_KEY;
+      }
+    } },
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 1・4・8）: ［ChatGPT（Codex）を入れる］の窓が開いている間と閉じた後。
+  // PowerShell 7 の場所は main が codexCli.findPwsh() で探す（この場面はその間だけ差し替える。Linux の CI に本物の pwsh は無い）。
+  // 窓を開く隠した PowerShell は mainrun の launchPlan の 'hold' で閉じずに持ち、closeLaunch で閉じる
+  'codex-window-open': { codex: true,
+    files: { 'bin/codex.exe': '', 'settings.json': ({ userData }) => pretty({ ...TYPICAL, summaryAi: 'codex', codexNoticeShown: true, codexExe: require('node:path').join(userData, 'bin', 'codex.exe') }) },
+    act: async (c) => {
+      const p = require('node:path');
+      const h = (ch, ...a) => c.handlers[ch]({}, ...a);
+      process.env.FAKE_CODEX_LOG = p.join(c.userData, '..', 'codex-window-open.log');
+      process.env.FAKE_CODEX_LOGIN = 'chatgpt';
+      process.env.FAKE_CODEX_MODE = 'ok';
+      const cli = require('../../src/codex-cli');
+      const realFind = cli.findPwsh;
+      const o = c.out;
+      const closed = () => c.mainSent().filter((ch) => ch === 'codex:window-closed').length;
+      const real = process.platform;
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+      try {
+        cli.findPwsh = () => ({ ok: false, code: 'no-pwsh' });
+        o.noPwsh = await h('codex:install');
+        o.launchesAfterNoPwsh = c.launches.length;
+        o.statusAfterNoPwsh = await h('codex:status');
+        cli.findPwsh = () => ({ ok: true, exe: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' });
+        o.closedBefore = closed();
+        c.launchPlan.push('hold');
+        const install = h('codex:install');
+        o.opened = await c.waitFor(() => c.launches.length === 1, 10000);
+        o.statusOpen = await h('codex:status');
+        o.busy = await h('codex:login');
+        o.closedWhileOpen = closed();
+        c.closeLaunch(0);
+        o.install = await install;
+        o.closedAfter = closed();
+        o.statusAfter = await h('codex:status');
+        c.launchPlan.push('hold');
+        const login = h('codex:login');
+        await c.waitFor(() => c.launches.length === 2, 10000);
+        o.statusLogin = await h('codex:status');
+        c.closeLaunch(0);
+        o.login = await login;
+        o.statusAfterLogin = await h('codex:status');
+        o.launches = c.launches.slice();
+      } finally {
+        cli.findPwsh = realFind;
+        Object.defineProperty(process, 'platform', { value: real, configurable: true });
+      }
+    } },
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 9）: ［Claude Code を入れる］の窓が開いている間と閉じた後（Codex の場面と同じ形）
+  'claude-window-open': { claude: true,
+    files: { 'bin/claude.exe': '', 'settings.json': ({ userData }) => pretty({ ...TYPICAL, claudeExe: require('node:path').join(userData, 'bin', 'claude.exe') }) },
+    act: async (c) => {
+      const p = require('node:path');
+      const h = (ch, ...a) => c.handlers[ch]({}, ...a);
+      process.env.FAKE_CLAUDE_LOG = p.join(c.userData, '..', 'claude-window-open.log');
+      process.env.FAKE_CLAUDE_AUTH = 'claude.ai';
+      process.env.FAKE_CLAUDE_MODE = 'ok';
+      const o = c.out;
+      const closed = () => c.mainSent().filter((ch) => ch === 'claude:window-closed').length;
+      const real = process.platform;
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+      try {
+        o.closedBefore = closed();
+        c.launchPlan.push('hold');
+        const install = h('claude:install');
+        o.opened = await c.waitFor(() => c.launches.length === 1, 10000);
+        o.statusOpen = await h('claude:status');
+        o.busy = await h('claude:login');
+        o.closedWhileOpen = closed();
+        c.closeLaunch(0);
+        o.install = await install;
+        o.closedAfter = closed();
+        o.statusAfter = await h('claude:status');
+        c.launchPlan.push('hold');
+        const login = h('claude:login');
+        await c.waitFor(() => c.launches.length === 2, 10000);
+        o.statusLogin = await h('claude:status');
+        c.closeLaunch(0);
+        o.login = await login;
+        o.statusAfterLogin = await h('claude:status');
+        o.launches = c.launches.slice();
+      } finally {
+        Object.defineProperty(process, 'platform', { value: real, configurable: true });
       }
     } },
   // 第1b回 Task A-2: 画面の覚え書き（N6・RF21・RF22・F1〜F4・F7）

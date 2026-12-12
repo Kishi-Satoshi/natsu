@@ -148,7 +148,7 @@ const { titleAt } = require('./titles');
 //                     - 画面の読み込みは --slow-load と同じで、窓が2つ（録音バー・本体）できた後に読み終える（起動の知らせは
 //                       did-finish-load で送られる）。
 //                     - act(ctx) を呼ぶ。ctx = { handlers, listeners, app, wins, power, timers, clearedTimers, shortcuts, store, jsonfile, electron, userData,
-//                       read(rel), waitFor(cond, ms), sleep, toneWav(sec), out, launches, launchPlan, fakeKids }。fakeKids は engine の無い場面で
+//                       read(rel), waitFor(cond, ms), sleep, toneWav(sec), out, launches, launchPlan, closeLaunch（0.22.1: launchPlan の hold で持った窓を閉じる）, fakeKids }。fakeKids は engine の無い場面で
 //                       main が起こそうとしたエンジンの偽の子（{ cmd, kills }。kill() を呼ばれた回数）。app・窓・power（powerMonitor）は on／once で受け口を覚え、
 //                       emit(ev, …) で呼べる。窓は setPosition の値を getPosition で返し、作ったときに app の browser-window-created を
 //                       出す。wins は作った順（createOverlay が先、createMainWindow が後）。read(rel) は無ければ null、あればバイト。
@@ -2103,8 +2103,11 @@ process.on('exit', () => {
   // 第1b回の続き Lane F-c・F-d: scene.claude の場面で main が起こす powershell.exe -EncodedCommand（見える窓を開く隠した PowerShell）は本当には起こさず、
   // launches に { cmd, args, exe（環境の NATSU_CLAUDE_EXE）, shell, windowsHide, ansiKeys（課金の変数の名前） } で覚え、
   // launchPlan の先頭の終わりの番号（無ければ 0）で 20ms 後に閉じる偽の子を返す（act が launchPlan に積む）
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 4）: launchPlan の先頭が 'hold' なら閉じずに持ち、act が closeLaunch(code) で閉じる（窓が開いている間を見る）
   const launches = [];
   const launchPlan = [];
+  const heldLaunches = [];
+  const closeLaunch = (code = 0) => { const p = heldLaunches.shift(); if (p) p.emit('close', code); return Boolean(p); };
   let crashed = false;  // --crash・--crash-ok: 最初の起動だけ 0xC0000135 で落とした
   const tasklistCalls = [];   // 0.10.0 C-2: --tasklist で答えた tasklist.exe の呼び出し
   const childProcess = {
@@ -2143,12 +2146,16 @@ process.on('exit', () => {
         launches.push({ cmd, args, exe: env.NATSU_CLAUDE_EXE || '', shell: opts && opts.shell, windowsHide: opts && opts.windowsHide,
           billingKeys: Object.keys(env).filter((k) => /^(ANTHROPIC_|CLAUDE_CODE_USE_|CLAUDE_CODE_OAUTH_)/i.test(k)),
           // 0.22.0 CX-1: Codex の窓（NATSU_CODEX_EXE）と、子に渡った API キーの変数の名前
-          ...(scene.codex ? { codexExe: env.NATSU_CODEX_EXE || '', openaiKeys: Object.keys(env).filter((k) => /^(OPENAI_API_KEY|CODEX_API_KEY|CODEX_ACCESS_TOKEN|OPENAI_BASE_URL)$/i.test(k)) } : {}) });
+          ...(scene.codex ? { codexExe: env.NATSU_CODEX_EXE || '', openaiKeys: Object.keys(env).filter((k) => /^(OPENAI_API_KEY|CODEX_API_KEY|CODEX_ACCESS_TOKEN|OPENAI_BASE_URL)$/i.test(k)) } : {}),
+          // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 1・8）: 入れる窓の PowerShell 7 の場所（NATSU_PWSH_EXE）と、台本の問いを出さない印（CODEX_NON_INTERACTIVE）
+          pwshExe: env.NATSU_PWSH_EXE || '', nonInteractive: env.CODEX_NON_INTERACTIVE || '', kills: 0 });
+        const rec = launches[launches.length - 1];
         const EventEmitter = require('events');
         const p = new EventEmitter();
-        p.pid = 4242; p.stdin = { on: () => {}, end: () => {} }; p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.kill = () => {};
+        p.pid = 4242; p.stdin = { on: () => {}, end: () => {} }; p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.kill = () => { rec.kills += 1; };
         const code = launchPlan.length ? launchPlan.shift() : 0;
-        setTimeout(() => p.emit('close', code), 20);
+        if (code === 'hold') heldLaunches.push(p);
+        else setTimeout(() => p.emit('close', code), 20);
         return p;
       }
       if (scene && scene.claude && cmd === path.join(userData, 'bin', 'claude.exe')) {
@@ -2742,7 +2749,7 @@ process.on('exit', () => {
     const readLocal = (rel) => { try { return fs.readFileSync(path.join(localAppData, ...rel.split('/'))); } catch (_) { return null; } };
     if (typeof scene.act === 'function') {
       await scene.act({ handlers, listeners, app: electron.app, wins, mainWin: wins[1], power: powerMonitor, timers, clearedTimers, shortcuts, store, jsonfile, electron, userData,
-        localAppData, read: readUser, readLocal, waitFor, sleep, toneWav, releasePause, out: actOut, launches, launchPlan, fakeKids, dbMeta, dbState,
+        localAppData, read: readUser, readLocal, waitFor, sleep, toneWav, releasePause, out: actOut, launches, launchPlan, closeLaunch, fakeKids, dbMeta, dbState,
         claudeCalls: () => (fs.existsSync(claudeLog) ? fs.readFileSync(claudeLog, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []),   // 0.10.0 LS-2
         dbCrash: (code) => utilFork.crash(code), dbStarts: () => utilFork.starts(), mainSent: () => mainSent.slice(), appCall,
         dialogs: () => dialogs.slice(), answerDialog, quitCalls: () => quitCalls, trace: () => trace.slice(),

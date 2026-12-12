@@ -6960,7 +6960,9 @@ function setupIpc() {
     if (!claudeTesting) claudeTesting = claudeTestNow().finally(() => { claudeTesting = null; });
     return claudeTesting;
   };
-  ipcMain.handle('claude:status', () => claudeStatus());
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 4・9）: 窓が開いている間は、この口の答えにだけ windowOpen（'login' | 'install'）を足す。
+  // claudeStatus の中には入れない（窓が閉じた直後の確かめの答えに混ざると、画面がボタンを止めたままにする: RF2211-6）
+  ipcMain.handle('claude:status', async () => { const s = await claudeStatus(); return claudeWindowKind ? { ...s, windowOpen: claudeWindowKind } : s; });
   // Claude との連携（MCP。0.10.0 C-2。引数なし: 場所は main が決める）
   ipcMain.handle('mcp:status', () => mcpStatus());
   ipcMain.handle('mcp:register', () => mcpRegister());
@@ -6980,6 +6982,7 @@ function setupIpc() {
     'open-failed': 'Claude Code の窓を開けませんでした。少し待ってからもう一度押してください。続くときは、理由の記録を見てください。理由の記録: %APPDATA%\\natsu\\engine.log',
   };
   let claudeWindow = null;
+  let claudeWindowKind = '';   // 0.22.1: 開いている窓の種類（claude:status の答えにだけ足す）
   async function claudeOpenNow(kind) {
     let exe = '';
     if (kind === 'login') {
@@ -7001,9 +7004,12 @@ function setupIpc() {
     const status = kind === 'login' ? await claudeTest() : await claudeStatus();
     return { ok: true, status };
   }
+  // 0.22.1（決めたこと 4・9）: 窓を待つのに時間の限りを置かない（閉じるまで「開いている」。2つ目の窓を開かない）。閉じたら本体の窓へ claude:window-closed
+  // （設定を開き直した画面は元の答えを待っていないので、この知らせで確かめ直してボタンを戻す: RF2211-7）。答えより先に届く（画面は自分の答えを待つ間は受け流す）
   const claudeOpen = (kind) => {
     if (claudeWindow) return Promise.resolve({ ok: false, code: 'busy', message: CLAUDE_OPEN_TEXT.busy });
-    claudeWindow = claudeOpenNow(kind).finally(() => { claudeWindow = null; });
+    claudeWindowKind = kind;
+    claudeWindow = claudeOpenNow(kind).finally(() => { claudeWindow = null; claudeWindowKind = ''; sendToMainWin('claude:window-closed'); });
     return claudeWindow;
   };
   ipcMain.handle('claude:login', () => claudeOpen('login'));
@@ -7062,17 +7068,22 @@ function setupIpc() {
     if (!codexTesting) codexTesting = codexTestNow().finally(() => { codexTesting = null; });
     return codexTesting;
   };
-  ipcMain.handle('codex:status', () => codexStatus());
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 4）: 窓が開いている間は、この口の答えにだけ windowOpen（'login' | 'install'）を足す（codexStatus の中には入れない: RF2211-6）
+  ipcMain.handle('codex:status', async () => { const s = await codexStatus(); return codexWindowKind ? { ...s, windowOpen: codexWindowKind } : s; });
   ipcMain.handle('codex:test', () => codexTest());
   const CODEX_OPEN_TEXT = {
     busy: `${CX}の窓がもう開いています。窓での操作が終わったら閉じてください。`,
     unsupported: `この画面から ${CX}の窓を開けるのは Windows だけです。ターミナルで \`codex login\` を実行してください。`,
     'no-powershell': `PowerShell を起こせなかったため、${CX}の窓を開けませんでした。`,
+    // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 1）: PowerShell 7 が無いときは台本を動かさずに案内する（5.1 では公式の台本が途中で止まる）
+    'no-pwsh': `${CX}を入れるには PowerShell 7 が要ります（Windows に入っている PowerShell 5.1 では、OpenAI の入れ方が途中で止まります）。PowerShell 7 を入れてから［${CX}を入れる］を押してください（会社の PC では、情報システムの承認が要ることがあります）。`,
     'open-failed': `${CX}の窓を開けませんでした。少し待ってからもう一度押してください。続くときは、理由の記録を見てください。理由の記録: %APPDATA%\\natsu\\engine.log`,
   };
   let codexWindow = null;
+  let codexWindowKind = '';   // 0.22.1: 開いている窓の種類（codex:status の答えにだけ足す）
   async function codexOpenNow(kind) {
     let exe = '';
+    let pwsh = '';
     if (kind === 'login') {
       const f = codexCli.findCodex({ configured: settings.codexExe });
       if (!f.ok) {
@@ -7080,10 +7091,18 @@ function setupIpc() {
         return { ok: false, code: f.code, message: codexStatusText(f.code) };
       }
       exe = f.cmd;
+    } else {
+      // 0.22.1（決めたこと 1）: 入れる窓は PowerShell 7。無ければ窓を開かずに案内する（5.1 に回さない）
+      const w = codexCli.findPwsh();
+      if (!w.ok) {
+        engineLog(`ChatGPT（Codex）の窓: ${kind} → no-pwsh`);
+        return { ok: false, code: 'no-pwsh', message: CODEX_OPEN_TEXT['no-pwsh'] };
+      }
+      pwsh = w.exe;
     }
     let cwd;
     try { cwd = codexRunDir(); } catch (_) { cwd = undefined; }
-    const r = await codexCli.codexOpenWindow({ kind, exe, spawn, cwd });
+    const r = await codexCli.codexOpenWindow({ kind, exe, pwsh, spawn, cwd });
     engineLog(`ChatGPT（Codex）の窓: ${kind} → ${r.code}`);
     if (!r.ok) {
       const message = r.code === 'not-found' ? codexStatusText('not-found') : (CODEX_OPEN_TEXT[r.code] || CODEX_OPEN_TEXT['open-failed']);
@@ -7092,9 +7111,11 @@ function setupIpc() {
     const status = kind === 'login' ? await codexTest() : await codexStatus();
     return { ok: true, status };
   }
+  // 0.22.1（決めたこと 4）: 窓を待つのに時間の限りを置かない（閉じるまで「開いている」。2つ目の窓を開かない）。閉じたら本体の窓へ codex:window-closed（RF2211-7）
   const codexOpen = (kind) => {
     if (codexWindow) return Promise.resolve({ ok: false, code: 'busy', message: CODEX_OPEN_TEXT.busy });
-    codexWindow = codexOpenNow(kind).finally(() => { codexWindow = null; });
+    codexWindowKind = kind;
+    codexWindow = codexOpenNow(kind).finally(() => { codexWindow = null; codexWindowKind = ''; sendToMainWin('codex:window-closed'); });
     return codexWindow;
   };
   ipcMain.handle('codex:login', () => codexOpen('login'));

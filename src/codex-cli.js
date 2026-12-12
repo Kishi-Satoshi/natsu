@@ -38,7 +38,7 @@ const STDIN_MAX = 9 * 1024 * 1024;      // Claude Code と同じ上限
 const RUN_TIMEOUT_MS = 15 * 60 * 1000;
 const AUTH_TIMEOUT_MS = 30 * 1000;
 const PING_TIMEOUT_MS = 60 * 1000;
-const OPEN_TIMEOUT_MS = 30 * 60 * 1000;
+const NAME = 'ChatGPT（Codex）';   // 画面と窓の中の字の名前（窓の字は単引用符の中に置くので ' を含めない）
 const ASK = '標準入力の指示に従い、会議の文字起こしから議事録を作成してください。本文だけを出力してください。';
 const PING_ASK = 'ping';
 const INSTALL_CMD = 'irm https://chatgpt.com/codex/install.ps1 | iex';
@@ -60,6 +60,14 @@ function findCodex({ configured = '', env = process.env, platform = process.plat
   const dirs = splitPath(envGet(env, 'PATH'), win ? ';' : ':');
   const home = envGet(env, win ? 'USERPROFILE' : 'HOME');
   if (home) dirs.push(P.join(home, '.local', 'bin'));
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 2）: 公式の台本は codex.exe を %LOCALAPPDATA%\Programs\OpenAI\Codex\bin（CODEX_INSTALL_DIR で変えられる）に置き、
+  // 利用者の PATH に足す。NaTsu の PATH は起動したときのままなので、入れた直後でも見つけるよう、PATH の後にその場所も探す（codex.exe を先に全部探すのは今のまま）
+  if (win) {
+    const local = envGet(env, 'LOCALAPPDATA');
+    if (local) dirs.push(P.join(local, 'Programs', 'OpenAI', 'Codex', 'bin'));
+    const own = envGet(env, 'CODEX_INSTALL_DIR').trim();
+    if (own && P.isAbsolute(own)) dirs.push(own);   // 相対なら NaTsu の作業フォルダからになるので見ない
+  }
 
   const exe = win ? 'codex.exe' : 'codex';
   for (const d of dirs) {
@@ -174,12 +182,54 @@ async function codexPing({ cmd, preArgs = [], spawn = cp.spawn, env = process.en
 // ---- 見える窓: ［ChatGPT（Codex）にログイン］［ChatGPT（Codex）を入れる］（claude-cli.js の窓と同じ形） ----
 // 隠した PowerShell（shell なし・API キーの変数を外した環境）が Start-Process で新しいコンソールの窓を開き、閉じるまで待つ。
 // codex.exe の場所は命令の文字に混ぜず、環境の変数 NATSU_CODEX_EXE で渡す。入れる命令は決まった文字 INSTALL_CMD（OpenAI の公式の入れ方）
+// 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 1・3・4・8）:
+//  - 入れる窓は PowerShell 7（pwsh.exe）で開く。Windows の PowerShell 5.1 では公式の台本が途中で止まる（OSArchitecture が無い。持ち主の PC）。
+//    窓を開くだけの隠した PowerShell は今までどおり 5.1。pwsh.exe の場所は main が findPwsh で探し、命令の文字に混ぜず環境の変数 NATSU_PWSH_EXE で渡す
+//    （codex.exe の場所と同じ照らし）。無ければ台本を動かさない（no-pwsh。5.1 にも回さない）。
+//  - 台本の問い（Read-Host）は出さない: 窓の環境の変数 CODEX_NON_INTERACTIVE=1（命令の文字に混ぜない）。
+//  - 窓の中の命令は try／catch／finally で包む。止まったら元の誤り（$_）と次の手、どちらでも最後に「閉じてください」。窓は閉じない（-NoExit）。
+//    台本は Set-StrictMode -Version Latest を窓の範囲に残すので、包みの字は $_ のほかの変数を使わない。
+//  - 窓を待つのに時間の限りを置かない（前は 30 分で待つのをやめ、窓が開いたままボタンが戻り、2つ目の窓を開けた）。窓を閉じれば必ず戻る。
 const LOGIN_ARGS = Object.freeze(['login']);
 const EXE_ENV = 'NATSU_CODEX_EXE';
+const PWSH_ENV = 'NATSU_PWSH_EXE';
+const QUIET_ENV = 'CODEX_NON_INTERACTIVE';
+const CLOSE_LINE = 'NaTsu: この窓を閉じてください（閉じると NaTsu が確かめ直します）。';
 const LOGIN_PS = `$ErrorActionPreference = 'Stop'; $p = Start-Process -FilePath $env:${EXE_ENV} -ArgumentList ${LOGIN_ARGS.map((a) => `'${a}'`).join(',')} -PassThru; $p.WaitForExit()`;
-const INSTALL_PS = `Write-Host '> ${INSTALL_CMD}'; ${INSTALL_CMD}; Write-Host ''; Write-Host 'NaTsu: 終わったらこの窓を閉じてください（NaTsu が確かめ直します）。'`;
+const INSTALL_PS = `try { Write-Host '> ${INSTALL_CMD}'; ${INSTALL_CMD} } `
+  + `catch { Write-Host ''; Write-Host ($_ | Out-String) -ForegroundColor Red; Write-Host 'NaTsu: ${NAME}を入れられませんでした。上の赤い字が理由です。この窓を閉じて、NaTsu の画面の案内を見てください。' } `
+  + `finally { Write-Host ''; Write-Host '${CLOSE_LINE}' }`;
+const INSTALL_LAUNCH = `$ErrorActionPreference = 'Stop'; $p = Start-Process -FilePath $env:${PWSH_ENV} -ArgumentList '-NoProfile','-NoExit','-EncodedCommand','${encodePs(INSTALL_PS)}' -PassThru; $p.WaitForExit()`;
 
-function windowLaunch(kind, { exe = '', env = process.env, platform = process.platform } = {}) {
+// 窓に渡せる exe の場所か（絶対の場所の .exe で、制御の字や引用符が無い）
+const okPwsh = (p) => typeof p === 'string' && p !== '' && !/[\x00-\x1f"]/.test(p) && path.win32.isAbsolute(p) && /\.exe$/i.test(p);
+
+// 名前の大小だけ違う変数を外してから入れる（Windows の環境の変数は大小を区別しない）
+function setEnv(out, name, value) {
+  for (const k of Object.keys(out)) if (k.toUpperCase() === name) delete out[k];
+  out[name] = value;
+}
+
+// PowerShell 7 を探す → { ok: true, exe } | { ok: false, code: 'no-pwsh' }。決まった場所（NaTsu が 32 ビットで動くときは ProgramW6432 が 64 ビットの
+// Program Files）→ winget・Microsoft Store で入れたときのアプリの実行の別名（%LOCALAPPDATA%\Microsoft\WindowsApps。fs.existsSync は「無い」と答える
+// ことがあるので lstat で見る）→ PATH の順。照らせない場所（相対・引用符入りなど）は飛ばす
+function findPwsh({ env = process.env, platform = process.platform, lstat = fs.lstatSync } = {}) {
+  if (platform !== 'win32') return { ok: false, code: 'no-pwsh' };
+  const P = path.win32;
+  const there = (p) => { try { const st = lstat(p); return !!st && !st.isDirectory(); } catch (_) { return false; } };
+  const cands = [];
+  for (const name of ['ProgramW6432', 'ProgramFiles']) {
+    const d = envGet(env, name);
+    if (d) cands.push(P.join(d, 'PowerShell', '7', 'pwsh.exe'));
+  }
+  const local = envGet(env, 'LOCALAPPDATA');
+  if (local) cands.push(P.join(local, 'Microsoft', 'WindowsApps', 'pwsh.exe'));
+  for (const d of splitPath(envGet(env, 'PATH'), ';')) cands.push(P.join(d, 'pwsh.exe'));
+  for (const c of cands) if (okPwsh(c) && there(c)) return { ok: true, exe: c };
+  return { ok: false, code: 'no-pwsh' };
+}
+
+function windowLaunch(kind, { exe = '', pwsh = '', env = process.env, platform = process.platform } = {}) {
   if (platform !== 'win32' || (kind !== 'login' && kind !== 'install')) return { ok: false, code: 'unsupported' };
   const out = childEnv(env);
   let script;
@@ -189,23 +239,25 @@ function windowLaunch(kind, { exe = '', env = process.env, platform = process.pl
     out[EXE_ENV] = e;
     script = LOGIN_PS;
   } else {
-    delete out[EXE_ENV];
-    script = `$ErrorActionPreference = 'Stop'; $p = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoProfile','-NoExit','-EncodedCommand','${encodePs(INSTALL_PS)}' -PassThru; $p.WaitForExit()`;
+    if (!okPwsh(pwsh)) return { ok: false, code: 'no-pwsh' };   // PowerShell 7 が無ければ台本を動かさない（5.1 では止まる）
+    for (const k of Object.keys(out)) if (k.toUpperCase() === EXE_ENV) delete out[k];
+    setEnv(out, PWSH_ENV, pwsh);
+    setEnv(out, QUIET_ENV, '1');
+    script = INSTALL_LAUNCH;
   }
   return { ok: true, cmd: powershellExe(env), args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePs(script)], env: out };
 }
 
-async function codexOpenWindow({ kind, exe = '', spawn = cp.spawn, env = process.env, platform = process.platform, cwd, timeoutMs = OPEN_TIMEOUT_MS } = {}) {
-  const L = windowLaunch(kind, { exe, env, platform });
+// 窓を開いて、閉じるまで待つ（時間の限りは無い）→ { ok: true, code: 'closed' } | { ok: false, code: 'unsupported' | 'not-found' | 'no-pwsh' | 'no-powershell' | 'open-failed' }
+async function codexOpenWindow({ kind, exe = '', pwsh = '', spawn = cp.spawn, env = process.env, platform = process.platform, cwd } = {}) {
+  const L = windowLaunch(kind, { exe, pwsh, env, platform });
   if (!L.ok) return L;
-  const r = await run({ cmd: L.cmd, args: L.args, spawn, env: L.env, cwd, timeoutMs });
+  const r = await run({ cmd: L.cmd, args: L.args, spawn, env: L.env, cwd, timeoutMs: 0 });
   if (r.spawnError) return { ok: false, code: 'no-powershell' };
-  if (r.timedOut) return { ok: true, code: 'still-open' };
   return r.code === 0 ? { ok: true, code: 'closed' } : { ok: false, code: 'open-failed' };
 }
 
 // 要約の欄に書く文（直し方は［設定］→［要約］のボタンへ案内する）
-const NAME = 'ChatGPT（Codex）';
 const RETRY = '［要約を生成］を押してください。';
 const MESSAGES = {
   'not-found': `${NAME}が見つからないため、要約を作れませんでした。［設定］→［要約］の［${NAME}を入れる］で入れ（PowerShell の窓で \`${INSTALL_CMD}\` を実行します）、［${NAME}にログイン］でログインしてから、${RETRY}`,
@@ -231,7 +283,7 @@ function codexMessage(r) {
 }
 
 module.exports = {
-  STRIP, STDIN_MAX, RUN_TIMEOUT_MS, AUTH_TIMEOUT_MS, PING_TIMEOUT_MS, OPEN_TIMEOUT_MS, ASK, PING_ASK, INSTALL_CMD, LOGIN_ARGS, LOGIN_PS, INSTALL_PS, NAME,
-  findCodex, childEnv, summaryArgs, pingArgs, authArgs, parseLoginStatus, classifyRun, windowLaunch, codexMessage, runWhy,
+  STRIP, STDIN_MAX, RUN_TIMEOUT_MS, AUTH_TIMEOUT_MS, PING_TIMEOUT_MS, ASK, PING_ASK, INSTALL_CMD, LOGIN_ARGS, LOGIN_PS, INSTALL_PS, NAME,
+  findCodex, findPwsh, childEnv, summaryArgs, pingArgs, authArgs, parseLoginStatus, classifyRun, windowLaunch, codexMessage, runWhy,
   codexAuthStatus, codexSummarize, codexPing, codexOpenWindow,
 };

@@ -213,7 +213,8 @@ test('Lane F-c: ［Claude Code にログイン］で main の窓を開き、待�
   l.byId.get('claudeLogin').dispatchEvent({ type: 'click' });
   await l.drain();
   assert.strictEqual(l.called('claudeLogin').length, 1);
-  assert.strictEqual(l.byId.get('claudeState').textContent, 'ログインの窓を開きました。窓の案内に従ってログインし、終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。');
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 4・9）で意図して変えた: 待つ字の終わりに「窓を閉じるとボタンが戻ります。」を足した
+  assert.strictEqual(l.byId.get('claudeState').textContent, 'ログインの窓を開きました。窓の案内に従ってログインし、終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。窓を閉じるとボタンが戻ります。');
   assert.deepStrictEqual([l.byId.get('claudeLogin').disabled, l.byId.get('claudeInstall').disabled, l.byId.get('claudeTest').disabled], [true, true, true]);
   release({ ok: true, status: { ok: true, found: true, cmdOnly: false, method: 'claude.ai', message: '', verified: true } });
   await l.drain();
@@ -239,7 +240,8 @@ test('Lane F-d: ［Claude Code を入れる］は入れる命令（決まった�
   l.byId.get('claudeInstall').dispatchEvent({ type: 'click' });
   await l.drain();
   assert.strictEqual(l.called('claudeInstall').length, 1);
-  assert.strictEqual(l.byId.get('claudeState').textContent, 'PowerShell の窓で Anthropic の公式の入れ方（irm https://claude.ai/install.ps1 | iex）を実行しています。終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。');
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 4・9）で意図して変えた: 待つ字の終わりに「窓を閉じるとボタンが戻ります。」を足した
+  assert.strictEqual(l.byId.get('claudeState').textContent, 'PowerShell の窓で Anthropic の公式の入れ方（irm https://claude.ai/install.ps1 | iex）を実行しています。終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。窓を閉じるとボタンが戻ります。');
   release({ ok: true, status: { ok: true, found: true, cmdOnly: false, method: 'none', message: 'Claude Code にログインしていないか、ログインが切れています。［Claude Code にログイン］を押してログインしてください。' } });
   await l.drain();
   assert.match(l.byId.get('claudeState').textContent, /［Claude Code にログイン］を押して/);

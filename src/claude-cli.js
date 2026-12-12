@@ -371,11 +371,16 @@ async function claudePing({ cmd, preArgs = [], spawn = cp.spawn, env = process.e
 //  - claude.exe の場所は命令の文字に混ぜず、環境の変数 NATSU_CLAUDE_EXE で渡す（cmd.exe の start は場所の % や引用符を解くので使わない）。
 //    場所は findClaude が見つけた claude.exe だけ（.cmd・.js などは ShellExecute で開かない）。
 //  - 入れる命令は決まった文字 INSTALL_CMD（Anthropic の公式の入れ方）で、窓の頭にそのまま見せてから実行する。
+//  - 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 9。決めたこと 3・4 と同じ直し）: 入れる命令は try／catch／finally で包む。止まったら元の誤り（$_）と
+//    次の手、どちらでも最後に「閉じてください」（前は台本が止まると後ろの行が動かず、窓がプロンプトのまま残った）。$_ のほかの変数は使わない
+//    （台本が厳しい形を窓の範囲に残しても止まらない）。$ErrorActionPreference は変えない（台本の動きを変えない）。窓を待つのに時間の限りを置かない
+//    （前は 30 分で待つのをやめ、窓が開いたままボタンが戻った）。入れ方の命令と PowerShell の版（5.1 の窓）は今のまま。
 const LOGIN_ARGS = Object.freeze(['auth', 'login']);
 const EXE_ENV = 'NATSU_CLAUDE_EXE';
-const OPEN_TIMEOUT_MS = 30 * 60 * 1000;   // 窓を待つのはここまで（窓は開いたまま残る。呼び手はそこで確かめ直す）
 const LOGIN_PS = `$ErrorActionPreference = 'Stop'; $p = Start-Process -FilePath $env:${EXE_ENV} -ArgumentList ${LOGIN_ARGS.map((a) => `'${a}'`).join(',')} -PassThru; $p.WaitForExit()`;
-const INSTALL_PS = `Write-Host '> ${INSTALL_CMD}'; ${INSTALL_CMD}; Write-Host ''; Write-Host 'NaTsu: 終わったらこの窓を閉じてください（NaTsu が確かめ直します）。'`;
+const INSTALL_PS = `try { Write-Host '> ${INSTALL_CMD}'; ${INSTALL_CMD} } `
+  + "catch { Write-Host ''; Write-Host ($_ | Out-String) -ForegroundColor Red; Write-Host 'NaTsu: Claude Code を入れられませんでした。上の赤い字が理由です。この窓を閉じて、NaTsu の画面の案内を見てください。' } "
+  + "finally { Write-Host ''; Write-Host 'NaTsu: この窓を閉じてください（閉じると NaTsu が確かめ直します）。' }";
 const encodePs = (script) => Buffer.from(script, 'utf16le').toString('base64');
 
 function powershellExe(env) {
@@ -400,13 +405,12 @@ function windowLaunch(kind, { exe = '', env = process.env, platform = process.pl
   return { ok: true, cmd: powershellExe(env), args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePs(script)], env: out };
 }
 
-// 窓を開いて、閉じるまで待つ → { ok: true, code: 'closed' | 'still-open' } | { ok: false, code: 'unsupported' | 'not-found' | 'no-powershell' | 'open-failed' }
-async function claudeOpenWindow({ kind, exe = '', spawn = cp.spawn, env = process.env, platform = process.platform, cwd, timeoutMs = OPEN_TIMEOUT_MS } = {}) {
+// 窓を開いて、閉じるまで待つ（時間の限りは無い。0.22.1）→ { ok: true, code: 'closed' } | { ok: false, code: 'unsupported' | 'not-found' | 'no-powershell' | 'open-failed' }
+async function claudeOpenWindow({ kind, exe = '', spawn = cp.spawn, env = process.env, platform = process.platform, cwd } = {}) {
   const L = windowLaunch(kind, { exe, env, platform });
   if (!L.ok) return L;
-  const r = await runChild({ cmd: L.cmd, args: L.args, spawn, env: L.env, cwd, timeoutMs });
+  const r = await runChild({ cmd: L.cmd, args: L.args, spawn, env: L.env, cwd, timeoutMs: 0 });
   if (r.spawnError) return { ok: false, code: 'no-powershell' };
-  if (r.timedOut) return { ok: true, code: 'still-open' };
   return r.code === 0 ? { ok: true, code: 'closed' } : { ok: false, code: 'open-failed' };
 }
 
@@ -439,7 +443,7 @@ function claudeMessage(r) {
 
 module.exports = {
   STRIP_EXACT, STRIP_PREFIXES, STDIN_MAX, STDIN_ROOM, IMAGE_LEAD, RETRY_PLAIN, imageSummaryArgs, imageInputLine, fitImages, resultLineOf, RUN_TIMEOUT_MS, AUTH_TIMEOUT_MS, CLAUDE_MODEL, ASK, INSTALL_CMD, PING_ASK, PING_TIMEOUT_MS,
-  LOGIN_ARGS, LOGIN_PS, INSTALL_PS, OPEN_TIMEOUT_MS,
+  LOGIN_ARGS, LOGIN_PS, INSTALL_PS,
   findClaude, childEnv, summaryArgs, pingArgs, authArgs, windowLaunch, parseAuthStatus, classifyRun, claudeMessage, runWhy,
   claudeAuthStatus, claudeSummarize, claudePing, claudeOpenWindow,
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4・タスク 4）: 子のプロセスの共通の部分を src/codex-cli.js と分けて使う

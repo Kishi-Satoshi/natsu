@@ -318,13 +318,17 @@ test('Lane F-d: 入れる窓の組み立て。見える PowerShell の窓で、�
   assert.ok(m, outer);
   const inner = decodePs(m[1]);
   assert.strictEqual(inner, K.INSTALL_PS);
-  assert.strictEqual(inner, "Write-Host '> irm https://claude.ai/install.ps1 | iex'; irm https://claude.ai/install.ps1 | iex; Write-Host ''; Write-Host 'NaTsu: 終わったらこの窓を閉じてください（NaTsu が確かめ直します）。'");
-  assert.strictEqual(inner.split(`; ${K.INSTALL_CMD};`).length, 2, '入れる命令がちょうど1回でない');
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 9）で意図して変えた: 入れる命令を try／catch／finally で包む（止まったら元の誤りと次の手、最後に「閉じてください」。
+  // 字の形は test/stage221.codex.test.js の CY-3 が見る）。命令をそのまま見せてから実行するのは今のまま
+  assert.ok(inner.startsWith("try { Write-Host '> irm https://claude.ai/install.ps1 | iex'; irm https://claude.ai/install.ps1 | iex } catch { "), inner);
+  assert.strictEqual(inner.split(`; ${K.INSTALL_CMD} }`).length, 2, '入れる命令がちょうど1回でない');
   assert.ok(!('NATSU_CLAUDE_EXE' in L.env));
   assert.deepStrictEqual(K.windowLaunch('install', { env: {}, platform: 'darwin' }), { ok: false, code: 'unsupported' });
 });
 
-test('Lane F-c: 窓を開いて閉じるまで待つ。隠した PowerShell を shell なし・課金の変数を外した環境で起こし、閉じたら closed、開けなければ open-failed・no-powershell、長すぎれば待つのをやめる', { timeout: 20000 }, async () => {
+// 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 4・9）で意図して変えた: 窓を待つのに時間の限りを置かない（前は 30 分で待つのをやめて still-open）。
+// 名前の「長すぎれば待つのをやめる」と、still-open・OPEN_TIMEOUT_MS の確かめを外した（待ち続けることは test/stage221.codex.test.js の CY-4 が偽の時計で見る）
+test('Lane F-c: 窓を開いて閉じるまで待つ。隠した PowerShell を shell なし・課金の変数を外した環境で起こし、閉じたら closed、開けなければ open-failed・no-powershell', { timeout: 20000 }, async () => {
   const EventEmitter = require('node:events');
   const seen = [];
   const fakeSpawn = (exit) => (cmd, args, opts) => {
@@ -346,12 +350,10 @@ test('Lane F-c: 窓を開いて閉じるまで待つ。隠した PowerShell を 
   assert.ok(!Object.keys(s.opts.env).some((k) => /^(ANTHROPIC_|CLAUDE_CODE_OAUTH_)/i.test(k)), '課金の変数がログインの窓に渡った');
   assert.deepStrictEqual(await K.claudeOpenWindow({ kind: 'install', env, platform: 'win32', spawn: fakeSpawn(1) }), { ok: false, code: 'open-failed' });
   assert.deepStrictEqual(await K.claudeOpenWindow({ kind: 'install', env, platform: 'win32', spawn: () => { throw new Error('ENOENT'); } }), { ok: false, code: 'no-powershell' });
-  assert.deepStrictEqual(await K.claudeOpenWindow({ kind: 'install', env, platform: 'win32', spawn: fakeSpawn('never'), timeoutMs: 50 }), { ok: true, code: 'still-open' });
   const before = seen.length;
   assert.deepStrictEqual(await K.claudeOpenWindow({ kind: 'login', exe: 'C:\\npm\\claude.cmd', env, platform: 'win32', spawn: fakeSpawn(0) }), { ok: false, code: 'not-found' });
   assert.deepStrictEqual(await K.claudeOpenWindow({ kind: 'login', exe, env, platform: 'linux', spawn: fakeSpawn(0) }), { ok: false, code: 'unsupported' });
   assert.strictEqual(seen.length, before, '開かない場合に子を起こした');
-  assert.ok(K.OPEN_TIMEOUT_MS >= 10 * 60 * 1000, '窓を待つ時間が短すぎる（ログインや入れるのに数分かかる）');
 });
 
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の総点検の A5-2）で意図して変えた: 0.9.0 で無くなった設定の「オンライン」でなく、今の［設定］→［要約］を指す

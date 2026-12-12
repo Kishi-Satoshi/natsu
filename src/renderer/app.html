@@ -19746,6 +19746,16 @@
     $('accountCard').scrollIntoView({ block: 'nearest' });
     $('accountSignIn').focus();
   }
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 4・9）: 見える窓が開いている間は、待つ字（「窓を閉じるとボタンが戻ります」で終わる）と3つのボタンの止まりを出す。
+  // 開いているかは、この画面が窓の答えを待っている（claudeCalling）か、main の claude:status の答えの windowOpen（設定を開き直した画面: RF2211-4）。
+  // 開き直した画面は元の答えを待っていないので、main の閉じた知らせ（onClaudeWindowClosed）で確かめ直してボタンを戻す（RF2211-7）
+  const windowOpenOf = (s) => (s && (s.windowOpen === 'login' || s.windowOpen === 'install') ? s.windowOpen : '');
+  const CLAUDE_WAIT = {
+    login: 'ログインの窓を開きました。窓の案内に従ってログインし、終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。窓を閉じるとボタンが戻ります。',
+    install: 'PowerShell の窓で Anthropic の公式の入れ方（irm https://claude.ai/install.ps1 | iex）を実行しています。終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。窓を閉じるとボタンが戻ります。',
+  };
+  let claudeCalling = '';   // この画面が待っている窓の種類（無ければ空）
+  function setClaudeBusy(on) { for (const id of ['claudeTest', 'claudeLogin', 'claudeInstall']) $(id).disabled = on; }
   function renderClaude(s) {
     const el = $('claudeState');
     const ok = Boolean(s && s.ok && s.found && s.method === 'claude.ai' && !s.message);
@@ -19754,6 +19764,9 @@
     // ログインは見つかったとき、入れるのは見つからない・claude.cmd しか無いとき（main は claude.cmd だけのときも found: false。第1b回の続き Lane F-c・F-d）
     $('claudeLogin').hidden = !(s && s.ok && s.found === true);
     $('claudeInstall').hidden = !(s && s.ok && s.found === false);
+    const open = claudeCalling || windowOpenOf(s);
+    if (open) { el.textContent = CLAUDE_WAIT[open]; el.className = 'eng-state'; }
+    setClaudeBusy(Boolean(open));
   }
   async function refreshClaude() {
     if (!window.koeApp.claudeStatus) return;
@@ -19769,22 +19782,23 @@
     renderClaude(s);
   };
   // 見える窓（main が開き、閉じたら確かめ直した答えを返す）。待つ間は3つのボタンを止める
-  async function claudeWindow(call, waitText) {
-    const btns = ['claudeTest', 'claudeLogin', 'claudeInstall'].map((id) => $(id));
-    $('claudeState').textContent = waitText;
+  async function claudeWindow(call, kind) {
+    claudeCalling = kind;
+    $('claudeState').textContent = CLAUDE_WAIT[kind];
     $('claudeState').className = 'eng-state';
-    for (const b of btns) b.disabled = true;
+    setClaudeBusy(true);
     let r = null;
     try { r = await call(); } catch (_) { r = null; }
-    for (const b of btns) b.disabled = false;
+    claudeCalling = '';
     if (r && r.ok && r.status) { renderClaude(r.status); return; }
+    setClaudeBusy(false);
     $('claudeState').textContent = (r && typeof r.message === 'string' && r.message) || 'Claude Code の窓を開けませんでした';
     $('claudeState').className = 'eng-state ng';
   }
-  $('claudeLogin').onclick = () => claudeWindow(() => window.koeApp.claudeLogin(),
-    'ログインの窓を開きました。窓の案内に従ってログインし、終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。');
-  $('claudeInstall').onclick = () => claudeWindow(() => window.koeApp.claudeInstall(),
-    'PowerShell の窓で Anthropic の公式の入れ方（irm https://claude.ai/install.ps1 | iex）を実行しています。終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。');
+  $('claudeLogin').onclick = () => claudeWindow(() => window.koeApp.claudeLogin(), 'login');
+  $('claudeInstall').onclick = () => claudeWindow(() => window.koeApp.claudeInstall(), 'install');
+  // 閉じた知らせ（main は答えより先に送る）。この画面が答えを待っているなら、その答えで描く（確かめ済みの字を上書きしない）
+  if (window.koeApp.onClaudeWindowClosed) window.koeApp.onClaudeWindowClosed(() => { if (!claudeCalling) refreshClaude(); });
 
   // ---------------- 要約に使う AI と ChatGPT（Codex）（0.22.0 CX-1。計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4） ----------------
   // 選んだ方の行だけを出す（見出しも選んだ名前）。Codex の状態・ボタンは Claude Code の行と同じ形で main の答え（koeApp.codex*）で描く。文は textContent だけ
@@ -19797,6 +19811,14 @@
   }
   $('summaryAi').addEventListener('change', () => renderSummaryAi());
   function refreshSummaryAi() { return $('summaryAi').value === 'codex' ? refreshCodex() : refreshClaude(); }
+  // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 4）: Claude Code の行と同じ形で、窓が開いている間は待つ字とボタンの止まり（RF2211-4・RF2211-7）。
+  // 入れる窓は PowerShell 7（決めたこと 1）
+  const CODEX_WAIT = {
+    login: 'ログインの窓を開きました。窓の案内に従って ChatGPT のアカウントでログインし、終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。窓を閉じるとボタンが戻ります。',
+    install: 'PowerShell 7 の窓で OpenAI の公式の入れ方を実行しています。終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。窓を閉じるとボタンが戻ります。',
+  };
+  let codexCalling = '';   // この画面が待っている窓の種類（無ければ空）
+  function setCodexBusy(on) { for (const id of ['codexTest', 'codexLogin', 'codexInstall']) $(id).disabled = on; }
   function renderCodex(s) {
     const el = $('codexState');
     const ok = Boolean(s && s.ok && s.found && !s.message);
@@ -19805,6 +19827,9 @@
     el.className = ok ? 'eng-state ok' : 'eng-state ng';
     $('codexLogin').hidden = !(s && s.ok && s.found === true);
     $('codexInstall').hidden = !(s && s.ok && s.found === false);
+    const open = codexCalling || windowOpenOf(s);
+    if (open) { el.textContent = CODEX_WAIT[open]; el.className = 'eng-state'; }
+    setCodexBusy(Boolean(open));
   }
   async function refreshCodex() {
     if (!window.koeApp.codexStatus) return;
@@ -19819,22 +19844,23 @@
     try { s = await window.koeApp.codexTest(); } catch (_) { s = null; }
     renderCodex(s);
   };
-  async function codexWindow(call, waitText) {
-    const btns = ['codexTest', 'codexLogin', 'codexInstall'].map((id) => $(id));
-    $('codexState').textContent = waitText;
+  async function codexWindow(call, kind) {
+    codexCalling = kind;
+    $('codexState').textContent = CODEX_WAIT[kind];
     $('codexState').className = 'eng-state';
-    for (const b of btns) b.disabled = true;   // 窓を待つ間は3つのボタンを止める
+    setCodexBusy(true);   // 窓を待つ間は3つのボタンを止める
     let r = null;
     try { r = await call(); } catch (_) { r = null; }
-    for (const b of btns) b.disabled = false;
+    codexCalling = '';
     if (r && r.ok && r.status) { renderCodex(r.status); return; }
+    setCodexBusy(false);
     $('codexState').textContent = (r && typeof r.message === 'string' && r.message) || 'ChatGPT（Codex）の窓を開けませんでした';
     $('codexState').className = 'eng-state ng';
   }
-  $('codexLogin').onclick = () => codexWindow(() => window.koeApp.codexLogin(),
-    'ログインの窓を開きました。窓の案内に従って ChatGPT のアカウントでログインし、終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。');
-  $('codexInstall').onclick = () => codexWindow(() => window.koeApp.codexInstall(),
-    'PowerShell の窓で OpenAI の公式の入れ方を実行しています。終わったら窓を閉じてください（閉じると NaTsu が確かめ直します）。');
+  $('codexLogin').onclick = () => codexWindow(() => window.koeApp.codexLogin(), 'login');
+  $('codexInstall').onclick = () => codexWindow(() => window.koeApp.codexInstall(), 'install');
+  // 閉じた知らせ（main は答えより先に送る）。この画面が答えを待っているなら、その答えで描く
+  if (window.koeApp.onCodexWindowClosed) window.koeApp.onCodexWindowClosed(() => { if (!codexCalling) refreshCodex(); });
 
   // ---------------- Claude との連携（MCP。0.10.0 C-3） ----------------
   // 状態は main の答え（{ desktop: { state, files, running } }）で描く。文はどれも textContent で入れる
