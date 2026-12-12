@@ -13,6 +13,7 @@ const ROOT = path.join(__dirname, '..');
 const PROBE = path.join(ROOT, 'tools', 'mcp-probe.js');
 const SERVER = path.join(ROOT, 'src', 'mcp', 'server.js');
 const NOISY = path.join(__dirname, 'fixtures', 'mcp-probe', 'noisy-server.js');
+const UNCACHED = path.join(__dirname, 'fixtures', 'mcp-probe', 'uncached-server.js');
 const T = { timeout: 90000 };
 const runProbe = (script) => new Promise((resolve) => {
   execFile(process.execPath, [PROBE, '--exe', process.execPath, '--script', script], { timeout: 80000, maxBuffer: 1 << 22 }, (err, stdout, stderr) => {
@@ -24,6 +25,8 @@ test('E-1: mcp-probe は5つ（握手と道具の一覧・一覧と箇所の検�
   const r = await runProbe(SERVER);
   const res = r.lines.filter((l) => /^(OK|NG) \d /.test(l));
   assert.deepStrictEqual(res.map((l) => l.slice(0, 4)), ['OK 1', 'OK 2', 'OK 3', 'OK 4', 'OK 5'], `${r.lines.join('\n')}\n${r.stderr}`);
+  // 0.22.2 Task M（決めたこと 4）: 4 番は rmcp（Codex）と同じ行の流れ（initialize なしに server/discover → tools/list → prompts/list → 引数の無い tools/call → resources/list）
+  assert.match(res[3], /^OK 4 rmcp（Codex）と同じ行の流れ/);
   assert.strictEqual(r.code, 0);
   assert.strictEqual(r.lines[r.lines.length - 1], '結果: 5 件とも OK');
 });
@@ -32,6 +35,14 @@ test('E-1・F6: 標準出力に JSON-RPC でない文字を混ぜるサーバー
   const r = await runProbe(NOISY);
   const five = r.lines.find((l) => /^(OK|NG) 5 /.test(l));
   assert.ok(five && five.startsWith('NG 5'), r.lines.join('\n'));
+  assert.strictEqual(r.code, 1);
+});
+
+test('MX-4・決めたこと 4: ttlMs と cacheScope の無い古い新しい形の答え（0.22.1 まで）のサーバーでは 4 が NG で、終了コード 1（前の形の 1〜3 は OK）', T, async () => {
+  const r = await runProbe(UNCACHED);
+  const res = r.lines.filter((l) => /^(OK|NG) \d /.test(l));
+  assert.deepStrictEqual(res.map((l) => l.slice(0, 4)), ['OK 1', 'OK 2', 'OK 3', 'NG 4', 'OK 5'], r.lines.join('\n'));
+  assert.match(res[3], /ttlMs/);
   assert.strictEqual(r.code, 1);
 });
 
@@ -46,4 +57,5 @@ test('E-1: 使い方の誤り（--exe・--script が無い）は使い方を出�
   assert.strictEqual(r.code, 2);
   assert.match(r.stderr, /使い方/);
   assert.ok(fs.existsSync(NOISY));
+  assert.ok(fs.existsSync(UNCACHED));
 });

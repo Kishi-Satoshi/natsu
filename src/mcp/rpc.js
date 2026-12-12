@@ -1,6 +1,6 @@
 'use strict';
 // MCP の会話（0.10.0 Task S-1。計画 docs/plans/2026-10-20-100.md の「受け渡す名前と形」。純粋: 入出力に触れない）。
-// 2026-07-28 の形（握手なし・要求ごとの params._meta の版と clientCapabilities・server/discover・resultType）と、
+// 2026-07-28 の形（握手なし・要求ごとの params._meta の版と clientCapabilities・server/discover・resultType・一覧の ttlMs と cacheScope）と、
 // それより前の initialize の握手の形（2025-11-25・2025-06-18・2025-03-26）の両方に答える（dual-era: RF65）。
 // createSession({ version, tools, call, prompts }) → { handle(line) → string[] | Promise<string[]> }。line は1行（改行なし）、答えは書く行の配列（0 か 1）。
 // 0.18.0 CP-1（決めたこと 47）: 能力 prompts と prompts/list・prompts/get（指示書は src/mcp/prompts.js。純粋で DB を開かない）。
@@ -51,6 +51,12 @@ const ERR = Object.freeze({
   internal: [-32603, 'Internal error'],
 });
 
+// 0.22.2 Task M（決めたこと 1・3）: 2026-07-28 の DiscoverResult・ListToolsResult・ListPromptsResult は CacheableResult を受け継ぎ、ttlMs（0 以上の数）と
+// cacheScope（public か private）が要る。欠けると rmcp の客（Codex）は server/discover の答えを読めずに握手で止まった。手元の stdio で取り直しの
+// 手間はほぼ無く、自動の更新で src/ を入れ替えるので、覚えさせない（0）・この利用者だけ（private）
+const TTL_MS = 0;
+const CACHE_SCOPE = 'private';
+
 // 0.18.0 CP-1: どちらの版でも同じ能力（tools と prompts）
 const CAPABILITIES = () => ({ tools: {}, prompts: {} });
 
@@ -81,6 +87,8 @@ function createSession({ version, tools = [], call, prompts = PROMPTS, instructi
     return { era: 'legacy' };
   }
   const shaped = (era, result) => (era === 'new' ? { ...result, resultType: 'complete', _meta: { [META_SERVER]: info } } : result);
+  // 0.22.2 Task M（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 1）: 2026-07-28 の CacheableResult（tools/list・prompts/list）の欄。前の形には付けない
+  const cacheable = (era, result) => (era === 'new' ? { ...result, ttlMs: TTL_MS, cacheScope: CACHE_SCOPE } : result);
 
   function dispatch(id, method, params) {
     if (method === 'initialize') {
@@ -92,7 +100,7 @@ function createSession({ version, tools = [], call, prompts = PROMPTS, instructi
     if (method === 'server/discover') {
       const e = eraOf(params, { needMeta: true });
       if (e.error) return fail(id, ...e.error);
-      return ok(id, { resultType: 'complete', supportedVersions: [...ALL_VERSIONS], capabilities: CAPABILITIES(), instructions, _meta: { [META_SERVER]: info } });
+      return ok(id, { resultType: 'complete', supportedVersions: [...ALL_VERSIONS], capabilities: CAPABILITIES(), instructions, _meta: { [META_SERVER]: info }, ttlMs: TTL_MS, cacheScope: CACHE_SCOPE });
     }
     if (method === 'ping' || method === 'tools/list' || method === 'tools/call' || method === 'prompts/list' || method === 'prompts/get') {
       if (params !== undefined && !isObj(params)) return fail(id, 'params');
@@ -100,12 +108,12 @@ function createSession({ version, tools = [], call, prompts = PROMPTS, instructi
       if (e.error) return fail(id, ...e.error);
       if (method === 'ping') return ok(id, shaped(e.era, {}));
       // 0.18.0 CP-1: 指示書の一覧と本文（知らない名前・形の違う引数は -32602）
-      if (method === 'prompts/list') return ok(id, shaped(e.era, { prompts: prompts.PROMPTS }));
+      if (method === 'prompts/list') return ok(id, shaped(e.era, cacheable(e.era, { prompts: prompts.PROMPTS })));
       if (method === 'prompts/get') {
         const messages = params && typeof params.name === 'string' ? prompts.promptMessages(params.name, params.arguments) : null;
         return messages ? ok(id, shaped(e.era, { messages })) : fail(id, 'params');
       }
-      if (method === 'tools/list') return ok(id, shaped(e.era, { tools }));
+      if (method === 'tools/list') return ok(id, shaped(e.era, cacheable(e.era, { tools })));
       const name = params && params.name;
       const args = params ? params.arguments : undefined;
       if (typeof name !== 'string' || !toolNames.has(name)) return fail(id, 'params');

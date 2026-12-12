@@ -10,7 +10,9 @@
 //   1. 握手の版の initialize → tools/list に16（0.20.0 IM-6: 読む8つと書く8つ。0.18.0 CT-4 は 15・前は6つ。画像の道具の切り替えが切なら 15）・prompts/list に10（0.18.0 CP-1: 指示書。能力に prompts）
 //   2. list_meetings がふつうの会議だけを返し、search_passages で両方の会議にある語を探すと、ふつうの会議の箇所だけが出る（D51）
 //   3. get_meeting のゴミ箱の会議の ID が not-found
-//   4. 起こし直して、新しい版の server/discover と _meta つきの tools/call
+//   4. 起こし直して、rmcp（Codex）と同じ行の流れ: initialize なしに server/discover → tools/list → prompts/list → 引数の無い tools/call →
+//      resources/list（-32601）。番号の id を 0 から・どの要求の _meta にも版・空の clientCapabilities・clientInfo、tools/list 以降は progressToken も
+//      （0.22.2 Task M。計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 4）。3つの一覧の答えに ttlMs（0 以上の整数）と cacheScope（public か private）
 //   5. 標準入力を閉じて 5 秒以内に終わり、標準出力の全部の行が JSON-RPC（どの起動でも）
 // 記録（標準エラー）は見ない。一時フォルダは終わりに消す。
 
@@ -23,13 +25,17 @@ const CHECKS = [
   [1, `握手の版の initialize → tools/list に${TOOL_COUNT}の道具・prompts/list に10の指示書`],
   [2, 'list_meetings はふつうの会議だけ。search_passages で両方の会議にある語を探すと、ふつうの会議の箇所だけ'],
   [3, 'get_meeting のゴミ箱の会議の ID は not-found'],
-  [4, '起こし直して、新しい版の server/discover と _meta つきの tools/call'],
+  [4, 'rmcp（Codex）と同じ行の流れ（initialize なしに server/discover → tools/list → prompts/list → 引数の無い tools/call → resources/list）。3つの一覧に ttlMs と cacheScope'],
   [5, '標準入力を閉じて 5 秒以内に終わり、標準出力の全部の行が JSON-RPC'],
 ];
 const WATCH_MS = 60000;
 const LINE_MS = 10000;
 const EXIT_MS = 5000;
-const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
+// 0.22.2 Task M: rmcp 3.6.0 の客が要求ごとに付ける _meta（progressToken は tools/list 以降）
+const RMCP_CLIENT = { name: 'mcp-probe', version: '1' };
+const rmcpMeta = (token) => ({ ...(token === undefined ? {} : { progressToken: token }), 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': RMCP_CLIENT, 'io.modelcontextprotocol/clientCapabilities': {} });
+// 2026-07-28 の CacheableResult の欄（DiscoverResult・ListToolsResult・ListPromptsResult に要る）
+const cacheableOk = (r) => Boolean(r && r.result && Number.isInteger(r.result.ttlMs) && r.result.ttlMs >= 0 && (r.result.cacheScope === 'public' || r.result.cacheScope === 'private'));
 const USAGE = '使い方: node tools/mcp-probe.js --exe <NaTsu.exe か electron.exe> --script <src/mcp/server.js>';
 
 const argOf = (argv, name) => { const i = argv.indexOf(name); return i >= 0 && typeof argv[i + 1] === 'string' ? argv[i + 1] : ''; };
@@ -121,15 +127,28 @@ async function probe({ exe, script }) {
     } catch (e) {
       for (const n of [1, 2, 3]) if (!results.some((r) => r.n === n)) push(n, false, `止まった: ${e.message}`);
     } finally { closes.push(await a.close()); }
-    // 新しい版（起こし直す）
+    // 新しい版（起こし直す）: rmcp（Codex）と同じ行の流れ
     const b = start(exe, script, m.dataDir);
     try {
-      b.send({ jsonrpc: '2.0', id: 'd', method: 'server/discover', params: { _meta: META } });
+      b.send({ jsonrpc: '2.0', id: 0, method: 'server/discover', params: { _meta: rmcpMeta() } });
       const d = await b.next();
-      b.send({ jsonrpc: '2.0', id: 'c', method: 'tools/call', params: { name: 'list_meetings', arguments: {}, _meta: META } });
+      b.send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: rmcpMeta(1) } });
+      const tl = await b.next();
+      b.send({ jsonrpc: '2.0', id: 2, method: 'prompts/list', params: { _meta: rmcpMeta(2) } });
+      const pl = await b.next();
+      b.send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_meetings', _meta: rmcpMeta(3) } });
       const c = await b.next();
-      const ok = d.result && Array.isArray(d.result.supportedVersions) && d.result.supportedVersions[0] === '2026-07-28' && c.result && c.result.resultType === 'complete' && /ID pm1/.test(textOf(c));
-      push(4, ok, `版 ${d.result && d.result.supportedVersions && d.result.supportedVersions.join(',')}・答えの形 ${c.result && c.result.resultType}`);
+      b.send({ jsonrpc: '2.0', id: 4, method: 'resources/list', params: { _meta: rmcpMeta(4) } });
+      const rl = await b.next();
+      const tn = tl.result && Array.isArray(tl.result.tools) ? tl.result.tools.length : 0;
+      const pn = pl.result && Array.isArray(pl.result.prompts) ? pl.result.prompts.length : 0;
+      const cache = [d, tl, pl].map(cacheableOk);
+      const ok = d.id === 0 && tl.id === 1 && pl.id === 2 && c.id === 3 && rl.id === 4
+        && d.result && Array.isArray(d.result.supportedVersions) && d.result.supportedVersions[0] === '2026-07-28'
+        && cache.every(Boolean) && tn === TOOL_COUNT && pn === 10
+        && c.result && c.result.resultType === 'complete' && /ID pm1/.test(textOf(c))
+        && rl.error && rl.error.code === -32601;
+      push(4, ok, `版 ${d.result && d.result.supportedVersions && d.result.supportedVersions.join(',')}・ttlMs と cacheScope（discover ${cache[0]}・tools ${cache[1]}・prompts ${cache[2]}）・道具 ${tn}・指示書 ${pn}・答えの形 ${c.result && c.result.resultType}・resources/list ${rl.error && rl.error.code}`);
     } catch (e) {
       push(4, false, `止まった: ${e.message}`);
     } finally { closes.push(await b.close()); }
