@@ -213,6 +213,7 @@ jobs:
   #             エンジンを置いて起動し、VAD を読ませる。英数字以外の絶対パスでは落ちることも見る。
   #             本物の CDN で、取り消してから続きを取れるか（206）も、キャッシュがあっても毎回見る。
   #             0.15.1 GV-3・GV-2b: エンジンは GPU 版の組。DLL の中の見分けの書式の字を見て、今の引数で1回起こす（whisper_backend_init_gpu の行を見る。GPU の無い作業機では黙って CPU で動く）。
+  #  - --d0:    0.22.3 Task D0 の記録だけ（頭が「D0: 」の行。OK／NG に数えず、落ちてもジョブを止めない）。
   # キャッシュは SHA-256 を照らしてから使う（合わなければ取り直す）。
   engine-smoke:
     runs-on: windows-latest
@@ -242,6 +243,16 @@ jobs:
       - name: 日本語の名前のフォルダでエンジンを起動する（RF1）
         shell: bash
         run: node tools/engine-smoke.js --start
+
+      # 0.22.3 Task D0（計画 docs/plans/2026-12-13-0.22.3.md）: 書式と段を確かめる記録。頭が「D0: 」の行で、DLL の中の書式の字・
+      # 日本語の名前のフォルダで起こした標準エラーの全部（起こしてからのミリ秒）・Windows SDK のヘッダーの数を出す。
+      # OK／NG に数えない（スクリプトはいつも 0 で終わり、段も continue-on-error）。--start が赤でも走らせる（記録は赤のときこそ要る）
+      - name: 0.22.3 Task D0 の記録（書式の字・標準エラーの全部・SDK のヘッダーの数。落ちても止めない）
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: bash
+        run: node tools/engine-smoke.js --d0
 
   # package.json の版の本物の Electron の net.request が、取り込み（src/engine-fetch.js の fetchFile）とテストの偽物
   # （test/helpers/fake-net.js）の前提どおりに動くかを、Windows で確かめる（第0b回 RF2）。

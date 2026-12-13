@@ -31,6 +31,11 @@
  *     付けて起こし、/health・/inference はその道の下へ送る。4 では、道の無い /health が 404 になること（口が道の下だけにあること）も見る。
  *     落としたエンジンを起動するのは Windows だけ。ほかの OS では 1〜3 だけをして、NG で終わる。
  *
+ *   node tools/engine-smoke.js --d0
+ *     0.22.3 Task D0（計画 docs/plans/2026-12-13-0.22.3.md）: 書式と段を確かめる記録だけを、頭が「D0: 」の行で出す
+ *     （DLL の中の書式の字・日本語の名前のフォルダで起こした標準エラーの全部・Windows SDK のヘッダーの数）。
+ *     OK／NG に数えず、終了コードはいつも 0。中身は下の「--d0」の節の注。
+ *
  * 結果は1行ずつ OK／NG で出し、1つでも NG なら終了コード 1。
  * 通信はアプリと同じ net.request の形で行う（test/helpers/fake-net.js の fakeRequest を https で使う）。
  * 素のグローバルの fetch は使わない（RF2）。GitHub の API も使わない（資産の URL を直に使う）。
@@ -71,7 +76,7 @@ const SMALL = Object.freeze({
   }),
 });
 
-const PORT = { whisper: 18990, negative: 18992 };
+const PORT = { whisper: 18990, negative: 18992, d0: 18994 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (line) => console.log(line);
@@ -469,13 +474,324 @@ async function start() {
   return rs;
 }
 
+// ---------------------------------------------------------------- --d0（0.22.3 Task D0。計画 docs/plans/2026-12-13-0.22.3.md）
+// 書式と段を確かめる（コードの前の準備）。1回の回で、頭が「D0: 」の行を記録に出す:
+//   1. 置いた組（whisper.cpp 1.9.5 の Vulkan 版）の DLL と exe のバイトの中の ASCII の字から、計画が挙げた書式の字
+//      （装置の行・flash attn・loaded %s backend from・whisper_backend_init_gpu・loading model from・誤りの行）と関わる字
+//   2. 日本語の名前のフォルダで whisper-server をアプリと同じ道（engineSpawnPlan）で起こしたときの標準エラーの全部
+//      （起こしてからのミリ秒つき。場所などを伏せる）・/health の 200・無音の /inference 1回・段の順
+//   3. Windows SDK のヘッダー（processthreadsapi.h・winnt.h）の ProcessPowerThrottling の位置と4つの #define の値（計画の値と照らす）
+// どれも OK／NG に数えず、どこで投げても止まらずに終わりの行を書いて 0 で終わる（ci.yml の段も continue-on-error）。
+// 計画の Task D0 と Task Q: electron-smoke の 24 でヘッダーの値を毎回照らすのは Task Q（ここは D0 の1回の記録だけ）。
+const D0_PLAN = Object.freeze({
+  ProcessPowerThrottling: 4,
+  PROCESS_POWER_THROTTLING_CURRENT_VERSION: 1,
+  PROCESS_POWER_THROTTLING_EXECUTION_SPEED: 0x1,
+  PROCESS_SET_INFORMATION: 0x0200,
+  PROCESS_QUERY_LIMITED_INFORMATION: 0x1000,
+});
+// 書式の字の見出しと当て方（上から順に、最初に当たった見出しに数える）。D0_REQUIRED は計画が挙げた物（無ければ「見つからない」と出す）
+const D0_FORMATS = Object.freeze([
+  ['装置の行', (s) => s.includes('ggml_vulkan: %zu = %s (%s) | uma')],
+  ['flash attn', (s) => s.includes('flash attn')],
+  ['部品を読んだ行', (s) => s.includes('loaded %s backend from')],
+  ['GPU の準備', (s) => s.includes('whisper_backend_init_gpu') || /^%s: (using %s backend|no GPU found|failed to initialize %s backend)/.test(s)],
+  ['モデル', (s) => s.includes('loading model from')],
+  ['device lost', (s) => /device lost/i.test(s)],
+  ['device fault', (s) => /device fault/i.test(s)],
+  ['ggml_vulkan: error', (s) => /ggml_vulkan: error/i.test(s)],
+  ['waitForFences', (s) => s.includes('waitForFences')],
+  ['pinned memory', (s) => /pinned memory/i.test(s)],
+  ['ggml_vulkan（ほか）', (s) => s.includes('ggml_vulkan')],
+  ['GGML_ASSERT', (s) => s.includes('GGML_ASSERT')],
+  ['terminate', (s) => s.includes('terminate called')],
+  ['部品の登録', (s) => /register_backend|load_backend|system_info/.test(s)],
+  ['use gpu', (s) => s.includes('use gpu')],
+  ['VAD', (s) => /speech segments|Including segment|vad_segment_info/.test(s)],
+  ['環境の変数', (s) => /^(GGML_VK_|VK_)[A-Z0-9_]{2,60}$/.test(s)],
+  ['装置の値', (s) => ['dot2', 'KHR_coopmat', 'NV_coopmat2', 'NV_coopmat2v'].includes(s)],
+]);
+const D0_REQUIRED = Object.freeze(D0_FORMATS.slice(0, 10).map(([l]) => l));
+const D0_CAP = Object.freeze({ perLabel: 120, lines: 4000 });
+
+/** buf の中の 0x20〜0x7E・タブ・LF・CR が min 字以上続く並びを、見つけた順に fn(場所, 字) へ渡す */
+function asciiRuns(buf, min, fn) {
+  let from = -1;
+  const n = buf.length;
+  for (let i = 0; i <= n; i++) {
+    const b = i < n ? buf[i] : 0;
+    const ok = (b >= 0x20 && b <= 0x7e) || b === 0x09 || b === 0x0a || b === 0x0d;
+    if (ok) { if (from < 0) from = i; continue; }
+    if (from >= 0 && i - from >= min) fn(from, buf.toString('latin1', from, i));
+    from = -1;
+  }
+}
+
+/** バイトの中の書式の字 → { hits: [{ label, off, s }], count: { 見出し: 数 } }。同じ字は1回だけ・見出しごとに D0_CAP.perLabel まで。
+ *  ? で始まる字（MSVC の飾った名前。書式ではない）は数えない */
+function d0FormatHits(buf) {
+  const count = Object.fromEntries(D0_FORMATS.map(([l]) => [l, 0]));
+  const seen = new Set();
+  const hits = [];
+  asciiRuns(buf, 4, (off, s) => {
+    if (seen.has(s) || s.startsWith('?')) return;
+    const f = D0_FORMATS.find(([, t]) => t(s));
+    if (!f) return;
+    seen.add(s);
+    if (++count[f[0]] <= D0_CAP.perLabel) hits.push({ label: f[0], off, s });
+  });
+  return { hits, count };
+}
+
+/** 標準エラーの塊を、改行が届いたときのミリ秒つきの行にする（UTF-8 を塊の切れ目で割らない・CR を外す） */
+function d0Lines() {
+  const { StringDecoder } = require('string_decoder');
+  const dec = new StringDecoder('utf8');
+  const lines = [];
+  let rest = '';
+  const take = (text, ms) => {
+    rest += text;
+    let i;
+    while ((i = rest.indexOf('\n')) >= 0) {
+      lines.push({ ms, text: rest.slice(0, i).replace(/\r$/, '') });
+      rest = rest.slice(i + 1);
+    }
+  };
+  return {
+    lines,
+    push(chunk, ms) { take(dec.write(chunk), ms); },
+    end(ms) { take(dec.end(), ms); if (rest) lines.push({ ms, text: rest.replace(/\r$/, '') }); rest = ''; },
+  };
+}
+
+/** 行 → 段のミリ秒（最初の字・最後の部品・モデル・GPU の準備・装置の行）と、部品 → モデル → GPU の準備 → 準備（readyMs）の順か */
+function d0Stages(lines, readyMs) {
+  const at = (re) => { const l = lines.find((x) => re.test(x.text)); return l ? l.ms : null; };
+  const back = lines.filter((x) => /: loaded \S+ backend from /.test(x.text));
+  const s = {
+    first: lines.length ? lines[0].ms : null,
+    backend: back.length ? back[back.length - 1].ms : null,
+    model: at(/: loading model from /),
+    gpu: at(/^whisper_backend_init_gpu: /),
+    device: at(/^ggml_vulkan: \d+ = /),
+  };
+  const seq = [s.backend, s.model, s.gpu, readyMs];
+  if (seq.some((v) => !Number.isFinite(v))) s.order = '分からない';
+  else s.order = seq.every((v, i) => i === 0 || seq[i - 1] <= v) ? 'その順' : '違う';
+  return s;
+}
+
+/** 伏せる: subs（[元, 置き換え]。上から順に。\ と / の両方の形）と、C:\Users\<名前> の名前 */
+function d0Scrub(line, subs) {
+  let t = String(line);
+  for (const [from, to] of subs) {
+    if (!from) continue;
+    for (const f of new Set([from, from.replace(/\\/g, '/')])) t = t.split(f).join(to);
+  }
+  return t.replace(/([A-Za-z]:[\\/]Users[\\/])[^\\/\s'"<]+/gi, '$1<利用者>');
+}
+
+/** 注（/* *\/・//）を外した C の字 */
+const cNoComments = (text) => String(text).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '');
+
+/** typedef enum _<name> { … } <name> の中の member の位置（= の値を数える。値が読めなければ index は null）。enum が無ければ null */
+function sdkEnumIndex(text, name, member) {
+  const m = new RegExp(`typedef\\s+enum\\s+_${name}\\s*\\{([\\s\\S]*?)\\}\\s*${name}\\b`).exec(cNoComments(text || ''));
+  if (!m) return null;
+  const pp = [];
+  const body = m[1].split('\n').filter((l) => { if (/^\s*#/.test(l)) { pp.push(l.trim()); return false; } return true; }).join('\n');
+  const members = [];
+  let next = 0;
+  for (const part of body.split(',').map((x) => x.trim()).filter(Boolean)) {
+    const [nm, expr] = part.split('=').map((x) => x.trim());
+    let v = next;
+    if (expr !== undefined) v = /^(0x[0-9a-f]+|\d+)$/i.test(expr) ? Number(expr) : null;
+    members.push({ name: nm, value: v });
+    next = v === null ? null : v + 1;
+  }
+  const hit = members.find((x) => x.name === member);
+  return { index: hit ? hit.value : null, members, pp };
+}
+
+/** #define <name> <値> → { raw, value }（括弧と型の印 U・L を外して数にする。数でなければ value は null）。無ければ null */
+function sdkDefine(text, name) {
+  const m = new RegExp(`^[ \\t]*#[ \\t]*define[ \\t]+${name}[ \\t]+(.+)$`, 'm').exec(text || '');
+  if (!m) return null;
+  const raw = cNoComments(m[1]).trim();
+  const bare = raw.replace(/^\(+|\)+$/g, '').trim().replace(/[uUlL]+$/, '');
+  return { raw, value: /^(0x[0-9a-f]+|\d+)$/i.test(bare) ? Number(bare) : null };
+}
+
+/** 版の名前（10.0.x.y）を新しい順に。形の違う物は除く */
+function sdkPick(names) {
+  const key = (v) => v.split('.').map(Number);
+  return names.filter((n) => /^\d+(\.\d+){1,3}$/.test(n)).sort((a, b) => {
+    const x = key(a); const y = key(b);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (y[i] || 0) - (x[i] || 0);
+    return 0;
+  });
+}
+
+/** SDK のヘッダーの字 → 記録の行（頭の「D0: 」は付けない） */
+function d0SdkLines({ version, versions, pt, winnt, root }) {
+  if (!version) return [`SDK のヘッダー: 読めない（${root} の下に um\\processthreadsapi.h のある版が無い）`];
+  const out = [`SDK のヘッダー: 版 ${version}（見つけた版: ${versions.join('・')}。processthreadsapi.h ${pt ? '読めた' : '読めない'}・winnt.h ${winnt ? '読めた' : '読めない'}）`];
+  const same = (v, p, show) => `計画 ${show(p)}: ${v === p ? '同じ' : '違う'}`;
+  const hex = (v) => `0x${v.toString(16)}`;
+  const e = pt ? sdkEnumIndex(pt, 'PROCESS_INFORMATION_CLASS', 'ProcessPowerThrottling') : null;
+  if (!e) out.push('ProcessPowerThrottling の PROCESS_INFORMATION_CLASS の中の位置: 読めない（enum が無い）');
+  else {
+    out.push(`PROCESS_INFORMATION_CLASS: ${e.members.map((x) => `${x.value === null ? '?' : x.value} ${x.name}`).join('・')}`);
+    if (e.pp.length) out.push(`PROCESS_INFORMATION_CLASS の中の前処理の行（除いて数えた）: ${e.pp.join('・')}`);
+    out.push(e.index === null ? 'ProcessPowerThrottling の PROCESS_INFORMATION_CLASS の中の位置: 読めない（名前が無いか、値が数でない）'
+      : `ProcessPowerThrottling の PROCESS_INFORMATION_CLASS の中の位置: ${e.index}（${same(e.index, D0_PLAN.ProcessPowerThrottling, String)}）`);
+  }
+  for (const name of ['PROCESS_POWER_THROTTLING_CURRENT_VERSION', 'PROCESS_POWER_THROTTLING_EXECUTION_SPEED', 'PROCESS_SET_INFORMATION', 'PROCESS_QUERY_LIMITED_INFORMATION']) {
+    const show = name.endsWith('_VERSION') ? String : hex;
+    const found = [['processthreadsapi.h', pt], ['winnt.h', winnt]].map(([f, t]) => [f, sdkDefine(t, name)]).find(([, d]) => d);
+    if (!found) { out.push(`${name}: 読めない（processthreadsapi.h と winnt.h に #define が無い）`); continue; }
+    const [f, d] = found;
+    out.push(d.value === null ? `${name}: ${d.raw} → 数でない（${f}。計画 ${show(D0_PLAN[name])}）`
+      : `${name}: ${d.raw} → ${show(d.value)}（${f}。${same(d.value, D0_PLAN[name], show)}）`);
+  }
+  const st = /typedef\s+struct\s+_PROCESS_POWER_THROTTLING_STATE\s*\{([\s\S]*?)\}/.exec(cNoComments(pt || ''));
+  out.push(st ? `PROCESS_POWER_THROTTLING_STATE: ${st[1].replace(/\s+/g, ' ').trim()}` : 'PROCESS_POWER_THROTTLING_STATE: 読めない');
+  return out;
+}
+
+/** SDK のヘッダーを探して読む（投げない） */
+function d0SdkRead(root) {
+  let versions = [];
+  try { versions = sdkPick(fs.readdirSync(root)).filter((v) => fs.existsSync(path.join(root, v, 'um', 'processthreadsapi.h'))); } catch (_) { /* 読めない */ }
+  const version = versions[0] || null;
+  const rd = (f) => { try { return fs.readFileSync(path.join(root, version, 'um', f), 'latin1'); } catch (_) { return null; } };
+  return { root, version, versions, pt: version ? rd('processthreadsapi.h') : null, winnt: version ? rd('winnt.h') : null };
+}
+
+/** 1. 置いた組の DLL と exe の中の書式の字 */
+function d0Formats(dir, D) {
+  const files = fs.readdirSync(dir).filter((f) => /\.(dll|exe)$/i.test(f)).sort();
+  const total = Object.fromEntries(D0_FORMATS.map(([l]) => [l, 0]));
+  for (const f of files) {
+    const r = d0FormatHits(fs.readFileSync(path.join(dir, f)));
+    for (const h of r.hits) D(`書式 ${f} +0x${h.off.toString(16)} [${h.label}] ${JSON.stringify(h.s)}`);
+    for (const [l, n] of Object.entries(r.count)) {
+      total[l] += n;
+      if (n > D0_CAP.perLabel) D(`書式 ${f} [${l}] ほかに ${n - D0_CAP.perLabel} 個（出していない）`);
+    }
+  }
+  D(`書式の数（${files.length} 個のファイル）: ${Object.entries(total).map(([l, n]) => `${l} ${n}`).join('・')}`);
+  const miss = D0_REQUIRED.filter((l) => !total[l]);
+  D(`計画が挙げた書式で見つからない物: ${miss.length ? miss.join('・') : 'なし'}`);
+}
+
+/** 2. 日本語の名前のフォルダで起こした標準エラーの全部（起こしてからのミリ秒つき）・/health・無音の /inference 1回 */
+async function d0Stderr(p, D) {
+  const port = PORT.d0;
+  const plan = engineSpawnPlan(p.whisperExe, whisperArgs(p.tiny, p.vad, port), { whisper: true });
+  if (plan.problem) { D('起こせない（engineSpawnPlan が止めた）'); return; }
+  let user = '';
+  try { user = os.userInfo().username; } catch (_) { /* 無ければ伏せない */ }
+  const subs = [[USER_DIR, '<置き場所>'], [TEMP, '<TEMP>'], [REQ_PATH, '<道>'], [user, '<利用者>'], [process.env.COMPUTERNAME || '', '<PC>']]
+    .filter(([f]) => f && f.length >= 3);
+  const sc = (s) => d0Scrub(s, subs);
+  D(`起こす: ${path.basename(p.whisperExe)} ${sc(plan.args.join(' '))}（作業フォルダ: ${sc(plan.cwd)}・日本語の字 ${/[^\x00-\x7f]/.test(plan.cwd) ? 'あり' : 'なし'}）`);
+  const envNames = Object.keys(process.env).filter((k) => /^(GGML_|VK_)/i.test(k));
+  D(`環境の変数（GGML_・VK_ で始まる名前）: ${envNames.length ? envNames.join('・') : 'なし'}`);
+  D('注: この作業機には GPU が無い見込みなので、GPU の道の行（装置の行・using Vulkan・device lost など）は出ない見込み。出た行をそのまま記す');
+  const t0 = performance.now();
+  const ms = () => Math.round(performance.now() - t0);
+  const acc = d0Lines();
+  const marks = [];
+  const child = spawn(p.whisperExe, plan.args, { cwd: plan.cwd, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+  child.stderr.on('data', (b) => acc.push(b, ms()));
+  let ended = null;
+  const exited = new Promise((resolve) => {
+    child.on('exit', (code, signal) => { ended = ended || { code, signal, ms: ms() }; resolve(ended); });
+    child.on('error', (e) => { ended = ended || { code: null, error: errText(e), ms: ms() }; resolve(ended); });
+  });
+  try {
+    const until = Date.now() + 90000;
+    let ready = false;
+    while (!ready && !ended && Date.now() < until) {
+      const r = await httpCall(port, 'GET', `${REQ_PATH}/health`, { timeoutMs: 2000 }).catch(() => null);
+      if (r && r.status === 200) { ready = true; marks.push({ ms: ms(), text: '/health 200（準備）' }); } else await sleep(100);
+    }
+    if (!ready) marks.push({ ms: ms(), text: ended ? '/health の前に終わった' : '/health が 90 秒で 200 にならない' });
+    else {
+      marks.push({ ms: ms(), text: '無音の /inference を送る' });
+      const inf = await inference(port).catch((e) => ({ ok: false, why: errText(e) }));
+      marks.push({ ms: ms(), text: `無音の /inference の答え: ${inf.ok ? 'OK' : 'NG'} ${sc(inf.why)}` });
+    }
+  } finally {
+    if (!ended) { marks.push({ ms: ms(), text: '止める' }); child.kill(); }
+    const r = await Promise.race([exited, sleep(15000).then(() => null)]);
+    marks.push({ ms: ms(), text: r ? `終わった（終了コード ${r.code}${r.signal ? `・${r.signal}` : ''}${r.error ? `・${r.error}` : ''}）` : '15 秒で止まらない' });
+    acc.end(ms());
+  }
+  const all = [...acc.lines.map((l) => ({ ...l, kind: 'line' })), ...marks.map((m) => ({ ...m, kind: 'mark' }))]
+    .sort((a, b) => a.ms - b.ms || (a.kind === b.kind ? 0 : a.kind === 'line' ? -1 : 1));
+  let n = 0;
+  for (const x of all) {
+    if (x.kind === 'mark') { D(`---- +${x.ms}ms ${x.text} ----`); continue; }
+    if (++n <= D0_CAP.lines) D(`標準エラー +${x.ms}ms ${sc(x.text)}`);
+  }
+  if (n > D0_CAP.lines) D(`標準エラー: ほかに ${n - D0_CAP.lines} 行（出していない）`);
+  const readyMark = marks.find((m) => m.text.startsWith('/health 200'));
+  const s = d0Stages(acc.lines, readyMark ? readyMark.ms : null);
+  const v = (x) => (x === null ? 'なし' : `+${x}ms`);
+  D(`標準エラーの行: ${acc.lines.length}`);
+  D(`段: 最初の字 ${v(s.first)}・部品（最後の loaded … backend from）${v(s.backend)}・モデル ${v(s.model)}・GPU の準備 ${v(s.gpu)}・準備（/health 200）${v(readyMark ? readyMark.ms : null)}`);
+  D(`段の順（部品 → モデル → GPU の準備 → 準備）: ${s.order}`);
+  D(`装置の行（ggml_vulkan: <番号> = …。DEBUG の段）: ${s.device === null ? 'なし' : `あり（${v(s.device)}）`}`);
+  D(`ggml_vulkan: で始まる行: ${acc.lines.filter((l) => l.text.startsWith('ggml_vulkan:')).length}`);
+  const heads = new Map();
+  for (const l of acc.lines) {
+    const h = (/^([A-Za-z_][A-Za-z0-9_]*):/.exec(l.text) || [])[1] || (l.text.trim() ? '（頭に名前: が無い）' : '（空の行）');
+    heads.set(h, (heads.get(h) || 0) + 1);
+  }
+  D(`行の頭の数: ${[...heads].map(([h, c]) => `${h} ${c}`).join('・')}`);
+}
+
+/** D0 の全部。o はテスト用（log・place・platform・sdkRoot）。どこで投げても止まらず 0 を返す */
+async function d0(o = {}) {
+  const say = o.log || log;
+  const D = (s) => say(`D0: ${s}`);
+  const part = async (title, fn) => {
+    D(`==== ${title} ====`);
+    try { await fn(); } catch (e) { D(`${title}: 止まった（${errText(e)}）。この段は OK／NG に数えない`); }
+  };
+  let placed = null;
+  D('0.22.3 Task D0: 書式と段を確かめる記録（OK／NG に数えない。終了コードはいつも 0）');
+  await part('0. 置く（--start と同じ道。キャッシュがあれば使う）', async () => {
+    placed = await (o.place || placeAll)();
+    D(`置いた: ${path.basename(placed.whisperExe)} ほか（日本語の名前のフォルダ）`);
+  });
+  await part('1. 書式の字（置いた組の DLL と exe の中の ASCII の字）', async () => {
+    if (!placed) { D('置けなかったので読めない'); return; }
+    d0Formats(path.dirname(placed.whisperExe), D);
+  });
+  await part('2. 標準エラーの全部（日本語の名前のフォルダで起こす。起こしてからのミリ秒）', async () => {
+    if ((o.platform || process.platform) !== 'win32') { D('エンジンを起こすのは Windows でだけ'); return; }
+    if (!placed) { D('置けなかったので起こさない'); return; }
+    await d0Stderr(placed, D);
+  });
+  await part('3. Windows SDK のヘッダー（processthreadsapi.h・winnt.h）', async () => {
+    const root = o.sdkRoot || path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Windows Kits', '10', 'Include');
+    for (const l of d0SdkLines(d0SdkRead(root))) D(l);
+  });
+  D('終わり（この段は OK／NG に数えない。終了コード 0）');
+  return 0;
+}
+
 // ---------------------------------------------------------------- 入口
 async function main(argv) {
   const mode = argv[0];
   let rs;
+  if (mode === '--d0') return d0();
   if (mode === '--pins') rs = await pins();
   else if (mode === '--start') rs = await start();
-  else { log('使い方: node tools/engine-smoke.js --pins | --start'); return 2; }
+  else { log('使い方: node tools/engine-smoke.js --pins | --start | --d0'); return 2; }
   const bad = rs.filter((r) => !r.ok).length;
   log(`結果: OK ${rs.length - bad} 件 / NG ${bad} 件`);
   return bad ? 1 : 0;
@@ -491,4 +807,6 @@ if (require.main === module) {
   });
 }
 
-module.exports = { checkPin, resumeCheck, watchRequests, placeZip, smokeWhisper, smokeWhisperAbsolute, smokeGpuMarks, SMALL, PORT, main };
+module.exports = { checkPin, resumeCheck, watchRequests, placeZip, smokeWhisper, smokeWhisperAbsolute, smokeGpuMarks, SMALL, PORT, main,
+  // 0.22.3 Task D0
+  d0, asciiRuns, d0FormatHits, d0Lines, d0Stages, d0Scrub, sdkEnumIndex, sdkDefine, sdkPick, d0SdkLines, D0_REQUIRED, D0_PLAN };
