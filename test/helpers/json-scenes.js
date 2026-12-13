@@ -1665,4 +1665,6 @@ module.exports = {
   ...require('./audit-c-scenes'),
   // 0.22.0 AUDIT の直しの4つ目の組（テストの穴: 読めない下書きの守り）の場面は helpers/audit-d-scenes.js
   ...require('./audit-d-scenes'),
+  // 0.22.3 Task D2・D3（PC の中の文字起こしの記録）の場面は helpers/diag-scenes.js
+  ...require('./diag-scenes'),
 };

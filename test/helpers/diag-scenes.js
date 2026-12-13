@@ -1,0 +1,211 @@
+'use strict';
+// diag-scenes.js — 0.22.3 Task D2・D3（計画 docs/plans/2026-12-13-0.22.3.md の「Task D2・D3 のテスト」DG-M1〜DG-M10）の main の場面
+// （helpers/mainrun.js の --json-scene=名前。json-scenes.js の終わりで足す。形は json-scenes.js の頭の注釈と同じ）。
+// エンジンは手で設定した偽の whisper（engine: true）。偽の whisper の型は env（FAKE_*）で、時間は NATSU_TEST_READY_SCALE・NATSU_TEST_LOCAL_TIME_SCALE で縮める。
+// 待ちは決まった長さの眠りでなく、起きたことを待つ。見本の名前・場所は作った物。
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+
+const SAFE = (o) => JSON.stringify(o);
+const BASE = ({ base }) => SAFE(base);
+const engineLog = (c) => { const t = c.read('engine.log'); return t ? t.toString('utf8').split('\n').filter(Boolean).map((l) => l.replace(/^\[[^\]]+\] /, '')) : []; };
+const engineLogRaw = (c) => { const t = c.read('engine.log'); return t ? t.toString('utf8').split('\n').filter(Boolean) : []; };
+const seg = (c, sec, final, ms) => c.listeners['audio:segment']({}, { buffer: new Uint8Array(sec ? c.toneWav(sec) : 0), durationMs: ms || sec * 1000, final });
+const status = (c) => c.handlers['meeting:status']({});
+const has = (c, re) => engineLog(c).some((l) => re.test(l));
+const count = (c, re) => engineLog(c).filter((l) => re.test(l)).length;
+const fakeLog = () => { try { return fs.readFileSync(process.env.FAKE_LOG, 'utf8').split('\n').filter(Boolean); } catch (_) { return []; } };
+// 消す字の決まりの見本（標準エラーへ出す行）: 場所（空白・[・相対・UNC）・利用者名・PC の名前・日本語の文・辞書の英字・印だけの行・手のパスの prompt
+const STDERR_FILE = path.join(os.tmpdir(), `natsu-dg-stderr-${process.pid}.txt`);
+const STDERR_LINES = [
+  'load_backend: loaded CPU backend from C:\\Users\\TaroYamada\\AppData\\Local\\natsu\\engine\\ggml-cpu-alderlake.dll',
+  'whisper_model_load: C:\\Users\\Taro Yamada\\AppData\\Roaming\\settings.json loaded',
+  'whisper_model_load: [C:\\x\\TaroYamada] bad',
+  'whisper_model_load: \\\\server\\share\\TaroYamada\\q.txt',
+  "whisper_full: reading 'C:\\Users\\Taro Yamada\\議事録 秘密.wav' now",
+  'whisper_full: user TaroYamada on DESK-QZ81',
+  'whisper_full: 本日の議題は進捗です',
+  'Alpha error Project',
+  'whisper_full: prompt = Alpha Project',
+  'whisper_init_with_params_no_state: flash attn = 1',
+  '#exit',
+  'ggml_vulkan: device lost on Vulkan0',
+  '  node 3: MUL_MAT C:\\Users\\Taro Yamada\\w.txt',
+];
+const writeStderrFile = () => { fs.writeFileSync(STDERR_FILE, STDERR_LINES.join('\n')); process.on('exit', () => { try { fs.rmSync(STDERR_FILE, { force: true }); } catch (_) { /* 消えている */ } }); return STDERR_FILE; };
+
+module.exports = {
+  // DG-M1: 起動が終わらない（部品・モデル・GPU の準備の行の後、口を開かない）。起動の先読みと、会議の区間で2回の時間切れ
+  'dg-boot-timeout': { engine: true, files: { 'settings.json': BASE },
+    env: { NATSU_TEST_READY_SCALE: '0.012', FAKE_STAGE_MS: '20,40,60', FAKE_START_MS: '600000' },
+    act: async (c) => {
+      await c.waitFor(() => has(c, /^文字起こしエンジン: 起動が 90 秒で終わりませんでした/), 15000);
+      c.out.start = await c.handlers['meeting:toggle']({});
+      seg(c, 3, false);
+      await c.waitFor(() => count(c, /^文字起こしエンジン: 起動が 90 秒で終わりませんでした/) >= 2, 15000);
+      await c.waitFor(() => has(c, /^手元の文字起こしの失敗: s1/), 10000).catch(() => {});
+      seg(c, 2, false);   // 3 回目（同じプロセス: プロセスごとの上限 2 を越える）
+      await c.waitFor(() => count(c, /^文字起こしエンジン: 起動が 90 秒で終わりませんでした/) >= 3, 15000);
+      await c.waitFor(() => has(c, /^手元の文字起こしの失敗: s2/), 10000).catch(() => {});
+      c.out.stop = await c.handlers['meeting:toggle']({});
+      seg(c, 0, true);
+      await c.waitFor(() => c.store.listPages().length >= 1, 15000).catch(() => {});
+      const p = c.store.listPages()[0];
+      c.out.segs = p ? c.store.getTranscript(p.id).map((x) => ({ id: x.id, failed: Boolean(x.failed) })) : null;
+      c.out.fake = fakeLog();
+      c.out.log = engineLog(c);
+    } },
+  // DG-M2: 準備の行（段の秒）と形の行（手のパス）。口を開くのは段の後
+  'dg-ready-manual': { engine: true, files: { 'settings.json': BASE },
+    env: { FAKE_STAGE_MS: '20,40,60', FAKE_START_MS: '150', FAKE_GPU: 'gpu' },
+    act: async (c) => {
+      await c.waitFor(() => has(c, /^文字起こしエンジンの形: /), 15000);
+      c.out.log = engineLog(c);
+    } },
+  // DG-M3（落ちた）: 消す字の決まりの見本を標準エラーに出し、最初の区間で落ちる（device lost の行と続きは落ちる直前・末尾3行に）
+  'dg-crash': { engine: true, files: { 'settings.json': BASE },
+    env: { FAKE_GPU: 'lost-after:1', get FAKE_STDERR_FILE() { return writeStderrFile(); } },
+    act: async (c) => {
+      c.out.start = await c.handlers['meeting:toggle']({});
+      seg(c, 3, false);
+      await c.waitFor(() => has(c, /^エンジンの記録の末尾（落ちた）: 決まりで落とした行/) || has(c, /^エンジンの記録の末尾（落ちた）: 消す字の決まりで落ちました/), 15000);
+      c.out.log = engineLog(c);
+      c.out.raw = engineLogRaw(c);
+    } },
+  // DG-M3（計算の時間切れ）・DG-M9・DG-M10: 最初の区間の要求に答えない（hang-first）。2つ目の区間は起こし直した次のエンジンが答える
+  'dg-late': { engine: true, files: { 'settings.json': BASE },
+    env: { FAKE_MODE: 'hang-first', NATSU_TEST_LOCAL_TIME_SCALE: '0.01', NATSU_TEST_STT_SLEEP_SCALE: '0.01' },
+    act: async (c) => {
+      c.out.start = await c.handlers['meeting:toggle']({});
+      seg(c, 3, false);
+      await c.waitFor(() => has(c, /^手元の文字起こしの時間切れ: s1/), 20000);
+      // 時間切れの行を見た時に、古いエンジンをもう止めているか（CPU の時間・リセットの答えを待って起こし直しを遅らせていないか: RF2213-3）
+      c.out.kidsAtLate = c.kidsNow();
+      seg(c, 2, false);
+      await c.waitFor(() => status(c).pending === 0, 20000);
+      c.out.stop = await c.handlers['meeting:toggle']({});
+      seg(c, 0, true);
+      await c.waitFor(() => c.store.listPages().length >= 1, 15000).catch(() => {});
+      // 答えの来ない CPU の時間・リセットの行を待つ（来るものは来る）
+      await c.waitFor(() => has(c, /^文字起こしエンジンの CPU の時間: /), 3000).catch(() => {});
+      await c.waitFor(() => has(c, /^画面のドライバのリセット: /), 3000).catch(() => {});
+      await c.sleep(100);
+      c.out.fake = fakeLog();
+      c.out.paster = c.pasterLines();
+      c.out.wevtutil = c.wevtutilCalls();
+      c.out.log = engineLog(c);
+    } },
+  // DG-M10: 区間が時間切れの前に済んだ（時計を止める）。時間切れの 5 秒前を過ぎるまで待っても cpu を送らない
+  'dg-cpu-early': { engine: true, files: { 'settings.json': BASE },
+    env: { NATSU_TEST_LOCAL_TIME_SCALE: '0.005', NATSU_TEST_STT_SLEEP_SCALE: '0.01' },
+    act: async (c) => {
+      c.out.start = await c.handlers['meeting:toggle']({});
+      seg(c, 3, false);
+      await c.waitFor(() => status(c).pending === 0, 15000);
+      await c.sleep(1600);   // 待ち 1.2 秒（240 秒 × 0.005）を越える
+      c.out.paster = c.pasterLines();
+      c.out.log = engineLog(c);
+    } },
+  // DG-M3（止まり）: 音のある空の区間が続く
+  'dg-stall': { engine: true, files: { 'settings.json': BASE },
+    env: { FAKE_MODE: 'empty', NATSU_TEST_STT_SLEEP_SCALE: '0.01' },
+    act: async (c) => {
+      c.out.start = await c.handlers['meeting:toggle']({});
+      for (let i = 0; i < 3 && !has(c, /^文字起こしの状態: 止まっているかもしれない/); i++) {
+        seg(c, 3, false, 30000);
+        await c.waitFor(() => status(c).pending === 0, 15000);
+      }
+      await c.waitFor(() => has(c, /^文字起こしの状態: 止まっているかもしれない/), 5000).catch(() => {});
+      c.out.log = engineLog(c);
+    } },
+  // DG-M4: 1つの会議でエンジンが 8 回落ちる（口を開く前に落ちる型。区間ごとに起こし直す: 毎回新しいプロセス）→ 末尾は 6 回と「上限（会議）」の1行。
+  // 計算の時間切れは1回で遅い PC の印になり、続く区間を送らない（0.9.4 S-4）ので、会議ごとの上限は落ちる型で見る（裁定 DG-R4）
+  'dg-cap-meeting': { engine: true, files: { 'settings.json': BASE },
+    env: { FAKE_GPU: 'exit-before-ready', NATSU_TEST_STT_SLEEP_SCALE: '0.01' },
+    act: async (c) => {
+      // 起動の先読みのエンジンが落ちる（会議の外: 会議の数えに入れない）のを待ってから始める
+      await c.waitFor(() => has(c, /^文字起こしエンジンが終了しました/), 15000).catch(() => {});
+      const before = count(c, /^文字起こしエンジンが終了しました/);
+      c.out.start = await c.handlers['meeting:toggle']({});
+      for (let i = 1; i <= 8; i++) {
+        seg(c, 2, false);
+        await c.waitFor(() => count(c, /^文字起こしエンジンが終了しました/) >= before + i, 15000).catch(() => {});
+        await c.waitFor(() => status(c).pending === 0, 15000);
+      }
+      c.out.crashesInMeeting = count(c, /^文字起こしエンジンが終了しました/) - before;
+      c.out.log = engineLog(c);
+    } },
+  // DG-M5: 計算の場の様子（会議の始め・出来事・区間の後。60 秒に1回まで・上限は段）
+  'dg-place': { engine: true, files: { 'settings.json': BASE },
+    act: async (c) => {
+      let battery = false;
+      c.power.isOnBatteryPower = () => battery;
+      c.out.start = await c.handlers['meeting:toggle']({});
+      battery = true;
+      c.power.emit('on-battery');                            // 会議の始めの行から 60 秒の内: 書かない
+      battery = false;
+      c.power.emit('on-ac');                                 // 書いた様子（AC）と同じ: 書かない
+      c.power.emit('speed-limit-change', { limit: 70 });   // 60 秒の内: 書かない
+      c.advanceClock(61000);
+      c.power.emit('speed-limit-change', { limit: 70 });   // 段が変わった: 書く
+      c.advanceClock(61000);
+      c.power.emit('speed-limit-change', { limit: 72 });   // 同じ段: 書かない
+      c.advanceClock(61000);
+      c.power.emit('speed-limit-change', { limit: 40 });   // 段が変わった: 書く
+      c.power.emit('on-battery');                            // 書いたばかり（60 秒の内）: 書かない
+      c.advanceClock(61000);
+      battery = true;
+      c.power.emit('on-battery');                            // 書く
+      c.out.spawnsBefore = c.spawnsNow().length;
+      c.out.log = engineLog(c);
+    } },
+  // DG-M5b: 会議の外のスリープと復帰
+  'dg-sleep': { files: { 'settings.json': BASE },
+    act: async (c) => {
+      c.power.emit('suspend');
+      c.advanceClock(42 * 60000 + 10000);
+      c.power.emit('resume');
+      await c.sleep(30);
+      c.out.log = engineLog(c);
+    } },
+  // DG-M6: 会議の終わりのまとめ（PC の区間 3）
+  'dg-summary': { engine: true, files: { 'settings.json': BASE },
+    env: { NATSU_TEST_STT_SLEEP_SCALE: '0.01' },
+    act: async (c) => {
+      c.out.start = await c.handlers['meeting:toggle']({});
+      for (const s of [3, 2]) { seg(c, s, false); await c.waitFor(() => status(c).pending === 0, 15000); }
+      c.out.stop = await c.handlers['meeting:toggle']({});
+      seg(c, 2, true);
+      await c.waitFor(() => has(c, /^ローカル AI の文字起こしのまとめ: /) || c.store.listPages().length >= 1, 15000);
+      await c.sleep(50);
+      c.out.log = engineLog(c);
+    } },
+  // DG-M8: GPU の ID とドライバの版（起動の 60 秒後の時計を場面が呼ぶ。録音中は待ち、手が空いたら1回だけ。basic だけ）
+  'dg-gpuinfo': { engine: true, files: { 'settings.json': BASE }, sceneTimers: ['gpuInfoProbe'],
+    act: async (c) => {
+      const calls = [];
+      c.app.getGPUInfo = (kind) => { calls.push(kind); return Promise.resolve({ gpuDevice: [{ vendorId: 0x8086, deviceId: 0xa7a1, active: true, driverVersion: '32.0.101.6078', deviceString: 'C:\\Users\\TaroYamada' }] }); };
+      // 覚えた時計（起動の 60 秒後）を呼ぶ。置き直されていなければ前の物をもう一度呼ぶ（2回目は呼ばないことを見る）
+      let probe = null;
+      const fire = async () => { const fs0 = (c.timers.gpuInfoProbe || []).splice(0); if (fs0.length) probe = fs0[fs0.length - 1]; if (probe) probe(); await c.sleep(20); };
+      c.out.start = await c.handlers['meeting:toggle']({});
+      await fire();                      // 録音中: 呼ばない（時計を置き直す）
+      c.out.callsBusy = calls.slice();
+      c.out.rearmed = (c.timers.gpuInfoProbe || []).length;
+      c.out.stop = await c.handlers['meeting:toggle']({});
+      seg(c, 0, true);
+      await c.waitFor(() => c.mainState() === 'idle', 15000).catch(() => {});
+      await fire();                      // 手が空いた: 1回
+      await fire();                      // もう呼ばない
+      c.out.calls = calls.slice();
+      c.out.log = engineLog(c);
+    } },
+  'dg-gpuinfo-fail': { files: { 'settings.json': BASE }, sceneTimers: ['gpuInfoProbe'],
+    act: async (c) => {
+      c.app.getGPUInfo = () => Promise.reject(new Error('GPU access is disabled'));
+      for (const f of (c.timers.gpuInfoProbe || []).splice(0)) f();
+      await c.sleep(30);
+      c.out.log = engineLog(c);
+    } },
+};

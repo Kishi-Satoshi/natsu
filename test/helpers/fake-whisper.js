@@ -43,6 +43,11 @@
 //   あれば口（/health・/inference・/load）はその道の下だけで、ほかの道は 404。道の外に来た要求は FAKE_LOG に outside <方法> の行を書く（NaTsu が合い言葉の
 //   無い要求を送っていないかを見る）。lost-after で落ちるときは、本物が使い方を出すときと同じく --request-path の今の値を含む行を標準エラーへ出す
 //   （NaTsu が標準エラーの末尾を engine.log に写すときに合い言葉を伏せるかを見る）
+// 0.22.3 Task D2（計画 docs/plans/2026-12-13-0.22.3.md の Task D2・D3 のテスト）:
+//   FAKE_STDERR_FILE … このファイルの行を、起きてすぐ標準エラーへ出す（GPU の行より前）。'#exit' の行より後ろの行は、lost-after で落ちる直前に出す
+//                      （合い言葉の道の行の前）。消す字の決まりの見本（場所・名前・日本語の文・印だけの行）を混ぜる場面が使う
+//   FAKE_STAGE_MS    … 「部品,モデル,GPU の準備」のミリ秒（例 30,60,90）。その時に本物の 1.9.5 と同じ形の段の行（Task D0 の記録）を出す。
+//                      口を開く時は今どおり FAKE_START_MS（段の後に口を開く・口を開かない場面）
 
 const http = require('http');
 const fs = require('fs');
@@ -70,6 +75,21 @@ const devices = /^gpu-devices:(\d+)$/.exec(gpuMode);
           : ng ? ['whisper_init_with_params_no_state: use gpu    = 0'] : [];
   if (lines.length) process.stderr.write(`${lines.join('\r\n')}\r\n`);
   if (gpuMode === 'exit-before-ready') setTimeout(() => process.exit(5), 30);
+}
+// 0.22.3 Task D2: FAKE_STDERR_FILE の頭の行（起きてすぐ）と、落ちる直前の行（'#exit' の後ろ）
+const stderrFile = (() => {
+  if (!process.env.FAKE_STDERR_FILE) return { head: [], exit: [] };
+  const all = fs.readFileSync(process.env.FAKE_STDERR_FILE, 'utf8').split(/\r?\n/);
+  const cut = all.indexOf('#exit');
+  return { head: (cut < 0 ? all : all.slice(0, cut)).filter((l) => l !== ''), exit: cut < 0 ? [] : all.slice(cut + 1).filter((l) => l !== '') };
+})();
+if (stderrFile.head.length) process.stderr.write(`${stderrFile.head.join('\r\n')}\r\n`);
+if (process.env.FAKE_STAGE_MS) {
+  const [b, m, g] = String(process.env.FAKE_STAGE_MS).split(',').map(Number);
+  const model = args[args.indexOf('-m') + 1] || '';
+  setTimeout(() => process.stderr.write(`load_backend: loaded CPU backend from ${process.cwd()}${require('path').sep}ggml-cpu-alderlake.dll\r\n`), b);
+  setTimeout(() => process.stderr.write(`whisper_init_from_file_with_params_no_state: loading model from '${model}'\r\nwhisper_init_with_params_no_state: flash attn = 1\r\n`), m);
+  setTimeout(() => process.stderr.write('whisper_backend_init_gpu: device 0: CPU (type: 0)\r\nwhisper_backend_init_gpu: no GPU found\r\n'), g);
 }
 let served = 0;
 
@@ -135,6 +155,7 @@ const server = http.createServer((req, res) => {
     // 0.15.1 GV-2b: 落ちるのは会議ごとに1回だけ（FAKE_LOG の隣の印のファイル。起こし直した次のプロセスは落ちない: 今のエンジンが1回落ちた形）
     if (lostAfter && !isProbe && served === Number(lostAfter[1]) && !(log && fs.existsSync(`${log}.lost`))) {
       if (log) fs.writeFileSync(`${log}.lost`, '1');
+      if (stderrFile.exit.length) fs.writeSync(2, `${stderrFile.exit.join('\r\n')}\r\n`);   // 0.22.3 Task D2
       if (reqPath) fs.writeSync(2, `  --request-path PATH,                   [${reqPath}] Request path for all requests\r\n`);
       process.exit(9);
       return;

@@ -566,6 +566,12 @@ const { titleAt } = require('./titles');
 //   0.18.1 PF-3: --pace の stamp が "same" なら、main がこの場面で使う印（{ set: 'manual', threads: 起こすときの数, prio: 2 }）にする
 //     --prio=fail   … main.js の os.setPriority が EACCES で投げる。旗が無くても、main.js の os.setPriority は本物を呼ばずに
 //                     out.prioCalls（{ pid, priority, kid: 起こした子の pid か }）に残す（試験の偽の whisper の優先度を下げない）
+//   0.22.3 Task D2・D3（計画 docs/plans/2026-12-13-0.22.3.md の Task D2・D3 のテスト）:
+//     --userinfo=<名前|throw> … main.js の os.userInfo() の username をその名前にする（throw なら投げる: 消す字の決まりの名前を読めない PC）
+//     --paster-answers=<並び> … Windows の常駐の PowerShell の偽の口を書けるようにし（送った行は out.pasterLines・場面の ctx.pasterLines()）、
+//                     cpu <番号> <pid> の命令に並びの順で答える（cpu:<数>・cpu:x・cpu:none（答えない）・cpu:other（違う番号で答える）。尽きたら答えない）
+//     --wevtutil=xml|fail|hang … 偽の execFile が wevtutil.exe に答える（xml: Display の 4101 を 2 件・fail: 終了コード 5・hang: 答えない）。
+//                     旗が無ければ今の「not in test」の誤り。呼んだ引数と opts（shell・windowsHide・timeout）を out.wevtutilCalls・場面の ctx.wevtutilCalls() に
 // 画面へ送った知らせと進み具合は、送った順に out.seq へ残す。進み具合が初めて「使える」（whisperReady・sumReady）と
 // 言ったときの engine:status を out.atReady に、壊れた知らせを送ったときの engine:status を out.atBroken に残す
 // （画面はその知らせでエンジンの状態を聞き直すので、そのとき main の答えがもう新しいこと: 第0b回 Task 14・15）
@@ -627,6 +633,10 @@ const paceFlag = flagVal('--pace');
 // 0.18.1 PF-1: main.js が読む論理 CPU の数と、優先度の下げ方（頭の注釈）
 const cpusFlag = Number(flagVal('--cpus')) || 0;
 const prioFlag = flagVal('--prio');
+const userInfoFlag = flagVal('--userinfo');   // 0.22.3 Task D2（頭の注釈）
+const pasterAnswers = flagVal('--paster-answers') ? flagVal('--paster-answers').split(',').filter(Boolean) : null;   // 0.22.3 Task D3（頭の注釈）
+const wevtutilFlag = flagVal('--wevtutil');   // 0.22.3 Task D3（頭の注釈）
+const wevtutilCalls = [];
 const prioCalls = [];
 // 0.18.1 PF-4: 会議の後の文字起こしの頼みの間に録音を始める・前の NaTsu が残したエンジン（頭の注釈）
 const startWhenRecovering = flags.includes('--start-when-recovering');
@@ -2208,6 +2218,19 @@ process.on('exit', () => {
         p.stdin = { writable: false, write() { return false; }, end() {} }; p.stdout = new EventEmitter(); p.stderr = null; p.kill = () => {};
         // 0.15.1 ND-2: --paster-log なら書ける口にして、送った行を残す（答えは返さない: copy は読み返しが合わず Electron でも書く）
         if (pasterLog) p.stdin = { writable: true, write(line) { pasterLines.push(String(line)); return true; }, end() {} };
+        // 0.22.3 Task D3: --paster-answers（頭の注釈）。cpu の命令に番号を付けて答える（標準出力へ1行）
+        if (pasterAnswers) {
+          p.stdin = { writable: true, end() {},
+            write(line) {
+              pasterLines.push(String(line));
+              const m = /^cpu (\d+) (\d+)/.exec(String(line));
+              if (!m) return true;
+              const a = pasterAnswers.shift() || 'cpu:none';
+              const v = a.slice(4);
+              if (v !== 'none') setImmediate(() => p.stdout.emit('data', Buffer.from(`cpu ${v === 'other' ? Number(m[1]) + 1000 : m[1]} ${v === 'other' ? 5 : v}\r\n`)));
+              return true;
+            } };
+        }
         return p;
       }
       // 0.9.3 M-2: 会議の検出の見張り（本当には起こさない。場面が stdout に行を書く）
@@ -2334,6 +2357,18 @@ process.on('exit', () => {
         const answer = kind === 'running' ? '"claude.exe","1234","Console","1","123,456 K"\r\n' : 'INFO: No tasks are running which match the specified criteria.\r\n';
         if (done) setImmediate(() => (kind === 'fail' ? done(new Error('tasklist failed')) : done(null, answer, '')));
         return anyProxy();
+      }
+      // 0.22.3 Task D3: --wevtutil（頭の注釈）。旗が無ければ下の「not in test」
+      if (/(^|[\\/])wevtutil\.exe$/i.test(String(_cmd))) {
+        const o = typeof _opts === 'function' ? {} : (_opts || {});
+        wevtutilCalls.push({ cmd: String(_cmd), args: Array.isArray(_args) ? _args.slice() : _args, shell: o.shell, windowsHide: o.windowsHide, timeout: o.timeout });
+        if (wevtutilFlag === 'hang') return anyProxy();
+        if (wevtutilFlag === 'xml') {
+          const ev = (t) => `<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='Display'/><EventID Qualifiers='0'>4101</EventID><TimeCreated SystemTime='${t}'/></System><EventData><Data>igfx</Data></EventData></Event>`;
+          if (done) setImmediate(() => done(null, `${ev('2026-12-13T01:29:00.5000000Z')}\r\n${ev('2026-12-13T01:31:05.1234567Z')}\r\n`, ''));
+          return anyProxy();
+        }
+        if (wevtutilFlag === 'fail') { const e = new Error('Command failed: wevtutil.exe'); e.code = 5; if (done) setImmediate(() => done(e, '', '')); return anyProxy(); }
       }
       if (done) setImmediate(() => done(new Error('not in test')));
       return anyProxy();
@@ -2486,6 +2521,11 @@ process.on('exit', () => {
     setPriority: (pid, priority) => {
       prioCalls.push({ pid, priority, kid: kids.some((k) => k.pid === pid) });
       if (prioFlag === 'fail') { const e = new Error('EACCES: 場面が優先度の変更を断った'); e.code = 'EACCES'; throw e; }
+    },
+    // 0.22.3 Task D2: --userinfo（頭の注釈）
+    userInfo: (...a) => {
+      if (userInfoFlag === 'throw') { const e = new Error('A system error occurred: uv_os_get_passwd returned ENOENT'); e.code = 'ERR_SYSTEM_ERROR'; throw e; }
+      return userInfoFlag ? { ...os.userInfo(...a), username: userInfoFlag } : os.userInfo(...a);
     } };
   // 場面の faults: src/ の中のファイル（main・store・jsonfile など）が読む fs にだけ効く
   // 0.22.0 AUDIT A1-5: --recovery-save-fail は、文字起こし待ちの記録（recovery.json）の一時ファイルをいつも開けなくする（議事録の場面でも）
@@ -2854,11 +2894,15 @@ process.on('exit', () => {
     }
     // engine: 'lazy'（第1d回 A-3）は起動の先読みを待たない（ログインした PC は起動のときに whisper を起こさない。手元に落ちた区間で起こす）
     if (scene.engine && scene.engine !== 'lazy') await waitFor(() => spawns.length > 0, 15000);
+    // 0.22.3 Task D3: 場面でも --win32 を効かせる（act の前に Windows と読ませる。常駐の PowerShell の cpu・wevtutil の場面）
+    if (win32Flag && !managedMode) toWin32();
     const actOut = {};
     const readLocal = (rel) => { try { return fs.readFileSync(path.join(localAppData, ...rel.split('/'))); } catch (_) { return null; } };
     if (typeof scene.act === 'function') {
       await scene.act({ handlers, listeners, app: electron.app, wins, mainWin: wins[1], power: powerMonitor, timers, clearedTimers, shortcuts, store, jsonfile, electron, userData,
         localAppData, read: readUser, readLocal, waitFor, sleep, toneWav, releasePause, out: actOut, launches, launchPlan, closeLaunch, fakeKids, dbMeta, dbState,
+        pasterLines: () => pasterLines.slice(), wevtutilCalls: () => wevtutilCalls.slice(), spawnsNow: () => spawns.slice(),   // 0.22.3 Task D2・D3
+        kidsNow: () => kids.map((k) => ({ pid: k.pid, killed: Boolean(k.killed), exitCode: k.exitCode })),   // 0.22.3 Task D3: 起こした子（止めたか）
         claudeCalls: () => (fs.existsSync(claudeLog) ? fs.readFileSync(claudeLog, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []),   // 0.10.0 LS-2
         dbCrash: (code) => utilFork.crash(code), dbStarts: () => utilFork.starts(), mainSent: () => mainSent.slice(), appCall,
         dialogs: () => dialogs.slice(), answerDialog, quitCalls: () => quitCalls, trace: () => trace.slice(),

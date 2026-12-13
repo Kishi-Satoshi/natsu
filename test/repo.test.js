@@ -1030,7 +1030,9 @@ test('#27 クリップボードへ書くのは copyPrivate だけ（履歴・ク
   // 0.15.1 ND-1（D114）で意図して変えた: 音声入力の自動貼り付け（deliverText）と貼り付けの後の戻し（restoreAfterPaste・RESTORE_DELAY_MS）は音声入力と一緒に消した
   assert.ok(!/function deliverText\(|restoreAfterPaste|RESTORE_DELAY_MS/.test(lib), '音声入力の貼り付けの部品が mainlib に残っている');
   assert.match(m, /ipcMain\.handle\('clipboard:copy', async \(_e, t\) => \{ await copyPrivate\(/, '画面のコピーが copyPrivate を（待って）通っていない');
-  assert.ok(fnBody(m, 'function ensurePaster()', '\n}').includes('pasterScript()'), '常駐 PowerShell のスクリプトを mainlib から取っていない');
+  // 0.22.3 Task D3（計画 docs/plans/2026-12-13-0.22.3.md の「意図して変えるテスト」・裁定 DG-R2）で意図して変えた: main は pasterScript({ cpu: true }) で起こすので、
+  // 引数の無い形の字でなく pasterScript( の字を見る（mainlib から取る、という見る中身は同じ）
+  assert.ok(fnBody(m, 'function ensurePaster()', '\n}').includes('pasterScript('), '常駐 PowerShell のスクリプトを mainlib から取っていない');
 });
 
 // ---------------------------------------------------------------- 第2段（B: エンジン）
