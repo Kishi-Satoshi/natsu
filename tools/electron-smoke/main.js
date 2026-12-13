@@ -1522,6 +1522,16 @@ function qosHeader() {
       set: def('PROCESS_SET_INFORMATION'), query: def('PROCESS_QUERY_LIMITED_INFORMATION') };
   } catch (_) { return null; }
 }
+// 常駐の台本に copyh を1行送り、Electron の読みで同じ字になるか（なるまでの秒も返す: { ok, ms, got }）
+async function qosCopy(ps, clipboard, text) {
+  await clipboard.writeText('前の字');
+  await wait(1000);
+  const t0 = Date.now();
+  ps.send(lib.copyHtmlCommand(text, '<p>x</p>'));
+  let got = '';
+  for (let i = 0; i < 100; i++) { got = clipboard.readText(); if (got === text) break; await wait(100); }
+  return { ok: got === text, ms: Date.now() - t0, got: got === text ? '' : String(got).slice(0, 20) };
+}
 async function qosCheck({ clipboard }) {
   if (process.platform !== 'win32') return qosResults({}, process.platform);
   const o = {};
@@ -1538,14 +1548,16 @@ async function qosCheck({ clipboard }) {
     o.gone = await ps.ask(lib.qosCommand(3, 2147483640, name), 30000);
     o.name = await ps.ask(lib.qosCommand(4, kid.pid, 'not-this-process'), 30000);
     o.cpu = await ps.ask(lib.cpuCommand(5, kid.pid), 30000);
-    // 同じ台本の copyh（今の命令の字が変わっていない）
-    await clipboard.writeText('前の字');
-    ps.send(lib.copyHtmlCommand(QOS_COPY_TEXT, '<p>x</p>'));
-    for (let i = 0; i < 50 && clipboard.readText() !== QOS_COPY_TEXT; i++) await wait(100);
-    o.copyh = clipboard.readText() === QOS_COPY_TEXT;
+    // 同じ台本の copyh（今の命令の字が変わっていない）。常駐のまま（終わらせずに）置く形を、qos の無い台本（設定が切の形）と今までの台本（引数なし）とも
+    // 同じ手順で比べる（CI run 49166646090 の NG 24 の「copyh NG」の切り分け: 裁定 DG-R37）。Electron が書いた直後は、クリップボードを見張る Windows の
+    // 働きが開いていることがあるので 1 秒おいてから送り、10 秒まで読み返す
+    o.copyh = await qosCopy(ps, clipboard, `${QOS_COPY_TEXT} qos`);
     // qos の無い台本（設定が切のときの形）: 2つ目の子へ qos 6 を送っても答えが無く、印も付かない
     const kid2 = qosSleeper(); kids.push(kid2);
     const off = qosPaster(lib.pasterScript({ cpu: true, qos: false })); pasters.push(off);
+    o.copyhOff = await qosCopy(off, clipboard, `${QOS_COPY_TEXT} off`);
+    const base = qosPaster(lib.pasterScript()); pasters.push(base);
+    o.copyhBase = await qosCopy(base, clipboard, `${QOS_COPY_TEXT} base`);
     const answer = await off.ask(lib.qosCommand(6, kid2.pid, name), 8000);
     o.off = { answer, read: qosReadOf(await within(powershellSta(QOS_READ_PS(kid2.pid), 60000), 65000, '2つ目を読み返す')) };
   } catch (e) {
@@ -1573,12 +1585,14 @@ function qosResults(o, platform) {
   const cpuOk = typeof x.cpu === 'string' && /^cpu 5 \d+$/.test(x.cpu);
   const f = x.off;
   const offOk = Boolean(f && f.answer === null && f.read && (f.read.err === 87 || (f.read.err === 0 && f.read.control === 0)));
-  const copyOk = x.copyh === true;
+  // qos の枝のある台本の copyh が効くこと。qos の無い台本と今までの台本の結果は切り分けのために出す（裁定 DG-R37）
+  const copyOk = Boolean(x.copyh && x.copyh.ok === true);
   const ok = !x.error && headerOk && prepOk && applyOk && readOk && goneOk && nameOk && cpuOk && offOk && copyOk;
   const j = (v) => JSON.stringify(v === undefined ? null : v);
   return [{ n: 24, ok, note: `ヘッダー ${!h ? '読めない' : headerOk ? 'OK' : 'NG'}・qos-prep ${prepOk ? 'OK' : 'NG'}・印 ${applyOk ? 'OK' : 'NG'}・読み返し ${readNo ? '読み返せない' : readOk ? 'OK' : 'NG'}`
     + `・gone ${goneOk ? 'OK' : 'NG'}・name ${nameOk ? 'OK' : 'NG'}・cpu ${cpuOk ? 'OK' : 'NG'}・切の台本 ${offOk ? 'OK' : 'NG'}・copyh ${copyOk ? 'OK' : 'NG'}`
-    + `・ヘッダー ${j(h)}・答え ${j([x.prep, x.apply, x.gone, x.name, x.cpu])}・読み返し ${j(r)}・切 ${j(f)}${x.error ? `・失敗 ${x.error}` : ''}` }];
+    + `・ヘッダー ${j(h)}・答え ${j([x.prep, x.apply, x.gone, x.name, x.cpu])}・読み返し ${j(r)}・切 ${j(f)}`
+    + `・copyh（qos・切・今まで） ${j([x.copyh, x.copyhOff, x.copyhBase])}${x.error ? `・失敗 ${x.error}` : ''}` }];
 }
 
 if (process.versions.electron && process.type === 'browser') boot();

@@ -574,7 +574,7 @@ const { titleAt } = require('./titles');
 //                     qos:hold（場面の ctx.pasterRelease(符号, 番号) まで答えない。番号を省けば先に持った物）で、尽きたら答えない。qos-prep <番号> には prep:<符号>・
 //                     prep:none で、尽きたら ready。標準入力を閉じると終わる（台本が $null を読んで終わる形）。起こした -Command の字は場面の ctx.pasterSpawns() に
 //     --paster-quick-exit … 0.22.3 Task Q: 偽の常駐の PowerShell が起こして 10 ミリ秒で終わる（制約付き言語モードの PC の見込みの形）
-//     --not-win32 … 0.22.3（裁定 DG-R36。Windows の CI run 49104764412 の赤）: 場面で、本物の Windows の上でも main.js を読む前から終わりまで Windows でないと読ませる
+//     --not-win32 … 0.22.3（裁定 DG-R36・DG-R37。Windows の CI run 49104764412・49166646090 の赤）: 場面でも、場面でない起動（--mic-feed など）でも、本物の Windows の上で main.js を読む前から終わりまで Windows でないと読ませる
 //                     （「Windows でないとき」の場面を、どの OS の CI でも同じに見る）。場面の --win32 も、main.js を読む前は Windows でないと読ませ、act の前に Windows にする
 //                     （最初のエンジンと起動のときの常駐の PowerShell を Windows と読ませる前に済ませる形を、Linux の CI と同じにする）。出力に platformAtStart・platformAtAct
 //     --wevtutil=xml|fail|hang … 偽の execFile が wevtutil.exe に答える（xml: Display の 4101 を 2 件・fail: 終了コード 5・hang: 答えない）。
@@ -2751,7 +2751,7 @@ process.on('exit', () => {
   if (argvFlag) process.argv = [process.execPath, ...argvFlag];   // 0.10.0 LN-4: 起動の引数（フラグは読み終えている）
   if (defaultAppFlag) process.defaultApp = true;   // 0.22.2 Task L: 開発の起動（electron .）の形
   // 0.22.3（頭の注釈の --not-win32。裁定 DG-R36）: 場面の --not-win32 と --win32 は、main.js を読む前は Windows でないと読ませる（Linux では何も変わらない）
-  if (scene && !managedMode && (notWin32Flag || win32Flag) && process.platform === 'win32') Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+  if (!managedMode && (notWin32Flag || (scene && win32Flag)) && process.platform === 'win32') Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
   const platformAtStart = process.platform;
   require(path.join(ROOT, 'src', 'main.js'));
   // 0.22.2 Task L（決めたこと 12）: 鍵を求めずに main.js が返った（起動の守りに当たり、頭の return で止まった）。場面を回さずに出して終える
@@ -2919,7 +2919,7 @@ process.on('exit', () => {
   readyResolve();
   // 0.22.0 AUDIT A2-2: main の whenReady の続き（起動の DB を待つ・IPC と守りを付ける）より前に、2つ目の起動を出す
   if (secondEarly) appEvents.emit('second-instance', {}, secondEarly, '');
-  const out = { mode };
+  const out = { mode, platformAtStart };   // 0.22.3: main.js を読んだときの OS（頭の注釈の --not-win32）
   const readUser = (rel) => { try { return fs.readFileSync(path.join(userData, ...rel.split('/'))); } catch (_) { return null; } };
   const engineLogLines = () => {
     const t = readUser('engine.log');

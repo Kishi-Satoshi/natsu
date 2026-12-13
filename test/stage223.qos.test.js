@@ -77,6 +77,17 @@ test('DG-9: qos の枝は LanguageMode を照らし（clm）・型を作れな�
   assert.ok(outs.includes("'qos '+$a[1]+' '+$o") && outs.includes("'cpu '+$a[0]+' '+$o"), JSON.stringify(outs));
 });
 
+test('DG-9・裁定 DG-R37: 足した cpu・qos の枝は、今の命令（fg・paste・copy・copyh）が使う変数（$t・$d・$z・$h・$q・$l）に書かず、copy・copyh の枝の字はどの台本でも同じで先に来る', () => {
+  const base = L.pasterScript();
+  const on = L.pasterScript({ cpu: true, qos: true });
+  const added = on.slice(base.length - 2, -2);
+  assert.ok(added.startsWith(" elseif($l.StartsWith('cpu ')){"), added.slice(0, 40));
+  for (const v of ['$t', '$d', '$z', '$h', '$q', '$l']) assert.ok(!new RegExp(`\\${v}\\s*=(?!=)`).test(added), `足した枝が ${v} に書く`);
+  for (const t of [L.pasterScript({ cpu: true }), L.pasterScript({ qos: true }), on]) {
+    for (const k of [" elseif($l.StartsWith('copy ')){", " elseif($l.StartsWith('copyh ')){"]) assert.strictEqual(t.indexOf(k), base.indexOf(k), k);
+  }
+});
+
 // ---------------------------------------------------------------- DG-9b 答えの読みと命令の字
 test('DG-9b: parsePasterLine は番号つきの qos の答えを読み（形の違う符号は x）、番号の無い答えは読まない。cpu と今の答えの読みは変わらない', () => {
   const P = L.parsePasterLine;
@@ -345,7 +356,8 @@ test('electron-smoke の 24: qosResults はヘッダーの値・qos-prep・印�
   const good = {
     header: { version: '10.0.26100.0', cls: 4, ver: 1, speed: 1, set: 0x200, query: 0x1000 },
     prep: 'qos 1 ready', apply: 'qos 2 ok', read: { err: 0, control: 1, state: 0 }, gone: 'qos 3 gone', name: 'qos 4 name', cpu: 'cpu 5 1234',
-    off: { answer: null, read: { err: 0, control: 0, state: 0 } }, copyh: true,
+    off: { answer: null, read: { err: 0, control: 0, state: 0 } }, copyh: { ok: true, ms: 120, got: '' },
+    copyhOff: { ok: true, ms: 110, got: '' }, copyhBase: { ok: true, ms: 100, got: '' },
   };
   assert.deepStrictEqual(E.qosResults(good, 'win32').map((r) => [r.n, r.ok]), [[24, true]]);
   assert.strictEqual(E.qosResults({ ...good, read: { err: 87 } }, 'win32')[0].ok, true);
@@ -355,7 +367,7 @@ test('electron-smoke の 24: qosResults はヘッダーの値・qos-prep・印�
   const bads = [
     { header: { ...good.header, cls: 5 } }, { header: { ...good.header, set: 0x1fffff } }, { prep: 'qos 1 type' }, { apply: 'qos 2 err-5' }, { apply: null },
     { read: { err: 0, control: 1, state: 1 } }, { read: { err: 0, control: 0, state: 0 } }, { read: { err: 5 } }, { gone: 'qos 3 ok' }, { name: 'qos 4 ok' },
-    { cpu: 'cpu 5 x' }, { off: { answer: 'qos 6 ok', read: { err: 0, control: 1, state: 0 } } }, { off: { answer: null, read: { err: 0, control: 1, state: 0 } } }, { copyh: false }, { error: 'x' },
+    { cpu: 'cpu 5 x' }, { off: { answer: 'qos 6 ok', read: { err: 0, control: 1, state: 0 } } }, { off: { answer: null, read: { err: 0, control: 1, state: 0 } } }, { copyh: { ok: false, ms: 10000, got: '前の字' } }, { copyh: true }, { copyh: null }, { error: 'x' },
   ];
   for (const bad of bads) assert.strictEqual(E.qosResults({ ...good, ...bad }, 'win32')[0].ok, false, JSON.stringify(bad));
   assert.deepStrictEqual(E.qosResults({}, 'linux').map((r) => [r.n, r.ok]), [[24, true]]);
@@ -364,7 +376,9 @@ test('electron-smoke の 24: qosResults はヘッダーの値・qos-prep・印�
   assert.ok(boot.indexOf('htmlCheck(') < boot.indexOf('qosCheck(') && boot.indexOf('qosCheck(') < boot.indexOf('finish(app, results)'), '24 の場所（23 の後・finish の前）');
   const fn = m.slice(m.indexOf('async function qosCheck('), m.indexOf('\n}\n', m.indexOf('async function qosCheck(')));
   for (const k of ['qosPaster(lib.pasterScript({ cpu: true, qos: true }))', 'qosPaster(lib.pasterScript({ cpu: true, qos: false }))', 'lib.qosPrepCommand(1)', 'lib.qosCommand(2, ', 'lib.cpuCommand(5, ',
-    'QOS_READ_PS(kid.pid)', 'lib.copyHtmlCommand(QOS_COPY_TEXT', 'qosHeader()']) assert.ok(fn.includes(k), k);
+    'QOS_READ_PS(kid.pid)', 'qosCopy(ps, clipboard', 'qosCopy(off, clipboard', 'qosCopy(base, clipboard', 'lib.pasterScript()', 'qosHeader()']) assert.ok(fn.includes(k), k);
+  // copyh の結果は3つの台本の分を出す（切り分け: 裁定 DG-R37）
+  assert.match(E.qosResults({ ...good, copyh: { ok: false, ms: 10000, got: '前の字' } }, 'win32')[0].note, /copyh（qos・切・今まで） \[\{"ok":false/);
   const qp = m.slice(m.indexOf('function qosPaster('), m.indexOf('\n}\n', m.indexOf('function qosPaster(')));
   assert.ok(qp.includes("'-STA'") && qp.includes("'-NoProfile'") && qp.includes("'-NonInteractive'"), '本物の常駐の台本を main と同じ引数で起こさない');
   assert.ok(m.includes('OpenProcess(0x1000') && m.includes('GetProcessInformation'), '読み返しを 0x1000 の手の GetProcessInformation でしない');
