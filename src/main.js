@@ -135,6 +135,8 @@ const APP_TITLE = 'NaTsu';
 // 0.18.1 PF-1（決めたこと 1・3）: 論理 CPU の数。スレッドの既定（settings.js の defaultSettings）と前の版の既定（migrateOldThreads）は
 // 同じ mainlib.defaultThreads から決める（前の CPU_DEFAULT_THREADS・CPU_OLD_DEFAULT_THREADS）
 const CPU_COUNT = os.cpus().length;
+// 0.22.3 Task D4（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 9）: ［状態をコピー］の CPU の型（起動のときに1回読んで覚える。コピーのときに読まない）
+const CPU_MODEL = (() => { try { const c = os.cpus(); return c && c[0] && typeof c[0].model === 'string' ? c[0].model : ''; } catch (_) { return ''; } })();
 // メモはプロンプトにそのまま前置きされるので、文脈を食い潰さない範囲に収める
 const MEMO_MAX = 1500;
 const ENGINE_READY_TIMEOUT_MS = 90000;
@@ -1117,13 +1119,28 @@ function engineDiagReady(eng, p) {
   dg.ring.headOpen = false;
   engineLog(lib.bootReadyLine(dg.stage, Date.now() - dg.startedAt, dg.n));
   engineLog(lib.engineShapeLine(lib.engineShapeOf(dg.shape, { env: process.env, manual: dg.manual, model: dg.model })));
+  if (eng === whisperEng) noteCalc(dg);   // 0.22.3 Task D4（決めたこと 9）: ［状態をコピー］の計算の行（メモリだけ）
   dg.shape = [];
+}
+// 0.22.3 Task D4（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 9）: ［状態をコピー］の5行の値（main が覚える。メモリだけ・起動し直すと空）。
+// 計算（GPU の装置の名前か CPU の理由。準備のとき）・GPU のドライバの版（起動の 60 秒後の getGPUInfo('basic')）・最後のエンジンの誤り（困ったときの理由の行と同じ時）・
+// 省エネの絞りの最後の符号（Task Q が埋める。null はこの起動ではまだ）
+let calcSeen = null;
+let gpuDriverSeen = '';
+let engineErrSeen = null;
+let qosSeen = null;
+function noteCalc(dg) {
+  const sh = lib.engineShapeOf(dg.shape, {});
+  const g = lib.gpuLogState(dg.shape).state;
+  calcSeen = sh.gpu ? { kind: 'gpu', device: sh.gpu.device ? sh.gpu.device.name : sh.gpu.backend }
+    : { kind: 'cpu', why: g === 'init-failed' || g === 'lost' ? g : 'none' };
 }
 // 起動が 90 秒で終わらなかった（決めたこと 1）: 時間切れの1行と末尾。動きは変えない（プロセスは止めず、lastError も今の字のまま）
 function engineDiagTimeout(eng, p) {
   const dg = eng.diag;
   if (!dg || dg.proc !== p) return;
   bootTimeoutN += 1;
+  if (eng === whisperEng) engineErrSeen = { kind: 'boot', at: Date.now(), stage: lib.bootStageLast(dg.stage) };   // 0.22.3 Task D4（決めたこと 9）
   const alive = eng.proc === p && (p.exitCode === null || p.exitCode === undefined);
   engineLog(lib.bootTimeoutLine(dg.stage, Date.now() - dg.startedAt, { alive, n: bootTimeoutN, limitSec: ENGINE_READY_TIMEOUT_MS / 1000 }));
   engineTrouble('boot', dg);
@@ -1216,7 +1233,7 @@ function gpuInfoProbe() {
   gpuInfoDone = true;
   let ask;
   try { ask = Promise.resolve(app.getGPUInfo('basic')); } catch (e) { ask = Promise.reject(e); }
-  ask.then((info) => lib.gpuInfoOf(info), () => 'GPU: 分からない').then((line) => { gpuInfoText = line; engineLog(line); });
+  ask.then((info) => { gpuDriverSeen = lib.gpuDriverOf(info); return lib.gpuInfoOf(info); }, () => 'GPU: 分からない').then((line) => { gpuInfoText = line; engineLog(line); });
 }
 // 画面のドライバのリセット（決めたこと 11。AQ2213-2）: 困ったときだけ（末尾と同じ上限の内）、Windows の記録から Display の 4101 の時刻だけを読む。
 // シェルを通さず・窓を出さず・10 秒まで。待たない（起こし直しなどは先に進め、答えが来たら1行）。前に書いた時刻は数えない
@@ -1269,6 +1286,7 @@ function cpuWatchLine(w) {
   const [a, b] = w.got;
   const why = !w.sent[0] || !w.sent[1] ? 'x' : a === null || b === null ? 'no-ps' : a === 'timeout' || b === 'timeout' ? 'timeout' : (a.ms === null || b.ms === null) ? 'x' : null;
   engineLog(lib.cpuTimeLine(why ? null : a.ms, why ? null : b.ms, settings.localThreads, why));
+  if (!why && w.err) w.err.cpu = { a: a.ms, b: b.ms, threads: settings.localThreads };   // 0.22.3 Task D4: ［状態をコピー］の最後のエンジンの誤り
 }
 function cpuWatchLate(w) {
   if (!w) return;
@@ -1337,6 +1355,7 @@ function startEngine(eng) {
     // 0.22.3 Task D2（決めたこと 1〜5）: このプロセスだけの記録（標準エラーの輪・段・形の材料・末尾の数え）
     const dg = engineDiag(eng, p);
     eng.diag = dg;
+    dg.vad = plan.args.includes('--vad');   // 0.22.3 Task D4: ［状態をコピー］の「VAD あり|なし」（起こした引数）
     if (eng === whisperEng && Number.isInteger(p.pid)) writeEngineProc(p.pid, engineExe(eng));   // 0.18.1 PF-4（決めたこと 8）
     // 0.18.1 PF-1（決めたこと 2）: 起こしたエンジンの優先度を「通常より低い」に（Windows では BELOW_NORMAL_PRIORITY_CLASS。画面と会議のアプリが先に
     // CPU を取れる）。断られても起こすのは止めず、engine.log に1行（番号の無い子は 'error' で来るので見ない）
@@ -1373,6 +1392,7 @@ function startEngine(eng) {
         eng.lastError = `${eng.name}が終了しました (code ${code})${tail ? `: ${tail}` : ''}${hint ? `。${hint}` : ''}`.trim();
         engineLog(logPaths(eng.lastError));   // 0.22.0 AUDIT A6-11: 標準エラーの末尾（モデルの場所など）も名前の最後だけ
         engineTrouble('crash', dg);   // 0.22.3 Task D2（決めたこと 3）: 落ちた。今の行の字は変えず、その後に末尾
+        if (eng === whisperEng) engineErrSeen = { kind: 'crash', at: Date.now(), code };   // 0.22.3 Task D4（決めたこと 9）
         // 取り込んだエンジンが 0xC0000135（3221225781。DLL が見つからない）で落ちた: ウイルス対策が消したかもしれない。
         // 自分のファイルを照らし直す（RF3。第0b回 Task 14）。合えば上の hint のまま（0.15.1 GV-2b: 取り込んだ GPU 版の組（runtime: 'bundled'）は
         // ランタイムを言わない案内、前の組はランタイムの案内。照らし直しの記録の行も組で分ける: onManagedCrash）
@@ -1813,6 +1833,8 @@ function paceSave(m) {
 function restartWhisperAfterLate(seg, sec, planMs, cpuWatch) {
   const id = typeof seg === 'string' && /^s\d+$/.test(seg) ? seg : '音声入力';
   engineLog(`手元の文字起こしの時間切れ: ${id}（音声 ${sec} 秒・待ち ${Math.round(planMs / 1000)} 秒）。エンジンを起こし直します`);
+  engineErrSeen = { kind: 'late', at: Date.now() };   // 0.22.3 Task D4（決めたこと 9）: CPU の時間は答えがそろったら足す（cpuWatchLine）
+  if (cpuWatch) cpuWatch.err = engineErrSeen;
   cpuWatchLate(cpuWatch);   // 0.22.3 Task D3（決めたこと 13）: そろっていれば今、まだなら答えが来たときに1行（待たない）
   engineTrouble('late', liveDiag(whisperEng));   // 0.22.3 Task D2（決めたこと 3）: 止める前の輪の末尾
   stopWhisperForRestart();
@@ -4395,6 +4417,7 @@ function stallReached(m) {
   }
   engineLog(`文字起こしの状態: 止まっているかもしれない（音のある空の区間 ${kept.length}）`);
   engineTrouble('stall', liveDiag(whisperEng));   // 0.22.3 Task D2（決めたこと 3）: 止まり。動いているエンジンの輪の末尾
+  if (kept.some((x) => localSegs.has(x))) engineErrSeen = { kind: 'stall', at: Date.now() };   // 0.22.3 Task D4（決めたこと 9）: PC の区間の止まりだけ
   setSttProblem(m, 'stall', { sec });
   if (m.pageId) for (const x of kept) db.send('meeting.segment', { pageId: m.pageId, seg: settledSegments([x])[0] });
 }
@@ -6171,7 +6194,8 @@ async function maybeFinalizeMeeting() {
     const sum = lib.meetingLocalSummary(m.localStat);
     if (sum) engineLog(sum);
   }
-  lastMeetingDiag = { route: { ...m.route }, local: m.localStat ? { ...m.localStat, speeds: m.localStat.speeds.slice() } : null };
+  lastMeetingDiag = { route: { ...m.route }, local: m.localStat ? { ...m.localStat, speeds: m.localStat.speeds.slice() } : null,
+    kept: m.segments.filter((x) => x.failed && x.wav).length };   // 0.22.3 Task D4: 残した区間（文字起こし待ちの音声）の数
 
   // 一時停止していた時間は会議の長さに含めない。基準は停止時刻であって
   // 「今」ではない（今で計ると文字起こし待ちが混ざる。mainlib.meetingDurationSec）。
@@ -6685,7 +6709,76 @@ async function statusCopyValues() {
     route, band: p && typeof p.code === 'string' ? p.code : '', cap: h && h.why === 'daily-cap' ? (h.scope === 'all' ? 'all' : 'user') : 'none',
     ai, summaryAi: summaryAiOf(), db: { state: db.state(), version: dbSeen.version, lastSnapshotAt: dbSeen.lastSnapshotAt },   // 0.22.0 Task G TG-R10: 要約に使う AI
     update: updateSeen || { kind: 'never' },
+    // 0.22.3 Task D4（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 9）: ローカル AI の次の5行。覚えている値だけ（外の命令・常駐の PowerShell・GPU の情報を呼ばない）。
+    // 電源とメモリの空きだけはその場で読む（onBatteryNow・os.freemem）。CPU の型は起動のときに読んだ物
+    localEngine: { kind: manualGroup(whisperEng) ? 'manual' : 'bundled', threads: settings.localThreads, segmentSec: settings.segmentSec,
+      vad: whisperEng.diag && typeof whisperEng.diag.vad === 'boolean' ? whisperEng.diag.vad : undefined, qos: qosSeen, cpu: CPU_MODEL },
+    localCalc: calcSeen ? { ...calcSeen, driver: gpuDriverSeen } : null,
+    lastMeeting: lastMeetingDiag,
+    lastEngineErr: engineErrSeen,
+    power: { battery: onBatteryNow(), speedLimit: speedLimitNow, free: os.freemem(), total: os.totalmem(), tdr: tdrCount },
   };
+}
+// 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・AQ2213-4・AQ2213-12）: ［診断を書き出す］。字は lib.diagExportText（［状態をコピー］と同じ字・
+// 許した設定の欄・engine.log の終わりの 4 MB のうち 0.22.3 からの許した頭の行を伏せ直した物）。ダウンロードのフォルダに natsu-diag-<日時>.txt を wx で新しく書き
+// （同じ名前は -2〜-9）、エクスプローラーでそのファイルを選んだ形で開く。読み書きは fs.promises だけ（main のイベントの輪を止めない: 点検 L3）。
+// 画面にはファイルの名前だけを返す（場所は返さない: 点検 L4）。記録の行には場所も名前も書かない
+const DIAG_SINCE = '0.22.3';
+const DIAG_TAIL_BYTES = 4 * 1024 * 1024;
+let diagRunning = null;
+// engine.log の終わりの max バイトだけを読む（読めなければ空）
+async function readLogTail(file, max) {
+  let fh = null;
+  try {
+    fh = await fs.promises.open(file, 'r');
+    const st = await fh.stat();
+    const len = Math.min(st.size, max);
+    const buf = Buffer.alloc(len);
+    const r = await fh.read(buf, 0, len, st.size - len);
+    return buf.subarray(0, r.bytesRead).toString('utf8');
+  } catch (_) {
+    return '';
+  } finally {
+    if (fh) await fh.close().catch(() => {});
+  }
+}
+async function diagExportRun() {
+  let dir = '';
+  try { dir = app.getPath('downloads'); } catch (_) { dir = ''; }
+  let isDir = false;
+  try { isDir = Boolean(dir) && (await fs.promises.stat(dir)).isDirectory(); } catch (_) { isDir = false; }
+  if (!isDir) { engineLog('診断を書き出せませんでした（nodir）'); return { ok: false, code: 'nodir' }; }
+  const now = new Date();
+  const tzMin = -now.getTimezoneOffset();
+  // 伏せる名前（値は書かない）。利用者名を読めない PC は残りの名前で伏せる（USERPROFILE の最後の名前がふつう同じ: 裁定 DG-R24）
+  let user = '';
+  try { user = os.userInfo().username; } catch (_) { user = ''; }
+  const r = lib.diagExportText({
+    statusText: lib.statusCopyText(await statusCopyValues()),
+    settings, logTail: await readLogTail(path.join(app.getPath('userData'), 'engine.log'), DIAG_TAIL_BYTES),
+    now, tzMin, names: [user, path.basename(String(process.env.USERPROFILE || '')), String(process.env.COMPUTERNAME || ''), os.hostname()],
+    dictionary: settings.dictionary, secret: whisperEng.reqPath, sinceVersion: DIAG_SINCE, maxDays: 7, maxLines: 2000,
+  });
+  for (let k = 1; k <= 9; k++) {
+    const name = lib.diagFileName(now, tzMin, k);
+    const file = path.join(dir, name);
+    try {
+      await fs.promises.writeFile(file, r.text, { encoding: 'utf8', flag: 'wx' });
+    } catch (e) {
+      if (e && e.code === 'EEXIST') continue;
+      break;
+    }
+    engineLog(`診断を書き出した（記録の行 ${r.lines}・ほかの行 ${r.other}）`);
+    try { shell.showItemInFolder(file); } catch (_) { /* 開けなくても書いたファイルは残る */ }
+    return lib.DIAG_NAME_RE.test(name) ? { ok: true, name } : { ok: true };
+  }
+  engineLog('診断を書き出せませんでした（write）');
+  return { ok: false, code: 'write' };
+}
+// 書き出しの途中にもう一度押されたら、前の書き出しを待つ（2つ目は作らない）
+function diagExport() {
+  if (!diagRunning) diagRunning = diagExportRun().catch(() => ({ ok: false, code: 'write' })).finally(() => { diagRunning = null; });
+  return diagRunning;
 }
 // トレイからの更新確認。画面を経由しないので、レンダラーが壊れていても動く。
 // 文とボタンは設定の画面・起動時の告知と同じ（withNotice → updater.updateNotice。第0c回 EL4）
@@ -7037,6 +7130,11 @@ function setupIpc() {
   ipcMain.handle('app:status-copy', async (e) => {
     if (!fromMainWin(e)) return { ok: false };
     try { await copyPrivate(lib.statusCopyText(await statusCopyValues())); return { ok: true }; } catch (_) { return { ok: false }; }
+  });
+  // 0.22.3 Task D5（決めたこと 12）: 設定の左下の［診断を書き出す］。本体の窓からだけ受ける。答えは { ok: true, name } か { ok: false, code } だけ
+  ipcMain.handle('app:diag-export', async (e) => {
+    if (!fromMainWin(e)) return { ok: false };
+    return diagExport();
   });
   // 0.14.0 EK-4 直し（R153）: 要約の欄の選んだ行・区切り線の行への貼り付けのために、クリップボードの文字と HTML を読む（読むだけ。本体の窓にフォーカスがあるときだけ答える）
   ipcMain.handle('clipboard:read-rows', async (e) => {

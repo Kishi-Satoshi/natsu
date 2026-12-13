@@ -11,6 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
 const L = require('../src/mainlib');
+const { titleAt } = require('./helpers/titles');
 
 const SECRET = '/natsu-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d';
 const CTX = { secret: SECRET, names: ['TaroYamada', 'taroy', 'DESK-QZ81', 'desk-qz81.corp'], manual: false };
@@ -445,4 +446,100 @@ test('engine-smoke: 置いた組の DLL の中に ENGINE_SHAPE_MARKS の書式�
   assert.ok(/rs\.push\(report\(await smokeGpuMarks\(placed\)\)\);[^\n]*\n\s*rs\.push\(report\(await smokeShapeMarks\(placed\)\)\);/.test(body), 'start() でエンジンの形の書式の字を見ていない');
   const fn = s.slice(s.indexOf('async function smokeShapeMarks('), s.indexOf('async function smokeWhisperAbsolute('));
   assert.ok(fn.includes('ENGINE_SHAPE_MARKS.formats') && fn.includes("Buffer.from(f, 'latin1')") && fn.includes('return ng(name'), fn);
+});
+
+// ---------------------------------------------------------------- DG-5 statusCopyText の 15 行（Task D4。裁定 DG-R1）
+// 今の 10 行は1字も同じで、7 行目「ローカル AI」の次に5行（決めたこと 9 の「［状態をコピー］に足す行」）
+const SC_NOW = new Date('2026-12-10T01:23:00.000Z');
+const GIB = 2 ** 30;
+const SC_FULL = () => ({
+  version: '0.22.0', build: '1234abc', os: '10.0.26100', now: SC_NOW, tzMin: 540,
+  login: { state: 'in', until: Date.parse('2026-12-16T03:00:00.000Z') / 1000 },
+  route: 'cloud', band: '', cap: 'none',
+  ai: { state: 'ready' }, summaryAi: 'claude',
+  db: { state: 'ready', version: 2, lastSnapshotAt: '2026-12-09T23:30:00.000Z' },
+  update: { kind: 'latest', at: Date.parse('2026-12-10T01:05:00.000Z') },
+  localEngine: { kind: 'bundled', threads: 4, segmentSec: 30, vad: true, qos: 'ok', cpu: '13th Gen Intel(R) Core(TM) i5-1335U' },
+  localCalc: { kind: 'gpu', device: 'Intel(R) Iris(R) Xe Graphics', driver: '32.0.101.6078' },
+  lastMeeting: { route: { cloud: 12, local: 2 }, kept: 0, local: { n: 2, speeds: [0.84, 2.1], late: 0, fail: 0, slow: false, slowWhy: '' } },
+  lastEngineErr: { kind: 'boot', at: Date.parse('2026-12-10T01:00:00.000Z'), stage: 'gpu' },
+  power: { battery: true, speedLimit: 70, free: 3.2 * GIB, total: 15.7 * GIB, tdr: 2 },
+});
+const scLine = (o, i) => L.statusCopyText({ ...SC_FULL(), ...o }).split('\n')[i];
+test('DG-5: statusCopyText は 15 行。今の 10 行は1字も同じで、7 行目「ローカル AI」の次に PC の文字起こしのエンジン・計算・最後の会議・最後のエンジンの誤り・電源の5行', () => {
+  assert.strictEqual(L.statusCopyText(SC_FULL()), [
+    'NaTsu 0.22.0（build 1234abc）',
+    'Windows 10.0.26100',
+    'コピーした時刻: 2026-12-10 10:23（+09:00）',
+    'ログイン: している（期限 12/16）',
+    '文字起こしの経路: クラウド',
+    '今日の上限: 届いていない',
+    'ローカル AI: 準備済み',
+    'PC の文字起こしのエンジン: 取り込んだ組（スレッド 4・区切り 30 秒・VAD あり・省エネの絞り 外した）・CPU 13th Gen Intel(R) Core(TM) i5-1335U',
+    'PC の文字起こしの計算: GPU（Intel(R) Iris(R) Xe Graphics・ドライバ 32.0.101.6078）',
+    '最後の会議: クラウド 12・オフライン 2・残した 0（PC の中: 速さ 中央 1.47 倍・最大 2.10 倍・時間切れ 0・失敗 0・遅い PC なし）',
+    '最後のエンジンの誤り: 起動の時間切れ（12/10 10:00・GPU の準備で）',
+    '電源: 電池（CPU の速さの上限 50〜79%・メモリの空き 3.2 GB／15.7 GB・画面のドライバのリセット この起動で 2 回）',
+    '要約に使う AI: Claude Code',
+    '保存: 正常（DB の版 2・最後のバックアップ 12/10）',
+    '更新: 最新（12/10 10:05 に確かめた）',
+  ].join('\n'));
+});
+
+test('DG-5: エンジンの行（手のパス・VAD なし・省エネの絞りの4つの形とこの起動ではまだ）と、計算の行（CPU の理由・この起動ではまだ・装置の名前の無い GPU・ドライバの分からない）', () => {
+  const eng = (o) => scLine({ localEngine: { ...SC_FULL().localEngine, ...o } }, 7);
+  assert.strictEqual(eng({ kind: 'manual', vad: false, threads: 8, segmentSec: 60 }), 'PC の文字起こしのエンジン: 手のパス（スレッド 8・区切り 60 秒・VAD なし・省エネの絞り 外した）・CPU 13th Gen Intel(R) Core(TM) i5-1335U');
+  const qos = (q) => /・省エネの絞り ([^）]+(?:）)?)）・CPU /.exec(eng({ qos: q }))[1];
+  assert.deepStrictEqual(['ok', 'off', 'no-ps', 'err-5', 'timeout', 'clm', 'later', null, undefined, 'C:\\x', 'err-x'].map(qos), [
+    '外した', '外していない（設定で切った）', '外せなかった（no-ps）', '外せなかった（err-5）', '外せなかった（timeout）', '外せなかった（clm）', '外せなかった（later）',
+    'この起動ではまだ', '分からない', '分からない', '分からない']);
+  const calc = (c) => scLine({ localCalc: c }, 8);
+  assert.strictEqual(calc({ kind: 'cpu', why: 'init-failed' }), 'PC の文字起こしの計算: CPU（理由 init-failed）');
+  assert.strictEqual(calc({ kind: 'cpu', why: 'none' }), 'PC の文字起こしの計算: CPU（理由 none）');
+  assert.strictEqual(calc({ kind: 'cpu', why: 'C:\\x' }), 'PC の文字起こしの計算: CPU（理由 分からない）');
+  assert.strictEqual(calc(null), 'PC の文字起こしの計算: この起動ではまだ');
+  assert.strictEqual(calc({ kind: 'gpu', device: 'Vulkan0', driver: '' }), 'PC の文字起こしの計算: GPU（Vulkan0・ドライバ 分からない）');
+  assert.strictEqual(calc({ kind: 'gpu', device: 'C:\\Users\\TaroYamada\\x', driver: '32.0.101.6078 evil' }), 'PC の文字起こしの計算: GPU（分からない・ドライバ 分からない）');
+});
+
+test('DG-5: 最後の会議（クラウドだけ・この起動ではまだ・遅い PC）・最後のエンジンの誤り（4つとなし）・電源（AC・分からない）の行', () => {
+  assert.strictEqual(scLine({ lastMeeting: { route: { cloud: 5, local: 0 }, kept: 1, local: null } }, 9), '最後の会議: クラウド 5・オフライン 0・残した 1');
+  assert.strictEqual(scLine({ lastMeeting: null }, 9), '最後の会議: この起動ではまだ');
+  assert.strictEqual(scLine({ lastMeeting: { route: { cloud: 0, local: 3 }, kept: 0, local: { n: 3, speeds: [1.2, 1.5, 1.1], late: 1, fail: 0, slow: true, slowWhy: 'late' } } }, 9),
+    '最後の会議: クラウド 0・オフライン 3・残した 0（PC の中: 速さ 中央 1.20 倍・最大 1.50 倍・時間切れ 1・失敗 0・遅い PC あり（late））');
+  const at = Date.parse('2026-12-10T01:31:00.000Z');
+  const err = (x) => scLine({ lastEngineErr: x }, 10);
+  assert.strictEqual(err(null), '最後のエンジンの誤り: なし');
+  assert.strictEqual(err({ kind: 'crash', at, code: 3221225477 }), '最後のエンジンの誤り: 落ちた（12/10 10:31・code 3221225477）');
+  assert.strictEqual(err({ kind: 'crash', at, code: null }), '最後のエンジンの誤り: 落ちた（12/10 10:31・code 分からない）');
+  assert.strictEqual(err({ kind: 'late', at, cpu: { a: 12345, b: 12445, threads: 4 } }), '最後のエンジンの誤り: 計算の時間切れ（12/10 10:31・CPU の時間の差 100 ms／4 秒・スレッド 4）');
+  assert.strictEqual(err({ kind: 'late', at }), '最後のエンジンの誤り: 計算の時間切れ（12/10 10:31）');
+  assert.strictEqual(err({ kind: 'stall', at }), '最後のエンジンの誤り: 止まり（12/10 10:31）');
+  assert.strictEqual(err({ kind: 'boot', at, stage: 'model' }), '最後のエンジンの誤り: 起動の時間切れ（12/10 10:31・モデルで）');
+  assert.strictEqual(err({ kind: 'boot', at, stage: 'zzz' }), '最後のエンジンの誤り: 起動の時間切れ（12/10 10:31・分からない）');
+  assert.strictEqual(err({ kind: 'weird', at }), '最後のエンジンの誤り: 分からない');
+  assert.strictEqual(scLine({ power: { battery: false, speedLimit: 100, free: 8 * GIB, total: 16 * GIB, tdr: 0 } }, 11),
+    '電源: AC（CPU の速さの上限 100%・メモリの空き 8.0 GB／16.0 GB・画面のドライバのリセット この起動で 0 回）');
+  assert.strictEqual(scLine({ power: { battery: null, speedLimit: null, free: NaN, total: 0, tdr: -1 } }, 11),
+    '電源: 分からない（CPU の速さの上限 分からない・メモリの空き 分からない・画面のドライバのリセット この起動で 分からない 回）');
+});
+
+test('DG-5: 新しい5行の値に場所・改行・メール・誤りの文を入れても出さない。値が無くても投げずに 15 行', () => {
+  const mail = ['person', 'example.invalid'].join('@');
+  const bad = {
+    ...SC_FULL(),
+    localEngine: { kind: 'manual', threads: 4, segmentSec: 30, vad: true, qos: 'ok', cpu: `Intel C:\\Users\\TaroYamada ${mail}`, exe: 'C:\\Users\\TaroYamada\\w.exe' },
+    localCalc: { kind: 'gpu', device: 'Iris\nC:\\Users\\TaroYamada', driver: '1.2.3', path: 'C:\\x' },
+    lastMeeting: { route: { cloud: 'C:\\x', local: 1 }, kept: 0, title: titleAt('2026-12-09T01:00:00.000Z'), memo: '本日の議題', local: { n: 1, speeds: ['x'], late: 0, fail: 0, slow: true, slowWhy: 'C:\\Users' } },
+    lastEngineErr: { kind: 'crash', at: Date.now(), code: 'ENOENT C:\\Users\\TaroYamada', message: 'spawn C:\\Users\\TaroYamada\\w.exe ENOENT' },
+    power: { battery: true, speedLimit: 'C:\\', free: 1, total: 2, tdr: 1, host: 'DESK-QZ81' },
+  };
+  const t = L.statusCopyText(bad);
+  for (const s of ['@', 'C:\\', 'TaroYamada', 'DESK-QZ81', '本日の議題', bad.lastMeeting.title, 'ENOENT', 'w.exe', '\nC:']) assert.ok(!t.includes(s), `字に ${s} が出た:\n${t}`);
+  assert.strictEqual(t.split('\n').length, 15);
+  for (const v of [undefined, null, {}, { localEngine: 3, localCalc: [], lastMeeting: 'x', lastEngineErr: 5, power: [] }]) {
+    const u = L.statusCopyText(v);
+    assert.strictEqual(u.split('\n').length, 15);
+    assert.ok(u.split('\n').slice(7, 12).every((l) => l.includes('分からない')), u);
+  }
 });

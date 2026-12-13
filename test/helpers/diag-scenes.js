@@ -33,7 +33,27 @@ const STDERR_LINES = [
   'ggml_vulkan: device lost on Vulkan0',
   '  node 3: MUL_MAT C:\\Users\\Taro Yamada\\w.txt',
 ];
+// 0.22.3 Task D4（DG-S2）: 本体の窓から［状態をコピー］を押した字（この台は Windows でないので Electron の文字の書き込み）
+const statusCopy = async (c) => { const r = await c.handlers['app:status-copy']({ sender: c.mainWin.webContents }); return r && r.ok ? String(await c.electron.clipboard.readText()) : null; };
 const writeStderrFile = () => { fs.writeFileSync(STDERR_FILE, STDERR_LINES.join('\n')); process.on('exit', () => { try { fs.rmSync(STDERR_FILE, { force: true }); } catch (_) { /* 消えている */ } }); return STDERR_FILE; };
+
+// 0.22.3 Task D5（DG-E1〜DG-E3）: ［診断を書き出す］の場面。engine.log には前の版の行（場所と名前つき）と 0.22.3 の行を、NaTsu の起動の 1〜3 時間前の時刻で置く
+// （この台の NaTsu 自身の「起動: NaTsu <package.json の版>」の行より 30 秒より前）。設定にはメールと辞書（作った物）
+const DG_MAIL = ['taro.y', 'example.invalid'].join('@');
+const tsAgo = (ms) => new Date(Date.now() - ms).toISOString();
+const DIAG_LOG = () => [
+  `[${tsAgo(3 * 3600000)}] 起動: NaTsu 0.22.1・ふつうの起動（サインイン時の自動起動: 切）`,
+  `[${tsAgo(3 * 3600000 - 1000)}] 文字起こしエンジン 起動: C:\\Users\\TaroYamada\\w.exe 古い版の行`,
+  `[${tsAgo(2 * 3600000)}] 起動: NaTsu 0.22.3・ふつうの起動（サインイン時の自動起動: 切）`,
+  `[${tsAgo(2 * 3600000 - 1000)}] 文字起こしの速さ: 音声 30 秒・処理 25 秒（0.84 倍）`,
+  `[${tsAgo(2 * 3600000 - 2000)}] 会議タイプ: 採用=1on1 自動判定=1on1`,
+  `[${tsAgo(2 * 3600000 - 3000)}] 区間 s3（音声 30 秒）: ${DG_MAIL} Alpha Project TaroYamada`,
+  `[${tsAgo(2 * 3600000 - 4000)}] ホットキー: Alt+M は TaroYamada の別のアプリが使っています`,
+  '',
+].join('\n');
+const DIAG_SETTINGS = ({ base }) => SAFE({ ...base, accountEmail: DG_MAIL, dictionary: ['Alpha Project'] });
+const diagAsk = (c) => c.handlers['app:diag-export']({ sender: c.mainWin.webContents });
+const downloadsList = (c) => { try { return fs.readdirSync(c.downloadsDir).sort(); } catch (_) { return null; } };
 
 module.exports = {
   // DG-M1: 起動が終わらない（部品・モデル・GPU の準備の行の後、口を開かない）。起動の先読みと、会議の区間で2回の時間切れ
@@ -70,6 +90,7 @@ module.exports = {
       c.out.start = await c.handlers['meeting:toggle']({});
       seg(c, 3, false);
       await c.waitFor(() => has(c, /^エンジンの記録の末尾（落ちた）: 決まりで落とした行/) || has(c, /^エンジンの記録の末尾（落ちた）: 消す字の決まりで落ちました/), 15000);
+      c.out.status = await statusCopy(c);   // 0.22.3 Task D4（DG-S2）: 最後のエンジンの誤りの行
       c.out.log = engineLog(c);
       c.out.raw = engineLogRaw(c);
     } },
@@ -200,6 +221,72 @@ module.exports = {
       await fire();                      // もう呼ばない
       c.out.calls = calls.slice();
       c.out.log = engineLog(c);
+    } },
+  // DG-S2（Task D4）: ［状態をコピー］の新しい5行。起動してすぐ（エンジンの準備の後・会議の前）と、PC の区間 2 の会議の後（GPU の情報を読んだ後）
+  'dg-status': { engine: true, files: { 'settings.json': BASE }, sceneTimers: ['gpuInfoProbe'],
+    env: { NATSU_TEST_STT_SLEEP_SCALE: '0.01', FAKE_GPU: 'gpu' },
+    act: async (c) => {
+      c.app.getGPUInfo = () => Promise.resolve({ gpuDevice: [{ vendorId: 0x8086, deviceId: 0xa7a1, active: true, driverVersion: '32.0.101.6078' }] });
+      await c.waitFor(() => has(c, /^文字起こしエンジンの形: /), 15000);
+      c.out.first = await statusCopy(c);
+      c.out.start = await c.handlers['meeting:toggle']({});
+      for (const s of [3, 2]) { seg(c, s, false); await c.waitFor(() => status(c).pending === 0, 15000); }
+      c.out.stop = await c.handlers['meeting:toggle']({});
+      seg(c, 2, true);
+      await c.waitFor(() => has(c, /^ローカル AI の文字起こしのまとめ: /), 15000);
+      await c.waitFor(() => c.mainState() === 'idle', 15000).catch(() => {});
+      // 起動の 60 秒後の時計を呼ぶ（手が空いていなければ置き直されるので、GPU の行が出るまで呼び直す）
+      for (let i = 0; i < 100 && !has(c, /^GPU: /); i++) { for (const f of (c.timers.gpuInfoProbe || []).splice(0)) f(); await c.sleep(100); }
+      c.out.after = await statusCopy(c);
+      c.out.userData = c.userData;
+      c.out.log = engineLog(c);
+    } },
+  // DG-E1: 本体の窓からだけ・2回続けて押しても1つ・同じ名前があれば -2・フォルダを開く・名前だけを返す・記録に1行
+  'dg-export': { files: { 'settings.json': DIAG_SETTINGS, 'engine.log': DIAG_LOG },
+    act: async (c) => {
+      const L = require('../../src/mainlib');
+      const tz = -new Date().getTimezoneOffset();
+      // この先 5 秒の名前のファイルを先に置く（書き出しは同じ名前を上書きせず -2 にする）
+      c.out.pre = [];
+      for (let i = 0; i < 6; i++) { const n = L.diagFileName(new Date(Date.now() + i * 1000), tz, 1); fs.writeFileSync(path.join(c.downloadsDir, n), '前のファイル'); c.out.pre.push(n); }
+      c.out.other = await c.handlers['app:diag-export']({ sender: {} });
+      c.out.filesAfterOther = downloadsList(c);
+      const [a, b] = await Promise.all([diagAsk(c), diagAsk(c)]);
+      c.out.a = a; c.out.b = b;
+      c.out.files = downloadsList(c);
+      c.out.pre = c.out.pre.filter((n) => fs.readFileSync(path.join(c.downloadsDir, n), 'utf8') === '前のファイル');
+      c.out.text = a && a.ok ? fs.readFileSync(path.join(c.downloadsDir, a.name), 'utf8') : null;
+      c.out.revealed = c.revealed();
+      c.out.downloadsDir = c.downloadsDir;
+      c.out.log = engineLog(c);
+    } },
+  // DG-E2: フォルダが無い・ファイルがある・書き込みを断る → { ok: false, code }。投げない
+  'dg-export-fail': { files: { 'settings.json': BASE },
+    act: async (c) => {
+      c.out.r = await diagAsk(c);
+      c.out.revealed = c.revealed();
+      c.out.log = engineLog(c);
+    } },
+  'dg-export-deny': { files: { 'settings.json': BASE }, faults: [{ op: 'pwrite', match: /natsu-diag-/, code: 'EACCES', times: Infinity }],
+    act: async (c) => {
+      c.out.r = await diagAsk(c);
+      c.out.dlFiles = downloadsList(c);
+      c.out.revealed = c.revealed();
+      c.out.log = engineLog(c);
+    } },
+  // DG-E3: 10 MB の engine.log でも、終わりの 4 MB だけを読む（ほかの行の数で見る。100 バイトの行・1000 行ごとに 0.22.3 の起動の行）
+  'dg-export-big': { files: { 'settings.json': BASE,
+    'engine.log': () => {
+      const at = `[${tsAgo(3600000)}] `;
+      const fill = (i) => { const b = `${at}DB: うめ草の行 ${String(i).padStart(6, '0')} `; return b + 'x'.repeat(100 - Buffer.byteLength(b) - 1); };
+      const out = [];
+      for (let i = 0; i < 104858; i++) out.push(i % 1000 === 0 ? `${at}起動: NaTsu 0.22.3・ふつうの起動` : fill(i));
+      return `${out.join('\n')}\n`;
+    } },
+    act: async (c) => {
+      c.out.size = fs.statSync(path.join(c.userData, 'engine.log')).size;
+      c.out.r = await diagAsk(c);
+      c.out.text = c.out.r && c.out.r.ok ? fs.readFileSync(path.join(c.downloadsDir, c.out.r.name), 'utf8') : null;
     } },
   'dg-gpuinfo-fail': { files: { 'settings.json': BASE }, sceneTimers: ['gpuInfoProbe'],
     act: async (c) => {

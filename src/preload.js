@@ -201,6 +201,7 @@ contextBridge.exposeInMainWorld('koeApp', {
   engineFetchPause: () => ipcRenderer.invoke('engine:fetch-pause'),
   engineFetchDecline: () => ipcRenderer.invoke('engine:fetch-decline'),
   statusCopy: () => ipcRenderer.invoke('app:status-copy'),   // 0.22.0 HB-1: 設定の左下の［状態をコピー］   // 0.21.0 EA-1: ［取り込まない］
+  diagExport: () => ipcRenderer.invoke('app:diag-export'),   // 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12）: ［状態をコピー］の下の［診断を書き出す］。答えは { ok, name } か { ok: false, code } だけ
   openEngineDir: () => ipcRenderer.invoke('engine:open-dir'),
   vadStatus: () => ipcRenderer.invoke('app:vad-status'),
   promptInfo: () => ipcRenderer.invoke('prompt:info'),

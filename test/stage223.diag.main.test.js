@@ -54,6 +54,7 @@ const S = {
   summary: () => once('summary', () => scene('dg-summary')),
   gpuinfo: () => once('gpuinfo', () => scene('dg-gpuinfo')),
   gpuinfoFail: () => once('gpuinfoFail', () => scene('dg-gpuinfo-fail')),
+  status: () => once('status', () => scene('dg-status', ['--userinfo=TaroYamada'], { COMPUTERNAME: 'DESK-QZ81' })),
   managedGpu: () => once('managedGpu', () => runMain(['text', '--managed', '--gpu-set', '--segs=1'], { FAKE_GPU: 'gpu' })),
   manualGpu: () => once('manualGpu', () => runMain(['text', '--segs=1'], { FAKE_GPU: 'gpu' })),
 };
@@ -270,4 +271,42 @@ test('DG-M10: 常駐の PowerShell は cpu の枝のある台本で起こし、�
   assert.ok(ens.includes('pasterScript({ cpu: true })'), ens);
   assert.ok(/if \(r\.kind === 'cpu'\) \{ const rw = pasterReplies\.get\(r\.id\); if \(rw && rw\.proc === p\) rw\.resolve\(r\); continue; \}/.test(ens), ens);
   assert.ok(ens.includes('for (const rw of [...pasterReplies.values()]) if (rw.proc === p) rw.resolve(null);'), ens);
+});
+
+// ---------------------------------------------------------------- Task D4（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 9。DG-S1・DG-S2）
+const fnOf = (name) => MAIN.slice(MAIN.indexOf(`async function ${name}(`), MAIN.indexOf('\n}\n', MAIN.indexOf(`async function ${name}(`)));
+test('DG-S1: statusCopyValues は覚えている値だけで5行の値を渡す（外の命令・常駐の PowerShell・GPU の情報・engine.log を呼ばない。電源とメモリだけその場で読む）', T, () => {
+  const fn = fnOf('statusCopyValues');
+  assert.ok(fn.length > 50, 'statusCopyValues が無い');
+  for (const s of ['execFile(', 'getGPUInfo(', 'spawn(', 'wevtutil', 'ensurePaster(', 'pasterPort(', 'pasterAsk(', 'engineLog(', 'resolveVadModel(', 'readFile', 'existsSync(']) {
+    assert.ok(!fn.includes(s), `statusCopyValues が ${s} を使う`);
+  }
+  for (const k of ['localEngine:', 'localCalc:', 'lastMeeting:', 'lastEngineErr:', 'power:']) assert.ok(fn.includes(k), `statusCopyValues が ${k} を渡さない`);
+  assert.ok(/battery: onBatteryNow\(\)/.test(fn) && /free: os\.freemem\(\)/.test(fn), '電源とメモリの空きをその場で読まない');
+});
+
+test('DG-S2: ［状態をコピー］の新しい5行。起動してすぐは最後の会議が「この起動ではまだ」・誤りは「なし」。PC の区間の会議の後は経路の数とまとめ・GPU の名前とドライバの版。場所と名前の字は無い', SCENE, async () => {
+  const r = await S.status();
+  const first = String(r.first || '').split('\n');
+  assert.strictEqual(first.length, 15, r.first);
+  assert.match(first[7], /^PC の文字起こしのエンジン: 手のパス（スレッド \d+・区切り 30 秒・VAD (あり|なし)・省エネの絞り この起動ではまだ）・CPU /, first[7]);
+  assert.strictEqual(first[8], 'PC の文字起こしの計算: GPU（Intel(R) Iris(R) Xe Graphics・ドライバ 分からない）');
+  assert.strictEqual(first[9], '最後の会議: この起動ではまだ');
+  assert.strictEqual(first[10], '最後のエンジンの誤り: なし');
+  assert.match(first[11], /^電源: (AC|電池|分からない)（CPU の速さの上限 分からない・メモリの空き \d+\.\d GB／\d+\.\d GB・画面のドライバのリセット この起動で 0 回）$/, first[11]);
+  const after = String(r.after || '').split('\n');
+  assert.strictEqual(after.length, 15, r.after);
+  assert.strictEqual(after[8], 'PC の文字起こしの計算: GPU（Intel(R) Iris(R) Xe Graphics・ドライバ 32.0.101.6078）');
+  assert.match(after[9], /^最後の会議: クラウド 0・オフライン 3・残した 0（PC の中: 速さ 中央 \d+\.\d\d 倍・最大 \d+\.\d\d 倍・時間切れ 0・失敗 0・遅い PC なし）$/, after[9]);
+  for (const t of [r.first, r.after]) {
+    for (const s of ['TaroYamada', 'DESK-QZ81', 'C:\\', r.userData]) assert.ok(!t.includes(s), `字に ${s} が出た:\n${t}`);
+  }
+});
+
+test('DG-S2: 落ちた後の［状態をコピー］の最後のエンジンの誤りは「落ちた（時刻・code）」（標準エラーの字・場所・名前は出ない）', SCENE, async () => {
+  const r = await S.crash();
+  const lines = String(r.status || '').split('\n');
+  assert.strictEqual(lines.length, 15, r.status);
+  assert.match(lines[10], /^最後のエンジンの誤り: 落ちた（\d{1,2}\/\d{1,2} \d\d:\d\d・code -?\d+）$/, lines[10]);
+  for (const s of LEAK) assert.ok(!r.status.includes(s), `字に ${s} が出た:\n${r.status}`);
 });

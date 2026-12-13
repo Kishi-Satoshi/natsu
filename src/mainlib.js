@@ -522,6 +522,7 @@ function statusCopyText(v) {
   else if (ai.state === 'error') aiText = typeof ai.code === 'string' && SC_CODE.test(ai.code) ? `止まった（${ai.code}）` : '止まった';
   else if (has(SC_AI, ai.state)) aiText = SC_AI[ai.state];
   lines.push(`ローカル AI: ${aiText}`);
+  lines.push(...statusCopyDiagLines(o, { cal, md, hm }));   // 0.22.3 Task D4（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 9）: ローカル AI の次に5行
   lines.push(`要約に使う AI: ${has(SC_SUMMARY, o.summaryAi) ? SC_SUMMARY[o.summaryAi] : SC_UNKNOWN}`);
   const dbv = obj(o.db);
   const snap = cal(msOf(dbv.lastSnapshotAt));
@@ -538,6 +539,75 @@ function statusCopyText(v) {
   else if (up.kind === 'never') upText = 'まだ確かめていない';
   lines.push(`更新: ${upText}${upAt && up.kind !== 'never' ? `（${md(upAt)} ${hm(upAt)} に確かめた）` : ''}`);
   return lines.join('\n');
+}
+// 0.22.3 Task D4（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 9・「［状態をコピー］に足す行」）: ［状態をコピー］の5行（ローカル AI の次）。
+// 値は main が覚えている値だけ（statusCopyValues）。形の決まった値だけを使い、形が違えば項目ごとに「分からない」。null は「まだ無い」（この起動ではまだ・なし）
+const SC_ENGINE_KIND = Object.freeze({ bundled: '取り込んだ組', manual: '手のパス' });
+const SC_QOS_CODE = /^(clm|type|gone|name|x|err-\d{1,10}|timeout|no-ps|later)$/;
+const SC_CPU_MODEL = /^[A-Za-z0-9()®™ .,@_+-]{1,80}$/;
+const SC_DEVICE = /^[A-Za-z0-9()®™ .,_+-]{1,80}$/;
+const SC_DRIVER = /^\d{1,5}(\.\d{1,6}){1,4}$/;
+const SC_ERR = Object.freeze({ boot: '起動の時間切れ', crash: '落ちた', late: '計算の時間切れ', stall: '止まり' });
+function statusCopyDiagLines(o, t) {
+  const U = SC_UNKNOWN;
+  const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : null);
+  const cnt = (v) => (Number.isSafeInteger(v) && v >= 0 ? String(v) : U);
+  const has = (tb, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(tb, k);
+  const out = [];
+  // 1: PC の文字起こしのエンジン（組・スレッド・区切り・VAD・省エネの絞り・CPU の型）
+  const e = obj(o.localEngine) || {};
+  const q = e.qos;
+  const qos = q === null ? 'この起動ではまだ' : q === 'ok' ? '外した' : q === 'off' ? '外していない（設定で切った）'
+    : typeof q === 'string' && SC_QOS_CODE.test(q) ? `外せなかった（${q}）` : U;
+  const thr = Number.isInteger(e.threads) && e.threads >= 1 && e.threads <= 64 ? String(e.threads) : U;
+  const segS = Number.isInteger(e.segmentSec) && e.segmentSec >= 20 && e.segmentSec <= 300 ? `${e.segmentSec} 秒` : U;
+  const vad = e.vad === true ? 'あり' : e.vad === false ? 'なし' : U;
+  const cpu = typeof e.cpu === 'string' && SC_CPU_MODEL.test(e.cpu.trim()) ? e.cpu.trim().replace(/\s+/g, ' ') : U;
+  out.push(`PC の文字起こしのエンジン: ${has(SC_ENGINE_KIND, e.kind) ? SC_ENGINE_KIND[e.kind] : U}（スレッド ${thr}・区切り ${segS}・VAD ${vad}・省エネの絞り ${qos}）・CPU ${cpu}`);
+  // 2: PC の文字起こしの計算（GPU（装置の名前・ドライバの版）か CPU（理由））
+  const c = obj(o.localCalc);
+  let calc = o.localCalc === null ? 'この起動ではまだ' : U;
+  if (c && c.kind === 'gpu') {
+    const dev = typeof c.device === 'string' && SC_DEVICE.test(c.device) ? c.device : U;
+    calc = `GPU（${dev}・ドライバ ${typeof c.driver === 'string' && SC_DRIVER.test(c.driver) ? c.driver : U}）`;
+  } else if (c && c.kind === 'cpu') calc = `CPU（理由 ${GPU_WHY.includes(c.why) ? c.why : U}）`;
+  out.push(`PC の文字起こしの計算: ${calc}`);
+  // 3: 最後の会議（経路の数・残した数・PC の区間のまとめ）
+  const m = obj(o.lastMeeting);
+  let meet = o.lastMeeting === null ? 'この起動ではまだ' : U;
+  if (m) {
+    const r = obj(m.route) || {};
+    meet = `クラウド ${cnt(r.cloud)}・オフライン ${cnt(r.local)}・残した ${cnt(m.kept)}`;
+    const st = obj(m.local);
+    if (st && Number.isSafeInteger(st.n) && st.n > 0) {
+      const sp = localSpeedText(st.speeds);
+      const why = typeof st.slowWhy === 'string' && /^[a-z0-9-]{1,20}$/.test(st.slowWhy) ? st.slowWhy : U;
+      meet += `（PC の中: 速さ 中央 ${sp.med}・最大 ${sp.max}・時間切れ ${cnt(st.late)}・失敗 ${cnt(st.fail)}・遅い PC ${st.slow === true ? `あり（${why}）` : 'なし'}）`;
+    }
+  }
+  out.push(`最後の会議: ${meet}`);
+  // 4: 最後のエンジンの誤り（起動の時間切れ・落ちた・計算の時間切れ・止まり。時刻と符号・段・CPU の時間の差だけ）
+  const er = obj(o.lastEngineErr);
+  let err = o.lastEngineErr === null ? 'なし' : U;
+  if (er && has(SC_ERR, er.kind)) {
+    const w = Number.isFinite(er.at) ? t.cal(er.at) : null;
+    const parts = [w ? `${t.md(w)} ${t.hm(w)}` : U];
+    if (er.kind === 'boot') parts.push(has(BOOT_STAGE_LABEL, er.stage) ? `${BOOT_STAGE_LABEL[er.stage]}で` : U);
+    if (er.kind === 'crash') parts.push(`code ${Number.isSafeInteger(er.code) ? er.code : U}`);
+    const cp = obj(er.cpu);
+    if (er.kind === 'late' && cp) {
+      const ok = (v) => Number.isSafeInteger(v) && v >= 0;
+      const th = Number.isInteger(cp.threads) && cp.threads >= 1 && cp.threads <= 64 ? cp.threads : U;
+      parts.push(ok(cp.a) && ok(cp.b) ? `CPU の時間の差 ${cp.b - cp.a} ms／4 秒・スレッド ${th}` : 'CPU の時間 分からない');
+    }
+    err = `${SC_ERR[er.kind]}（${parts.join('・')}）`;
+  }
+  out.push(`最後のエンジンの誤り: ${err}`);
+  // 5: 電源（電源・CPU の速さの上限・メモリの空き・画面のドライバのリセットの数）
+  const pw = obj(o.power) || {};
+  const pl = placeOf({ battery: pw.battery, speedLimit: pw.speedLimit, free: pw.free, total: pw.total });
+  out.push(`電源: ${pl.power}（CPU の速さの上限 ${pl.speed}・メモリの空き ${pl.mem}・画面のドライバのリセット この起動で ${cnt(pw.tdr)} 回）`);
+  return out;
 }
 // 0.20.0 IM-2（F307）: media:* の口に答えてよいか。頼んだのが主の窓のときだけ。focus が真なら窓が前にあるときだけ（Ctrl+V の media:from-clipboard だけ）
 function mainAsk(e, win, focus) {
@@ -2742,6 +2812,21 @@ function scrubEngineLine(raw, ctx, names, contOk) {
   if (ctx.manual === true && /prompt|text/.test(t)) return null;   // 手のパスの prompt・text の行
   const subs = [];
   const mark = (out) => `\u0000${subs.push(out) - 1}\u0000`;
+  t = scrubPlaces(t, ctx, names, mark);
+  if (t === null) return null;
+  // 6: 0x20〜0x7E（とタブ）の外の字が残る行は書かない（印の字は数えない）
+  if (!/^[\t\x20-\x7e]*$/.test(t.replace(/\u0000\d+\u0000/g, ''))) return null;
+  const text = t.replace(/\u0000(\d+)\u0000/g, (_, i) => subs[Number(i)]);
+  // 7: 決まった頭・凍らせた形・device lost のすぐ後の続きの行だけ
+  const head = R.heads.some((h) => text.startsWith(h)) || R.forms.some((f) => f.test(text));
+  const cont = !head && contOk && R.cont.test(text);
+  if (!head && !cont) return null;
+  return { text: text.slice(0, R.outMax), lost: head && text.includes(R.lost), cont };
+}
+// 消す字の決まりの 2〜5（合い言葉の道・引用の中・\ か / を含む語・名前）。印は mark で置く。2 字以下の名前の語を含む行は null。
+// whisper の行（engineLines）と［診断を書き出す］の記録の行（diagExportText: Task D5）が使う
+function scrubPlaces(t, ctx, names, mark) {
+  const R = ENGINE_LOG_RULES;
   // 2: 合い言葉の道
   if (typeof ctx.secret === 'string' && ctx.secret.length >= 8) t = t.split(ctx.secret).join(mark(HIDDEN));
   // 3: 引用の中を丸ごと（モデルの名前は残す）
@@ -2765,14 +2850,7 @@ function scrubEngineLine(raw, ctx, names, contOk) {
     if (n.v.length <= 2) { if (re.test(t.replace(/\u0000\d+\u0000/g, ' '))) return null; continue; }
     t = t.replace(re, () => mark(n.label));
   }
-  // 6: 0x20〜0x7E（とタブ）の外の字が残る行は書かない（印の字は数えない）
-  if (!/^[\t\x20-\x7e]*$/.test(t.replace(/\u0000\d+\u0000/g, ''))) return null;
-  const text = t.replace(/\u0000(\d+)\u0000/g, (_, i) => subs[Number(i)]);
-  // 7: 決まった頭・凍らせた形・device lost のすぐ後の続きの行だけ
-  const head = R.heads.some((h) => text.startsWith(h)) || R.forms.some((f) => f.test(text));
-  const cont = !head && contOk && R.cont.test(text);
-  if (!head && !cont) return null;
-  return { text: text.slice(0, R.outMax), lost: head && text.includes(R.lost), cont };
+  return t;
 }
 function engineNames(ctx) {
   const list = Array.isArray(ctx.names) ? ctx.names : [];
@@ -2845,9 +2923,11 @@ function bootReadyLine(st, readyMs, n) {
     + `最初の字 ${secText(s.first)}・部品 ${secText(s.backend)}・モデル ${secText(s.model)}・GPU の準備 ${secText(s.gpu)}・最後の行 ${last}・この起動で ${nthText(n)} 回目）`;
 }
 /** 起動の時間切れの行（決めたこと 1）。o = { alive, n, limitSec } */
+// 最後に見た段の名前（first|backend|model|gpu。無ければ ''）。起動の時間切れの行と［状態をコピー］の最後のエンジンの誤り（Task D4）
+const bootStageLast = (st) => { const s = isPlain(st) ? st : {}; return [...BOOT_STAGE_ORDER].reverse().find((x) => fin(s[x])) || ''; };
 function bootTimeoutLine(st, nowMs, o) {
   const s = isPlain(st) ? st : {};
-  const k = [...BOOT_STAGE_ORDER].reverse().find((x) => fin(s[x]));
+  const k = bootStageLast(s);
   const since = (ms) => (fin(ms) && fin(nowMs) ? `${secText(nowMs - ms)} 秒` : '分からない');
   const oo = isPlain(o) ? o : {};
   return `文字起こしエンジン: 起動が ${nthText(oo.limitSec)} 秒で終わりませんでした（最後に見た段: ${k ? BOOT_STAGE_LABEL[k] : '分からない'}・`
@@ -2952,13 +3032,19 @@ function placeOf(o) {
 const placeLine = (p) => `計算の場の様子: 電源 ${p.power}・CPU の速さの上限 ${p.speed}・本体の窓 ${p.win}・録音バー ${p.bar}・メモリの空き ${p.mem}`;
 const placeSame = (a, b) => Boolean(a && b) && ['power', 'speed', 'win', 'bar'].every((k) => a[k] === b[k]);
 
+// 区間の速さ（処理÷音声）の中央と最大の字（会議のまとめと［状態をコピー］の最後の会議の行: Task D4）
+function localSpeedText(speeds) {
+  const sp = (Array.isArray(speeds) ? speeds : []).filter((v) => fin(v) && v >= 0).sort((a, b) => a - b);
+  const x = (v) => `${v.toFixed(2)} 倍`;
+  return {
+    med: !sp.length ? UNKNOWN : x(sp.length % 2 ? sp[(sp.length - 1) / 2] : (sp[sp.length / 2 - 1] + sp[sp.length / 2]) / 2),
+    max: sp.length ? x(sp[sp.length - 1]) : UNKNOWN,
+  };
+}
 // 会議の終わりのまとめ（決めたこと 8）。st = { n, speeds（処理÷音声）, late, fail, audible, battery, behind, slow, slowWhy }
 function meetingLocalSummary(st) {
   if (!isPlain(st) || !Number.isSafeInteger(st.n) || st.n <= 0) return '';
-  const sp = (Array.isArray(st.speeds) ? st.speeds : []).filter((v) => fin(v) && v >= 0).sort((a, b) => a - b);
-  const x = (v) => `${v.toFixed(2)} 倍`;
-  const med = !sp.length ? UNKNOWN : x(sp.length % 2 ? sp[(sp.length - 1) / 2] : (sp[sp.length / 2 - 1] + sp[sp.length / 2]) / 2);
-  const max = sp.length ? x(sp[sp.length - 1]) : UNKNOWN;
+  const { med, max } = localSpeedText(st.speeds);
   const k = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
   const why = typeof st.slowWhy === 'string' && /^[a-z0-9-]{1,20}$/.test(st.slowWhy) ? st.slowWhy : UNKNOWN;
   return `ローカル AI の文字起こしのまとめ: 区間 ${st.n}・速さ 中央 ${med}・最大 ${max}・時間切れ ${k(st.late)}・失敗 ${k(st.fail)}・音のある空 ${k(st.audible)}`
@@ -2979,6 +3065,13 @@ function gpuInfoOf(info) {
     out.push(`${v}:${id}${d.active === true ? '（使用中）' : ''}・ドライバ ${ver}`);
   }
   return `GPU: ${out.length ? out.join('、') : UNKNOWN}`;
+}
+
+// ［状態をコピー］の計算の行のドライバの版（Task D4）: 使用中の装置（無ければ装置が1つだけのときのその装置）の版。形が違えば ''
+function gpuDriverOf(info) {
+  const list = (isPlain(info) && Array.isArray(info.gpuDevice) ? info.gpuDevice : []).filter(isPlain);
+  const d = list.find((x) => x.active === true) || (list.length === 1 ? list[0] : null);
+  return d && typeof d.driverVersion === 'string' && /^\d{1,5}(\.\d{1,6}){1,4}$/.test(d.driverVersion) ? d.driverVersion : '';
 }
 
 // 画面のドライバのリセット（決めたこと 11）。wevtutil の引数（シェルを通さない）と、答えの XML から Display の 4101 の時刻だけを読む（本文は読まない）
@@ -3045,6 +3138,204 @@ function dumpGate(st, proc, o) {
 const DUMP_LABEL = Object.freeze({ crash: '落ちた', boot: '起動の時間切れ', late: '計算の時間切れ', stall: '止まり' });
 const DUMP_CAP_LABEL = Object.freeze({ proc: 'プロセス', meeting: '会議', '24h': '24 時間' });
 
+// ---------------------------------------------------------------- 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・AQ2213-12・「［診断を書き出す］の中身」）
+// ［診断を書き出す］のファイルの字（純粋。main は読んだ engine.log の終わりと、［状態をコピー］と同じ字と、設定を渡すだけ）。
+// 記録の行は「許した行の頭」（DIAG_LOG_HEADS）に当たる行だけを、自由な字を切って（DIAG_FREE_TAIL）、消す字の決まりの 1〜5 とメール・辞書の語で伏せ直して書く。
+// 表は 0.22.3 を作る時の src/main.js の engineLog( の頭を全部挙げて選んだ（作ったときの裁定 D0-9・DG-R22）。表に無い頭の行は「ほかの行」に数えるだけ
+const DIAG_LOG_HEADS = Object.freeze({
+  heads: Object.freeze([
+    // 起動と版
+    '起動: ', '2つ目の起動: ',
+    // エンジン
+    '文字起こしエンジン', '取り込んだエンジン', 'トレイからエンジンを停止', 'エンジンの記録の末尾', '常駐の PowerShell: ',
+    // 文字起こし
+    '文字起こし: ', '文字起こしの経路: ', '文字起こしの状態: ', '文字起こしの速さ: ', '文字起こしの計算: ', '文字起こしの接続: ', '文字起こしを後回しにした: ',
+    '手元の文字起こし', '音の無い区間: ', '認識ヒントの繰り返し: ', '復旧の文字起こし',
+    // 電源・様子・GPU（0.22.3 の行。会議のまとめの頭は 0.22.0 の決めたこと 6 にそろえた: 裁定 DG-R3）
+    '計算の場の様子: ', '電源: ', 'GPU: ', '画面のドライバのリセット: ', 'ローカル AI の文字起こしのまとめ: ', '診断を書き出',
+  ]),
+  forms: Object.freeze([/^区間 [A-Za-z0-9_-]{1,20}[:（]/]),
+  // 今の会議中の電源の行（1行まるごと）
+  whole: Object.freeze(['会議: スリープで一時停止を頼んだ', '会議: 復帰したが一時停止になっていないので頼み直した']),
+});
+function diagHeadOk(body) {
+  const b = String(body ?? '');
+  const H = DIAG_LOG_HEADS;
+  return H.heads.some((h) => b.startsWith(h)) || H.forms.some((f) => f.test(b)) || H.whole.includes(b);
+}
+// 自由な字を切る（点検 H1）。許した行の中のどこにあっても当てる
+const DIAG_FREE_TAIL = Object.freeze({
+  exit: /^(.*?が終了しました \(code -?\d{1,12}\))/,
+  // engineExitHint の返す 5 つの文（終了の行の後ろがどれかで終われば「。<その文>」を残す）
+  exitHints: Object.freeze([...new Set([
+    engineExitHint(STATUS_DLL_NOT_FOUND, 0, { bundled: true }), engineExitHint(STATUS_DLL_NOT_FOUND, 0), engineExitHint(STATUS_ENTRYPOINT_NOT_FOUND, 0),
+    engineExitHint(STATUS_ILLEGAL_INSTRUCTION, 0), engineExitHint(STATUS_STACK_BUFFER_OVERRUN, 0)])].filter(Boolean)),
+  timeout: /^(.*?の起動がタイムアウトしました)/,
+  spawn: /^(.*?)を起動できません: (.*)$/,
+  spawnCode: /\b(E[A-Z]{2,15}|UNKNOWN)\b/,
+  // logReason（e.code が無ければ e.message）や lastError を後ろに持つ行の頭。後ろが符号の形か決まった字なら残し、ほかは「（理由）」
+  reasonHeads: Object.freeze([
+    '文字起こしエンジン: 落ちた後の照らし直しに失敗: ', '文字起こしエンジンの先読みに失敗: ', '文字起こしエンジンの接続先（ポート設定）が不正です: ',
+    '取り込んだエンジンの照らしに失敗: ', '取り込んだエンジンの照らしと起動に失敗: ', '取り込んだエンジンの前の版を片付けられませんでした: ', '取り込んだエンジンへの切り替えに失敗: ',
+    '復旧の文字起こしに失敗: ', '復旧の文字起こしに失敗（もう一度文字起こし）: ', '復旧の文字起こしを保留: ',
+    '文字起こしの経路: 復旧の経路を決められません: ', '文字起こしの経路: 会議の始めの経路を決められません: ',
+  ]),
+  reasonCode: /^[A-Za-z0-9_.-]{1,40}$/,
+  // 「復旧の文字起こしを保留: 」の決まった字（src/main.js の復旧の待ち行列の行）
+  reasonKeep: Object.freeze(['議事録を読めません（', '議事録がゴミ箱にあります', '失敗した区間の音声を残しました（', 'エンジンが起動していません']),
+  reasonHidden: '（理由）',
+});
+/** 許した行の本文 → 自由な字を切った本文 */
+function diagFreeTail(body) {
+  const F = DIAG_FREE_TAIL;
+  const b = String(body ?? '');
+  const ex = F.exit.exec(b);
+  if (ex) {
+    const rest = b.slice(ex[1].length);
+    const hint = F.exitHints.find((h) => rest.endsWith(`。${h}`));
+    return `${ex[1]}${hint ? `。${hint}` : ''}`;
+  }
+  const to = F.timeout.exec(b);
+  if (to) return to[1];
+  const sp = F.spawn.exec(b);
+  if (sp) { const c = F.spawnCode.exec(sp[2]); return `${sp[1]}を起動できません（${c ? c[1] : '理由'}）`; }
+  const h = F.reasonHeads.find((x) => b.startsWith(x));
+  if (h) {
+    const r = b.slice(h.length);
+    return F.reasonCode.test(r) || F.reasonKeep.some((k) => r.startsWith(k)) ? b : `${h}${F.reasonHidden}`;
+  }
+  return b;
+}
+// 辞書の語（3 字から）を1つの正規表現に（長い語から・特別な字を逃がす・500 まで・大小を問わない）。語が無ければ null
+const DIAG_DICT_MAX = 500;
+function dictRegex(words) {
+  const list = [...new Set((Array.isArray(words) ? words : []).filter((w) => typeof w === 'string').map((w) => w.trim()).filter((w) => [...w].length >= 3))];
+  if (!list.length) return null;
+  list.sort((a, b) => b.length - a.length);
+  return new RegExp(list.slice(0, DIAG_DICT_MAX).map(escRe).join('|'), 'gi');
+}
+const DIAG_EMAIL_RE = /[^\s@]{1,64}@[^\s@]{1,190}/g;
+// 記録の1行（時刻の後ろ）を伏せ直す。null は書かない（2 字以下の名前）。投げたら呼び手が落として数える
+function diagScrubLine(body, o, dict) {
+  const names = engineNames({ names: o.names });   // 1行ごとに（投げたらその行だけ落とす）
+  const subs = [];
+  const mark = (out) => `\u0000${subs.push(out) - 1}\u0000`;
+  let t = engineLineIn(diagFreeTail(body));
+  // 名前を場所より先にも伏せる（logPaths が名前の最後だけにした「…Taro Yamada\…」の空白で切れた名前: 裁定 DG-R23）
+  names.forEach((n) => { if (n.v.length > 2) t = t.replace(new RegExp(`(?<![A-Za-z0-9])${escRe(n.v)}(?![A-Za-z0-9])`, 'gi'), () => mark(n.label)); });
+  t = scrubPlaces(t, { secret: o.secret }, names, mark);
+  if (t === null) return null;
+  t = t.replace(/\u0000(\d+)\u0000/g, (_, i) => subs[Number(i)]);
+  t = t.replace(DIAG_EMAIL_RE, '（メール）');
+  if (dict) t = t.replace(dict, '（語）');
+  return t.slice(0, ENGINE_LOG_RULES.inMax);
+}
+const DIAG_LAUNCH_RE = /^起動: NaTsu (\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:[・\s（]|$)/;
+const DIAG_SINCE_GAP_MS = 30000;   // 「起動: NaTsu」の行の前 30 秒の内の行は、その起動の版で決める（点検 L5）
+const verOf = (m) => (m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null);
+const verGe = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
+const DIAG_SET_UNKNOWN = '分からない';
+function diagSettingsLines(st) {
+  const s = isPlain(st) ? st : {};
+  const U = DIAG_SET_UNKNOWN;
+  const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  const onOff = (v) => (v === true ? '入' : v === false ? '切' : U);
+  const vad = s.useVad === false ? '使わない' : s.useVad === true ? `使う（モデル: ${s.vadModelPath ? '手で選んだ' : '自動で探す'}）` : U;
+  return [
+    `スレッド数: ${intIn(s.localThreads, 1, 64) ? s.localThreads : U}`,
+    `議事録の文字起こし間隔: ${intIn(s.segmentSec, 20, 300) ? `${s.segmentSec} 秒` : U}`,
+    `VAD: ${vad}`,
+    `非発話トークンの抑制: ${onOff(s.suppressNst)}`,
+    `認識言語: ${typeof s.language === 'string' && /^(auto|[a-z]{2,3})$/.test(s.language) ? s.language : U}`,
+    `使わないエンジンを止めるまで: ${s.engineIdleMin === 0 ? '止めない' : intIn(s.engineIdleMin, 1, 120) ? `${s.engineIdleMin} 分` : U}`,
+    `ポート: ${intIn(s.localPort, 1024, 65535) ? s.localPort : U}`,
+    `ローカル AI: ${s.localServerExe || s.localModelPath ? '手のパス' : '取り込んだ組'}`,
+    `省エネの絞りから外す: ${s.engineNoThrottle !== false ? '入' : '切'}`,
+  ];
+}
+/**
+ * ［診断を書き出す］のファイルの字（改行は CRLF）。o = { statusText, settings, logTail, now, tzMin, names, dictionary, secret, sinceVersion, maxDays, maxLines }
+ * → { text, lines（書いた記録の行）, other（許した頭でない行）, dropped（伏せ直しで落とした行） }
+ */
+function diagExportText(o) {
+  const x = isPlain(o) ? o : {};
+  const since = verOf(/^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(String(x.sinceVersion || '0.22.3'))) || [0, 22, 3];
+  const sinceText = since.join('.');
+  const now = x.now instanceof Date ? x.now.getTime() : Number(x.now);
+  const maxDays = Number.isInteger(x.maxDays) && x.maxDays > 0 ? x.maxDays : 7;
+  const maxLines = Number.isInteger(x.maxLines) && x.maxLines > 0 ? x.maxLines : 2000;
+  // 行に分け、頭が [<ISO の時刻>] の行だけ
+  const rows = [];
+  for (const raw of String(x.logTail ?? '').split(/\r?\n/)) {
+    const m = /^\[(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\] (.*)$/.exec(raw);
+    if (!m) continue;
+    const t = Date.parse(m[1]);
+    if (!Number.isFinite(t)) continue;
+    const lm = DIAG_LAUNCH_RE.exec(m[2]);
+    rows.push({ raw, t, body: m[2], launch: lm ? verOf(lm) : (m[2].startsWith('起動: NaTsu') ? [-1, -1, -1] : null) });
+  }
+  // 版の区切り: 行の版は前の「起動: NaTsu」の版。次の「起動: NaTsu」の前 30 秒の内の行は、次の版でも照らす（どちらかが古ければ落とす）。最初の「起動:」の行より前は入れない
+  const nextLaunch = new Array(rows.length).fill(null);
+  for (let i = rows.length - 1, nx = null; i >= 0; i--) { nextLaunch[i] = nx; if (rows[i].launch) nx = rows[i]; }
+  const keep = [];
+  let other = 0;
+  let prev = null;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (r.launch) prev = r;
+    if (!prev || !verGe(prev.launch, since)) continue;
+    const nx = r.launch ? null : nextLaunch[i];
+    if (nx && nx.t - r.t >= 0 && nx.t - r.t <= DIAG_SINCE_GAP_MS && !verGe(nx.launch, since)) continue;
+    if (!Number.isFinite(now) || r.t < now - maxDays * 86400000) continue;
+    if (!diagHeadOk(r.body)) { other++; continue; }
+    keep.push(r);
+  }
+  const picked = keep.slice(-maxLines);
+  let dict = null;
+  try { dict = dictRegex(x.dictionary); } catch (_) { dict = null; }
+  const out = [];
+  let dropped = 0;
+  for (const r of picked) {
+    let b;
+    try { b = diagScrubLine(r.body, x, dict); } catch (_) { b = null; }
+    if (b === null) { dropped++; continue; }
+    out.push(`${r.raw.slice(0, r.raw.length - r.body.length)}${b}`);
+  }
+  const tz = Number.isInteger(x.tzMin) && Math.abs(x.tzMin) <= 14 * 60 ? x.tzMin : 0;
+  const p2 = (n) => String(n).padStart(2, '0');
+  const d = new Date((Number.isFinite(now) ? now : 0) + tz * 60000);
+  const stamp = `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} ${tz < 0 ? '-' : '+'}${p2(Math.floor(Math.abs(tz) / 60))}:${p2(Math.abs(tz) % 60)}`;
+  const text = [
+    `NaTsu の診断（書き出した日時 ${stamp}）`,
+    `この PC の中で作りました。入れたのは、状態（［状態をコピー］と同じ字）・文字起こしに関わる設定の値・NaTsu ${sinceText} からの記録のうち文字起こし・エンジン・電源・GPU の行だけです。`,
+    'フォルダの場所・PC と利用者の名前・メールアドレス・ユーザー辞書の語は、見つけた所を伏せました。議事録の題名と文・会議の種類・ほかの記録の行は入れていません。',
+    '伏せきれない字が残ることがあります。送る前に、このファイルを開いて中を見てください。',
+    '',
+    '== 状態 ==',
+    ...String(x.statusText ?? '').split(/\r?\n/),
+    '',
+    '== 設定（文字起こしに関わるものだけ） ==',
+    ...diagSettingsLines(x.settings),
+    '',
+    `== 記録（NaTsu ${sinceText} からの、文字起こし・エンジン・電源・GPU の行。直近 ${maxDays} 日・${maxLines.toLocaleString('en-US')} 行まで。場所と名前を伏せ直した） ==`,
+    ...out,
+    '',
+    `== 終わり（記録の行 ${out.length}・ほかの行 ${other}（入れていない）・伏せ直しで落とした行 ${dropped}・${sinceText} より前の版の行は入れていない） ==`,
+    '',
+  ].join('\r\n');
+  return { text, lines: out.length, other, dropped };
+}
+// 書き出すファイルの名前（ASCII。PC の時差の暦で natsu-diag-<年月日>-<時分秒>.txt。2 つ目から -2〜-9）と、画面に返してよい名前の形
+const DIAG_NAME_RE = /^natsu-diag-\d{8}-\d{6}(-[2-9])?\.txt$/;
+function diagFileName(now, tzMin, k) {
+  const tz = Number.isInteger(tzMin) && Math.abs(tzMin) <= 14 * 60 ? tzMin : 0;
+  const d = new Date((now instanceof Date ? now.getTime() : Number(now)) + tz * 60000);
+  if (Number.isNaN(d.getTime())) return '';
+  const p2 = (n) => String(n).padStart(2, '0');
+  const n = Number.isInteger(k) && k >= 2 && k <= 9 ? `-${k}` : '';
+  return `natsu-diag-${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}${p2(d.getUTCDate())}-${p2(d.getUTCHours())}${p2(d.getUTCMinutes())}${p2(d.getUTCSeconds())}${n}.txt`;
+}
+
 module.exports = {
   draftHasMemo, backupStale,   // 0.22.0 AUDIT AU-2・AU-3
   summaryImages, cutAfterRow,   // 0.20.0 IM-5
@@ -3063,9 +3354,10 @@ module.exports = {
   GPU_WHY, GPU_LOG_MARKS, gpuLogState, gpuLogLine,
   // 0.22.3 Task D1（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 1〜8・10・11・13）
   ENGINE_LOG_RULES, engineLineIn, engineRing, engineRingAdd, engineRingEntries, engineLines,
-  BOOT_STAGE_MARKS, bootStageOf, bootStageStep, bootReadyLine, bootTimeoutLine,
+  BOOT_STAGE_MARKS, bootStageOf, bootStageStep, bootStageLast, bootReadyLine, bootTimeoutLine,
   ENGINE_SHAPE_MARKS, engineShapeOf, engineShapeLine, speedBucket, placeOf, placeLine, placeSame, meetingLocalSummary,
-  gpuInfoOf, TDR_ARGS, tdrTimesOf, tdrLine, tdrFailLine, cpuTimeLine, cpuCommand, DUMP_CAPS, dumpGate, DUMP_LABEL, DUMP_CAP_LABEL,
+  DIAG_LOG_HEADS, diagHeadOk, DIAG_FREE_TAIL, diagFreeTail, dictRegex, diagExportText, DIAG_NAME_RE, diagFileName,   // 0.22.3 Task D5
+  gpuInfoOf, gpuDriverOf, TDR_ARGS, tdrTimesOf, tdrLine, tdrFailLine, cpuTimeLine, cpuCommand, DUMP_CAPS, dumpGate, DUMP_LABEL, DUMP_CAP_LABEL,
   ENGINE_SETTING_KEYS, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason, logPaths,
   PICK_KEYS, pickDefaultPath,
   truncationMessage, buildPromptParts,

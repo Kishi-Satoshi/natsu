@@ -1661,7 +1661,10 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // ゴミ箱の注（M6）、議事録の上の経路の行の頭を空の .ic.route に（AQ2212-15。CSS と <script>）。変わる画面は settings-summary-light・settings-mcp-light・settings-info-mcp-light・
   // settings-mcp-running-light・settings-quality-light・settings-info-claude-light・trash-pop-light・trash-pop-rows-light・page-claude-light。取り直しは Task G（ここでは RETAKE に
   // 足さない）。値を今の app.html に合わせた（前の値は bff2532f…）
-  assert.strictEqual(sha, '80b05f67ae67725b98844a9da4dfd49e1f22f6c45f8182e50e08a1b307739365',
+  // 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・K6）で意図して変えた: 設定の左下の［状態をコピー］の下に［診断を書き出す］のボタンと押したとき（<script>）。
+  // 変わる画面は設定の左の列が写る settings- の 26 枚（左下に1行増える）。取り直しは Task G（持ち主の OK の後）で、ここでは RETAKE に足さない（0.22.2 と同じ手順）。
+  // 値を今の app.html に合わせた（前の値は 80b05f67…）
+  assert.strictEqual(sha, '583c0f6513aed82aca333daa178e4cc3f70c9c694069094362e84dc9ee3fb962',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

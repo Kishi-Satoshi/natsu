@@ -43,6 +43,12 @@ test('HB-1: statusCopyText は決まった形の字（版と build・Windows・�
     '文字起こしの経路: クラウド',
     '今日の上限: 届いていない',
     'ローカル AI: 準備済み',
+    // 0.22.3 Task D4（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 9・「意図して変えるテスト」）で意図して変えた: ローカル AI の次に5行（10 → 15 行。値を渡さなければ「分からない」。値ごとの字は test/stage223.diag.lib.test.js の DG-5）
+    'PC の文字起こしのエンジン: 分からない（スレッド 分からない・区切り 分からない・VAD 分からない・省エネの絞り 分からない）・CPU 分からない',
+    'PC の文字起こしの計算: 分からない',
+    '最後の会議: 分からない',
+    '最後のエンジンの誤り: 分からない',
+    '電源: 分からない（CPU の速さの上限 分からない・メモリの空き 分からない・画面のドライバのリセット この起動で 分からない 回）',
     '要約に使う AI: Claude Code',
     '保存: 正常（DB の版 2・最後のバックアップ 12/10）',
     '更新: 最新（12/10 10:05 に確かめた）',
@@ -53,14 +59,14 @@ test('HB-1: ログインは4つ（している・していない・期限切れ�
   const login = (state) => lib.statusCopyText({ ...FULL(), login: { state, until: null } }).split('\n')[3];
   assert.deepStrictEqual(['in', 'out', 'expired', 'unreadable', 'weird'].map(login),
     ['ログイン: している', 'ログイン: していない', 'ログイン: 期限切れ', 'ログイン: 読めない', 'ログイン: 分からない']);
-  const dbl = (state) => lib.statusCopyText({ ...FULL(), db: { state, version: 2, lastSnapshotAt: '2026-12-09T23:30:00.000Z' } }).split('\n')[8];   // 0.22.0 Task G（TG-R10）で意図して変えた: 保存の行は 8 番目
+  const dbl = (state) => lib.statusCopyText({ ...FULL(), db: { state, version: 2, lastSnapshotAt: '2026-12-09T23:30:00.000Z' } }).split('\n')[13];   // 0.22.0 Task G（TG-R10）で意図して変えた: 保存の行は 8 番目。0.22.3 Task D4 で意図して変えた: 5行足して 13 番目
   assert.deepStrictEqual(['starting', 'migrating', 'ready', 'read-only', 'down'].map(dbl), [
     '保存: 起動中（DB の版 2・最後のバックアップ 12/10）', '保存: 移し替え中（DB の版 2・最後のバックアップ 12/10）', '保存: 正常（DB の版 2・最後のバックアップ 12/10）',
     '保存: 読み取り専用（新しい版）（DB の版 2・最後のバックアップ 12/10）', '保存: 使えない（DB の版 2・最後のバックアップ 12/10）']);
 });
 
 test('HB-1: 経路・帯・上限・ローカル AI・更新のそれぞれの字', () => {
-  const line = (o, i) => lib.statusCopyText({ ...FULL(), ...o }).split('\n')[i];
+  const line = (o, i) => lib.statusCopyText({ ...FULL(), ...o }).split('\n')[i];   // 更新の行は 0.22.3 Task D4 で意図して変えた: 9 → 14 番目（ローカル AI の次に5行）
   assert.strictEqual(line({ route: 'local' }, 4), '文字起こしの経路: この PC');
   assert.strictEqual(line({ route: 'keep', band: 'no-login' }, 4), '文字起こしの経路: 音声を残す（帯: no-login）');
   assert.strictEqual(line({ cap: 'user' }, 5), '今日の上限: その人の上限に届いた');
@@ -70,15 +76,15 @@ test('HB-1: 経路・帯・上限・ローカル AI・更新のそれぞれの�
   assert.strictEqual(line({ ai: { state: 'declined' } }, 6), 'ローカル AI: 取り込まない');
   assert.strictEqual(line({ ai: { state: 'manual' } }, 6), 'ローカル AI: 手で設定');
   assert.strictEqual(line({ ai: { state: 'waiting' } }, 6), 'ローカル AI: 待っている');
-  assert.strictEqual(line({ update: { kind: 'newer', version: '0.22.1', at: null } }, 9), '更新: 新しい版あり（0.22.1）');
-  assert.strictEqual(line({ update: { kind: 'reinstall', version: '0.23.0', at: null } }, 9), '更新: 入れ直しが要る（0.23.0）');
-  assert.strictEqual(line({ update: { kind: 'failed', at: null } }, 9), '更新: 確かめられない');
-  assert.strictEqual(line({ update: { kind: 'never' } }, 9), '更新: まだ確かめていない');
+  assert.strictEqual(line({ update: { kind: 'newer', version: '0.22.1', at: null } }, 14), '更新: 新しい版あり（0.22.1）');
+  assert.strictEqual(line({ update: { kind: 'reinstall', version: '0.23.0', at: null } }, 14), '更新: 入れ直しが要る（0.23.0）');
+  assert.strictEqual(line({ update: { kind: 'failed', at: null } }, 14), '更新: 確かめられない');
+  assert.strictEqual(line({ update: { kind: 'never' } }, 14), '更新: まだ確かめていない');
 });
 
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R10。持ち主の答え「足す（おすすめ）」）: 要約に使う AI（Codex の試しの声を受けるため）
 test('TG-R10: 要約に使う AI の行は Claude Code・ChatGPT（Codex）・分からない の3つだけ。main は summaryAiOf() の値を渡す', () => {
-  const line = (v) => lib.statusCopyText({ ...FULL(), summaryAi: v }).split('\n')[7];
+  const line = (v) => lib.statusCopyText({ ...FULL(), summaryAi: v }).split('\n')[12];   // 0.22.3 Task D4 で意図して変えた: ローカル AI の次に5行足したので 12 番目
   assert.deepStrictEqual(['claude', 'codex', 'gpt', undefined, 'C:\\Users\\x'].map(line),
     ['要約に使う AI: Claude Code', '要約に使う AI: ChatGPT（Codex）', '要約に使う AI: 分からない', '要約に使う AI: 分からない', '要約に使う AI: 分からない']);
   const fn = MAIN.slice(MAIN.indexOf('async function statusCopyValues()'), MAIN.indexOf('\n}\n', MAIN.indexOf('async function statusCopyValues()')));
@@ -104,7 +110,7 @@ test('HB-1・F336: 値の中にメール・cookie・パス・誤りの文・題�
 test('HB-1・F337: 値が無い・形が違っても投げず、どの行も「分からない」', () => {
   for (const v of [undefined, null, {}, { now: 'x', tzMin: 'y', db: 3, update: [] }]) {
     const t = lib.statusCopyText(v);
-    assert.strictEqual(t.split('\n').length, 10);   // 0.22.0 Task G（TG-R10）で意図して変えた: 要約に使う AI の行を足して 10 行
+    assert.strictEqual(t.split('\n').length, 15);   // 0.22.0 Task G（TG-R10）で意図して変えた: 要約に使う AI の行を足して 10 行。0.22.3 Task D4（決めたこと 9）で意図して変えた: 5行足して 15 行
     assert.ok(t.includes('分からない'));
   }
 });
@@ -133,7 +139,8 @@ async function boot(o = {}) {
   return l;
 }
 
-test('HB-1: サイドバーの下は［ゴミ箱］→［ヘルプ］→［設定］の並び。設定の中に［ヘルプ］は無い。設定の左下は［状態をコピー］→ 版の字', T, async () => {
+// 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・「意図して変えるテスト」）で意図して変えた: 設定の左下は［状態をコピー］→［診断を書き出す］→ 版の字（K6）
+test('HB-1: サイドバーの下は［ゴミ箱］→［ヘルプ］→［設定］の並び。設定の中に［ヘルプ］は無い。設定の左下は［状態をコピー］→［診断を書き出す］→ 版の字', T, async () => {
   const l = await boot();
   const side = ['tabBtnTrash', 'tabBtnHelp', 'tabBtnSettings'].map((id) => $(l, id));
   assert.ok(side.every(Boolean), 'サイドバーの［ゴミ箱］［ヘルプ］［設定］がそろわない');
@@ -148,6 +155,8 @@ test('HB-1: サイドバーの下は［ゴミ箱］→［ヘルプ］→［設�
   assert.ok(!btn.hidden && !btn.hasAttribute('hidden'), '［状態をコピー］が隠れている');
   assert.strictEqual(btn.textContent.trim(), '状態をコピー');
   assert.ok(foot.children.indexOf(btn) < foot.children.indexOf($(l, 'setVer')), '［状態をコピー］が版の字の上に無い');
+  assert.ok(foot.children.indexOf($(l, 'setDiagExport')) === foot.children.indexOf(btn) + 1 && foot.children.indexOf($(l, 'setVer')) === foot.children.indexOf(btn) + 2,
+    '［状態をコピー］→［診断を書き出す］→ 版の字の並びでない');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 
