@@ -1529,7 +1529,7 @@ async function qosCopy(ps, clipboard, text) {
   const t0 = Date.now();
   ps.send(lib.copyHtmlCommand(text, '<p>x</p>'));
   let got = '';
-  for (let i = 0; i < 100; i++) { got = clipboard.readText(); if (got === text) break; await wait(100); }
+  for (let i = 0; i < 100; i++) { got = await clipboard.readText(); if (got === text) break; await wait(100); }   // この窓の clipboard の読みは Promise を返す（CI run 49169257460 で「[object Promise]」: 裁定 DG-R37）
   return { ok: got === text, ms: Date.now() - t0, got: got === text ? '' : String(got).slice(0, 20) };
 }
 async function qosCheck({ clipboard }) {
