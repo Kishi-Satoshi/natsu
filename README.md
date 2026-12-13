@@ -586,6 +586,7 @@ Node.js 22.12 以上と、`npm install` の後の `node node_modules/electron/in
 2. VADを有効にする（無音を除くため処理量が減る）
 3. 小さいモデル（`-Model small` / `medium-q5`）にする（精度は落ちる）。
    kotoba-whisper は速さがほぼ変わらず、NaTsu では文の抜け落ちが多いため勧めません
+4. ［設定］→［ローカル AI］→［詳細設定］の「文字起こしを省エネで遅くしない」を入のままにする（0.22.3 から。初めは入。Windows の省エネの絞り（EcoQoS）から文字起こしのエンジンを外す。印は常駐の PowerShell から `SetProcessInformation` の `ProcessPowerThrottling` で付け、優先度は「通常より低い」のまま。電池の減りが早くなることがあり、会議のアプリが重いときは切る。変えたら次にエンジンが起きたときから効く）
 
 ## 更新の配布（アプリ内アップデート）
 

@@ -43,15 +43,17 @@ const appTableText = (table, key) => {
   return m[1];
 };
 
-test('Task G（0.22.2）: 版は 0.22.2（Electron は 45.5.0 のまま）', T, () => {
+// 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G）で意図して変えた: 版は 0.22.3（Electron は 45.5.0 のまま。版の字は stage223.taskg が見る）
+test('Task G（0.22.2）: 版は 0.22.2 から後（Electron は 45.5.0 のまま）', T, () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.2', '45.5.0', '>=45.5.0']);
+  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.3', '45.5.0', '>=45.5.0']);
 });
 
 test('Task G（0.22.2）: CHANGELOG の 0.22.2 の節は日付つきの見出しで頭（0.22.1 の節のすぐ上）にあり、字のまま。計画の番号・コードの名前・「`」を写さず、引いた［…］は src/ にあり、ヘルプの記事の題がある', T, () => {
   const cl = read('CHANGELOG.md').replace(/\r\n?/g, '\n');
   assert.ok(cl.split('\n').includes('## natsu-v0.22.2 （2026-12-13）'), 'CHANGELOG.md に「## natsu-v0.22.2 （2026-12-13）」の見出しが無い');
-  assert.strictEqual(cl.indexOf('\n## natsu-v'), cl.indexOf('\n## natsu-v0.22.2'), '0.22.2 の節が CHANGELOG の頭に無い');
+  // 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G）で意図して変えた: CHANGELOG の頭は 0.22.3 の節になった（0.22.2 の節はそのすぐ下: stage223.taskg）
+  assert.strictEqual(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.22.3') + 1), cl.indexOf('\n## natsu-v0.22.2'), '0.22.2 の節が 0.22.3 の節のすぐ下に無い');
   assert.strictEqual(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.22.2') + 1), cl.indexOf('\n## natsu-v0.22.1'), '0.22.2 の節のすぐ下が 0.22.1 の節でない');
   const at = cl.indexOf('\n## natsu-v0.22.2');
   const sec = cl.slice(at + 1, cl.indexOf('\n## natsu-v0.22.1'));
@@ -226,7 +228,8 @@ test('Task G（0.22.2）: 設計書の版の表の 0.22.0 の欄に「直しの�
   const d = read('docs/plans/natsu-design.md');
   const lines = d.split('\n');
   const ver = lines.find((l) => l.startsWith('| 版 | 0.1.0'));
-  assert.ok(/直しの版 0\.22\.1: [^|]*D216 の書き添え。直しの版 0\.22\.2: [^|]*`docs\/plans\/2026-12-12-0\.22\.2\.md`[^|]*D220〜D226） \| 1\.0\.0 \|/.test(ver), '版の表の 0.22.0 の欄に直しの版 0.22.2 が無い');
+  // 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G）で意図して変えた: 0.22.0 の欄の「D220〜D226」の後ろに「直しの版 0.22.3: …」が続く（後ろは 1.0.0 の欄のまま）
+  assert.ok(/直しの版 0\.22\.1: [^|]*D216 の書き添え。直しの版 0\.22\.2: [^|]*`docs\/plans\/2026-12-12-0\.22\.2\.md`[^|]*D220〜D226[。）][^|]* \| 1\.0\.0 \|/.test(ver), '版の表の 0.22.0 の欄に直しの版 0.22.2 が無い');
   const head = lines.find((l) => l.startsWith('| 回 | 0a'));
   assert.strictEqual(head.split('|').length, ver.split('|').length, '版の表の見出しと版の行の欄の数が違う');
   const sec = d.slice(d.indexOf('## 利用者が決めたこと（ChatGPT から読む・書き戻す。直しの版 0.22.2。2026-12-12）'), d.indexOf('\n## 作り方（Superpowers の進め方。すべての回で必ず使う）'));
