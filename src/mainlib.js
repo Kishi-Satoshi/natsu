@@ -305,9 +305,36 @@ function tickStep({ state, meeting }, send, stop) {
 const PASTER_CPU = " elseif($l.StartsWith('cpu ')){ $a=$l.Substring(4).Split(' '); $o='x';"
   + ' try { $o=[string][long][System.Diagnostics.Process]::GetProcessById([int]$a[1]).TotalProcessorTime.TotalMilliseconds } catch { $o=\'x\' };'
   + " [Console]::Out.WriteLine('cpu '+$a[0]+' '+$o) }";
+// 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 14 の 2・AQ2213-14・点検 M1・M5・M8）: o.qos が真なら、qos-prep <命令の番号> と
+// qos <命令の番号> <pid> <名前の base64> の枝を足す（cpu の枝の後ろ。設定が切のときに起こした台本には KoeQos・kernel32・SetProcessInformation の字が入らない）。
+// 型 KoeQos は枝の中で初めて要るときに Add-Type -ErrorAction Stop で作る（頭の Add-Type の数は今のまま）。Apply(pid) は C# の関数1つで、
+// OpenProcess(PROCESS_SET_INFORMATION = 0x0200 だけ) → SetProcessInformation(h, ProcessPowerThrottling = 4, { Version 1, ControlMask 1（EXECUTION_SPEED）, StateMask 0 }, 12)
+// → finally で CloseHandle。通れば 0、通らなければ GetLastWin32Error。数は Task D0 で Windows SDK のヘッダーから確かめた値（作ったときの裁定 D0-1）。
+// StateMask を 1 にすると逆に Eco（いつも効率のコア）になる（RF2213-10）。番号の使い回しで別のプロセスに付けないよう、ProcessName を名前と照らす。
+// 答えは qos <命令の番号> ok|ready|clm|type|gone|name|x|err-<数>。C# の二重引用符は $q で作る（KoeFg と同じ）
+const KOE_QOS_CS = "'using System; using System.Runtime.InteropServices; public static class KoeQos {"
+  + ' [StructLayout(LayoutKind.Sequential)] public struct State { public uint Version; public uint ControlMask; public uint StateMask; }'
+  + " [DllImport('+$q+'kernel32.dll'+$q+', SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);"
+  + " [DllImport('+$q+'kernel32.dll'+$q+', SetLastError = true)] static extern bool SetProcessInformation(IntPtr h, int cls, ref State s, uint size);"
+  + " [DllImport('+$q+'kernel32.dll'+$q+', SetLastError = true)] static extern bool CloseHandle(IntPtr h);"
+  + ' public static int Apply(int pid) { IntPtr h = OpenProcess(0x0200, false, pid); if (h == IntPtr.Zero) return Marshal.GetLastWin32Error();'
+  + ' try { State s = new State(); s.Version = 1; s.ControlMask = 1; s.StateMask = 0;'
+  + ' if (!SetProcessInformation(h, 4, ref s, 12)) return Marshal.GetLastWin32Error(); return 0; }'
+  + " finally { CloseHandle(h); } } }'";
+const PASTER_QOS = " elseif($l.StartsWith('qos')){ $a=$l.Split(' '); $o='x'; try {"
+  + " if($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage'){ $o='clm' }"
+  + ` else { if($null -eq ('KoeQos' -as [type])){ try { Add-Type -TypeDefinition (${KOE_QOS_CS}) -ErrorAction Stop } catch { $o='type' } };`
+  + " if($o -ne 'type'){ if($a[0] -eq 'qos-prep'){ $o='ready' } else {"
+  + ' $p=$null; try { $p=[System.Diagnostics.Process]::GetProcessById([int]$a[2]) } catch { $p=$null };'
+  + " if($null -eq $p){ $o='gone' }"
+  + " elseif($p.ProcessName -ne [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[3]))){ $o='name' }"
+  + " else { $r=[KoeQos]::Apply([int]$a[2]); if($r -eq 0){ $o='ok' } else { $o='err-'+$r } } } } }"
+  + " } catch { $o='x' }; [Console]::Out.WriteLine('qos '+$a[1]+' '+$o) }";
 function pasterScript(o) {
   const base = pasterScriptBase();
-  return o && typeof o === 'object' && o.cpu === true ? `${base.slice(0, -2)}${PASTER_CPU} }` : base;
+  const cpu = Boolean(o && typeof o === 'object' && o.cpu === true);
+  const qos = Boolean(o && typeof o === 'object' && o.qos === true);
+  return cpu || qos ? `${base.slice(0, -2)}${cpu ? PASTER_CPU : ''}${qos ? PASTER_QOS : ''} }` : base;
 }
 function pasterScriptBase() {
   return "$ErrorActionPreference='SilentlyContinue';"
@@ -347,6 +374,9 @@ function parsePasterLine(line) {
   if (typeof line !== 'string') return null;
   const t = line.trim();
   if (!t) return null;
+  // 0.22.3 Task Q（決めたこと 14 の 6・点検 M1）: qos <命令の番号> <符号>（形の違う符号は x。頭が qos なので HWND と取り違えない）
+  const q = /^qos (\d{1,10}) (\S{1,16})$/.exec(t);
+  if (q) return { kind: 'qos', id: Number(q[1]), code: QOS_CODE_RE.test(q[2]) ? q[2] : 'x' };
   // 0.22.3 Task D3（決めたこと 14 の 6・点検 M1）: cpu <命令の番号> <ミリ秒>|x（番号で待つ人を引く。頭が cpu なので HWND と取り違えない）
   const c = /^cpu (\d{1,10}) (\d{1,15}|x)$/.exec(t);
   if (c) return { kind: 'cpu', id: Number(c[1]), ms: c[2] === 'x' ? null : Number(c[2]) };
@@ -3109,6 +3139,14 @@ function cpuTimeLine(a, b, threads, why) {
   const t = Number.isInteger(threads) && threads >= 1 && threads <= 64 ? threads : UNKNOWN;
   return `${H}5 秒前 ${a} ms・1 秒前 ${b} ms・差 ${b - a} ms（4 秒の間）・スレッド ${t}`;
 }
+// 0.22.3 Task Q（決めたこと 14 の 2・4）: 省エネの印の命令と答えの符号の形。名前は exe の名前から .exe を外した物（場所は送らない）
+const QOS_CODE_RE = /^(ok|ready|clm|type|gone|name|x|err-\d{1,10})$/;
+function qosCommand(id, pid, name) {
+  const base = typeof name === 'string' ? name.split(/[\\/]/).pop().replace(/\.exe$/i, '') : '';
+  if (!(Number.isSafeInteger(id) && id > 0 && Number.isSafeInteger(pid) && pid > 0) || !base || base.length > 200) return null;
+  return `qos ${id} ${pid} ${Buffer.from(base, 'utf8').toString('base64')}`;
+}
+const qosPrepCommand = (id) => (Number.isSafeInteger(id) && id > 0 ? `qos-prep ${id}` : null);
 function cpuCommand(id, pid) {
   return Number.isSafeInteger(id) && id > 0 && Number.isSafeInteger(pid) && pid > 0 ? `cpu ${id} ${pid}` : null;
 }
@@ -3357,7 +3395,8 @@ module.exports = {
   BOOT_STAGE_MARKS, bootStageOf, bootStageStep, bootStageLast, bootReadyLine, bootTimeoutLine,
   ENGINE_SHAPE_MARKS, engineShapeOf, engineShapeLine, speedBucket, placeOf, placeLine, placeSame, meetingLocalSummary,
   DIAG_LOG_HEADS, diagHeadOk, DIAG_FREE_TAIL, diagFreeTail, dictRegex, diagExportText, DIAG_NAME_RE, diagFileName,   // 0.22.3 Task D5
-  gpuInfoOf, gpuDriverOf, TDR_ARGS, tdrTimesOf, tdrLine, tdrFailLine, cpuTimeLine, cpuCommand, DUMP_CAPS, dumpGate, DUMP_LABEL, DUMP_CAP_LABEL,
+  gpuInfoOf, gpuDriverOf, TDR_ARGS, tdrTimesOf, tdrLine, tdrFailLine, cpuTimeLine, cpuCommand, QOS_CODE_RE, qosCommand, qosPrepCommand,   // qos: 0.22.3 Task Q
+  DUMP_CAPS, dumpGate, DUMP_LABEL, DUMP_CAP_LABEL,
   ENGINE_SETTING_KEYS, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason, logPaths,
   PICK_KEYS, pickDefaultPath,
   truncationMessage, buildPromptParts,

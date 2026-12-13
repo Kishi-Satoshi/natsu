@@ -35,6 +35,22 @@ const STDERR_LINES = [
 ];
 // 0.22.3 Task D4（DG-S2）: 本体の窓から［状態をコピー］を押した字（この台は Windows でないので Electron の文字の書き込み）
 const statusCopy = async (c) => { const r = await c.handlers['app:status-copy']({ sender: c.mainWin.webContents }); return r && r.ok ? String(await c.electron.clipboard.readText()) : null; };
+// 0.22.3 Task Q（DG-M11）: 準備の行の数・省エネの印の行（「→ 」の後ろ）・トレイの［エンジンを停止］の後に［ローカル AI で試す］で起こし直す（答えの ok を返す）・場面の出力
+const readyN = (c) => count(c, /^文字起こしエンジン: 準備ができました/);
+const QOS_HEAD = '文字起こしエンジン: 省エネの絞りから外す → ';
+const qosLines = (c) => engineLog(c).filter((l) => l.startsWith(QOS_HEAD)).map((l) => l.slice(QOS_HEAD.length));
+const restartEngine = async (c) => {
+  const n = readyN(c);
+  // ［エンジンを停止］は手が空いているときだけ効く（会議の後の片付けの間は押し直す）
+  const killed = () => c.kidsNow().filter((k) => k.killed).length;
+  const k0 = killed();
+  for (let i = 0; i < 150 && killed() === k0; i++) { c.trayStop(); if (killed() === k0) await c.sleep(100); }
+  await c.waitFor(() => !c.kidsNow().some((k) => !k.killed && (k.exitCode === null || k.exitCode === undefined)), 5000).catch(() => {});
+  const r = await c.handlers['app:test']();
+  await c.waitFor(() => readyN(c) > n, 5000).catch(() => {});
+  return Boolean(r && r.ok);
+};
+const qosOut = (c) => ({ log: engineLog(c), paster: c.pasterLines(), spawns: c.pasterSpawns(), kids: c.kidsNow(), exe: (c.spawnsNow().slice(-1)[0] || {}).cmd || '' });
 const writeStderrFile = () => { fs.writeFileSync(STDERR_FILE, STDERR_LINES.join('\n')); process.on('exit', () => { try { fs.rmSync(STDERR_FILE, { force: true }); } catch (_) { /* 消えている */ } }); return STDERR_FILE; };
 
 // 0.22.3 Task D5（DG-E1〜DG-E3）: ［診断を書き出す］の場面。engine.log には前の版の行（場所と名前つき）と 0.22.3 の行を、NaTsu の起動の 1〜3 時間前の時刻で置く
@@ -287,6 +303,153 @@ module.exports = {
       c.out.size = fs.statSync(path.join(c.userData, 'engine.log')).size;
       c.out.r = await diagAsk(c);
       c.out.text = c.out.r && c.out.r.ok ? fs.readFileSync(path.join(c.downloadsDir, c.out.r.name), 'utf8') : null;
+    } },
+  // ---------------------------------------------------------------- 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の DG-M11。test/stage223.qos.test.js）
+  // 場面は --win32（最初のエンジンを起こした後に Windows と読ませる）なので、トレイの［エンジンを停止］と［ローカル AI で試す］で起こし直したときに qos を送る
+  'dg-qos': { engine: true, files: { 'settings.json': BASE }, env: { NATSU_TEST_READY_SCALE: '0.05' },
+    act: async (c) => {
+      await c.waitFor(() => readyN(c) >= 1, 15000);
+      c.out.before = engineLog(c);
+      await restartEngine(c);
+      await c.waitFor(() => qosLines(c).length >= 1, 5000).catch(() => {});
+      c.out.status = await statusCopy(c);
+      Object.assign(c.out, qosOut(c));
+    } },
+  // 答えを持ったまま（10 秒 × 0.3 の時間切れより前に準備ができ、［ローカル AI で試す］が通る）
+  'dg-qos-hold': { engine: true, files: { 'settings.json': BASE },
+    act: async (c) => {
+      await c.waitFor(() => readyN(c) >= 1, 15000);
+      c.out.testOk = await restartEngine(c);
+      await c.waitFor(() => qosLines(c).length >= 1, 8000).catch(() => {});
+      c.out.status = await statusCopy(c);
+      Object.assign(c.out, qosOut(c));
+    } },
+  // 設定を切って起動（［状態をコピー］で常駐の PowerShell を起こす: 切の台本）
+  'dg-qos-off': { engine: true, files: { 'settings.json': ({ base }) => SAFE({ ...base, engineNoThrottle: false }) }, env: { NATSU_TEST_READY_SCALE: '0.05' },
+    act: async (c) => {
+      await c.waitFor(() => readyN(c) >= 1, 15000);
+      await statusCopy(c);
+      await restartEngine(c);
+      await c.waitFor(() => qosLines(c).length >= 1, 5000).catch(() => {});
+      c.out.status = await statusCopy(c);
+      Object.assign(c.out, qosOut(c));
+    } },
+  // 入で起動 → 会議の間に切にして保存（動いているエンジンには何もしない）→ 会議の後に起こし直すと off（設定）
+  'dg-qos-live': { engine: true, files: { 'settings.json': BASE }, env: { NATSU_TEST_READY_SCALE: '0.05', NATSU_TEST_STT_SLEEP_SCALE: '0.01' },
+    act: async (c) => {
+      await c.waitFor(() => readyN(c) >= 1, 15000);
+      await restartEngine(c);
+      await c.waitFor(() => qosLines(c).length >= 1, 5000).catch(() => {});
+      c.out.start = await c.handlers['meeting:toggle']({});
+      c.out.qosSentBeforeSave = c.pasterLines().filter((l) => /^qos /.test(l)).length;
+      await c.handlers['settings:save']({}, { engineNoThrottle: false });
+      await c.sleep(300);
+      c.out.qosSentAfterSave = c.pasterLines().filter((l) => /^qos /.test(l)).length;
+      c.out.qosAfterSave = qosLines(c);
+      c.out.stop = await c.handlers['meeting:toggle']({});
+      seg(c, 0, true);
+      await c.waitFor(() => c.mainState() === 'idle', 30000).catch(() => {});
+      await restartEngine(c);
+      await c.waitFor(() => qosLines(c).length >= 2, 5000).catch(() => {});
+      Object.assign(c.out, qosOut(c));
+    } },
+  // 切で起動（［状態をコピー］で切の台本の常駐の PowerShell を起こす）→ 入にして保存（動いているエンジンには送らない）→ 起こし直すと台本を入れ替えて qos-prep と qos
+  'dg-qos-reload': { engine: true, files: { 'settings.json': ({ base }) => SAFE({ ...base, engineNoThrottle: false }) }, env: { NATSU_TEST_READY_SCALE: '0.05' },
+    act: async (c) => {
+      await c.waitFor(() => readyN(c) >= 1, 15000);
+      await restartEngine(c);
+      await c.waitFor(() => qosLines(c).length >= 1, 5000).catch(() => {});
+      await statusCopy(c);
+      const n = c.pasterLines().length;
+      await c.handlers['settings:save']({}, { engineNoThrottle: true });
+      await c.sleep(300);
+      c.out.qosSentAfterSave = c.pasterLines().slice(n).filter((l) => /^qos/.test(l));
+      await restartEngine(c);
+      await c.waitFor(() => qosLines(c).length >= 2, 5000).catch(() => {});
+      await c.sleep(100);
+      c.out.status = await statusCopy(c);
+      Object.assign(c.out, qosOut(c));
+    } },
+  // 切で起動（［状態をコピー］で切の台本）→ 入にして保存 → 計算の時間切れ（cpu の答えを待つ人が居るまま起こし直す）→ later
+  'dg-qos-later': { engine: true, files: { 'settings.json': ({ base }) => SAFE({ ...base, engineNoThrottle: false }) },
+    env: { FAKE_MODE: 'hang-first', NATSU_TEST_LOCAL_TIME_SCALE: '0.02', NATSU_TEST_STT_SLEEP_SCALE: '0.01', NATSU_TEST_READY_SCALE: '0.05' },
+    act: async (c) => {
+      await c.waitFor(() => readyN(c) >= 1, 15000);
+      await statusCopy(c);
+      await c.handlers['settings:save']({}, { engineNoThrottle: true });
+      c.out.start = await c.handlers['meeting:toggle']({});
+      seg(c, 3, false);
+      await c.waitFor(() => has(c, /^手元の文字起こしの時間切れ: s1/), 20000);
+      // 時間切れは遅い PC の印になり、続く区間は PC へ送らない（0.9.4 S-4）ので、［ローカル AI で試す］で起こし直す（cpu の答えを待つ人が居るうち）
+      await c.handlers['app:test']();
+      await c.waitFor(() => qosLines(c).length >= 1, 10000).catch(() => {});
+      Object.assign(c.out, qosOut(c));
+    } },
+  // 答えを持つ → 10 秒（× 0.01）で timeout → 時計を 23 秒進めて ok を返す（2行目）→ 起こし直し、次の答えは 60 秒（× 0.01）より後に返す（捨てる）
+  'dg-qos-late': { engine: true, files: { 'settings.json': BASE }, env: { NATSU_TEST_READY_SCALE: '0.01' },
+    act: async (c) => {
+      await c.waitFor(() => readyN(c) >= 1, 15000);
+      await restartEngine(c);
+      await c.waitFor(() => qosLines(c).length >= 1, 5000);
+      c.advanceClock(23000);
+      c.pasterRelease('ok');
+      await c.waitFor(() => qosLines(c).length >= 2, 5000).catch(() => {});
+      c.out.statusAfterLate = await statusCopy(c);
+      await restartEngine(c);
+      await c.waitFor(() => qosLines(c).length >= 3, 5000).catch(() => {});
+      await c.sleep(900);   // 送ってから 60 秒（× 0.01 = 0.6 秒）より後
+      c.out.released2 = c.pasterRelease('ok');
+      await c.sleep(200);
+      c.out.status = await statusCopy(c);
+      Object.assign(c.out, qosOut(c));
+    } },
+  // 古いプロセスの答え: A を持ったまま起こし直し（B）、B に ok → A に err-5（間に合った答え）。C を持って時間切れ → 起こし直し（D）、D に ok → C に err-7（遅れた答え）
+  'dg-qos-stale': { engine: true, files: { 'settings.json': BASE },
+    act: async (c) => {
+      await c.waitFor(() => readyN(c) >= 1, 15000);
+      await restartEngine(c);
+      await c.waitFor(() => c.pasterHeldIds().length >= 1, 5000);
+      const a = c.pasterHeldIds()[0];
+      await restartEngine(c);
+      await c.waitFor(() => c.pasterHeldIds().length >= 2, 5000);
+      const b = c.pasterHeldIds()[1];
+      c.pasterRelease('ok', b);
+      await c.waitFor(() => qosLines(c).length >= 1, 3000).catch(() => {});
+      c.pasterRelease('err-5', a);
+      await c.waitFor(() => qosLines(c).length >= 2, 3000).catch(() => {});
+      c.out.status1 = await statusCopy(c);
+      await restartEngine(c);
+      await c.waitFor(() => c.pasterHeldIds().length >= 1, 5000);
+      const cc = c.pasterHeldIds()[0];
+      await c.waitFor(() => qosLines(c).includes('timeout'), 8000).catch(() => {});
+      await restartEngine(c);
+      await c.waitFor(() => c.pasterHeldIds().length >= 2, 5000);
+      const d = c.pasterHeldIds()[1];
+      c.pasterRelease('ok', d);
+      await c.waitFor(() => qosLines(c).length >= 4, 3000).catch(() => {});
+      c.pasterRelease('err-7', cc);
+      await c.waitFor(() => qosLines(c).length >= 5, 3000).catch(() => {});
+      c.out.status2 = await statusCopy(c);
+      Object.assign(c.out, qosOut(c));
+    } },
+  // 起こしてすぐ終わる常駐の PowerShell（［コピー］で起こす）。3 回の後は 10 分起こさない → 起こし直したエンジンの qos は no-ps → 10 分の後にもう1回だけ
+  'dg-qos-backoff': { engine: true, files: { 'settings.json': BASE }, env: { NATSU_TEST_READY_SCALE: '0.05' },
+    act: async (c) => {
+      await c.waitFor(() => readyN(c) >= 1, 15000);
+      const copies = [];
+      const copy = async (t) => { await c.handlers['clipboard:copy']({}, t); copies.push(String(await c.electron.clipboard.readText()) === t); await c.sleep(60); };
+      for (let i = 1; i <= 4; i++) await copy(`写す文 ${i}`);
+      c.out.spawnsAfter4 = c.pasterSpawns().length;
+      c.out.notesAfter4 = count(c, /^常駐の PowerShell: 起こしてすぐ終わるので、10 分は起こしません（3 回続けて）$/);
+      await restartEngine(c);
+      await c.waitFor(() => qosLines(c).length >= 1, 5000).catch(() => {});
+      c.advanceClock(600001);
+      await copy('写す文 5');
+      c.out.spawnsAfterWait = c.pasterSpawns().length;
+      await copy('写す文 6');
+      c.out.spawnsEnd = c.pasterSpawns().length;
+      c.out.copies = copies;
+      Object.assign(c.out, qosOut(c));
     } },
   'dg-gpuinfo-fail': { files: { 'settings.json': BASE }, sceneTimers: ['gpuInfoProbe'],
     act: async (c) => {

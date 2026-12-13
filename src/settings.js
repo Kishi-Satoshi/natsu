@@ -155,6 +155,9 @@ function defaultSettings(cpuCount) {
     codexNoticeShown: false,
     // 0.11.0 Q-2（QM6・P11）: 打ち合わせの質の点数。all（すべての会議で付ける。既定）・on（1on1 と採用面接・事前面談を除いて付ける）・off（付けない）
     qualityScore: 'all',
+    // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・AQ2213-5）: 起こした文字起こしのエンジンを Windows の省エネの絞りから外す（既定は入。
+    // false でなければ入。次にエンジンが起きたときから効く）
+    engineNoThrottle: true,
   };
 }
 
@@ -218,6 +221,7 @@ const SETTING_RULES = {
   summaryAi: { label: '要約に使う AI', kind: 'enum', values: ['claude', 'codex'] },
   codexExe: { label: 'ChatGPT（Codex）の場所', kind: 'exe' },
   codexNoticeShown: { label: 'ChatGPT（Codex）を選んだときの知らせ', kind: 'bool' },
+  engineNoThrottle: { label: '文字起こしを省エネで遅くしない', kind: 'bool', notFalse: true },   // 0.22.3 Task Q（決めたこと 15）
 };
 const SETTING_KEYS = Object.keys(SETTING_RULES);
 // 会議の検出の一覧の id（src/mainlib.js の MEET_APPS と同じ並び。settings.js は mainlib を読まないので写しを持つ: test/stage093.lib が照らす）

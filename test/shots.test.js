@@ -1664,7 +1664,10 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・K6）で意図して変えた: 設定の左下の［状態をコピー］の下に［診断を書き出す］のボタンと押したとき（<script>）。
   // 変わる画面は設定の左の列が写る settings- の 26 枚（左下に1行増える）。取り直しは Task G（持ち主の OK の後）で、ここでは RETAKE に足さない（0.22.2 と同じ手順）。
   // 値を今の app.html に合わせた（前の値は 80b05f67…）
-  assert.strictEqual(sha, '583c0f6513aed82aca333daa178e4cc3f70c9c694069094362e84dc9ee3fb962',
+  // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・AQ2213-11）で意図して変えた: ［詳細設定］の終わりに「電池と省エネ」の見出しと1行・読みと保存・
+  // Windows でないときに隠す（<script>）。変わる画面は［詳細設定］を開いて写す画面だけの見込み（今は無い。足す settings-offline-adv-light・-dark は Task G）。
+  // 取り直しは Task G で、ここでは RETAKE に足さない。値を今の app.html に合わせた（前の値は 583c0f65…）
+  assert.strictEqual(sha, 'ec59ce6a5cb19a16fb1be91baafe0baede8bed129acc6797720ba8c4d8aab150',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

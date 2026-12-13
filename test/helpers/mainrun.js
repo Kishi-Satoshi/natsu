@@ -570,6 +570,13 @@ const { titleAt } = require('./titles');
 //     --userinfo=<名前|throw> … main.js の os.userInfo() の username をその名前にする（throw なら投げる: 消す字の決まりの名前を読めない PC）
 //     --paster-answers=<並び> … Windows の常駐の PowerShell の偽の口を書けるようにし（送った行は out.pasterLines・場面の ctx.pasterLines()）、
 //                     cpu <番号> <pid> の命令に並びの順で答える（cpu:<数>・cpu:x・cpu:none（答えない）・cpu:other（違う番号で答える）。尽きたら答えない）
+//                     0.22.3 Task Q: qos <番号> <pid> <名前> には qos:<符号>（ok・clm・err-5 など）・qos:none（答えない）・qos:other（違う番号）・qos:die（答えずに終わる）・
+//                     qos:hold（場面の ctx.pasterRelease(符号, 番号) まで答えない。番号を省けば先に持った物）で、尽きたら答えない。qos-prep <番号> には prep:<符号>・
+//                     prep:none で、尽きたら ready。標準入力を閉じると終わる（台本が $null を読んで終わる形）。起こした -Command の字は場面の ctx.pasterSpawns() に
+//     --paster-quick-exit … 0.22.3 Task Q: 偽の常駐の PowerShell が起こして 10 ミリ秒で終わる（制約付き言語モードの PC の見込みの形）
+//     --not-win32 … 0.22.3（裁定 DG-R36。Windows の CI run 49104764412 の赤）: 場面で、本物の Windows の上でも main.js を読む前から終わりまで Windows でないと読ませる
+//                     （「Windows でないとき」の場面を、どの OS の CI でも同じに見る）。場面の --win32 も、main.js を読む前は Windows でないと読ませ、act の前に Windows にする
+//                     （最初のエンジンと起動のときの常駐の PowerShell を Windows と読ませる前に済ませる形を、Linux の CI と同じにする）。出力に platformAtStart・platformAtAct
 //     --wevtutil=xml|fail|hang … 偽の execFile が wevtutil.exe に答える（xml: Display の 4101 を 2 件・fail: 終了コード 5・hang: 答えない）。
 //                     旗が無ければ今の「not in test」の誤り。呼んだ引数と opts（shell・windowsHide・timeout）を out.wevtutilCalls・場面の ctx.wevtutilCalls() に
 //   0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の「Task D4・D5 のテスト」DG-E1〜DG-E3）:
@@ -638,6 +645,11 @@ const cpusFlag = Number(flagVal('--cpus')) || 0;
 const prioFlag = flagVal('--prio');
 const userInfoFlag = flagVal('--userinfo');   // 0.22.3 Task D2（頭の注釈）
 const pasterAnswers = flagVal('--paster-answers') ? flagVal('--paster-answers').split(',').filter(Boolean) : null;   // 0.22.3 Task D3（頭の注釈）
+const pasterQuickExit = flags.includes('--paster-quick-exit');   // 0.22.3 Task Q（頭の注釈）
+const notWin32Flag = flags.includes('--not-win32');   // 0.22.3（頭の注釈。裁定 DG-R36）
+const pasterSpawns = [];   // 0.22.3 Task Q: 起こした常駐の PowerShell の -Command の字
+const pasterHeld = [];     // 0.22.3 Task Q: qos:hold で持った { id, p }
+let pasterLast = null;
 const wevtutilFlag = flagVal('--wevtutil');   // 0.22.3 Task D3（頭の注釈）
 const wevtutilCalls = [];
 const downloadsFlag = flagVal('--downloads');   // 0.22.3 Task D5（頭の注釈）
@@ -2228,19 +2240,38 @@ process.on('exit', () => {
         p.stdin = { writable: false, write() { return false; }, end() {} }; p.stdout = new EventEmitter(); p.stderr = null; p.kill = () => {};
         // 0.15.1 ND-2: --paster-log なら書ける口にして、送った行を残す（答えは返さない: copy は読み返しが合わず Electron でも書く）
         if (pasterLog) p.stdin = { writable: true, write(line) { pasterLines.push(String(line)); return true; }, end() {} };
-        // 0.22.3 Task D3: --paster-answers（頭の注釈）。cpu の命令に番号を付けて答える（標準出力へ1行）
+        pasterSpawns.push(String(args[args.length - 1]));   // 0.22.3 Task Q
+        pasterLast = p;
+        let ended = false;
+        const end = () => { if (ended) return; ended = true; p.stdin.writable = false; setImmediate(() => p.emit('exit', 0)); };
+        // 0.22.3 Task D3・Q: --paster-answers（頭の注釈）。cpu・qos・qos-prep の命令に番号を付けて答える（標準出力へ1行）
         if (pasterAnswers) {
-          p.stdin = { writable: true, end() {},
+          const take = (kind, dflt) => { const i = pasterAnswers.findIndex((a) => a.startsWith(`${kind}:`)); return i < 0 ? dflt : pasterAnswers.splice(i, 1)[0].slice(kind.length + 1); };
+          const say = (text) => setImmediate(() => { if (!ended) p.stdout.emit('data', Buffer.from(`${text}\r\n`)); });
+          p.stdin = { writable: true, end,
             write(line) {
+              if (ended) return false;
               pasterLines.push(String(line));
               const m = /^cpu (\d+) (\d+)/.exec(String(line));
-              if (!m) return true;
-              const a = pasterAnswers.shift() || 'cpu:none';
-              const v = a.slice(4);
-              if (v !== 'none') setImmediate(() => p.stdout.emit('data', Buffer.from(`cpu ${v === 'other' ? Number(m[1]) + 1000 : m[1]} ${v === 'other' ? 5 : v}\r\n`)));
+              const q = /^qos (\d+) (\d+) (\S+)/.exec(String(line));
+              const pr = /^qos-prep (\d+)/.exec(String(line));
+              if (m) {
+                const v = take('cpu', 'none');
+                if (v !== 'none') say(`cpu ${v === 'other' ? Number(m[1]) + 1000 : m[1]} ${v === 'other' ? 5 : v}`);
+              } else if (q) {
+                const v = take('qos', 'none');
+                if (v === 'die') end();
+                else if (v === 'hold') pasterHeld.push({ id: Number(q[1]), p, say });
+                else if (v !== 'none') say(`qos ${v === 'other' ? Number(q[1]) + 1000 : q[1]} ${v === 'other' ? 'ok' : v}`);
+              } else if (pr) {
+                const v = take('prep', 'ready');
+                if (v !== 'none') say(`qos ${pr[1]} ${v}`);
+              }
               return true;
             } };
         }
+        if (pasterQuickExit) setTimeout(end, 10);   // 0.22.3 Task Q: --paster-quick-exit
+        p.kill = () => end();
         return p;
       }
       // 0.9.3 M-2: 会議の検出の見張り（本当には起こさない。場面が stdout に行を書く）
@@ -2719,6 +2750,9 @@ process.on('exit', () => {
   }
   if (argvFlag) process.argv = [process.execPath, ...argvFlag];   // 0.10.0 LN-4: 起動の引数（フラグは読み終えている）
   if (defaultAppFlag) process.defaultApp = true;   // 0.22.2 Task L: 開発の起動（electron .）の形
+  // 0.22.3（頭の注釈の --not-win32。裁定 DG-R36）: 場面の --not-win32 と --win32 は、main.js を読む前は Windows でないと読ませる（Linux では何も変わらない）
+  if (scene && !managedMode && (notWin32Flag || win32Flag) && process.platform === 'win32') Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+  const platformAtStart = process.platform;
   require(path.join(ROOT, 'src', 'main.js'));
   // 0.22.2 Task L（決めたこと 12）: 鍵を求めずに main.js が返った（起動の守りに当たり、頭の return で止まった）。場面を回さずに出して終える
   const filesOf = (root) => {
@@ -2906,13 +2940,17 @@ process.on('exit', () => {
     if (scene.engine && scene.engine !== 'lazy') await waitFor(() => spawns.length > 0, 15000);
     // 0.22.3 Task D3: 場面でも --win32 を効かせる（act の前に Windows と読ませる。常駐の PowerShell の cpu・wevtutil の場面）
     if (win32Flag && !managedMode) toWin32();
-    const actOut = {};
+    const actOut = { platformAtStart, platformAtAct: process.platform };   // 0.22.3（裁定 DG-R36）
     const readLocal = (rel) => { try { return fs.readFileSync(path.join(localAppData, ...rel.split('/'))); } catch (_) { return null; } };
     if (typeof scene.act === 'function') {
       await scene.act({ handlers, listeners, app: electron.app, wins, mainWin: wins[1], power: powerMonitor, timers, clearedTimers, shortcuts, store, jsonfile, electron, userData,
         localAppData, read: readUser, readLocal, waitFor, sleep, toneWav, releasePause, out: actOut, launches, launchPlan, closeLaunch, fakeKids, dbMeta, dbState,
         pasterLines: () => pasterLines.slice(), wevtutilCalls: () => wevtutilCalls.slice(), spawnsNow: () => spawns.slice(),   // 0.22.3 Task D2・D3
         revealed: () => revealed.slice(), downloadsDir,   // 0.22.3 Task D5
+        // 0.22.3 Task Q: 常駐の PowerShell の偽物（起こした台本・持った qos の答えを返す・今の物を終わらせる）とトレイの［エンジンを停止］
+        pasterSpawns: () => pasterSpawns.slice(), pasterHeldIds: () => pasterHeld.map((h) => h.id),
+        pasterRelease: (code, id) => { const i = id === undefined ? 0 : pasterHeld.findIndex((h) => h.id === id); if (i < 0 || !pasterHeld[i]) return false; const h = pasterHeld.splice(i, 1)[0]; h.say(`qos ${h.id} ${code}`); return true; },
+        pasterKill: () => { if (pasterLast) pasterLast.kill(); }, trayStop: () => stopEnginesFromTrayItem(), prioCalls: () => prioCalls.slice(),
         kidsNow: () => kids.map((k) => ({ pid: k.pid, killed: Boolean(k.killed), exitCode: k.exitCode })),   // 0.22.3 Task D3: 起こした子（止めたか）
         claudeCalls: () => (fs.existsSync(claudeLog) ? fs.readFileSync(claudeLog, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []),   // 0.10.0 LS-2
         dbCrash: (code) => utilFork.crash(code), dbStarts: () => utilFork.starts(), mainSent: () => mainSent.slice(), appCall,

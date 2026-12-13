@@ -215,12 +215,22 @@ function updatePowerBlock() {
   }
 }
 let pasterProc = null;
-// 常駐 PowerShell の応答を待っている人（送った順に受け取る。mainlib.parsePasterLine）
+// 常駐 PowerShell の応答を待っている人（送った順に受け取る。mainlib.parsePasterLine）。0.22.3 Task Q（食い違い M10）: 今は誰も足していない（fg・paste を待つ人は
+// 0.15.1 ND-1 で消え、copy・copyh は答えを返さない）。番号つきの命令（cpu・qos-prep・qos）は下の pasterReplies で待つ
 const pasterWaiters = [];
 // 0.22.3 Task D3（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 13・14 の 6・点検 M1。Task Q の番号つきの待ちを前倒し: 裁定 DG-R2）: 番号つきの命令（cpu）の
 // 答えを待つ人（命令の番号 → { proc, resolve, drop }）。答えの番号で引き、知らない番号は捨てる。待つのは waitMs まで（過ぎたら 'timeout'）
 const pasterReplies = new Map();
 let pasterSeq = 0;
+// 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 14 の 1・9・10）: 今の常駐の PowerShell を qos のある台本で起こしたか・qos-prep の答え
+// （覚えるだけで行は書かない）・起きてすぐ終わった数と、起こさない間の終わり（3 回続けて 5 秒の内に終わったら 10 分は起こさない）
+let pasterQos = false;
+let pasterPrep = null;
+let pasterQuick = 0;
+let pasterHoldUntil = 0;
+let pasterHoldNoted = -Infinity;
+const PASTER_QUICK_MS = 5000;
+const PASTER_HOLD_MS = 600000;
 let programmaticMove = false;
 let recoveredPageId = null;
 // データフォルダ（<userData>/data）を開けなかった理由。画面が出てから1回知らせる（createMainWindow）
@@ -1362,6 +1372,7 @@ function startEngine(eng) {
     if (Number.isInteger(p.pid)) {
       try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) { engineLog(`${eng.name}: 優先度を下げられませんでした（${errCode(e)}）。通常の優先度のまま動かします`); }
     }
+    engineQos(eng, p);   // 0.22.3 Task Q（決めたこと 14 の 1・3）: 優先度の後すぐ、省エネの絞りから外す印を頼む（答えは待たない）
     engineChanged();
     // 以下のハンドラは「自分が起動したプロセス」のときだけ状態を触る（#57）。
     // 再起動のあとに古いプロセスの exit が届き、新しいプロセスを null にしていた。
@@ -3409,7 +3420,10 @@ const QUALITY_NOTE_SHORT = SW.QUALITY_NOTE_SHORT;   // 0.18.0 CS-2: 文は summa
 // ---------------------------------------------------------------- 貼り付け
 // 番号つきの命令を送り、答え（mainlib.parsePasterLine の形）か null（常駐の PowerShell が無い・答えの前に終わった）か 'timeout' を返す（Windows だけ）
 function pasterAsk(build, waitMs) {
-  const p = process.platform === 'win32' ? ensurePaster() : null;
+  return pasterSend(process.platform === 'win32' ? ensurePaster() : null, build, waitMs);
+}
+// 0.22.3 Task Q: 決まったプロセス（起こした直後の qos-prep）へ番号つきの命令を送る（形は pasterAsk と同じ）
+function pasterSend(p, build, waitMs) {
   if (!p || !p.stdin || !p.stdin.writable) return Promise.resolve(null);
   const id = ++pasterSeq;
   const line = build(id);
@@ -3424,13 +3438,18 @@ function pasterAsk(build, waitMs) {
 function ensurePaster() {
   if (process.platform !== 'win32') return null;
   if (pasterProc && pasterProc.stdin && pasterProc.stdin.writable) return pasterProc;
-  // 貼り付け（paste / paste <hwnd>）、前面の問い合わせ（fg）、除外書式付きの置き直し（copy）を
-  // 受ける（mainlib.pasterScript）。応答は標準出力に 1 行ずつ、命令を送った順に返る
-  const script = pasterScript({ cpu: true });   // 0.22.3 Task D3: cpu の枝を足した台本（今の命令の字は変えない）
+  if (Date.now() < pasterHoldUntil) return null;   // 0.22.3 Task Q（決めたこと 14 の 10）: 起きてすぐ終わるので起こさない間（［コピー］は Electron で書く）
+  // 0.15.1 ND-1 から: 除外書式付きの置き直し（copy・copyh）を受ける（mainlib.pasterScript。貼り付け・前面の問い合わせの命令も台本には残る: 食い違い M10）。
+  // 0.22.3 Task D3・Task Q: 番号つきの命令（cpu・qos-prep・qos）の答えは番号で待つ人へ（pasterReplies）。今の pasterWaiters の列は使わない
+  // 0.22.3 Task Q（決めたこと 14 の 2・AQ2213-14）: 設定（engineNoThrottle）が入のときに起こす台本にだけ qos の枝を足す（起こしたときの設定を pasterQos に覚える）
+  const qos = settings.engineNoThrottle !== false;
+  const script = pasterScript({ cpu: true, qos });
   try {
     const p = spawn('powershell.exe', ['-NoProfile', '-STA', '-NonInteractive', '-Command', script],
       { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     pasterProc = p;
+    pasterQos = qos;
+    const bornAt = Date.now();
     let buf = '';
     p.stdout.on('data', (d) => {
       buf += d.toString();
@@ -3439,20 +3458,85 @@ function ensurePaster() {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         const r = parsePasterLine(line);
         if (!r) continue;   // エラー文などは応答ではない
-        if (r.kind === 'cpu') { const rw = pasterReplies.get(r.id); if (rw && rw.proc === p) rw.resolve(r); continue; }   // 0.22.3 Task D3: 番号で引く（知らない番号は捨てる）
+        if (r.kind === 'cpu' || r.kind === 'qos') { const rw = pasterReplies.get(r.id); if (rw && rw.proc === p) rw.resolve(r); continue; }   // 0.22.3 Task D3・Q: 番号で引く（知らない番号は捨てる）
         const w = pasterWaiters.shift();
         if (w) w.resolve(r);
       }
     });
+    let ended = false;
     const gone = () => {
       if (pasterProc === p) pasterProc = null;
       while (pasterWaiters.length) { const w = pasterWaiters.shift(); w.resolve(null); }
       for (const rw of [...pasterReplies.values()]) if (rw.proc === p) rw.resolve(null);   // 0.22.3 Task D3: このプロセスに送った分だけ
+      if (!ended) { ended = true; pasterEnded(p, bornAt); }   // 0.22.3 Task Q（決めたこと 14 の 10）
     };
     p.on('exit', gone);
     p.on('error', gone);
+    // 0.22.3 Task Q（決めたこと 14 の 1・点検 M5）: qos のある台本なら、起こした直後に qos-prep（型 KoeQos をここで作る。答えは覚えるだけ）
+    if (qos) pasterSend(p, (id) => lib.qosPrepCommand(id), QOS_DROP_MS).then((r) => { pasterPrep = r && typeof r === 'object' ? r.code : r; });
   } catch (_) { pasterProc = null; }
   return pasterProc;
+}
+// 0.22.3 Task Q（決めたこと 14 の 10。点検 M2・K9）: 起こしてから 5 秒の内に終わったことが 3 回続いたら、その後 10 分は起こさない。10 分たった後の1回が
+// また 5 秒の内に終われば次の 10 分も起こさない。5 秒より長く動いたら数え直す。記録は 10 分ごとに1行まで。入れ替えて閉じたプロセス（retired）は数えない
+function pasterEnded(p, bornAt) {
+  if (p.retired) return;
+  const now = Date.now();
+  pasterQuick = now - bornAt < PASTER_QUICK_MS ? pasterQuick + 1 : 0;
+  if (pasterQuick < 3) return;
+  pasterHoldUntil = now + PASTER_HOLD_MS;
+  if (now - pasterHoldNoted >= PASTER_HOLD_MS) {
+    pasterHoldNoted = now;
+    engineLog('常駐の PowerShell: 起こしてすぐ終わるので、10 分は起こしません（3 回続けて）');
+  }
+}
+// 0.22.3 Task Q（決めたこと 14 の 9・K8）: 切 → 入の後に、qos の無い台本の常駐の PowerShell を閉じる（標準入力を閉じると台本は $null を読んで終わる。
+// 5 秒で終わらなければ止める: 裁定 DG-R30）。次の ensurePaster が qos のある台本で起こす
+function retirePaster() {
+  const old = pasterProc;
+  pasterProc = null;
+  if (!old) return;
+  old.retired = true;
+  try { old.stdin.end(); } catch (_) { /* もう閉じている */ }
+  const t = setTimeout(() => { try { if (old.exitCode === null || old.exitCode === undefined) old.kill(); } catch (_) { /* もう終わった */ } }, PASTER_QUICK_MS);
+  if (t && typeof t.unref === 'function') t.unref();
+}
+// 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 14・15・AQ2213-5・AQ2213-13）: 起こした whisper-server に、Windows の省エネの絞り
+// （実行の速さの絞り）から外す印を付ける。取り込んだ組も手のパスも、起こすたびに1回。設定（engineNoThrottle）は起こすときに見る（変えても動いているエンジンには
+// 何もしない: 次にエンジンが起きたときから効く）。答えは待たない（起動・準備・区間を遅らせない）。10 秒で「timeout」の行、送ってから 60 秒の内に来た答えは
+// 2行目「（遅れて n 秒）」。記録は符号だけ（番号・名前・場所は書かない）。［状態をコピー］の値は今のプロセスの答えだけで直す（RF2213-4）
+const QOS_WAIT_MS = Math.max(1, Math.round(10000 * READY_SCALE));
+const QOS_DROP_MS = Math.max(1, Math.round(60000 * READY_SCALE));
+const QOS_LINE = '文字起こしエンジン: 省エネの絞りから外す → ';
+function engineQos(eng, p) {
+  if (eng !== whisperEng || process.platform !== 'win32' || !Number.isInteger(p.pid)) return;
+  if (settings.engineNoThrottle === false) { engineLog(`${QOS_LINE}off（設定）`); qosSeen = 'off'; return; }
+  // 切 → 入（決めたこと 14 の 9）: qos の無い台本で起こした常駐の PowerShell は、待つ人が居なければ閉じて qos のある台本で起こし直す
+  if (pasterProc && pasterProc.stdin && pasterProc.stdin.writable && !pasterQos) {
+    if ([...pasterReplies.values()].some((rw) => rw.proc === pasterProc)) { engineLog(`${QOS_LINE}later（次のエンジンの起動から）`); qosSeen = 'later'; return; }
+    retirePaster();
+  }
+  if (eng.proc !== p) return;   // 送る前に起こし直した（RF2213-4）
+  const sentAt = Date.now();
+  let late = false;
+  const wait = setTimeout(() => { late = true; engineLog(`${QOS_LINE}timeout`); if (eng.proc === p) qosSeen = 'timeout'; }, QOS_WAIT_MS);
+  pasterAsk((id) => lib.qosCommand(id, p.pid, engineExe(eng)), QOS_DROP_MS).then((r) => {
+    clearTimeout(wait);
+    if (r === 'timeout') return;   // 送ってから 60 秒の内に来なかった（10 秒の行は書いた）。それより後の答えは知らない番号として捨てる
+    if (r === null) {   // 常駐の PowerShell の口が書けない・起こさない間・答えの前に終わった
+      if (late) return;
+      engineLog(`${QOS_LINE}no-ps`);
+      if (eng.proc === p) qosSeen = 'no-ps';
+      return;
+    }
+    if (late) {
+      engineLog(`${QOS_LINE}${r.code}（遅れて ${Math.round((Date.now() - sentAt) / 1000)} 秒）`);   // 点検 M3
+      if (eng.proc === p) qosSeen = r.code;   // 古いプロセスの遅れた答えは今の値を書き換えない
+      return;
+    }
+    engineLog(`${QOS_LINE}${r.code}`);
+    if (eng.proc === p) qosSeen = r.code;   // 古いプロセスの答えは今の値を書き換えない（RF2213-4）
+  });
 }
 // トレイの「終了」も、閉じるボタンと同じく記録中・要約中は確かめる（mainlib.closeConfirm）。
 // トレイからは会議の状態が見えないので、閉じるボタンより間違えやすい
@@ -7236,7 +7320,8 @@ function setupIpc() {
   // 0.14.0 EB-5（決めたこと 20・33）: 行の飾りのリンクを開く（照らし直してから。答えは開いたか）
   // 0.14.0 EB-5 直し（R209）: 本体の窓の画面から来たときだけ受ける（録音バー・ログインの窓・ヘルプの窓から既定のブラウザやページを開かせない。ほかは false）
   ipcMain.handle('app:open-link', (e, url) => (fromMainWin(e) ? openRowLink(url) : false));
-  ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK }));
+  // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・点検 L6）: win は Windows か（Windows でないときは設定の省エネの行を隠す。preload に口は足さない）
+  ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK, win: process.platform === 'win32' }));
   ipcMain.handle('update:check', async () => {
     const r = await checkUpdateNow();
     // 画面側が「更新して再起動」を出すか「ダウンロード」を出すかの判断に使う（文とボタンは notice）

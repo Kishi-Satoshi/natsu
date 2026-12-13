@@ -42,7 +42,8 @@ const S = {
   ready: () => once('ready', () => scene('dg-ready-manual')),
   crash: () => once('crash', () => scene('dg-crash', ['--userinfo=TaroYamada'], { COMPUTERNAME: 'DESK-QZ81' })),
   crashThrow: () => once('crashThrow', () => scene('dg-crash', ['--userinfo=throw'])),
-  late: () => once('late', () => scene('dg-late')),
+  // 0.22.3 Task Q（裁定 DG-R36。Windows の CI run 49104764412 の赤）: 「Windows でないとき」を見る場面は --not-win32（本物の Windows の上でも Windows でないと読ませる）
+  late: () => once('late', () => scene('dg-late', ['--not-win32'])),
   lateWin: () => once('lateWin', () => scene('dg-late', ['--win32', '--paster-answers=cpu:1000,cpu:1100', '--wevtutil=xml'])),
   lateWinSilent: () => once('lateWinSilent', () => scene('dg-late', ['--win32', '--paster-answers=cpu:none,cpu:none', '--wevtutil=hang'])),
   lateWinMixed: () => once('lateWinMixed', () => scene('dg-late', ['--win32', '--paster-answers=cpu:other,cpu:x', '--wevtutil=fail'])),
@@ -54,7 +55,7 @@ const S = {
   summary: () => once('summary', () => scene('dg-summary')),
   gpuinfo: () => once('gpuinfo', () => scene('dg-gpuinfo')),
   gpuinfoFail: () => once('gpuinfoFail', () => scene('dg-gpuinfo-fail')),
-  status: () => once('status', () => scene('dg-status', ['--userinfo=TaroYamada'], { COMPUTERNAME: 'DESK-QZ81' })),
+  status: () => once('status', () => scene('dg-status', ['--userinfo=TaroYamada', '--not-win32'], { COMPUTERNAME: 'DESK-QZ81' })),
   managedGpu: () => once('managedGpu', () => runMain(['text', '--managed', '--gpu-set', '--segs=1'], { FAKE_GPU: 'gpu' })),
   manualGpu: () => once('manualGpu', () => runMain(['text', '--segs=1'], { FAKE_GPU: 'gpu' })),
 };
@@ -145,7 +146,8 @@ test('DG-M3（計算の時間切れ・止まり）: 理由の今の行の後に�
   const d = dumpOf(late.log, '計算の時間切れ');
   assert.ok(d.length >= 1 && /^決まりで落とした行 \d+・上限で落とした行 0$/.test(d[d.length - 1]), JSON.stringify(late.log, null, 1));
   assert.ok(late.log.indexOf(`エンジンの記録の末尾（計算の時間切れ）: ${d[0]}`) > li);
-  // Windows でないとき: CPU の時間とリセットは読まない（行も無い）
+  // Windows でないとき: CPU の時間とリセットは読まない（行も無い）。場面は本物の Windows の上でも Windows でないと読ませる（--not-win32: 裁定 DG-R36）
+  assert.deepStrictEqual([late.platformAtStart, late.platformAtAct], ['linux', 'linux'], 'Windows でない場面になっていない');
   assert.ok(!late.log.some((l) => /^文字起こしエンジンの CPU の時間: |^画面のドライバのリセット: /.test(l)), JSON.stringify(late.log));
   const si = stall.log.findIndex((l) => l.startsWith('文字起こしの状態: 止まっているかもしれない'));
   assert.ok(si >= 0, JSON.stringify(stall.log, null, 1));
@@ -230,8 +232,10 @@ test('DG-M9・DG-M10: 計算の時間切れ（Windows）: 5 秒前と 1 秒前�
   const r = await S.lateWin();
   const cpu = r.paster.filter((l) => /^cpu /.test(l));
   assert.strictEqual(cpu.length, 2, JSON.stringify(r.paster));
-  assert.match(cpu[0], /^cpu 1 \d+\n$/);
-  assert.match(cpu[1], /^cpu 2 \d+\n$/);
+  // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の「意図して変えるテスト」）で意図して変えた: 常駐の PowerShell を起こした直後に qos-prep が番号を使うので、cpu の番号は 1・2 とは限らない（続く番号）
+  assert.match(cpu[0], /^cpu \d+ \d+\n$/);
+  assert.match(cpu[1], /^cpu \d+ \d+\n$/);
+  assert.strictEqual(Number(cpu[1].split(' ')[1]), Number(cpu[0].split(' ')[1]) + 1, JSON.stringify(r.paster));
   assert.strictEqual(cpu[0].split(' ')[2], cpu[1].split(' ')[2], '同じエンジンの番号でない');
   const li = r.log.findIndex((l) => l.startsWith('手元の文字起こしの時間切れ: s1'));
   const ci = r.log.findIndex((l) => /^文字起こしエンジンの CPU の時間: 5 秒前 1000 ms・1 秒前 1100 ms・差 100 ms（4 秒の間）・スレッド \d+$/.test(l));
@@ -264,12 +268,16 @@ test('DG-M10: 区間が時間切れの前に済んだら時計を止め、cpu �
   const [r, plain] = await Promise.all([S.cpuEarly(), S.late()]);
   assert.deepStrictEqual(r.paster.filter((l) => /^cpu /.test(l)), [], JSON.stringify(r.paster));
   assert.ok(!r.log.some((l) => l.startsWith('文字起こしエンジンの CPU の時間: ')));
+  assert.strictEqual(plain.platformAtAct, 'linux', 'Windows でない場面になっていない（裁定 DG-R36）');
   assert.ok(!plain.log.some((l) => l.startsWith('文字起こしエンジンの CPU の時間: ')));
+  // --win32 の場面は、最初のエンジンを Windows と読ませる前に起こす（本物の Windows の上でも同じ: 裁定 DG-R36）
+  assert.deepStrictEqual([r.platformAtStart, r.platformAtAct], ['linux', 'win32']);
 });
 test('DG-M10: 常駐の PowerShell は cpu の枝のある台本で起こし、答えは命令の番号で待つ人へ渡す（知らない番号は捨て、終わったらそのプロセスの待ちに null）', T, () => {
   const ens = MAIN.slice(MAIN.indexOf('function ensurePaster()'), MAIN.indexOf('\n}\n', MAIN.indexOf('function ensurePaster()')));
-  assert.ok(ens.includes('pasterScript({ cpu: true })'), ens);
-  assert.ok(/if \(r\.kind === 'cpu'\) \{ const rw = pasterReplies\.get\(r\.id\); if \(rw && rw\.proc === p\) rw\.resolve\(r\); continue; \}/.test(ens), ens);
+  // 0.22.3 Task Q（計画の「意図して変えるテスト」）で意図して変えた: 台本は cpu の枝と、設定が入なら qos の枝（AQ2213-14）。qos の答えも同じく番号で引く
+  assert.ok(ens.includes('pasterScript({ cpu: true, qos })'), ens);
+  assert.ok(/if \(r\.kind === 'cpu' \|\| r\.kind === 'qos'\) \{ const rw = pasterReplies\.get\(r\.id\); if \(rw && rw\.proc === p\) rw\.resolve\(r\); continue; \}/.test(ens), ens);
   assert.ok(ens.includes('for (const rw of [...pasterReplies.values()]) if (rw.proc === p) rw.resolve(null);'), ens);
 });
 

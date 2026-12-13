@@ -168,7 +168,9 @@ test('ND-2・F153: 会議の区間の文のつなぎ言葉は今どおり除く�
 test('ND-2・F153: 画面の［コピー］は今どおり Windows の常駐の PowerShell に copy の命令を送る（Win+V の履歴に入れない印。clipboard:copy → copyPrivate）', T, async () => {
   const o = await mic([['sleep', 200], ['copy', '写す文']], '--paster-log');
   assert.deepStrictEqual(ipcOf(o, 'copy'), [true]);
-  assert.deepStrictEqual(o.pasterLines, [`copy ${Buffer.from('写す文', 'utf8').toString('base64')}\n`], JSON.stringify(o.pasterLines));
+  // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の DG-M11 (8)・「意図して変えるテスト」）で意図して変えた: 常駐の PowerShell を起こした直後の qos-prep の行は数えずに、copy・copyh の行が今と同じかを見る
+  assert.deepStrictEqual(o.pasterLines.filter((l) => /^copyh? /.test(l)), [`copy ${Buffer.from('写す文', 'utf8').toString('base64')}\n`], JSON.stringify(o.pasterLines));
+  assert.ok(o.pasterLines.every((l) => /^(copyh?|qos-prep) /.test(l)), JSON.stringify(o.pasterLines));
   assert.ok(!o.pasterLines.some((l) => /^(fg|paste)\b/.test(l)), JSON.stringify(o.pasterLines));
 });
 
