@@ -29,6 +29,8 @@
  *     結果の1行「形の結果: GPU 版の組（今の引数）・見分け <答え>・whisper_backend_init_gpu の行 <あり／なし>・use gpu <値>・/health・無音の /inference」を出す。
  *     0.22.0 AUDIT A2-1（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: whisper はアプリと同じく合い言葉の道（--request-path。mainlib.enginePathSecret）を
  *     付けて起こし、/health・/inference はその道の下へ送る。4 では、道の無い /health が 404 になること（口が道の下だけにあること）も見る。
+ *     0.22.3 Task D1（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 5）: GPU_LOG_MARKS の後に、エンジンの形の行が読む書式の字（mainlib.ENGINE_SHAPE_MARKS.formats。
+ *     whisper.dll・ggml.dll・ggml-vulkan.dll）も DLL の中にあることを見る。
  *     落としたエンジンを起動するのは Windows だけ。ほかの OS では 1〜3 だけをして、NG で終わる。
  *
  *   node tools/engine-smoke.js --d0
@@ -52,7 +54,7 @@ const { execFileSync, spawn } = require('child_process');
 const { MANIFEST, hostOf } = require('../src/engine-manifest');
 const { fetchFile, hget, parseContentRange } = require('../src/engine-fetch');
 const { listZip, readEntry } = require('../src/zipread');
-const { engineSpawnPlan, silentWav, vcRuntimeVersions, vcRuntimeIssue, GPU_LOG_MARKS, gpuLogState, enginePathSecret } = require('../src/mainlib');
+const { engineSpawnPlan, silentWav, vcRuntimeVersions, vcRuntimeIssue, GPU_LOG_MARKS, gpuLogState, enginePathSecret, ENGINE_SHAPE_MARKS } = require('../src/mainlib');
 // 0.22.0 AUDIT A2-1: アプリと同じ形の合い言葉の道（この確かめの間だけ使う）
 const REQ_PATH = enginePathSecret();
 const { fakeRequest } = require('../test/helpers/fake-net');
@@ -424,6 +426,21 @@ async function smokeGpuMarks(p) {
   }
   return ok(name, `${seen.join('・')}の書式の字が DLL の中にある`);
 }
+// 0.22.3 Task D1（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 5・作ったときの裁定 D0-8）: エンジンの形の行（mainlib.engineShapeOf）が読む書式の字
+// （mainlib.ENGINE_SHAPE_MARKS.formats）も、置いた組の DLL の中にそろっているか（上流の書式が変われば、形の行が黙って「分からない」になる）
+async function smokeShapeMarks(p) {
+  const name = '書式の字（ENGINE_SHAPE_MARKS）';
+  const dir = path.dirname(p.whisperExe);
+  const seen = [];
+  for (const [dll, fmts] of Object.entries(ENGINE_SHAPE_MARKS.formats)) {
+    let buf;
+    try { buf = fs.readFileSync(path.join(dir, dll)); } catch (e) { return ng(name, `${dll} を読めない ${errText(e)}`); }
+    const missing = fmts.filter((f) => !buf.includes(Buffer.from(f, 'latin1')));
+    if (missing.length) return ng(name, `${dll} に ${missing.map((f) => JSON.stringify(f)).join('・')} が無い`);
+    seen.push(`${dll} ${fmts.length} つ`);
+  }
+  return ok(name, `${seen.join('・')}の書式の字が DLL の中にある`);
+}
 
 // 負の確かめ: 同じ whisper を、-m を英数字以外の絶対パスのままで起動する（アプリの相対化を通さない）。
 // 30 秒以内に終わるか、/health が 200 にならないこと。200 になったら、RF1 を試せていない。
@@ -464,6 +481,7 @@ async function start() {
     return rs;
   }
   rs.push(report(await smokeGpuMarks(placed)));   // 0.15.1 GV-3
+  rs.push(report(await smokeShapeMarks(placed)));   // 0.22.3 Task D1
   if (process.platform !== 'win32') {
     rs.push(report(ng('起動', 'エンジンの起動は Windows でだけ試す（ほかの OS では落としたエンジンを実行しない）')));
     return rs;
@@ -807,6 +825,6 @@ if (require.main === module) {
   });
 }
 
-module.exports = { checkPin, resumeCheck, watchRequests, placeZip, smokeWhisper, smokeWhisperAbsolute, smokeGpuMarks, SMALL, PORT, main,
+module.exports = { checkPin, resumeCheck, watchRequests, placeZip, smokeWhisper, smokeWhisperAbsolute, smokeGpuMarks, smokeShapeMarks, SMALL, PORT, main,
   // 0.22.3 Task D0
   d0, asciiRuns, d0FormatHits, d0Lines, d0Stages, d0Scrub, sdkEnumIndex, sdkDefine, sdkPick, d0SdkLines, D0_REQUIRED, D0_PLAN };

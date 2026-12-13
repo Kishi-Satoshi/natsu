@@ -299,7 +299,17 @@ function tickStep({ state, meeting }, send, stop) {
 // 応答（ok / mismatch / fail / HWND）は標準出力に 1 行ずつ。main は命令を送った順に受け取る。
 // P/Invoke は user32 の GetForegroundWindow 1 つだけ。C# の文字列に要る二重引用符は
 // [char]34 で作る（-Command の引数に二重引用符があると Node の引数の引用で壊れる）。
-function pasterScript() {
+// 0.22.3 Task D3（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 13・14 の 2。Task Q の台本の cpu の枝だけを前倒し: 裁定 DG-R2）:
+// o.cpu が真なら、copyh の枝の後ろ（終わりの ' }' の前）に cpu <命令の番号> <pid> の枝を足す（答えは cpu <命令の番号> <ミリ秒>|x）。
+// 引数が無い・o.cpu が偽なら今の字と1バイトも同じ（test/stage151.lib.test.js の SHA-256）。今の命令の字は1字も変えない
+const PASTER_CPU = " elseif($l.StartsWith('cpu ')){ $a=$l.Substring(4).Split(' '); $o='x';"
+  + ' try { $o=[string][long][System.Diagnostics.Process]::GetProcessById([int]$a[1]).TotalProcessorTime.TotalMilliseconds } catch { $o=\'x\' };'
+  + " [Console]::Out.WriteLine('cpu '+$a[0]+' '+$o) }";
+function pasterScript(o) {
+  const base = pasterScriptBase();
+  return o && typeof o === 'object' && o.cpu === true ? `${base.slice(0, -2)}${PASTER_CPU} }` : base;
+}
+function pasterScriptBase() {
   return "$ErrorActionPreference='SilentlyContinue';"
     + 'Add-Type -AssemblyName System.Windows.Forms;'
     + '$q=[char]34;'
@@ -337,6 +347,9 @@ function parsePasterLine(line) {
   if (typeof line !== 'string') return null;
   const t = line.trim();
   if (!t) return null;
+  // 0.22.3 Task D3（決めたこと 14 の 6・点検 M1）: cpu <命令の番号> <ミリ秒>|x（番号で待つ人を引く。頭が cpu なので HWND と取り違えない）
+  const c = /^cpu (\d{1,10}) (\d{1,15}|x)$/.exec(t);
+  if (c) return { kind: 'cpu', id: Number(c[1]), ms: c[2] === 'x' ? null : Number(c[2]) };
   if (/^\d+$/.test(t)) return { kind: 'hwnd', value: t === '0' ? '' : t };
   if (t === 'ok' || t === 'mismatch' || t === 'fail') return { kind: t };
   return null;
@@ -2667,6 +2680,371 @@ function gpuLogLine(kind, info = {}) {
   return '';
 }
 
+// ---------------------------------------------------------------- 0.22.3 Task D1（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 1〜8・10・11・13。純粋な部品）
+// PC の中の文字起こしが「遅い」「できない」ときの手がかり。記録の行はどれも符号・数・決まった語と装置の名前だけ。表は Task D0 の CI の記録
+// （run 49098119460。本物の whisper.cpp 1.9.5 の Vulkan 版の組）で決めた（計画の「作ったときの裁定（Task D0）」）。
+
+// 消す字の決まり（計画の「消す字の決まり」。決めたこと 3・4）。凍らせた表はここ1か所
+const ENGINE_LOG_RULES = Object.freeze({
+  // 7 の決まった頭（D0-5）
+  heads: Object.freeze(['whisper_', 'ggml_', 'load_backend: ', 'register_backend: ', 'system_info: ', 'main: ']),
+  // 7 の凍らせた1行まるごとの形（頭で通らない行だけ。D0-6。terminate は MSVC の組に無いので入れない）
+  forms: Object.freeze([
+    /^(?:\S{1,160}: )?GGML_ASSERT\(.{1,200}\) failed$/,
+    /^WARNING: failed to allocate \d{1,9}\.\d{2} MB of pinned memory$/,
+    /^WARNING: failed to free pinned memory: memory not in map$/,
+  ]),
+  lost: 'device lost on',            // device lost の3つの形に共通の字（この行のすぐ後の続きの行だけ通す）
+  cont: /^ {2}\S/,                   // 続きの行（GGML_LOG_CONT の「  node …」「  total: …」）
+  vad: Object.freeze(['Including segment', 'vad_segment_info']),   // VAD の区間ごとの行（書かずに数える）
+  keepModel: /^ggml-[a-z0-9._-]{1,40}\.bin$/,                      // 3: 引用の中で残すモデルの名前
+  keepFile: /^[A-Za-z0-9._-]{1,60}\.(dll|bin|exe|cpp|c|h)(:\d+)?:?$/,   // 4: 場所の語で残すファイルの名前（GGML_ASSERT の頭の <ファイル>:<行>: も）
+  inMax: 300, outMax: 240, partMax: 2000, head: 80, tail: 80, dumpMax: 40,
+});
+const HIDDEN = '（伏せた）';
+const PLACE_HIDDEN = '（場所）';
+// 1: 制御の字（タブのほか）を除き、300 字で切る（輪に入れるとき）
+function engineLineIn(s) {
+  return String(s ?? '').replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/g, '').slice(0, ENGINE_LOG_RULES.inMax);
+}
+// 輪: 準備までの頭の行（80 行）と最後の行（80 行）。行ごとに起こしてからのミリ秒。行の切れ端は終わりの 2000 字まで
+function engineRing() { return { head: [], tail: [], part: '', seq: 0, headOpen: true }; }
+/** (ring, 字の塊, 起こしてからのミリ秒) → 入れた行（1 を当てた字）の並び */
+function engineRingAdd(ring, chunk, ms) {
+  const R = ENGINE_LOG_RULES;
+  const parts = (String(ring.part || '') + String(chunk ?? '')).split(/\r?\n/);
+  ring.part = parts.pop().slice(-R.partMax);
+  const out = [];
+  for (const raw of parts) {
+    const ent = { seq: ring.seq++, ms, line: engineLineIn(raw) };
+    if (ring.headOpen && ring.head.length < R.head) ring.head.push(ent);
+    ring.tail.push(ent);
+    if (ring.tail.length > R.tail) ring.tail.shift();
+    out.push(ent.line);
+  }
+  return out;
+}
+/** 輪の行を順に（頭と終わりを重ねずに）。終わらなかった切れ端も最後の行にする */
+function engineRingEntries(ring) {
+  if (!ring || typeof ring !== 'object') return [];
+  const seen = new Set();
+  const out = [];
+  for (const x of [...(ring.head || []), ...(ring.tail || [])]) if (!seen.has(x.seq)) { seen.add(x.seq); out.push(x); }
+  out.sort((a, b) => a.seq - b.seq);
+  if (ring.part) out.push({ seq: ring.seq, ms: ring.partMs, line: engineLineIn(ring.part) });
+  return out;
+}
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// 1 行に 2〜8 を当てる。通れば { text, lost, cont }、落とすなら null。印（（伏せた）など）は \u0000<番号>\u0000 で置いて 6 の照らしから外す
+function scrubEngineLine(raw, ctx, names, contOk) {
+  const R = ENGINE_LOG_RULES;
+  let t = raw;
+  if (ctx.manual === true && /prompt|text/.test(t)) return null;   // 手のパスの prompt・text の行
+  const subs = [];
+  const mark = (out) => `\u0000${subs.push(out) - 1}\u0000`;
+  // 2: 合い言葉の道
+  if (typeof ctx.secret === 'string' && ctx.secret.length >= 8) t = t.split(ctx.secret).join(mark(HIDDEN));
+  // 3: 引用の中を丸ごと（モデルの名前は残す）
+  t = t.replace(/'([^']*)'|"([^"]*)"|「([^」]*)」/g, (m, a, b, c) => {
+    const inner = a ?? b ?? c;
+    if (!inner) return m;
+    const last = inner.replace(/\u0000\d+\u0000/g, '').split(/[\\/]/).pop();
+    const out = R.keepModel.test(last) ? (/[\\/]/.test(inner) ? `…\\${last}` : last) : HIDDEN;
+    return `${m[0]}${mark(out)}${m[m.length - 1]}`;
+  });
+  // 4: \ か / を含む語を丸ごと（ファイルの名前は残す。/ か \ だけの語は残す）
+  t = t.split(/(\s+)/).map((tok) => {
+    const lit = tok.replace(/\u0000\d+\u0000/g, '');
+    if (!/[\\/]/.test(lit) || /^[\\/]+$/.test(tok)) return tok;
+    const last = lit.split(/[\\/]/).pop();
+    return mark(R.keepFile.test(last) ? `…\\${last}` : PLACE_HIDDEN);
+  }).join('');
+  // 5: 名前（英数字の切れ目で。2 字以下はその語を含む行ごと書かない）
+  for (const n of names) {
+    const re = new RegExp(`(?<![A-Za-z0-9])${escRe(n.v)}(?![A-Za-z0-9])`, 'gi');
+    if (n.v.length <= 2) { if (re.test(t.replace(/\u0000\d+\u0000/g, ' '))) return null; continue; }
+    t = t.replace(re, () => mark(n.label));
+  }
+  // 6: 0x20〜0x7E（とタブ）の外の字が残る行は書かない（印の字は数えない）
+  if (!/^[\t\x20-\x7e]*$/.test(t.replace(/\u0000\d+\u0000/g, ''))) return null;
+  const text = t.replace(/\u0000(\d+)\u0000/g, (_, i) => subs[Number(i)]);
+  // 7: 決まった頭・凍らせた形・device lost のすぐ後の続きの行だけ
+  const head = R.heads.some((h) => text.startsWith(h)) || R.forms.some((f) => f.test(text));
+  const cont = !head && contOk && R.cont.test(text);
+  if (!head && !cont) return null;
+  return { text: text.slice(0, R.outMax), lost: head && text.includes(R.lost), cont };
+}
+function engineNames(ctx) {
+  const list = Array.isArray(ctx.names) ? ctx.names : [];
+  const out = [];
+  list.forEach((v, i) => {
+    const s = typeof v === 'string' ? v.trim() : '';
+    if (s && !out.some((x) => x.v.toLowerCase() === s.toLowerCase())) out.push({ v: s, label: i < 2 ? '（利用者）' : '（PC）' });
+  });
+  return out.sort((a, b) => b.v.length - a.v.length);   // 長い名前から（desk-qz81.corp を desk-qz81 より先に）
+}
+/**
+ * whisper-server の標準エラーの行（[{ ms, line }] か字）→ { lines: ['+12.3s <行>'], rule: 決まりで落とした数, cap: 上限で落とした数 }。
+ * ctx = { secret, names: [利用者名, USERPROFILE の最後の名前, COMPUTERNAME, os.hostname()], manual, max（既定 40） }。値は書かない
+ */
+function engineLines(entries, ctx) {
+  const c = isPlain(ctx) ? ctx : {};
+  const names = engineNames(c);
+  const max = Number.isInteger(c.max) && c.max > 0 ? c.max : ENGINE_LOG_RULES.dumpMax;
+  const kept = [];
+  let rule = 0;
+  let vad = 0;
+  let contOk = false;
+  for (const x of Array.isArray(entries) ? entries : []) {
+    const raw = engineLineIn(typeof x === 'string' ? x : x && typeof x.line === 'string' ? x.line : '');
+    if (!raw.trim()) { contOk = false; continue; }
+    if (ENGINE_LOG_RULES.vad.some((v) => raw.includes(v))) { vad++; contOk = false; continue; }
+    const r = scrubEngineLine(raw, c, names, contOk);
+    if (!r) { rule++; contOk = false; continue; }
+    const ms = x && typeof x === 'object' && fin(x.ms) && x.ms >= 0 ? x.ms : null;
+    kept.push(ms === null ? r.text : `+${(ms / 1000).toFixed(1)}s ${r.text}`);
+    contOk = r.lost || (contOk && r.cont);
+  }
+  if (vad) kept.push(`VAD の区間の行 ${vad}`);
+  const cap = Math.max(0, kept.length - max);
+  return { lines: kept.slice(-max), rule, cap };
+}
+
+// 段の印（決めたこと 2。D0-7）。準備の前の行だけを見る（準備の後の VAD の読み込みでも no GPU found が出る: D0-2）
+const BOOT_STAGE_MARKS = Object.freeze({
+  backend: /^load_backend: loaded \S{1,40} backend from /,
+  model: /^\w{1,80}: loading model from '/,
+  gpu: /^whisper_backend_init_gpu: (using \S{1,40} backend|no GPU found|failed to initialize \S{1,40} backend)$/,
+});
+const BOOT_STAGE_ORDER = Object.freeze(['first', 'backend', 'model', 'gpu']);
+const BOOT_STAGE_LABEL = Object.freeze({ first: '最初の字', backend: '部品', model: 'モデル', gpu: 'GPU の準備' });
+function bootStageOf(line) {
+  if (typeof line !== 'string') return null;
+  const l = line.replace(/\s+$/, '');
+  for (const k of ['backend', 'model', 'gpu']) if (BOOT_STAGE_MARKS[k].test(l)) return k;
+  return null;
+}
+/** (段, 行（null は「字が来た」）, 起こしてからのミリ秒) → 新しい段 { first, backend（最後の物）, model, gpu（最初の物）, last } */
+function bootStageStep(st, line, ms) {
+  const s = { ...(isPlain(st) ? st : {}) };
+  if (!fin(ms)) return s;
+  if (!fin(s.first)) s.first = ms;
+  if (typeof line !== 'string') return s;
+  s.last = ms;
+  const k = bootStageOf(line);
+  if (k === 'backend' || (k && !fin(s[k]))) s[k] = ms;
+  return s;
+}
+const secText = (ms) => (fin(ms) && ms >= 0 ? (ms / 1000).toFixed(1) : '分からない');
+const nthText = (n) => (Number.isSafeInteger(n) && n > 0 ? String(n) : '分からない');
+/** 準備ができた行（決めたこと 2） */
+function bootReadyLine(st, readyMs, n) {
+  const s = isPlain(st) ? st : {};
+  const last = fin(s.last) ? `${secText(s.last)} 秒` : '分からない';
+  return `文字起こしエンジン: 準備ができました（起こしてから ${secText(readyMs)}${fin(readyMs) ? ' 秒' : ''}。`
+    + `最初の字 ${secText(s.first)}・部品 ${secText(s.backend)}・モデル ${secText(s.model)}・GPU の準備 ${secText(s.gpu)}・最後の行 ${last}・この起動で ${nthText(n)} 回目）`;
+}
+/** 起動の時間切れの行（決めたこと 1）。o = { alive, n, limitSec } */
+function bootTimeoutLine(st, nowMs, o) {
+  const s = isPlain(st) ? st : {};
+  const k = [...BOOT_STAGE_ORDER].reverse().find((x) => fin(s[x]));
+  const since = (ms) => (fin(ms) && fin(nowMs) ? `${secText(nowMs - ms)} 秒` : '分からない');
+  const oo = isPlain(o) ? o : {};
+  return `文字起こしエンジン: 起動が ${nthText(oo.limitSec)} 秒で終わりませんでした（最後に見た段: ${k ? BOOT_STAGE_LABEL[k] : '分からない'}・`
+    + `そこから ${k ? since(s[k]) : '分からない'}・最後の行から ${since(s.last)}・プロセス: ${oo.alive ? '動いている' : '終わった'}・この起動で ${nthText(oo.n)} 回目）`;
+}
+
+// エンジンの形の行（決めたこと 5）。書式の字は D0 で DLL にあった字（engine-smoke が照らす: D0-8）。装置の行（DEBUG）は本物の GPU の PC で
+// 出るかを確かめていない（D0-3）ので、無ければ装置の項目を書かない
+const ENGINE_SHAPE_MARKS = Object.freeze({
+  using: /^whisper_backend_init_gpu: using ([A-Za-z][A-Za-z0-9_-]{0,20}) backend$/,
+  noGpu: 'whisper_backend_init_gpu: no GPU found',
+  failed: 'whisper_backend_init_gpu: failed to initialize ',
+  device: /^ggml_vulkan: (\d{1,2}) = (.{1,200}?) \| uma: /,
+  flashAttn: /: flash attn = (\S+)$/,
+  backend: /^load_backend: loaded CPU backend from .*?[\\/]?(ggml-cpu(?:-[a-z0-9_]{1,20})?)\.dll$/i,
+  fp16: Object.freeze(['0', '1', 'dot2']),
+  matrix: Object.freeze(['none', 'KHR_coopmat', 'NV_coopmat2', 'NV_coopmat2v']),
+  envHeads: /^(GGML_VK_|VK_)[A-Za-z0-9_]{0,60}$/i,
+  envMax: 10,
+  deviceName: /^[A-Za-z0-9()®™ .,_+-]{1,80}$/,
+  formats: Object.freeze({
+    'ggml-vulkan.dll': Object.freeze(['ggml_vulkan: %zu = %s (%s) | uma: %d | fp16: %s | bf16: %d | fp4: %d | warp size: %zu | shared memory: %d | int dot: %d | matrix cores: %s']),
+    'whisper.dll': Object.freeze(['%s: using %s backend', '%s: no GPU found', '%s: failed to initialize %s backend', '%s: flash attn = %d', "%s: loading model from '%s'"]),
+    'ggml.dll': Object.freeze(['%s: loaded %s backend from %s']),
+  }),
+});
+const UNKNOWN = '分からない';
+/** 準備までの標準エラーの行 → 形。o = { env, manual, model（取り込んだ組のモデルのファイル） } */
+function engineShapeOf(lines, o) {
+  const M = ENGINE_SHAPE_MARKS;
+  const oo = isPlain(o) ? o : {};
+  const ls = (Array.isArray(lines) ? lines : []).filter((l) => typeof l === 'string').map((l) => l.replace(/\s+$/, ''));
+  const use = ls.map((l) => M.using.exec(l)).find(Boolean);
+  const failed = ls.some((l) => l.startsWith(M.failed));
+  let gpu = null;
+  if (use && !failed) {
+    const idx = /(\d{1,2})$/.exec(use[1]);
+    const devs = ls.map((l) => (M.device.test(l) ? l : null)).filter(Boolean);
+    const dl = (idx && devs.find((l) => M.device.exec(l)[1] === idx[1])) || null;
+    let device = null;
+    if (dl) {
+      const m = M.device.exec(dl);
+      let name = m[2].replace(/\s+$/, '');
+      const cut = name.lastIndexOf(' (');
+      if (cut > 0) name = name.slice(0, cut).trim();
+      const field = (k) => { const f = new RegExp(`\\| ${k}: (\\S+)`).exec(dl); return f ? f[1] : ''; };
+      device = {
+        name: M.deviceName.test(name) ? name : UNKNOWN,
+        fp16: M.fp16.includes(field('fp16')) ? field('fp16') : UNKNOWN,
+        intDot: ['0', '1'].includes(field('int dot')) ? field('int dot') : UNKNOWN,
+        matrix: M.matrix.includes(field('matrix cores')) ? field('matrix cores') : UNKNOWN,
+      };
+    }
+    gpu = { backend: use[1], device };
+  }
+  const fa = ls.map((l) => M.flashAttn.exec(l)).filter(Boolean).pop();
+  const be = ls.map((l) => M.backend.exec(l)).filter(Boolean).pop();
+  const manual = oo.manual === true;
+  let model = UNKNOWN;
+  if (manual) model = '手で選んだモデル';
+  else if (typeof oo.model === 'string') {
+    const mm = /^ggml-([a-z0-9._-]{1,40})\.bin$/.exec(oo.model.split(/[\\/]/).pop());
+    if (mm) model = mm[1];
+  }
+  const env = isPlain(oo.env) ? Object.keys(oo.env).filter((k) => M.envHeads.test(k)).sort() : [];
+  return {
+    gpu,
+    flashAttn: fa && ['0', '1'].includes(fa[1]) ? fa[1] : UNKNOWN,
+    cpu: be ? (be[1].toLowerCase() === 'ggml-cpu' ? 'ggml-cpu' : be[1].slice(9).toLowerCase()) : UNKNOWN,
+    model, manual, env,
+  };
+}
+function engineShapeLine(s) {
+  const sh = isPlain(s) ? s : engineShapeOf([], {});
+  const g = sh.gpu;
+  const gpuText = !g ? 'CPU だけ'
+    : g.device ? `${g.backend}（${g.device.name}・fp16 ${g.device.fp16}・int dot ${g.device.intDot}・matrix cores ${g.device.matrix}）` : g.backend;
+  const env = Array.isArray(sh.env) ? sh.env : [];
+  const max = ENGINE_SHAPE_MARKS.envMax;
+  const envText = !env.length ? 'なし' : `${env.slice(0, max).join(' ')}${env.length > max ? ` ほか ${env.length - max}` : ''}`;
+  return `文字起こしエンジンの形: ${gpuText}・flash attn ${sh.flashAttn}・CPU の部品 ${sh.cpu}・モデル ${sh.model}・${sh.manual ? '手のパス' : '取り込んだ組'}・環境の変数 ${envText}`;
+}
+
+// 計算の場の様子（決めたこと 6）。比べるのは電源・上限の段・窓・録音バー（メモリは比べない）
+function speedBucket(v) {
+  if (!fin(v) || v < 0) return UNKNOWN;
+  return v >= 100 ? '100%' : v >= 80 ? '80〜99%' : v >= 50 ? '50〜79%' : '50% 未満';
+}
+const GIB = 2 ** 30;
+function placeOf(o) {
+  const x = isPlain(o) ? o : {};
+  const mem = fin(x.free) && fin(x.total) && x.free >= 0 && x.total > 0 ? `${(x.free / GIB).toFixed(1)} GB／${(x.total / GIB).toFixed(1)} GB` : UNKNOWN;
+  return {
+    power: x.battery === true ? '電池' : x.battery === false ? 'AC' : UNKNOWN,
+    speed: speedBucket(x.speedLimit),
+    raw: fin(x.speedLimit) ? x.speedLimit : null,   // 比べには使わない（段で比べる: 70 と 72 は同じ）
+    win: ['前', '後ろ', '最小化'].includes(x.win) ? x.win : UNKNOWN,
+    bar: ['出ている', '隠した', '無い'].includes(x.bar) ? x.bar : UNKNOWN,
+    mem,
+  };
+}
+const placeLine = (p) => `計算の場の様子: 電源 ${p.power}・CPU の速さの上限 ${p.speed}・本体の窓 ${p.win}・録音バー ${p.bar}・メモリの空き ${p.mem}`;
+const placeSame = (a, b) => Boolean(a && b) && ['power', 'speed', 'win', 'bar'].every((k) => a[k] === b[k]);
+
+// 会議の終わりのまとめ（決めたこと 8）。st = { n, speeds（処理÷音声）, late, fail, audible, battery, behind, slow, slowWhy }
+function meetingLocalSummary(st) {
+  if (!isPlain(st) || !Number.isSafeInteger(st.n) || st.n <= 0) return '';
+  const sp = (Array.isArray(st.speeds) ? st.speeds : []).filter((v) => fin(v) && v >= 0).sort((a, b) => a - b);
+  const x = (v) => `${v.toFixed(2)} 倍`;
+  const med = !sp.length ? UNKNOWN : x(sp.length % 2 ? sp[(sp.length - 1) / 2] : (sp[sp.length / 2 - 1] + sp[sp.length / 2]) / 2);
+  const max = sp.length ? x(sp[sp.length - 1]) : UNKNOWN;
+  const k = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
+  const why = typeof st.slowWhy === 'string' && /^[a-z0-9-]{1,20}$/.test(st.slowWhy) ? st.slowWhy : UNKNOWN;
+  return `ローカル AI の文字起こしのまとめ: 区間 ${st.n}・速さ 中央 ${med}・最大 ${max}・時間切れ ${k(st.late)}・失敗 ${k(st.fail)}・音のある空 ${k(st.audible)}`
+    + `・電池の間 ${k(st.battery)}・本体が後ろの間 ${k(st.behind)}・遅い PC ${st.slow === true ? `あり（${why}）` : 'なし'}`;
+}
+
+// GPU の ID とドライバの版（決めたこと 10。app.getGPUInfo('basic') の答え）。3 つまで。名前は書かない
+function gpuInfoOf(info) {
+  const list = isPlain(info) && Array.isArray(info.gpuDevice) ? info.gpuDevice : [];
+  const hex = (v) => (Number.isInteger(v) && v >= 0 && v <= 0xffff ? v.toString(16).padStart(4, '0') : null);
+  const out = [];
+  for (const d of list) {
+    if (out.length >= 3 || !isPlain(d)) continue;
+    const v = hex(d.vendorId);
+    const id = hex(d.deviceId);
+    if (!v || !id) continue;
+    const ver = typeof d.driverVersion === 'string' && /^\d{1,5}(\.\d{1,6}){1,4}$/.test(d.driverVersion) ? d.driverVersion : UNKNOWN;
+    out.push(`${v}:${id}${d.active === true ? '（使用中）' : ''}・ドライバ ${ver}`);
+  }
+  return `GPU: ${out.length ? out.join('、') : UNKNOWN}`;
+}
+
+// 画面のドライバのリセット（決めたこと 11）。wevtutil の引数（シェルを通さない）と、答えの XML から Display の 4101 の時刻だけを読む（本文は読まない）
+const TDR_ARGS = Object.freeze(['qe', 'System', "/q:*[System[Provider[@Name='Display'] and (EventID=4101) and TimeCreated[timediff(@SystemTime) <= 600000]]]", '/c:10', '/rd:true', '/f:xml']);
+function tdrTimesOf(xml) {
+  if (typeof xml !== 'string') return [];
+  const out = new Set();
+  for (const ev of xml.match(/<Event[\s>][\s\S]*?<\/Event>/g) || []) {
+    if (!/<Provider\s+Name=['"]Display['"]/.test(ev) || !/<EventID(?:\s[^>]*)?>4101<\/EventID>/.test(ev)) continue;
+    const m = /<TimeCreated\s+SystemTime=['"](\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z)['"]/.exec(ev);
+    if (!m) continue;
+    const t = new Date(m[1].replace(/(\.\d{3})\d+Z$/, '$1Z'));
+    if (!Number.isNaN(t.getTime())) out.add(t.toISOString());
+  }
+  return [...out].sort();
+}
+const localClock = (iso) => { const d = new Date(iso); return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':'); };
+/** (時刻の並び, 前に書いた時刻) → { line, seen, n }。前に書いた時刻と同じ物は数えない */
+function tdrLine(times, seen) {
+  const was = new Set(Array.isArray(seen) ? seen : []);
+  const fresh = (Array.isArray(times) ? times : []).filter((t) => typeof t === 'string' && !was.has(t)).sort();
+  const all = [...was, ...fresh].slice(-50);
+  const line = fresh.length ? `画面のドライバのリセット: 前の 10 分に ${fresh.length} 回（最後 ${localClock(fresh[fresh.length - 1])}）` : '画面のドライバのリセット: 前の 10 分に 0 回';
+  return { line, seen: all, n: fresh.length };
+}
+const tdrFailLine = (e) => `画面のドライバのリセット: 読めませんでした（${e && typeof e.code === 'string' && /^[A-Za-z0-9_-]{1,20}$/.test(e.code) ? e.code : 'x'}）`;
+
+// CPU の時間（決めたこと 13。第4版: 生の数だけ。読み方はヘルプ）
+const CPU_WHY = Object.freeze(['timeout', 'no-ps', 'x']);
+function cpuTimeLine(a, b, threads, why) {
+  const H = '文字起こしエンジンの CPU の時間: ';
+  if (why !== undefined && why !== null) return `${H}読めませんでした（${CPU_WHY.includes(why) ? why : 'x'}）`;
+  const ok = (v) => Number.isSafeInteger(v) && v >= 0 && v <= 999999999999999;
+  if (!ok(a) || !ok(b)) return `${H}読めませんでした（x）`;
+  const t = Number.isInteger(threads) && threads >= 1 && threads <= 64 ? threads : UNKNOWN;
+  return `${H}5 秒前 ${a} ms・1 秒前 ${b} ms・差 ${b - a} ms（4 秒の間）・スレッド ${t}`;
+}
+function cpuCommand(id, pid) {
+  return Number.isSafeInteger(id) && id > 0 && Number.isSafeInteger(pid) && pid > 0 ? `cpu ${id} ${pid}` : null;
+}
+
+// 困ったときの末尾の書き出しの上限（決めたこと 3・AQ2213-7）: プロセスごと 2・会議ごと 6・直近 24 時間で 20（メモリだけ）。
+// 超えたら、その組（プロセス・会議・24 時間）で1回だけ note（「上限に達したので書きませんでした」の行）
+const DUMP_CAPS = Object.freeze({ proc: 2, meeting: 6, day: 20, dayMs: 86400000 });
+/** (全体の数え, このプロセスの数え { n, noted }, { meeting: 会議の印か null, now }) → { ok, why: ''|'proc'|'meeting'|'24h', note, st, proc } */
+function dumpGate(st, proc, o) {
+  const C = DUMP_CAPS;
+  const s = isPlain(st) ? st : {};
+  const now = isPlain(o) && fin(o.now) ? o.now : 0;
+  const mid = isPlain(o) && o.meeting !== undefined ? o.meeting : null;
+  const day = (Array.isArray(s.day) ? s.day : []).filter((t) => fin(t) && now - t < C.dayMs);
+  const pr = { n: isPlain(proc) && Number.isSafeInteger(proc.n) ? proc.n : 0, noted: Boolean(isPlain(proc) && proc.noted) };
+  const mt = mid !== null && isPlain(s.meeting) && s.meeting.id === mid ? { ...s.meeting } : { id: mid, n: 0, noted: false };
+  const dayNoted = Boolean(s.dayNoted) && day.length >= C.day;
+  const why = pr.n >= C.proc ? 'proc' : (mid !== null && mt.n >= C.meeting) ? 'meeting' : day.length >= C.day ? '24h' : '';
+  if (!why) {
+    return { ok: true, why, note: false, proc: { n: pr.n + 1, noted: pr.noted },
+      st: { day: [...day, now], meeting: mid === null ? (isPlain(s.meeting) ? s.meeting : null) : { ...mt, n: mt.n + 1 }, dayNoted } };
+  }
+  const note = why === 'proc' ? !pr.noted : why === 'meeting' ? !mt.noted : !dayNoted;
+  return { ok: false, why, note, proc: why === 'proc' ? { ...pr, noted: true } : pr,
+    st: { day, meeting: why === 'meeting' ? { ...mt, noted: true } : (mid === null ? (isPlain(s.meeting) ? s.meeting : null) : mt), dayNoted: why === '24h' ? true : dayNoted } };
+}
+const DUMP_LABEL = Object.freeze({ crash: '落ちた', boot: '起動の時間切れ', late: '計算の時間切れ', stall: '止まり' });
+const DUMP_CAP_LABEL = Object.freeze({ proc: 'プロセス', meeting: '会議', '24h': '24 時間' });
+
 module.exports = {
   draftHasMemo, backupStale,   // 0.22.0 AUDIT AU-2・AU-3
   summaryImages, cutAfterRow,   // 0.20.0 IM-5
@@ -2683,6 +3061,11 @@ module.exports = {
   peFileVersion, vcRuntimeVersions, vcRuntimeIssue, runtimeGate, engineExitHint, spawnErrorHint, speedLine,
   // 0.15.1 GV-1（D126）: GPU 版の組の見分け・記録の行（GV-2b で選び・印・ドライバの鍵・-ng の部品を外した）
   GPU_WHY, GPU_LOG_MARKS, gpuLogState, gpuLogLine,
+  // 0.22.3 Task D1（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 1〜8・10・11・13）
+  ENGINE_LOG_RULES, engineLineIn, engineRing, engineRingAdd, engineRingEntries, engineLines,
+  BOOT_STAGE_MARKS, bootStageOf, bootStageStep, bootReadyLine, bootTimeoutLine,
+  ENGINE_SHAPE_MARKS, engineShapeOf, engineShapeLine, speedBucket, placeOf, placeLine, placeSame, meetingLocalSummary,
+  gpuInfoOf, TDR_ARGS, tdrTimesOf, tdrLine, tdrFailLine, cpuTimeLine, cpuCommand, DUMP_CAPS, dumpGate, DUMP_LABEL, DUMP_CAP_LABEL,
   ENGINE_SETTING_KEYS, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason, logPaths,
   PICK_KEYS, pickDefaultPath,
   truncationMessage, buildPromptParts,
