@@ -175,10 +175,12 @@ test('0.9.2 C: settings/appearance の「設定の画面の使い方」に、1�
   assert.ok(!s.includes('NaTsu 0.9.0'), '版の例が古い');
 });
 // 0.9.3 M-7（計画 docs/plans/2026-10-22-093.md）: 会議の検出の通知の記事と、状態の行の音の波・「聞き取り中」
-test('0.9.3 M-7: record/meeting-detect に「音を聞きません」「窓の題名」「Windows でだけ」、Notion と NaTsu では出ないこと・切り方がある', { timeout: 5000 }, () => {
+test('0.9.3 M-7: record/meeting-detect に「音を聞きません」「窓の題名」「Windows でだけ」、ほかのメモ取りのアプリと NaTsu では出ないこと・切り方がある', { timeout: 5000 }, () => {
   const t = read(fileOf('record/meeting-detect'));
   for (const w of ['音を聞きません', '窓の題名', 'Windows でだけ', '30 秒', '会議の検出の通知', 'オフラインモードで始める', '画面を共有していても']) assert.ok(t.includes(w), `「${w}」が無い`);
-  assert.ok(/Notion/.test(t) && /NaTsu 自身/.test(t), 'Notion と NaTsu では出ないことが無い');
+  assert.ok(t.includes('ほかのメモ取りのアプリ') && /NaTsu 自身/.test(t), 'ほかのメモ取りのアプリと NaTsu では出ないことが無い');
+  // 2026-12-14 の持ち主の頼み「リポジトリ内にnotionの言葉が入ってないからチェックして」・答え「利用者が読む所だけ直す」: ほかのアプリの名前を書かない
+  assert.ok(!/notion/i.test(t), 'ほかのアプリの名前（Notion）がある');
   assert.ok(JSON.stringify(site.categories).includes('"meeting-detect"'), 'site.json に記事が無い');
 });
 test('0.9.3 M-7: record/status-line の「音の波と聞き取り中」に、点の動き・「音が入っていません」・「一時停止中」・「聞き取り中…」・話している途中の文字は出ないことがある', { timeout: 5000 }, () => {

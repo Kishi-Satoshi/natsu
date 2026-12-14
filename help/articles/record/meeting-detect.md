@@ -1,7 +1,7 @@
 ---
 title: 会議の検出の通知（「AI 議事録を始める」のパネル）
 description: Web 会議が始まったら画面の下の中央に出る小さなパネル。何を見て出すか・押したとき・出さないようにする方法。会議を出たら録音を止めること
-updated: 2026-11-07
+updated: 2026-12-14
 sources: src/main.js, src/mainlib.js, src/meetleave.js, src/renderer/nudge.html, src/renderer/app.html, docs/plans/2026-10-22-093.md, docs/plans/2026-10-24-121.md, docs/plans/2026-10-24-130.md
 related: record/start-stop, record/pc-only, settings/appearance
 ---
@@ -32,7 +32,7 @@ Teams・Zoom・Webex・Slack・ブラウザ（Chrome・Edge・Firefox。Google M
 - 同じ会議では1度だけです。会議のつなぎ直しやマイクの切り替えでは、もう一度は出ません。
 - NaTsu を起動したときに、もう会議の途中なら1度だけ出ます。
 - ブラウザは「どのタブか」が分からないので、ブラウザがマイクを使えば出ます（声で入力するサイトなどでも出ます）。出したくなければ「（アプリ）では出さない」にしてください。
-- NaTsu 自身と、ほかのメモ取りのアプリ（Notion など）がマイクを使っても出ません。
+- NaTsu 自身と、ほかのメモ取りのアプリがマイクを使っても出ません。
 - Windows でだけ動きます。
 
 ## 会議を出たとき {#leave}
