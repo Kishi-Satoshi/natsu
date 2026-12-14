@@ -57,7 +57,8 @@ test('Task G（0.22.1）: ヘルプ「Claude Code を入れてログインする
   assert.ok(t.includes('［設定］→［要約］のボタン（［Claude Code を確かめる］など）は押せません') && !t.includes('3つのボタン'), '止まるボタンの書き方が見える画面と違う');
   assert.ok(!t.includes('PowerShell 7'), 'Claude Code の入れ方の PowerShell の版は変えていない（CY-R8）');
   const g = read('help/articles/start/getting-started.md');
-  assert.match(g, /^updated: 2026-12-12$/m);
+  // 2026-12-14（ヘルプの Edge の案内。計画 docs/plans/2026-12-14-help-edge.md）で意図して変えた: はじめかたの手順1 に Edge の1行を足して updated を 2026-12-14 にした。ここでは 2026-12-12 以降を見る
+  assert.ok(((g.match(/^updated: (\d{4}-\d\d-\d\d)$/m) || [])[1] || '') >= '2026-12-12', 'はじめかたの updated を直していない');
   assert.ok(g.includes('入れられなかったときは、窓に赤い字で理由が出ます。窓を閉じると、ボタンが戻ります。'), 'はじめかたの手順3 に止まったときのことが無い');
 });
 

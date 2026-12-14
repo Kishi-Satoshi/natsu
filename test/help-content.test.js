@@ -419,9 +419,14 @@ test('HO-1（Review Focus 1・2）: 元の基準の写真が変わると（切�
   assert.ok(codes(c.root).includes('not-light'), '暗い版の基準を使えてしまう');
 });
 
-test('HO-1（Review Focus 3）: 記事の画像は全部 help/assets/ にあり、1枚 100KB まで。help/assets/shots/ の画像は表に載っている', { timeout: 5000 }, () => {
+// 2026-12-14（計画 docs/plans/2026-12-14-help-edge.md）で意図して変えた: アプリの外の画面の写真（持ち主の撮った Edge の画面）は
+// help/assets/photos/ に置き、help/shots-external.json の表に載っているものだけを使える（help/assets/shots/ はアプリの基準の写真だけのまま）
+test('HO-1（Review Focus 3）: 記事の画像は全部 help/assets/ にあり、1枚 100KB まで。help/assets/shots/ の画像は表に載っている。help/assets/photos/ の画像は help/shots-external.json に載っている', { timeout: 5000 }, () => {
   const table = JSON.parse(read('help/shots-from-app.json'));
   const listed = new Set([...table.shots.map((s) => `shots/${s.name}.png`), ...(table.figures || []).map((g) => `shots/${g.name}.svg`)]);
+  const ext = JSON.parse(read('help/shots-external.json'));
+  const listedExt = new Set([...ext.photos.map((s) => `photos/${s.name}.png`), ...ext.figures.map((g) => `photos/${g.name}.svg`)]);
+  let photos = 0;
   for (const a of articles) {
     a.text.split('\n').forEach((l, i) => {
       const m = /^!\[[^\]]+\]\(assets\/([^)]+)\)$/.exec(l);
@@ -430,8 +435,11 @@ test('HO-1（Review Focus 3）: 記事の画像は全部 help/assets/ にあり�
       assert.ok(fs.existsSync(p), `${a.file}:${i + 1} ${m[1]} が無い`);
       assert.ok(fs.statSync(p).size <= 100000, `${a.file}:${i + 1} ${m[1]} が 100KB を越える`);
       if (m[1].startsWith('shots/')) assert.ok(listed.has(m[1]), `${a.file}:${i + 1} ${m[1]} が help/shots-from-app.json に無い`);
+      if (m[1].startsWith('photos/')) { photos++; assert.ok(listedExt.has(m[1]), `${a.file}:${i + 1} ${m[1]} が help/shots-external.json に無い`); }
+      assert.ok(/^(?:shots|photos|diagrams)\//.test(m[1]), `${a.file}:${i + 1} ${m[1]} は shots・photos・diagrams のどれかに置く`);
     });
   }
+  assert.ok(photos >= 2, 'アプリの外の画面の写真の図が記事に無い');
 });
 
 // HO-2（HO3）: 「ここを押す」は、写真に番号の丸と細い枠を重ねた1枚の SVG で示す。<img> で出す SVG は外の写真を読まない（Chromium で確かめた）ので、
@@ -475,6 +483,97 @@ test('HO-2: 写真の図を手で直すと figure-differs、表に無い SVG を
   assert.deepStrictEqual(checkShots(b.root).map((p) => p.code), ['not-in-table']);
 });
 
+// HE-1（2026-12-14。計画 docs/plans/2026-12-14-help-edge.md）: アプリの外の画面の写真（持ち主が撮った Edge の画面）は、help/assets/photos/ に置き、
+// help/shots-external.json に { name, file, sha256（置いた PNG の指紋）, source（誰のどの画面か）, crop（元の写真の切り抜き）, blank（塗った所） } を書く。
+// 元の写真（持ち主のアバターなどが写る）はリポジトリに入れない。だから画素は元と比べられず、置いた PNG の指紋・大きさ（= 切り抜きの幅と高さ）・表を照らす。
+// 図は help/assets/shots/ と同じ figureSvg の形（番号の丸と細い枠）。2枚で1つの流れのときは、2枚目の番号を start で続きから振る
+function photosCopy(t) {
+  const root = tmpDir(t, 'natsu-help-photos-');
+  fs.mkdirSync(path.join(root, 'help'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'help', 'shots-external.json'), path.join(root, 'help', 'shots-external.json'));
+  fs.cpSync(path.join(ROOT, 'help', 'assets', 'photos'), path.join(root, 'help', 'assets', 'photos'), { recursive: true });
+  return { root, table: JSON.parse(read('help/shots-external.json')) };
+}
+
+test('HE-1: help/shots-external.json の写真は help/assets/photos/<名前>.png にあり、指紋（SHA-256 の base64url）が置いた PNG と同じ。どれも「持ち主の Edge の画面（2026-12-14）」で、元の写真の切り抜き（crop）を記録し、PNG の幅と高さは切り抜きと同じ。1枚 100KB まで。help/assets/photos/ に表に無いファイルが無い', { timeout: 10000 }, () => {
+  const { checkPhotos, fingerprint, PHOTOS_DIR, EXT_TABLE } = AS();
+  const { decodePng } = require('../tools/png');
+  assert.strictEqual(EXT_TABLE, 'help/shots-external.json');
+  assert.strictEqual(PHOTOS_DIR, 'help/assets/photos');
+  const table = JSON.parse(read('help/shots-external.json'));
+  assert.deepStrictEqual(table.photos.map((s) => s.name), ['edge-menu', 'edge-keep']);
+  for (const s of table.photos) {
+    assert.strictEqual(s.file, `help/assets/photos/${s.name}.png`, s.name);
+    const png = fs.readFileSync(path.join(ROOT, s.file));
+    assert.match(s.sha256, /^[A-Za-z0-9_-]{43}$/, `${s.name}: 指紋は SHA-256 の base64url（64 字の16進はゲートが AUD の見かけとして止める）`);
+    assert.strictEqual(s.sha256, fingerprint(png), `${s.name}: 指紋が置いた PNG と違う`);
+    assert.strictEqual(s.source, '持ち主の Edge の画面（2026-12-14）', s.name);
+    assert.ok(Array.isArray(s.crop) && s.crop.length === 4 && s.crop.every((n) => Number.isInteger(n) && n >= 0), `${s.name}: 切り抜きの記録が無い`);
+    const img = decodePng(png);
+    assert.deepStrictEqual([img.width, img.height], s.crop.slice(2), `${s.name}: PNG の大きさが切り抜きと違う`);
+    assert.ok(png.length <= 100000, `${s.name}: 100KB を越える`);
+  }
+  // help/assets/shots/ はアプリの基準の写真だけのまま（Edge の写真を混ぜない）
+  for (const f of fs.readdirSync(path.join(ROOT, 'help', 'assets', 'shots'))) assert.ok(!/edge/.test(f), `help/assets/shots/${f}: アプリの外の写真は help/assets/photos/ へ`);
+  assert.deepStrictEqual(checkPhotos(ROOT), []);
+});
+
+test('HE-1: 写真の画素を変えると sha-changed、切り抜きの記録を消すと no-crop、大きさが切り抜きと違うと size-differs、出どころを消すと no-source、表に無いファイルは not-in-table、100KB を越えると too-big、図を手で直すと figure-differs', { timeout: 10000 }, (t) => {
+  const { checkPhotos } = AS();
+  const { decodePng, encodePng } = require('../tools/png');
+  const codes = (root) => checkPhotos(root).map((p) => p.code).sort();
+  const tableOf = (root) => path.join(root, 'help', 'shots-external.json');
+  const edit = (root, fn) => { const tab = JSON.parse(fs.readFileSync(tableOf(root), 'utf8')); fn(tab); fs.writeFileSync(tableOf(root), JSON.stringify(tab)); };
+  const a = photosCopy(t);
+  const f = path.join(a.root, a.table.photos[0].file);
+  const img = decodePng(fs.readFileSync(f));
+  img.data[0] ^= 0xff;
+  fs.writeFileSync(f, encodePng(img));
+  assert.ok(codes(a.root).includes('sha-changed'), '写真を差し替えたのに気づかない');
+  const b = photosCopy(t);
+  edit(b.root, (tab) => { delete tab.photos[0].crop; });
+  assert.ok(codes(b.root).includes('no-crop'), '切り抜きの記録が無くても通る');
+  const c = photosCopy(t);
+  edit(c.root, (tab) => { tab.photos[0].crop[2] += 1; });
+  assert.ok(codes(c.root).includes('size-differs'), '切り抜きと大きさが違っても通る');
+  const d = photosCopy(t);
+  edit(d.root, (tab) => { delete tab.photos[1].source; });
+  assert.ok(codes(d.root).includes('no-source'), '出どころが無くても通る');
+  const e = photosCopy(t);
+  fs.writeFileSync(path.join(e.root, 'help', 'assets', 'photos', 'stray.png'), Buffer.alloc(100001, 1));
+  assert.deepStrictEqual(codes(e.root), ['not-in-table', 'too-big']);
+  const g = photosCopy(t);
+  const svg = path.join(g.root, 'help', 'assets', 'photos', `${g.table.figures[0].name}.svg`);
+  fs.writeFileSync(svg, fs.readFileSync(svg, 'utf8').replace('fill="#ffd43d"', 'fill="#ffffff"'));
+  assert.deepStrictEqual(codes(g.root), ['figure-differs']);
+});
+
+test('HE-2: Edge の写真の図は help/assets/shots/ の図と同じ形（figureSvg・番号の丸と細い枠・色は黒・白・黄色・罫線の灰色だけ）。edge-menu は 1・2、edge-keep は 3・4 で、2枚で 1→4 の1つの流れ', { timeout: 10000 }, () => {
+  const { figureSvg, DIGITS } = AS();
+  const table = JSON.parse(read('help/shots-external.json'));
+  assert.deepStrictEqual(table.figures.map((g) => [g.name, g.photo, g.start || 1, g.marks.length]), [['edge-menu', 'edge-menu', 1, 2], ['edge-keep', 'edge-keep', 3, 2]]);
+  for (const g of table.figures) {
+    const png = fs.readFileSync(path.join(ROOT, 'help', 'assets', 'photos', `${g.photo}.png`));
+    const svg = read(`help/assets/photos/${g.name}.svg`).replace(/\r\n?/g, '\n');
+    assert.strictEqual(svg, figureSvg(g, png), `${g.name}: node tools/help-appshots.js で作り直す（手で直さない）`);
+    assert.ok(svg.includes(`href="data:image/png;base64,${png.toString('base64')}"`), `${g.name}: 写真をそのまま埋め込んでいない`);
+    assert.deepStrictEqual(svgProblems(svg), [], g.name);
+    const ds = [...svg.matchAll(/<g class="mark">.*?\sd="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(ds, g.marks.map((_, i) => DIGITS[(g.start || 1) + i]), `${g.name}: 番号が続きからでない`);
+    assert.ok(Buffer.byteLength(svg) <= 100000, `${g.name}: 100KB を越える`);
+  }
+});
+
+test('HE-2: figureSvg の start は番号の始まり（無ければ 1 から。今までの図は変わらない）', { timeout: 5000 }, () => {
+  const { figureSvg, DIGITS } = AS();
+  const png = fs.readFileSync(path.join(ROOT, 'help', 'assets', 'shots', 'status.png'));
+  const fig = { name: 'x', shot: 'status', marks: [{ at: [10, 10] }, { at: [30, 10] }] };
+  const ds = (svg) => [...svg.matchAll(/<g class="mark">.*?\sd="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepStrictEqual(ds(figureSvg(fig, png)), [DIGITS[1], DIGITS[2]]);
+  assert.strictEqual(figureSvg({ ...fig, start: 1 }, png), figureSvg(fig, png));
+  assert.deepStrictEqual(ds(figureSvg({ ...fig, start: 3 }, png)), [DIGITS[3], DIGITS[4]]);
+});
+
 test('HO-2（Review Focus 3）: 記事の画像（.body img）は幅 100%・高さ自動（スマホの幅でも横にはみ出さず、図は本文の幅いっぱい）', { timeout: 5000 }, () => {
   const css = read('help/assets/help.css');
   assert.match(css, /^\.body img \{ width: 100%; height: auto; \}$/m);
@@ -508,16 +607,20 @@ function figuresIn(a) {
   const lines = a.text.replace(/\r\n?/g, '\n').split('\n');
   const out = [];
   lines.forEach((l, i) => {
-    const m = /^!\[([^\]]+)\]\(assets\/((?:shots|diagrams)\/[a-z0-9-]+\.svg)\)$/.exec(l);
+    const m = /^!\[([^\]]+)\]\(assets\/((?:shots|photos|diagrams)\/[a-z0-9-]+\.svg)\)$/.exec(l);
     if (!m) return;
     const svg = read(`help/assets/${m[2]}`);
+    // 2026-12-14 で意図して変えた: 2枚で1つの流れの図（Edge の写真の図）は、2枚目の番号が続きから（3 から）始まる。図の最初の丸の数字から始まりの番号を読む
+    const { DIGITS } = AS();
+    const d0 = (/<g class="mark">.*?\sd="([^"]+)"/.exec(svg) || [])[1];
+    const first = Number(Object.keys(DIGITS).find((k) => DIGITS[k] === d0) || 1);
     let j = i + 1;
     while (j < lines.length && lines[j] === '') j++;
     // 図と番号のリストの間に、1段落（「太い枠の中が…」のような読み方の一言）までは置いてよい
     if (j < lines.length && !/^\d+\. /.test(lines[j]) && !/^[-#>|!`]/.test(lines[j])) { while (j < lines.length && lines[j] !== '') j++; while (j < lines.length && lines[j] === '') j++; }
     let items = 0;
-    for (let k = j, n = 1; k < lines.length && lines[k].startsWith(`${n}. `); k++, n++) items++;
-    out.push({ file: a.file, line: i + 1, src: m[2], alt: m[1], marks: (svg.match(/<g class="mark">/g) || []).length, items });
+    for (let k = j, n = first; k < lines.length && lines[k].startsWith(`${n}. `); k++, n++) items++;
+    out.push({ file: a.file, line: i + 1, src: m[2], alt: m[1], marks: (svg.match(/<g class="mark">/g) || []).length, items, first });
   });
   return out;
 }
