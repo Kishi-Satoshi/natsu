@@ -51,3 +51,19 @@ test('Workers: ヘルプの門（help-gate.mjs）と、それが読む relay/ �
   const gate = fs.readFileSync(path.join(RELAY, 'help-gate.mjs'), 'utf8');
   assert.match(gate, /new Response\(/, '答えを写していない');
 });
+
+// 0.22.3 BR-1（計画 docs/plans/2026-12-14-private-report.md の RR-14）: バグの報告の口（relay/report.mjs）と、それが import でたどるファイルの組も、
+// redirect は manual だけで、Node だけの部品を使わない（GitHub と Slack への fetch も Workers で動く形）
+test('Workers: バグの報告の口（report.mjs）と、それが読む relay/ のファイルは redirect が manual だけで、Node だけの部品を使わない', () => {
+  const files = importClosure('report.mjs');
+  assert.deepStrictEqual(files, ['access.mjs', 'http.mjs', 'limits.mjs', 'log.mjs', 'report.mjs']);
+  let seen = 0;
+  for (const f of files) {
+    const code = fs.readFileSync(path.join(RELAY, f), 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+    for (const m of code.matchAll(/redirect\s*:\s*(['"`])([^'"`]*)\1/g)) { seen++; assert.strictEqual(m[2], 'manual', `${f}: redirect: '${m[2]}'`); }
+    assert.ok(!/['"]node:|\brequire\s*\(|\bBuffer\b|\bprocess\./.test(code), `${f} が Node だけの部品を使う`);
+  }
+  assert.ok(seen >= 3, 'access.mjs（鍵）と report.mjs（GitHub・Slack）の fetch が見つかること');
+  // worker.mjs は report.mjs を読む（道の表）
+  assert.ok(importClosure('worker.mjs').includes('report.mjs'));
+});

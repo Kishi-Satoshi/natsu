@@ -10,12 +10,21 @@
 // MAIL_DAILY_MAX）は読まない（入れてあっても ready にも答えにも出ない）。
 // 0.14.0 DQ-2（計画 docs/plans/2026-10-26-140.md の決めたこと 53・R47・R50・2026-11-02 の P10・BQ33）: 口述の整えの口のモデル TIDY_MODEL（STT_MODEL と
 // 同じ形の照らし。無いか形が違えば既定の gpt-6-luna）と1日の回数 DAILY_USER_TIDY（1人。既定 2,000 回）・DAILY_ALL_TIDY（全体。既定 50,000 回）。
+// 0.22.3 BR-1（計画 docs/plans/2026-12-14-private-report.md の R3・R6・K8）: バグの報告の秘密 REPORT_GH_TOKEN（報告のリポジトリだけに効く
+// 細かい権限の鍵。見える ASCII の 1〜255 字）・REPORT_REPO（<持ち主>/<報告のリポジトリ>。持ち主は英数字とハイフンの 1〜39 字で頭が英数字、
+// 名前は英数字と . _ - の 1〜100 字で .git で終わらず . だけでない）・REPORT_SLACK_URL（https://hooks.slack.com/services/ の下。クエリと
+// # を許さない）。ready.report は 3 つがそろい形が合ったか。回数は DAILY_USER_REPORT（1人。既定 5 回）・DAILY_ALL_REPORT（全体。既定 30 回）。
+// 試しの宛先 REPORT_GH_BASE（既定 https://api.github.com）・REPORT_SLACK_BASE（Slack の URL の https://hooks.slack.com を置き換える）は、
+// OPENAI_BASE と同じく http://127.0.0.1:<port> の形のときだけ使う（本番で取り違えても、鍵と Webhook の URL をほかのホストへ運ばない）。
 
 const TEST_BASE = /^http:\/\/127\.0\.0\.1:\d{2,5}(\/[A-Za-z0-9/_-]*)?$/;
 const MODEL = /^[a-z0-9][a-z0-9.-]{1,63}$/;
 const TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com$/;
 const AUD_RE = /^[0-9a-f]{64}$/;
 const CERTS_TEST_BASE = /^http:\/\/127\.0\.0\.1:\d{2,5}$/;
+const REPO_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+const SLACK_RE = /^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9_/-]{1,256}$/;
+const GH_TOKEN_RE = /^[\x21-\x7e]{1,255}$/;
 const DOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
 export const DEFAULTS = Object.freeze({
@@ -28,6 +37,9 @@ export const DEFAULTS = Object.freeze({
   dayOffsetMin: 540,            // 日本の日付で数える
   dailyUserTidy: 2000,          // 整えの 1人 1日の回数（BQ20 (a)）
   dailyAllTidy: 50000,          // 整えの全体 1日の回数（R50）
+  dailyUserReport: 5,           // バグの報告の 1人 1日の回数（AQPR-7）
+  dailyAllReport: 30,           // バグの報告の全体 1日の回数（AQPR-7）
+  ghBase: 'https://api.github.com',
 });
 
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -48,6 +60,12 @@ function offsetMin(v, def) {
   return n >= -720 && n <= 840 ? n : def;
 }
 
+function reportRepo(v) {
+  const s = text(v);
+  if (!REPO_RE.test(s) || /\.git$/i.test(s) || /\/\.+$/.test(s)) return '';
+  return s;
+}
+
 export function readConfig(env = {}) {
   const e = env || {};
   const domains = new Set(text(e.ALLOWED_EMAIL_DOMAINS).split(',').map((d) => d.trim().toLowerCase()).filter((d) => DOMAIN.test(d)));
@@ -56,6 +74,9 @@ export function readConfig(env = {}) {
   const tidyModel = MODEL.test(text(e.TIDY_MODEL)) ? text(e.TIDY_MODEL) : DEFAULTS.tidyModel;
   const teamDomain = TEAM_RE.test(text(e.TEAM_DOMAIN)) ? text(e.TEAM_DOMAIN) : '';
   const policyAud = AUD_RE.test(text(e.POLICY_AUD)) ? text(e.POLICY_AUD) : '';
+  const reportToken = GH_TOKEN_RE.test(text(e.REPORT_GH_TOKEN)) ? text(e.REPORT_GH_TOKEN) : '';
+  const repo = reportRepo(e.REPORT_REPO);
+  const slackUrl = SLACK_RE.test(text(e.REPORT_SLACK_URL)) ? text(e.REPORT_SLACK_URL) : '';
   const certsBase = teamDomain && typeof e.ACCESS_CERTS_BASE === 'string' && CERTS_TEST_BASE.test(e.ACCESS_CERTS_BASE) ? e.ACCESS_CERTS_BASE : teamDomain;
   return {
     domains,
@@ -72,6 +93,13 @@ export function readConfig(env = {}) {
     dayOffsetMin: offsetMin(e.DAY_OFFSET_MIN, DEFAULTS.dayOffsetMin),
     dailyUserTidy: posInt(e.DAILY_USER_TIDY, DEFAULTS.dailyUserTidy),
     dailyAllTidy: posInt(e.DAILY_ALL_TIDY, DEFAULTS.dailyAllTidy),
-    ready: { openai: Boolean(openaiKey), domains: domains.size > 0, access: Boolean(teamDomain && policyAud) },
+    reportToken,
+    reportRepo: repo,
+    reportSlackUrl: slackUrl,
+    ghBase: testBase(e.REPORT_GH_BASE, DEFAULTS.ghBase),
+    slackBase: testBase(e.REPORT_SLACK_BASE, ''),
+    dailyUserReport: posInt(e.DAILY_USER_REPORT, DEFAULTS.dailyUserReport),
+    dailyAllReport: posInt(e.DAILY_ALL_REPORT, DEFAULTS.dailyAllReport),
+    ready: { openai: Boolean(openaiKey), domains: domains.size > 0, access: Boolean(teamDomain && policyAud), report: Boolean(reportToken && repo && slackUrl) },
   };
 }

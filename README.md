@@ -360,6 +360,24 @@ NaTsu を閉じても数分おきに NaTsu が立ち上がった（窓が前に�
 13. **中継を出す:** GitHub の［Actions］→ 左の［relay-deploy］→［Run workflow］（枝は main）→ 緑になるのを待ちます。0.14.0 の口述の整え（中継の `/v1/text/tidy`。0.15.0 までのアプリだけ）は、0.14.0 を出した後にこの手順で中継を出し直すと使えます（出し直すまでは、アプリは PC の中で整えた文だけを入れます）。最後の行が「ready: db はい・openai はい・access はい・domains はい」なら済んでいます。赤になったら、最後の行の文を写して作り手に送ってください（トークンは記録に出ません）。もう一度［Run workflow］を押しても緑のままです（秘密も Access も消えません）。
 14. **コードのメールの送り元を許してもらう（配る前に）:** 情報システムに「`noreply＠notify.cloudflare.com`（＠ は半角の @ にして伝えてください）からのメールを止めない・メールの中の印を先に開かない（メールの検査の除外）」を頼みます。会社の PC でコードが「already been used」になったときは必ず頼みます。
 
+### バグの報告の受け口（手順 R）
+
+0.22.3 から、アプリの［設定］の左下の［バグを報告する］を押すと、中継が NaTsu の版・今の状態・文字起こしの設定と記録（場所と名前を伏せた物）と、Access で確かめた送った人のメールアドレスを、報告専用の非公開のリポジトリの issue に上げ、Slack に知らせます（議事録の題名と中身は送りません）。中継の `/v1/report`・`/v1/report/part` は、下の 3 つの秘密がそろうまで 503（`not-ready`）を返し、アプリは同じ字をダウンロードのフォルダのファイルに書き出します。手順は中継を出した後に、会社の外の回線（Cloudflare の画面での書き込みのため）で行います。鍵と URL の値は、チャット・計画・コード・記録のどこにも書きません。
+
+1. **報告のリポジトリ:** GitHub の右上の［＋］→［New repository］。Owner は自分のアカウント、名前は自分で決めます（会社名・人の名前を入れない。以下 `<報告のリポジトリ>`）。**Private** を選び、「Add a README file」をオン →［Create repository］。［Settings］→［General］の Features で Wikis・Projects（と Discussions）を外し、Issues は残します。［Settings］→［Actions］→［General］で「Disable actions」（何も走らせない・費用をかけない）。［Issues］→［Labels］→［New label］で `from-app` を作ります（`bug` は初めからあります）。**このリポジトリは後でも公開にしない**でください（公開にすると、今までの issue のメールと診断が見えます。中継の確かめが止めるのは新しい報告だけです）。
+2. **報告の鍵:** 右上のアイコン →［Settings］→［Developer settings］→［Personal access tokens］→［Fine-grained tokens］→［Generate new token］。名前 `natsu-report`・説明「NaTsu の中継が報告のリポジトリにバグの報告の issue を作るため」・期限 366 日・Resource owner は自分・Repository access は **Only select repositories で `<報告のリポジトリ>` だけ**・Repository permissions は **Issues を Read and write だけ**（Metadata の Read-only は自動で付きます。**Deployments・Contents・Actions・Administration は付けない**。Deployments の書き込みはリリースの承認の口を呼べてしまいます）→［Generate token］。値はすぐ 4 に貼り、ほかに残しません。
+3. **Slack:** Slack のアプリの管理の頁で［Create New App］→［From scratch］→ 名前（会社名を入れない。例「NaTsu の報告」）とワークスペース → 左の［Incoming Webhooks］をオン →［Add New Webhook to Workspace］→ 知らせを受けるチャンネル（自分だけの非公開のチャンネルがおすすめ）→［Allow］。出た Webhook の URL を 4 に貼ります。
+4. **Worker の秘密:** ［Workers & Pages］→ `natsu-relay` →［Settings］→［Variables and Secrets］→［Add］。種類はどれも「Secret」（「Text」にすると次の出し直しで消えます）。
+    - `REPORT_GH_TOKEN` … 2 の鍵
+    - `REPORT_REPO` … `<持ち主>/<報告のリポジトリ>`（`https://github.com/` と `.git` を付けない）
+    - `REPORT_SLACK_URL` … 3 の Webhook の URL（`https://hooks.slack.com/services/` で始まる）
+    - （任意）回数を変えるときだけ `DAILY_USER_REPORT`（1人の1日。既定 `5`）・`DAILY_ALL_REPORT`（全員の1日。既定 `30`）。正の整数でなければ既定のままです。
+    - ［Deploy］を押します。
+5. **確かめ:** relay-deploy を［Run workflow］で出し直し、最後の行の後に「バグの報告の秘密がまだです」が出ていなければ、`/health` の ready.report がそろっています。作り手に「手順 R が終わった」とだけ知らせてください（値は知らせません）。
+6. **残し方:** issue には送った人のメールと診断が入ります。解決したら閉じ、要らなくなった物（目安 1 年を過ぎた物）は消します（メールを長く置かない）。
+7. **1 年後:** 鍵の期限が 30 日を切ると、Slack に「バグの報告の鍵は、あと n 日で切れます」が 1 日 1 通出ます。2 で作り直して 4 の `REPORT_GH_TOKEN` を差し替えてください（Slack に「GitHub に上げられませんでした（gh-auth）」が出たら、もう切れています）。
+- 中継は issue を作る前に毎回 `<報告のリポジトリ>` が非公開か（`private` と `visibility`）を確かめ、非公開でなければ上げずに Slack に「報告の置き場所が非公開ではありません」を出します。GitHub に上げられなかったときの Slack の知らせは 1 日 5 通まで・同じ理由は 1 時間に 1 通までです。Slack に送れなくても、issue ができていれば報告は届いています。
+
 ### 取り消しと止め方
 
 - **ある人を今すぐログアウトさせる:** ［Zero Trust］→［Team & Resources］→［Users］→ その人に印 →［Action］→［Revoke］。［Revoke］だけでは、その人はまたログインできます（止めるには次の「使えなくする」）。取り消された人の PC は、次の区間で「ログインが切れたため…」と［ログインし直す］を出し、PC の中で文字起こしを続けます。
@@ -381,6 +399,7 @@ NaTsu を閉じても数分おきに NaTsu が立ち上がった（窓が前に�
 1. 会社の鍵: OpenAI の画面で鍵を消して新しい鍵を作り、Cloudflare の［Workers & Pages］→ `natsu-relay` →［Settings］→［Variables and Secrets］の `OPENAI_API_KEY` を新しい鍵に替えて［Deploy］。
 2. Cloudflare のトークン（このトークンで中継のコードを替えられ、会社の鍵を読み出せる）: Cloudflare の［My Profile］→［API Tokens］でそのトークンを［Delete］し、1 と同じく会社の鍵も替える。新しいトークンを作って GitHub の Environments → relay の `CLOUDFLARE_API_TOKEN` を替える。
 3. サービストークン: ［Service Tokens］でそのトークンの［Rotate secret］（前の Secret をすぐ使えなくする）か削除をし、新しい Secret を GitHub の Environments → relay の `CF_ACCESS_CLIENT_SECRET` に入れ直す（削除したときは 11 の手順で作り直し、`CF_ACCESS_CLIENT_ID` も替える）。
+4. 報告の鍵と Slack の Webhook（手順 R）: GitHub の［Fine-grained tokens］でその鍵を［Delete］し、手順 R の 2 で作り直して `REPORT_GH_TOKEN` を替える。Webhook の URL は Slack のアプリの［Incoming Webhooks］でその URL を消し（［Remove］）、新しい URL を `REPORT_SLACK_URL` に入れて［Deploy］。
 
 ### サービストークンの期限
 

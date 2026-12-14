@@ -202,6 +202,8 @@ async function deploy({ env = process.env, fetch = globalThis.fetch, out = (l) =
     const missing = Object.keys(SECRET_NAMES).filter((k) => j.ready[k] !== true).map((k) => SECRET_NAMES[k]);
     if (missing.length) say(`Cloudflare の画面で秘密の欄を入れてください: ${missing.join('・')}（${place}）`);
     if (j.ready.access !== true) say(`Cloudflare の画面で TEAM_DOMAIN と POLICY_AUD を入れてください（利用者の用意の 8。${place}）`);
+    // 0.22.3 BR-1（計画 2026-12-14-private-report.md の K8）: 報告の秘密がまだでも止めない（新しい道が 503 not-ready のまま。古いアプリには関わらない）
+    if (j.ready.report !== true) say(`バグの報告の秘密がまだです: REPORT_GH_TOKEN・REPORT_REPO・REPORT_SLACK_URL（管理者の手順 R の 4。${place}）`);
     return 0;
   }
   if (notReady) {
