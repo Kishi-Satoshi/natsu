@@ -26,7 +26,8 @@ try { CFG = JSON.parse(read('relay/deploy-config.json')); } catch (_) { /* 無�
 // ヘルプセンター H-10 で意図して変えた: 中継の Worker に上げるのは relay/ の help- で始まらない .mjs だけ（門の help-gate.mjs は
 // ヘルプの出し方 help-deploy が natsu-help に上げる。中継の Worker には上げない）
 const MJS = fs.readdirSync(path.join(ROOT, 'relay')).filter((f) => f.endsWith('.mjs') && !f.startsWith('help-')).sort();
-const READY_ALL = { db: true, openai: true, access: true, domains: true };   // W-5 の /health の ready（mail は外れた）
+// 0.22.3 BR-1（計画 docs/plans/2026-12-14-private-report.md の K8）で意図して変えた: 中継の /health の ready に report（報告の秘密がそろったか）が増えた
+const READY_ALL = { db: true, openai: true, access: true, domains: true, report: true };   // W-5 の /health の ready（mail は外れた）
 
 // ---------------------------------------------------------------- 偽の Cloudflare の API（127.0.0.1）
 // opts: subdomain（'' なら無い）・dbExists・scriptExists・health（'ok'｜'partial'｜'no-db'｜'503'｜'redirect'｜D-2 の下の形）・
@@ -76,7 +77,9 @@ async function fakeCf({ token, acct, subdomain = 'team-a', dbExists = false, scr
           }
           const ready = health === 'partial' ? { db: true, openai: false, access: false, domains: false }
             : health === 'no-db' ? { ...READY_ALL, db: false }
-              : health === 'no-access' ? { ...READY_ALL, access: false } : READY_ALL;
+              : health === 'no-access' ? { ...READY_ALL, access: false }
+                : health === 'no-report' ? { ...READY_ALL, report: false }
+                  : health === 'old-relay' ? { db: true, openai: true, access: true, domains: true } : READY_ALL;
           return send(res, 200, { ok: true, relay: 2, ready });
         }
         if (req.headers.authorization !== `Bearer ${token}`) return send(res, 401, { success: false, errors: [{ code: 10001 }] });
@@ -480,6 +483,26 @@ test('RL8: ready の4つは db・openai・access・domains。access がまだな
     const r = await runDeploy(cf, s);
     assert.strictEqual(r.code, 1, r.text);
     assert.match(r.text, /^ready: db まだ・openai はい・access はい・domains はい$/m);
+  } finally { await cf.close(); }
+});
+
+test('BR-1・K8: ready.report がまだ（報告の秘密がまだ・古い中継で report が無い）なら REPORT_GH_TOKEN・REPORT_REPO・REPORT_SLACK_URL の名前を出して 0（止めない）。そろっていれば出さない。ready の行の字は今のまま', { timeout: 5000 }, async () => {
+  const s = secrets();
+  const NEED = /^バグの報告の秘密がまだです: REPORT_GH_TOKEN・REPORT_REPO・REPORT_SLACK_URL（管理者の手順 R の 4。Workers & Pages → natsu-relay → Settings → Variables and Secrets。種類は Secret）$/m;
+  for (const health of ['no-report', 'old-relay']) {
+    const cf = await fakeCf({ ...s, health });
+    try {
+      const r = await runDeploy(cf, s);
+      assert.strictEqual(r.code, 0, r.text);
+      assert.match(r.text, /^ready: db はい・openai はい・access はい・domains はい$/m);
+      assert.match(r.text, NEED, health);
+    } finally { await cf.close(); }
+  }
+  const cf = await fakeCf(s);
+  try {
+    const r = await runDeploy(cf, s);
+    assert.strictEqual(r.code, 0, r.text);
+    assert.ok(!/REPORT_/.test(r.text), 'report がそろっているのに名前を出した');
   } finally { await cf.close(); }
 });
 

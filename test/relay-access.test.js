@@ -178,12 +178,13 @@ test('RF42: JWT が無ければ /v1/me・/auth/done・文字起こしの口は 4
   });
 });
 
+// 0.22.3 BR-1（計画 docs/plans/2026-12-14-private-report.md の K8）で意図して変えた: /health の ready に report（報告の秘密がそろったか）が増えた
 test('RF42: サービストークンの JWT（email なし・common_name）は /health だけで通り、/v1/me と文字起こしの口は 403 denied', { timeout: 5000 }, async () => {
   await scene({}, async ({ service, health, me, done, stt1, stt, accessRs }) => {
     const jwt = await service();
     const h = await health({ jwt });
     assert.strictEqual(h.status, 200, h.text);
-    assert.deepStrictEqual(h.body, { ok: true, relay: 2, ready: { db: true, openai: true, access: true, domains: true } });
+    assert.deepStrictEqual(h.body, { ok: true, relay: 2, ready: { db: true, openai: true, access: true, domains: true, report: false } });
     for (const [name, r] of [['/v1/me', await me({ jwt })], ['/auth/done', await done({ jwt })], [PATH, await stt1({ jwt })]]) {
       assert.strictEqual(r.status, 403, name);
       assert.deepStrictEqual(r.body, { error: 'denied' }, name);
@@ -389,7 +390,7 @@ test('RL1: /health は access がそろっていなければだれにでも read
   await R.withRelay({}, async ({ call }) => {
     const r = await call('GET', '/health');
     assert.strictEqual(r.status, 200);
-    assert.deepStrictEqual(await r.json(), { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true } });
+    assert.deepStrictEqual(await r.json(), { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true, report: false } });
   });
   await scene({ env: { POLICY_AUD: 'zz' } }, async ({ health }) => {
     const r = await health();
@@ -402,7 +403,7 @@ test('RL1: /health は access がそろっていなければだれにでも read
       assert.strictEqual(r.status, 401, why);
       assert.deepStrictEqual(r.body, { error: 'login' }, why);
     }
-    const want = { ok: true, relay: 2, ready: { db: true, openai: true, access: true, domains: true } };
+    const want = { ok: true, relay: 2, ready: { db: true, openai: true, access: true, domains: true, report: false } };
     for (const [why, opts] of [['人', { jwt: await sign() }], ['サービストークン', { jwt: await service() }], ['人の cookie', { cookie: await sign() }]]) {
       const r = await health(opts);
       assert.strictEqual(r.status, 200, why);

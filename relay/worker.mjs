@@ -3,13 +3,15 @@
 //   makeHandler({ now }) → { fetch(request, env, ctx) }。テストは試しの時計を渡す（環境の値で時計を替える道は作らない）
 //   export default makeHandler()（本番の時計）
 // 道（W-1〜W-5 で足し、W-6 で自前のログインの /auth/start・/auth/verify・/auth/logout・/auth/me を消した）。どの道も Cloudflare Access（Worker 単位）の後ろで、Access の JWT は access.mjs の requireAccess が確かめる:
-//   GET /health → 200 { ok: true, relay: 2, ready: { db, openai, access, domains } }（秘密があるか・D1 の表があるかだけ。値は出さない）
+//   GET /health → 200 { ok: true, relay: 2, ready: { db, openai, access, domains, report } }（秘密があるか・D1 の表があるかだけ。値は出さない）
 //     access（TEAM_DOMAIN・POLICY_AUD）がそろったら、確かめた JWT（人かサービストークン。見出しも cookie も無いときは ctx.access の aud）の
 //     ときだけ答え、ほかは requireAccess の 401 login・403 denied・503 not-ready（W-5。中継の様子をだれにでも見せない）
 //   GET /auth/done → 人の JWT で 200 の小さな HTML（ログインの窓が着くページ。script なし・外の物を読まない・クエリを読まない）（W-5）
 //   GET /v1/me → 人の JWT で 200 { email, exp, via }（email は小文字・exp は JWT の exp・via は 'hdr'|'cookie'）（W-5）
 //   POST /v1/audio/transcriptions → stt.mjs の handleTranscribe（W-4。ログインした人の WAV を送り、文字だけを返す。認めは Access の JWT だけ: W-6）
 //   POST /v1/text/tidy → tidy.mjs の handleTidy（0.14.0 DQ-2。ログインした人の口述の文を整えて { text, lines } だけを返す。認めは Access の人の JWT だけ）
+//   POST /v1/report・POST /v1/report/part → report.mjs の handleReport・handleReportPart（0.22.3 BR-1。バグの報告を報告専用の非公開のリポジトリの
+//     issue とコメントにし、Slack に知らせる。認めは Access の人の JWT だけ）。/health の ready に report（報告の秘密がそろったか）を足した（K8）
 // どの道も Location の見出しと Access-Control-Allow-* を返さない（OPTIONS は道に無いので 405）。
 
 import { json } from './http.mjs';
@@ -18,6 +20,7 @@ import { logEvent } from './log.mjs';
 import { SCHEMA_VERSION } from './schema.mjs';
 import { handleTranscribe } from './stt.mjs';
 import { handleTidy } from './tidy.mjs';
+import { handleReport, handleReportPart } from './report.mjs';
 import { requireAccess, accessError } from './access.mjs';
 
 const DONE_HTML = '<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>NaTsu</title>'
@@ -41,8 +44,8 @@ async function health(request, env, { cfg, now, ctx }) {
     db = false;   // D1 が無い・表が無い・つながらない。例外の文は出さない
   }
   logEvent('health', { st: 200 });
-  const { openai, access, domains } = cfg.ready;
-  return json(200, { ok: true, relay: 2, ready: { db, openai, access, domains } });
+  const { openai, access, domains, report } = cfg.ready;
+  return json(200, { ok: true, relay: 2, ready: { db, openai, access, domains, report } });
 }
 
 // ログインの窓が着くページ（人の JWT だけ）。クエリは読まない（/auth/done?… も同じ本文）
@@ -76,6 +79,8 @@ const ROUTES = new Map([
   ['/v1/me', { GET: me }],
   ['/v1/audio/transcriptions', { POST: handleTranscribe }],
   ['/v1/text/tidy', { POST: handleTidy }],
+  ['/v1/report', { POST: handleReport }],
+  ['/v1/report/part', { POST: handleReportPart }],
 ]);
 
 export function makeHandler({ now = () => Date.now() } = {}) {
