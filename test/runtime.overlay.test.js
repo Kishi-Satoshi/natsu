@@ -416,6 +416,96 @@ test('設定の segmentSec が 120 なら、2 つ目からの区間は 120 秒�
   await 時限で切れる区間を見る(120);
 });
 
+/*
+ * 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の決めたこと F6・Task FT-1 の FO-1〜FO-6。持ち主の答え AQPR-12「<script> の中だけ直す」・「8 秒」）:
+ * main は会議の始めの合図に firstSegSec（8 か 20）を足す。録音バーは数で 5〜20 のときだけ最初の区間をその秒にし、ほかは 20 秒（FIRST_SEG_MS）。
+ * 始めのたびに決め直す（前の録音の値を持ち越さない）。口述の形は読まない。一時停止からの再開は最初の区間をやり直さない
+ */
+/** 最初の区間が firstMs で時限に切れ、2 つ目が segMs で切れることを見る */
+async function 最初の区間を見る(start, firstMs, segMs = 30000) {
+  const { log } = await 議事録を開始({ start: { segmentSec: segMs / 1000, ...start } });
+  const 届いた = () => log.called('sendSegment').map((c) => c.args[1]);
+  await log.clock.advance(firstMs - 1);
+  assert.strictEqual(log.recorders.length, 1, `最初の区間が ${firstMs} ms より前に切られた（${JSON.stringify(start)}）`);
+  await log.clock.advance(1);
+  assert.strictEqual(log.recorders.length, 2, `最初の区間が ${firstMs} ms で切られない（${JSON.stringify(start)}）`);
+  await log.drain();
+  await log.clock.advance(segMs - 1);
+  assert.strictEqual(log.recorders.length, 2, `2 つ目の区間が ${segMs} ms より前に切られた`);
+  await log.clock.advance(1);
+  await log.drain();
+  assert.strictEqual(log.recorders.length, 3, `2 つ目の区間が ${segMs} ms で切られない`);
+  assert.deepStrictEqual(届いた(), [firstMs, segMs], JSON.stringify(start));
+  assert.deepStrictEqual(log.errors.map(fmt), [], '例外');
+  return log;
+}
+test('FO-1: firstSegSec 8 なら、マイクの最初の区間は 8 秒で時限に切れ、2 つ目は segmentSec の長さ（5 と 20 ちょうども効く）', async () => {
+  await 最初の区間を見る({ firstSegSec: 8 }, 8000);
+  await 最初の区間を見る({ firstSegSec: 8 }, 8000, 15000);
+  await 最初の区間を見る({ firstSegSec: 5 }, 5000);
+  await 最初の区間を見る({ firstSegSec: 20 }, 20000);
+});
+test('FO-2: firstSegSec が無い・数でない・5 より小さい・20 より大きいときは、最初の区間は 20 秒（今の値）', async () => {
+  for (const v of [undefined, null, '8', 'abc', NaN, 4, 4.9, 21, 300, Infinity, -8, 0, true, { x: 8 }]) await 最初の区間を見る({ firstSegSec: v }, FIRST_SEG);
+});
+test('FO-1・FO-2: 区切りの見張り（onTick）も最初の区間の期限を firstSegSec で見る（8 秒 ＋ 猶予 2 秒）', async () => {
+  const { log, clock } = await 議事録を開始({ start: { firstSegSec: 8, segmentSec: 30 } });
+  clock.進める(8000 + GRACE - 1);
+  log.fire('onTick');
+  assert.strictEqual(log.recorders.length, 1, '猶予の内に切った');
+  clock.進める(1);
+  log.fire('onTick');
+  assert.strictEqual(log.recorders.length, 2, '8 秒 ＋ 猶予で切らない');
+  await log.drain();
+  assert.deepStrictEqual(log.errors.map(fmt), [], '例外');
+});
+test('FO-4: 一時停止からの再開は、最初の短い区間をやり直さない（再開の後の区間は segmentSec の長さ）', async () => {
+  const { log } = await 議事録を開始({ start: { firstSegSec: 8, segmentSec: 30 } });
+  await log.clock.advance(3000);
+  log.byId.get('pauseBtn').click(); await log.drain();
+  log.byId.get('pauseBtn').click(); await log.drain();
+  assert.deepStrictEqual(log.called('reportPause').map((c) => c.args[0]), [true, false], '前提: 一時停止と再開をしていない');
+  const n = log.recorders.length;
+  await log.clock.advance(8000 + GRACE + 1);
+  assert.strictEqual(log.recorders.length, n, '再開の後に最初の短い区間をやり直した');
+  await log.clock.advance(30000 - (8000 + GRACE + 1));
+  await log.drain();
+  assert.strictEqual(log.recorders.length, n + 1, '再開の後の区間が segmentSec で切られない');
+  assert.deepStrictEqual(log.errors.map(fmt), [], '例外');
+});
+test('FO-5: 8 秒で始めて止めた後、firstSegSec 無しで始めると最初の区間は 20 秒（前の録音の値を持ち越さない）', async () => {
+  const { log } = await 議事録を開始({ start: { firstSegSec: 8, segmentSec: 30 } });
+  await log.clock.advance(8000);
+  assert.strictEqual(log.recorders.length, 2, '前提: 1 回目の録音の最初の区間が 8 秒でない');
+  log.fire('onStop');
+  await log.drain();
+  await log.clock.advance(5000);
+  await log.drain();
+  const n = log.recorders.length;
+  log.fire('onStart', { mode: 'meeting', segmentSec: 30, sound: false, systemAudio: false });
+  await log.drain();
+  assert.strictEqual(log.recorders.length, n + 1, '前提: 2 回目の録音が始まらない');
+  await log.clock.advance(8000 + GRACE + 1);
+  assert.strictEqual(log.recorders.length, n + 1, '前の録音の 8 秒を持ち越した');
+  await log.clock.advance(20000 - (8000 + GRACE + 1));
+  assert.strictEqual(log.recorders.length, n + 2, '2 回目の録音の最初の区間が 20 秒で切られない');
+  await log.drain();
+  assert.deepStrictEqual(log.errors.map(fmt), [], '例外');
+});
+test('FO-6: 口述の形（mode: dictation）は firstSegSec を見ない（区間に切らない）', async () => {
+  const log = await load(OVL);
+  非同期onstopに(log);
+  log.fire('onStart', { mode: 'dictation', segmentSec: 75, firstSegSec: 8, sound: false, systemAudio: false });
+  await log.drain();
+  assert.strictEqual(log.recorders.length, 1, '前提: 口述が始まらない');
+  await log.clock.advance(8000 + GRACE + 1);
+  log.fire('onTick');
+  await log.drain();
+  assert.strictEqual(log.recorders.length, 1, '口述を区間に切った');
+  assert.strictEqual(log.called('sendSegment').length, 0, '口述で区間を送った');
+  assert.deepStrictEqual(log.errors.map(fmt), [], '例外');
+});
+
 test('偽の時計は、進めた時間のぶんだけ Date.now と経過表示が進む（時間軸の検査そのものが空振りしていない）', async () => {
   const { log } = await 議事録を開始();
   const t0 = log.clock.now;

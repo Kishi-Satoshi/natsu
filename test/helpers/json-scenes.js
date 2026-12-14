@@ -1667,4 +1667,6 @@ module.exports = {
   ...require('./audit-d-scenes'),
   // 0.22.3 Task D2・D3（PC の中の文字起こしの記録）の場面は helpers/diag-scenes.js
   ...require('./diag-scenes'),
+  // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の Task FT-2）の場面は helpers/first-scenes.js
+  ...require('./first-scenes'),
 };

@@ -78,9 +78,12 @@ test('画面の使いやすさ・F10: 明と暗のすべての「文字 × 地�
 // 0.13.0 CLK-1 で意図して変えた: 持ち主の答え（2026-10-27「録音バーとページの両方を直す（おすすめ）」）で、<script> の中の時計だけを変えた（250ms の時計を
 // startClock() にまとめ、再開でも動かす）。見た目は変えない（下のテストの <script> の外の値はそのまま）。その中身で凍結をかけ直した（0.12.0 の値は a4d97388…）
 // 0.13.0 CLK-2 で意図して変えた: 同じ答えで、再開でマイクを開き直している間の押し直しを見直す所（<script> の中だけ）を足した（CLK-1 の値は a6bbc7d6…）
-test('録音バーは触らない（D25 で 0.9.0 の形にした。変えるのは利用者の決定のときだけ）: overlay.html は時計のずれの直し（0.13.0 CLK。<script> の中だけ）で直した中身と1バイトも違わない', () => {
+// 0.22.3 最初の数秒で意図して変えた（計画 docs/plans/2026-12-14-private-report.md の決めたこと F6・Task FT-1 の FO-7。持ち主の答え AQPR-12「変える。中の仕組み（script）だけ
+// 直し、新しい印を記録する（おすすめ）」・「8 秒（おすすめ）」）: <script> の中だけで、最初の区間の長さを main の firstSegSec（数で 5〜20 のときだけ。ほかは 20 秒）にした。
+// 見た目は変えない（下のテストの <script> の外の値はそのまま）。その中身で凍結をかけ直した（CLK-2 の値は d186b9d0…）
+test('録音バーは触らない（D25 で 0.9.0 の形にした。変えるのは利用者の決定のときだけ）: overlay.html は最初の区間の長さの直し（0.22.3 最初の数秒。<script> の中だけ）で直した中身と1バイトも違わない', () => {
   const buf = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'overlay.html'));
-  assert.strictEqual(require('node:crypto').createHash('sha256').update(buf).digest('hex'), 'd186b9d092e356f1b4bc779819707845756af28918244a4d8c224f14edfdbb67');
+  assert.strictEqual(require('node:crypto').createHash('sha256').update(buf).digest('hex'), '7b994f960140f5e943fd45d056a990760582985d9abdf4b94344bc481c220632');
 });
 test('0.12.0 SP-2: <script> の中身を除いた overlay.html は 0.11.1（bbd8a51）と1バイトも違わない（見た目を変えない）', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'overlay.html'), 'utf8');

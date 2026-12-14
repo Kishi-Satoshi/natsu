@@ -18455,7 +18455,7 @@
     }
     if (!curSegs.length) {
       const d = document.createElement('div'); d.className = 'empty';
-      d.textContent = '発言を待っています…（最初の結果は開始から30秒〜1分ほどで表示されます）';
+      d.textContent = '発言を待っています…（最初の結果は開始から 10〜30 秒ほどで表示されます）';   // 0.22.3 最初の数秒（F7）: 最初の区間は 8 秒（遅い PC は 20 秒）
       box.appendChild(d);
     }
     insertPauseMarks(box, curSegs, st.pauses);
@@ -18471,7 +18471,13 @@
       t.append(at, tx);
       const sec = st.stt && Number.isFinite(st.stt.segSec) && st.stt.segSec > 0 ? Math.round(st.stt.segSec) : 0;
       if (slow) { const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = '（会議の後で文字起こしします）'; t.appendChild(sub); }
-      else if (sec) { const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = `（約 ${sec} 秒ごとに文字になります）`; t.appendChild(sub); }
+      else if (sec) {
+        // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F7）: 最初の字が来るまでは最初の区間の秒（main の stt.firstSec）も言う
+        const first = st.stt && typeof st.stt.lastTextAt !== 'number' && Number.isFinite(st.stt.firstSec) && st.stt.firstSec > 0 ? Math.round(st.stt.firstSec) : 0;
+        const sub = document.createElement('span'); sub.className = 'sub';
+        sub.textContent = first ? `（最初は約 ${first} 秒、その後は約 ${sec} 秒ごとに文字になります）` : `（約 ${sec} 秒ごとに文字になります）`;
+        t.appendChild(sub);
+      }
       box.appendChild(t);
     }
     box.scrollTop = box.scrollHeight;
@@ -18789,9 +18795,26 @@
   let sttAct = '';          // 帯のボタンの今の働き（'' | 'retry' | 'account' | 'engine' | 'signin' | 'offline'）
   let sttRetrying = false;  // ［もう一度］の返事を待っている（返事まで押せない）
   // 「文字起こし中（クラウド）・最後の文字 {n} 秒前」（60 秒からは「{m} 分前」）。まだ文字が無ければ「最初の文字を待っています」
-  function sttLineText(s) {
+  // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F1）: PC の中で最初の字の前は、main の stt.eng（エンジンの準備の様子）を言う。
+  // 準備している間の秒は会議の始め（startedAt）から。GPU／CPU は main が確かな印のときだけ渡す（calc が '' なら括弧なし）
+  const ENG_FAIL_TEXT = { timeout: '起動が 90 秒で終わりません', exit: 'エンジンが止まりました', start: 'エンジンを起動できません', busy: 'ポートを別のアプリが使っています',
+    port: 'ポートの設定を確かめてください', missing: 'ローカル AI がまだありません' };
+  const ENG_CALC_TEXT = { gpu: '（GPU）', cpu: '（CPU）', cpuFail: '（CPU。GPU を使えませんでした）' };
+  function sttEngText(e, startedAt) {
+    if (e.st === 'starting') {
+      const sec = Number.isFinite(startedAt) ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0;
+      return `文字起こしを準備しています（${sec} 秒）`;
+    }
+    if (e.st === 'ready') return `文字起こしの準備ができました${e.calc === 'gpu' ? ENG_CALC_TEXT.gpu : e.calc === 'cpu' ? (e.gpuFail === true ? ENG_CALC_TEXT.cpuFail : ENG_CALC_TEXT.cpu) : ''}・最初の文字を待っています`;
+    if (e.st === 'failed') return `文字起こしを準備できません（${Object.prototype.hasOwnProperty.call(ENG_FAIL_TEXT, e.code) ? ENG_FAIL_TEXT[e.code] : ENG_FAIL_TEXT.start}）`;
+    return '';
+  }
+  function sttLineText(s, startedAt) {
     const head = `文字起こし中（${s.route === 'cloud' ? 'クラウド' : 'この PC'}）`;
-    if (typeof s.lastTextAt !== 'number' || !Number.isFinite(s.lastTextAt)) return `${head}・最初の文字を待っています`;
+    if (typeof s.lastTextAt !== 'number' || !Number.isFinite(s.lastTextAt)) {
+      const eng = s.route !== 'cloud' && s.eng && typeof s.eng === 'object' ? sttEngText(s.eng, startedAt) : '';
+      return `${head}・${eng || '最初の文字を待っています'}`;
+    }
     const sec = Math.max(0, Math.floor((Date.now() - s.lastTextAt) / 1000));
     return `${head}・最後の文字 ${sec < 60 ? `${sec} 秒前` : `${Math.floor(sec / 60)} 分前`}`;
   }
@@ -18800,7 +18823,7 @@
     const el = $('liveStt');
     if (!el) return;
     const s = mtSt && mtSt.active && !mtSt.paused ? mtSt.stt : null;
-    const t = s && typeof s === 'object' ? sttLineText(s) : '';
+    const t = s && typeof s === 'object' ? sttLineText(s, mtSt.startedAt) : '';
     el.hidden = !t;
     if (el.textContent !== t) el.textContent = t;
   }

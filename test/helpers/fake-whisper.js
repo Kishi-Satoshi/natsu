@@ -48,6 +48,9 @@
 //                      （合い言葉の道の行の前）。消す字の決まりの見本（場所・名前・日本語の文・印だけの行）を混ぜる場面が使う
 //   FAKE_STAGE_MS    … 「部品,モデル,GPU の準備」のミリ秒（例 30,60,90）。その時に本物の 1.9.5 と同じ形の段の行（Task D0 の記録）を出す。
 //                      口を開く時は今どおり FAKE_START_MS（段の後に口を開く・口を開かない場面）
+// 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の Task FT-2 のテスト）:
+//   FAKE_HEALTH=404       … /health を持たない古い組（/health に 404。NaTsu は答えたことで準備ができたとする）
+//   FAKE_START_FIRST_MS   … FAKE_LOG ごとに最初に起きたプロセスだけ、口を開くのをこの分遅らせる（起こし直した次のプロセスは FAKE_START_MS のまま）
 
 const http = require('http');
 const fs = require('fs');
@@ -138,7 +141,7 @@ const server = http.createServer((req, res) => {
   // 0.22.0 AUDIT A2-1: 道の外の要求は 404（本物と同じ）。NaTsu が送っていないかを見るために記録に残す
   const url = req.url.startsWith(`${reqPath}/`) ? req.url.slice(reqPath.length) : null;
   if (url === null) { note(`outside ${req.method}`); res.writeHead(404); res.end(); return; }
-  if (url === '/health') { json(res, 200, { status: 'ok' }); return; }
+  if (url === '/health') { if (process.env.FAKE_HEALTH === '404') { res.writeHead(404); res.end(); return; } json(res, 200, { status: 'ok' }); return; }
   if (url !== '/inference') { res.writeHead(404); res.end(); return; }
   const chunks = [];
   req.on('data', (d) => chunks.push(d));
@@ -221,4 +224,9 @@ const server = http.createServer((req, res) => {
   note(`listen error ${e.code || e.message}`);
   process.exit(3);
 });
-if (gpuMode !== 'exit-before-ready') setTimeout(() => server.listen(port, '127.0.0.1'), Number(process.env.FAKE_START_MS) || 0);
+// 0.22.3 最初の数秒: FAKE_START_FIRST_MS は FAKE_LOG の隣の印のファイルで、最初のプロセスだけに効かせる
+const firstStart = (() => {
+  if (!process.env.FAKE_START_FIRST_MS || !log) return null;
+  try { fs.writeFileSync(`${log}.first`, '1', { flag: 'wx' }); return Number(process.env.FAKE_START_FIRST_MS) || 0; } catch (_) { return null; }
+})();
+if (gpuMode !== 'exit-before-ready') setTimeout(() => server.listen(port, '127.0.0.1'), firstStart !== null ? firstStart : Number(process.env.FAKE_START_MS) || 0);

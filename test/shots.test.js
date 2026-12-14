@@ -1695,7 +1695,11 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・AQ2213-11）で意図して変えた: ［詳細設定］の終わりに「電池と省エネ」の見出しと1行・読みと保存・
   // Windows でないときに隠す（<script>）。変わる画面は［詳細設定］を開いて写す画面だけの見込み（今は無い。足す settings-offline-adv-light・-dark は Task G）。
   // 取り直しは Task G で、ここでは RETAKE に足さない。値を今の app.html に合わせた（前の値は 583c0f65…）
-  assert.strictEqual(sha, 'ec59ce6a5cb19a16fb1be91baafe0baede8bed129acc6797720ba8c4d8aab150',
+  // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F1・F7・Task FT-2）で意図して変えた: 録音中のページの状態の行に、PC の中で最初の字の前だけ
+  // エンジンの準備の字（main の stt.eng。<script>）と、待ちの字2つ（空の「発言を待っています…」の括弧・最初の字の前の「聞き取り中…」の括弧。<script>）。
+  // 撮る録音中のページ（live-）はどれも文字のある区間と lastTextAt があり eng も firstSec も無いので、見た目は変わらない（RETAKE に足さない）。
+  // 準備の字の画面（計画の「取り直す画面」の live-engine-…）を足すのは Task G2。値を今の app.html に合わせた（前の値は ec59ce6a…）
+  assert.strictEqual(sha, '4f7286510bce07a01b85792c4ae10eb2c7dcfad535f3db81aca19dfe3b9feb9a',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

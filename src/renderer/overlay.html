@@ -202,7 +202,9 @@
   let paused = false;     // 一時停止中（録音は止まるが、記録は捨てない）
   let pausedAt = 0;       // 一時停止した時刻
   let pausedMs = 0;       // 一時停止していた合計。経過時間の表示から差し引く
-  const FIRST_SEG_MS = 20000; // 最初のセグメントは短くして早く結果を見せる
+  const FIRST_SEG_MS = 20000; // 最初のセグメントは短くして早く結果を見せる（main が firstSegSec を渡さないときの長さ）
+  // 0.22.3（持ち主の答え AQPR-12・「8 秒」）: この録音の最初の区間の長さ。始めのたびに __koeStart が決め直す（前の録音の値を持ち越さない）
+  let firstSegMs = FIRST_SEG_MS;
   let firstSegDone = false;
   // mediaStream は MediaRecorder に渡すもの。相手の声を混ぜているときは
   // 合成後のストリームになるので、マイクの解放は micStream で行う。
@@ -859,7 +861,7 @@
     const segChunks = [];
     const startedSeg = Date.now();
     segStart = startedSeg;
-    const thisSegMs = firstSegDone ? segmentMs : FIRST_SEG_MS;
+    const thisSegMs = firstSegDone ? segmentMs : firstSegMs;
     firstSegDone = true;
     segDeadline = segStart + thisSegMs;
     const seq = segSeq++;          // 送る順を決める番号（#13）
@@ -994,13 +996,13 @@
       window.koeOverlay.sendSegment(it.wav, it.durationMs, finalOf('loopback', it), it.meta);
     }
   }
-  // 相手の声の流れの区間を始める（マイクの流れの startMeetingSegment と同じ形。区間の時計は最初だけ 20 秒）
+  // 相手の声の流れの区間を始める（マイクの流れの startMeetingSegment と同じ形。区間の時計は最初だけ firstSegMs）
   function startSysSegment() {
     if (sys.timer) { clearTimeout(sys.timer); sys.timer = null; }
     if (!sysDest) return;
     const segChunks = [];
     const startedSeg = Date.now();
-    const thisSegMs = sys.first ? segmentMs : FIRST_SEG_MS;
+    const thisSegMs = sys.first ? segmentMs : firstSegMs;
     sys.first = true;
     sys.deadline = startedSeg + thisSegMs;
     const seq = sys.seq++;
@@ -1300,6 +1302,9 @@
     if (starting || active) return;
     mode = (p && p.mode) || 'dictation';
     segmentMs = ((p && p.segmentSec) || 75) * 1000;
+    // 0.22.3: 最初の区間は議事録の形で firstSegSec が数で 5〜20 のときだけその秒、ほかは 20 秒（口述の形は読まない）
+    const firstSec = p && p.firstSegSec;
+    firstSegMs = mode === 'meeting' && typeof firstSec === 'number' && firstSec >= 5 && firstSec <= 20 ? firstSec * 1000 : FIRST_SEG_MS;
     micId = (p && p.micId) || '';
     soundOn = !p || p.sound !== false;
     // 音声入力（1本録り）は常にマイクだけ。合成は議事録のときだけ。

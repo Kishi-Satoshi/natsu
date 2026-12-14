@@ -1131,9 +1131,10 @@ function nextSegmentMs(pending, currentMs, baseMs, delta) {
 // ---------------------------------------------------------------- 区切りの長さ: オンライン 15 秒・オフライン 30 秒（第1d回 A-5・D16・RF40。0.18.1 PF-2 で既定を 75 秒から 30 秒に）
 // 中継で文字起こしする会議は区切りを 15 秒にして止まりに早く気づけるようにする。手元の whisper・オフライン・［この会議は PC の中だけ］は
 // 設定の長さ（既定 30 秒。0.18.1 PF-2（決めたこと 4）で 75 秒から。15 秒より短いと言葉の途中で切れることが増えて精度が落ちる）。
-// 録音バー（overlay.html。変えない）は、始めの segmentSec を丸めずに使い、途中の overlay:segment-ms は SEG_MIN_MS（20 秒）〜
-// SEG_MAX_MS（300 秒）に丸めて次の区間から使う。だから 15 秒になるのは始めに 15 を渡した会議だけで、途中で短い側へ戻すときは 20 秒
-// （設計書 D16 の「正直な限界」）。main は録音バーが今使っている値と同じ値を持つ（丸める前の値を持つと、同じ長さを何度も送る）。
+// 録音バー（overlay.html。0.22.3 の持ち主の答え AQPR-12 で <script> の中だけ変えた）は、最初の区間を始めの firstSegSec（8 か 20: firstSegSecOf。
+// 無ければ 20 秒）の長さにし、2つ目からは始めの segmentSec を丸めずに使い、途中の overlay:segment-ms は SEG_MIN_MS（20 秒）〜
+// SEG_MAX_MS（300 秒）に丸めて次の区間から使う。だから 15 秒になるのは始めに 15 を渡した会議の2つ目からの区間だけで、途中で短い側へ戻すときは 20 秒
+// （設計書 D16 の「正直な限界」）。最初の 8 秒の区間は精度が落ちる（0.22.3 の持ち主の答え「8 秒」。受けた失うもの）。main は録音バーが今使っている値と同じ値を持つ（丸める前の値を持つと、同じ長さを何度も送る）。
 // 区切りは区間ごとに今の経路で決め、同じ側が SEG_SWITCH_AFTER 区間続いてから替える（1 区間の失敗で長さを揺らさない）。
 // ログイン切れ・上限・会社の鍵の誤り・PC の中だけは、続けて手元になると分かっているのですぐ長い側
 const ONLINE_SEGMENT_SEC = 15;        // 中継で文字起こしする会議の区切り
@@ -1300,6 +1301,40 @@ function stallStep(run, { text, levelDbfs } = {}) {
   const n = Number.isInteger(run) && run > 0 ? run : 0;
   if (text) return 0;
   return Number(levelDbfs) > STALL_MIN_DBFS ? n + 1 : n;
+}
+
+// ---------------------------------------------------------------- 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の決めたこと F2〜F6・K15）
+// 最初の区間の秒（録音バーへ会議の始めの合図で渡す firstSegSec）。クラウドの見込みの会議はいつも 8 秒。PC の中の見込みで、会議の始めに「遅い PC」と
+// 覚えている会議と、この起動で準備ができた時の印が CPU だけの会議は 20 秒（今の録音バーの FIRST_SEG_MS と同じ。8 秒にしても字は早く出ず待ちが溜まる: K15）
+const FIRST_SEG_SEC = 8;
+const FIRST_SEG_SEC_SLOW = 20;
+function firstSegSecOf({ cloud = false, paceSlow = false, cpuOnly = false } = {}) {
+  if (cloud === true) return FIRST_SEG_SEC;
+  return paceSlow === true || cpuOnly === true ? FIRST_SEG_SEC_SLOW : FIRST_SEG_SEC;
+}
+// 状態の行の GPU／CPU の印（F2）: main が覚えた計算の印（calcSeen）が今のプロセスの物で、形の行の材料があったとき（sure）だけ。
+// 起こし直した後の前のプロセスの印・/health の 404 で準備できた古い組・材料の無い手のパスは印なし（calc: ''）
+function engCalcOf({ seen, seenProc, proc, sure } = {}) {
+  const none = { calc: '', gpuFail: false };
+  if (!seen || typeof seen !== 'object' || !proc || seenProc !== proc || sure !== true) return none;
+  if (seen.kind === 'gpu') return { calc: 'gpu', gpuFail: false };
+  if (seen.kind === 'cpu') return { calc: 'cpu', gpuFail: seen.why === 'init-failed' || seen.why === 'lost' };
+  return none;
+}
+// 準備できない理由の符号（F3）: missing（ローカル AI が無い・ファイルの誤り）・busy（ポートが塞がっている）・start（起こせない）・exit（止まった）・
+// port（接続先の URL の誤り）・timeout（起動が 90 秒で終わらない）
+const ENG_FAIL_CODES = Object.freeze(['missing', 'busy', 'start', 'exit', 'port', 'timeout']);
+// 記録の1行（F4）: 「文字起こしの準備: ready gpu（会議の始めから 3.2 秒）」「文字起こしの準備: failed timeout（会議の始めから 90.4 秒）」。
+// 印は gpu・cpu・cpu-fallback（GPU を使えなかった）か無し。決まった符号のほかは書かない（自由な字を入れない: 診断の許した行の頭 DIAG_LOG_HEADS に足す）
+function engReadyLine(e) {
+  if (!e || typeof e !== 'object') return '';
+  const sec = Math.max(0, Number(e.sec) || 0).toFixed(1);
+  if (e.st === 'ready') {
+    const mark = e.calc === 'gpu' ? ' gpu' : e.calc === 'cpu' ? (e.gpuFail ? ' cpu-fallback' : ' cpu') : '';
+    return `文字起こしの準備: ready${mark}（会議の始めから ${sec} 秒）`;
+  }
+  if (e.st === 'failed' && ENG_FAIL_CODES.includes(e.code)) return `文字起こしの準備: failed ${e.code}（会議の始めから ${sec} 秒）`;
+  return '';
 }
 // 帯（録音中のページの頭。計画「画面と知らせの文」の B1〜B10）の符号。同時に1つだけで、前ほど先に出す
 // 第1d2回 M-2: 準備を選んでいない PC で音声を残している帯（kept の4つ。B11〜B14）は、ログインの後・残した失敗の前
@@ -3188,6 +3223,7 @@ const DIAG_LOG_HEADS = Object.freeze({
     '文字起こしエンジン', '取り込んだエンジン', 'トレイからエンジンを停止', 'エンジンの記録の末尾', '常駐の PowerShell: ',
     // 文字起こし
     '文字起こし: ', '文字起こしの経路: ', '文字起こしの状態: ', '文字起こしの速さ: ', '文字起こしの計算: ', '文字起こしの接続: ', '文字起こしを後回しにした: ',
+    '文字起こしの準備: ',   // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F4）: エンジンの準備の様子（符号と秒だけ）
     '手元の文字起こし', '音の無い区間: ', '認識ヒントの繰り返し: ', '復旧の文字起こし',
     // 電源・様子・GPU（0.22.3 の行。会議のまとめの頭は 0.22.0 の決めたこと 6 にそろえた: 裁定 DG-R3）
     '計算の場の様子: ', '電源: ', 'GPU: ', '画面のドライバのリセット: ', 'ローカル AI の文字起こしのまとめ: ', '診断を書き出',
@@ -3405,7 +3441,7 @@ module.exports = {
   ONLINE_SEGMENT_SEC, OVERLAY_SEG_MIN_MS, SEG_SWITCH_AFTER, STICKY_LOCAL, startSegmentMode, segmentModeNext, segmentBaseMs, liveSegmentMs, nextLiveSegmentMs,
   cloudLikely, offlineChosen, startPlan, KEPT_CODES, keptCodeFor, KEPT_SUMMARY_TEXT,
   SUMMARY_WAIT_TEXT, summaryRetryPick, SUMMARY_LOCK_TEXT, summaryLock,
-  STALL_SPAN_MS, STALL_MIN_DBFS, stallAfter, stallStep, PROBLEM_ORDER, sttProblemOf, problemForRoute, loginProblem, LOGIN_ASK_MOMENTS, loginAskPlan,
+  STALL_SPAN_MS, STALL_MIN_DBFS, stallAfter, stallStep, FIRST_SEG_SEC, FIRST_SEG_SEC_SLOW, firstSegSecOf, engCalcOf, ENG_FAIL_CODES, engReadyLine, PROBLEM_ORDER, sttProblemOf, problemForRoute, loginProblem, LOGIN_ASK_MOMENTS, loginAskPlan,
   WIN_NOTIFY_CODES, WIN_NOTIFY_GAP_MS, notifyGate,
   OFFLINE_SHOW_MS, OFFLINE_CLEAR_MS, offlineBannerStep,
   idleEnginesToStop, silentWav, wavLevelDbfs, mergeSummaryType, typesForView, memoEvidence, buildClaudeInput, routeLabel,

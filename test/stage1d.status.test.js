@@ -54,13 +54,14 @@ const emptyLine = (o, id) => o.engineLog.some((l) => l.startsWith(`区間 ${id}�
 test('D17: クラウドで文字になると stt.route は cloud・lastTextAt が入り・segSec は 15・帯は無い', T, async () => {
   const o = await run(['text', '--relay=text', '--segs=3']);
   assert.ok(o.sttSeen.length >= 2, JSON.stringify(o.sttSeen));
-  assert.deepStrictEqual(o.sttSeen[0], { route: 'cloud', lastTextAt: null, segSec: 15, problem: null }, 'まだ文字が無いときは見込みの経路（ログインしてオンラインならクラウド）');
+  // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F7）で意図して変えた: 最初の区間の秒 firstSec（クラウドの会議は 8）を足した
+  assert.deepStrictEqual(o.sttSeen[0], { route: 'cloud', lastTextAt: null, segSec: 15, firstSec: 8, problem: null }, 'まだ文字が無いときは見込みの経路（ログインしてオンラインならクラウド）');
   const l = last(o);
   assert.strictEqual(l.route, 'cloud');
   assert.ok(Number.isInteger(l.lastTextAt) && l.lastTextAt > 1e12, JSON.stringify(l));
   assert.strictEqual(l.segSec, 15);
   assert.ok(o.sttSeen.every((s) => s.problem === null), JSON.stringify(o.sttSeen));
-  assert.deepStrictEqual(Object.keys(l).sort(), ['lastTextAt', 'problem', 'route', 'segSec'], '画面へ渡す stt に決めた欄のほかが入った');
+  assert.deepStrictEqual(Object.keys(l).sort(), ['firstSec', 'lastTextAt', 'problem', 'route', 'segSec'], '画面へ渡す stt に決めた欄のほかが入った');   // 0.22.3 最初の数秒（F7）で意図して変えた: firstSec を足した（eng は PC の中の見込みで最初の字の前だけ）
 });
 
 test('B8 → 戻る: 中継に届かなくなると帯 relay-down（文は表の B8 のまま・action \'\'）で PC で続き、クラウドで文字になると帯が消える', T, async () => {
@@ -148,27 +149,31 @@ test('B4 と［もう一度］: 長い 429 で2区間が失敗（seg-failed・n 
   assert.ok(texts(o.pages[0].segments) && o.pages[0].segments.length === 4, JSON.stringify(o.pages[0].segments));
 });
 
-test('B2（オフライン）: 音のある区間が手元の whisper で2つ続けて空なら stall。2区間は失敗（『音はありましたが、文字になりませんでした』）として WAV と一緒にページへ戻る', T, async () => {
-  const o = await run(['empty', '--offline', '--segs=3']);
+// 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F9・M5・「意図して変えるテスト」）で意図して変えた: 最初の短い区間（8 秒）は止まりの数えに
+// 足さない（区間は控える）。PC の中は最初の区間の後に2つ続けて空なら stall（止まりで戻すのは最初の区間を含む3区間）。前は3区間の会議の2区間目で stall
+test('B2（オフライン）: 音のある区間が手元の whisper で、最初の短い区間の後に2つ続けて空なら stall。3区間は失敗（『音はありましたが、文字になりませんでした』）として WAV と一緒にページへ戻る', T, async () => {
+  const o = await run(['empty', '--offline', '--segs=4']);
   const p = problemOf(o, 'stall');
-  assert.deepStrictEqual(p, { code: 'stall', text: '文字起こしが止まっているかもしれません（音はあるのに、約 5 秒文字が出ていません）。［もう一度］で、その区間を送り直してください。', action: 'retry', sec: 5 });
-  assert.deepStrictEqual(o.sttAt.stall.filter((s) => s.failed).map((s) => [s.id, s.text, s.wav]), [['s1', STALL_SEG, true], ['s2', STALL_SEG, true]], JSON.stringify(o.sttAt));
-  assert.ok(o.engineLog.includes('文字起こしの状態: 止まっているかもしれない（音のある空の区間 2）'), o.engineLog.join('\n'));
+  assert.deepStrictEqual(p, { code: 'stall', text: '文字起こしが止まっているかもしれません（音はあるのに、約 7 秒文字が出ていません）。［もう一度］で、その区間を送り直してください。', action: 'retry', sec: 7 });
+  assert.deepStrictEqual(o.sttAt.stall.filter((s) => s.failed).map((s) => [s.id, s.text, s.wav]), [['s1', STALL_SEG, true], ['s2', STALL_SEG, true], ['s3', STALL_SEG, true]], JSON.stringify(o.sttAt));
+  assert.ok(o.engineLog.includes('文字起こしの状態: 止まっているかもしれない（音のある空の区間 3）'), o.engineLog.join('\n'));
   assert.ok(o.sttSeen.every((s) => s.route === 'local'), JSON.stringify(o.sttSeen));
-  // 3 区間目は止まりの後の1つ目の音のある空で、控えたまま会議が終わる。締めでその WAV を消す（ページに無い音声を残さない）。
-  // 止まりで戻した s1・s2 の WAV は会議の後の送り直しに載る（ここでは見ない）
-  assert.ok(emptyLine(o, 's3'), o.engineLog.join('\n'));
-  assert.deepStrictEqual(segWavs(o).filter((f) => /\/3\.wav$/.test(f)), [], `締めた後も控えた 3 区間目の WAV が残った: ${segWavs(o)}`);
+  // 4 区間目は止まりの後の1つ目の音のある空で、控えたまま会議が終わる。締めでその WAV を消す（ページに無い音声を残さない）。
+  // 止まりで戻した s1〜s3 の WAV は会議の後の送り直しに載る（ここでは見ない）
+  assert.ok(emptyLine(o, 's4'), o.engineLog.join('\n'));
+  assert.deepStrictEqual(segWavs(o).filter((f) => /\/4\.wav$/.test(f)), [], `締めた後も控えた 4 区間目の WAV が残った: ${segWavs(o)}`);
 });
 
-test('B2（クラウド）: 15 秒の会議では3区間続けて空で stall（2区間では立たない）', T, async () => {
-  const [a, b] = await Promise.all([run(['text', '--relay-seq=eeec', '--segs=4']), run(['text', '--relay-seq=eecc', '--segs=4'])]);
-  // 4 区間目の文字で止まりの帯は消え、止まりで残した3区間（音声つき）の帯 seg-failed が残る（［もう一度］か会議の後の送り直しまで）
+// 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F9・M5・FM-6）で意図して変えた: 最初の短い区間（8 秒）は止まりの数えに足さない。
+// 15 秒の会議は最初の区間の後に3区間続けて空で stall（最初の区間を含む3区間では立たない）。止まりで戻すのは最初の区間を含む4区間
+test('B2（クラウド）: 15 秒の会議では、最初の短い区間の後に3区間続けて空で stall（最初の区間を含む3区間では立たない）', T, async () => {
+  const [a, b] = await Promise.all([run(['text', '--relay-seq=eeeec', '--segs=5']), run(['text', '--relay-seq=eeecc', '--segs=5'])]);
+  // 5 区間目の文字で止まりの帯は消え、止まりで残した4区間（音声つき）の帯 seg-failed が残る（［もう一度］か会議の後の送り直しまで）
   assert.deepStrictEqual(codes(a), [null, 'stall', 'seg-failed'], JSON.stringify(a.sttSeen));
-  assert.strictEqual(last(a).problem.n, 3, JSON.stringify(last(a)));
+  assert.strictEqual(last(a).problem.n, 4, JSON.stringify(last(a)));
   const kept = a.sttAt.stall.filter((s) => s.failed);
-  assert.deepStrictEqual(kept.map((s) => [s.id, s.text, s.wav]), [['s1', STALL_SEG, true], ['s2', STALL_SEG, true], ['s3', STALL_SEG, true]], JSON.stringify(a.sttAt));
-  assert.deepStrictEqual(codes(b), [null], `2区間の空で止まりにした: ${JSON.stringify(b.sttSeen)}`);
+  assert.deepStrictEqual(kept.map((s) => [s.id, s.text, s.wav]), [['s1', STALL_SEG, true], ['s2', STALL_SEG, true], ['s3', STALL_SEG, true], ['s4', STALL_SEG, true]], JSON.stringify(a.sttAt));
+  assert.deepStrictEqual(codes(b), [null], `最初の区間を含む3区間の空で止まりにした: ${JSON.stringify(b.sttSeen)}`);
 });
 
 test('D17: 無音の空の区間は止まりに数えない', T, async () => {

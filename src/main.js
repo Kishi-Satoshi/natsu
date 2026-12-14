@@ -1122,28 +1122,34 @@ function engineDiagFeed(dg, chunk) {
   dg.ring.partMs = ms;
 }
 // 準備ができた（決めたこと 2・5）: 段の秒の1行と形の1行。準備の後は段と形の材料を持たない
-function engineDiagReady(eng, p) {
+function engineDiagReady(eng, p, { old404 = false } = {}) {
   const dg = eng.diag;
   if (!dg || dg.proc !== p || dg.ready) return;
   dg.ready = true;
   dg.ring.headOpen = false;
   engineLog(lib.bootReadyLine(dg.stage, Date.now() - dg.startedAt, dg.n));
   engineLog(lib.engineShapeLine(lib.engineShapeOf(dg.shape, { env: process.env, manual: dg.manual, model: dg.model })));
-  if (eng === whisperEng) noteCalc(dg);   // 0.22.3 Task D4（決めたこと 9）: ［状態をコピー］の計算の行（メモリだけ）
+  if (eng === whisperEng) noteCalc(dg, { old404 });   // 0.22.3 Task D4（決めたこと 9）: ［状態をコピー］の計算の行（メモリだけ）
   dg.shape = [];
 }
 // 0.22.3 Task D4（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 9）: ［状態をコピー］の5行の値（main が覚える。メモリだけ・起動し直すと空）。
 // 計算（GPU の装置の名前か CPU の理由。準備のとき）・GPU のドライバの版（起動の 60 秒後の getGPUInfo('basic')）・最後のエンジンの誤り（困ったときの理由の行と同じ時）・
 // 省エネの絞りの最後の符号（Task Q が埋める。null はこの起動ではまだ）
 let calcSeen = null;
+// 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F2）: calcSeen を覚えたプロセスと、確かな印か（形の行の材料（GPU の準備の行）があり、
+// /health の 200 で準備できた）。状態の行の GPU／CPU の印（lib.engCalcOf）と、CPU だけの PC の最初の区間（K15）に使う。メモリだけ
+let calcProc = null;
+let calcSure = false;
 let gpuDriverSeen = '';
 let engineErrSeen = null;
 let qosSeen = null;
-function noteCalc(dg) {
+function noteCalc(dg, { old404 = false } = {}) {
   const sh = lib.engineShapeOf(dg.shape, {});
   const g = lib.gpuLogState(dg.shape).state;
   calcSeen = sh.gpu ? { kind: 'gpu', device: sh.gpu.device ? sh.gpu.device.name : sh.gpu.backend }
     : { kind: 'cpu', why: g === 'init-failed' || g === 'lost' ? g : 'none' };
+  calcProc = dg.proc;
+  calcSure = !old404 && (Boolean(sh.gpu) || g === 'init-failed' || g === 'lost' || dg.shape.some((l) => l.startsWith('whisper_backend_init_gpu: no GPU found')));
 }
 // 起動が 90 秒で終わらなかった（決めたこと 1）: 時間切れの1行と末尾。動きは変えない（プロセスは止めず、lastError も今の字のまま）
 function engineDiagTimeout(eng, p) {
@@ -1314,8 +1320,10 @@ function startEngine(eng) {
   eng.startPromise = (async () => {
     // 0.9.4 S-2: 時間切れで止めた前のプロセスが終わる（ポートを離す）のを待つ
     if (eng.exitWait) { const w = eng.exitWait; eng.exitWait = null; await w; }
+    // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F3）: 起こせなかった理由の符号（ensureEngineReady が状態の行へ渡す。戻り値は今のまま）
+    eng.readyFail = null;
     const issue = engineCheck(eng);
-    if (issue) { eng.lastError = issue; return; }
+    if (issue) { eng.lastError = issue; eng.readyFail = 'missing'; return; }
     // ランタイムの版を記録するだけ（RF4）。手で入れたエンジンは今動いているので止めない。無い・古いときは起動のたびに、
     // ok でも exe のパスごとに最初の1回は書く（版を読めたことを engine.log で確かめられるように。実機の 13）。
     // Windows 以外は読まないので書かない
@@ -1331,7 +1339,7 @@ function startEngine(eng) {
     const port = enginePort(eng);
     // 0.18.1 PF-4（決めたこと 8）: 前の NaTsu が残したエンジン（engine-proc.json の番号で、今も同じ名前）なら止めて、空いてから起こす
     if (await portInUse(port) && !(await stopLeftEngine(eng, port))) {
-      eng.lastError = portInUseError(port); engineLog(`${eng.name}: ${eng.lastError}`); return;
+      eng.lastError = portInUseError(port); eng.readyFail = 'busy'; engineLog(`${eng.name}: ${eng.lastError}`); return;
     }
     // 待っている間に終了が始まっていたら起動しない（孤児プロセスになる）
     if (quitting) return;
@@ -1358,7 +1366,7 @@ function startEngine(eng) {
     try {
       p = spawn(engineExe(eng), plan.args, { cwd: plan.cwd, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     } catch (e) {
-      eng.lastError = spawnFailed(e); engineLog(logPaths(eng.lastError)); return;
+      eng.lastError = spawnFailed(e); eng.readyFail = 'start'; engineLog(logPaths(eng.lastError)); return;
     }
     eng.proc = p;
     eng.lastUsed = Date.now();
@@ -1390,6 +1398,7 @@ function startEngine(eng) {
     p.on('error', (e) => {
       if (eng.proc !== p) return;
       eng.lastError = spawnFailed(e); engineLog(logPaths(eng.lastError));
+      eng.readyFail = 'start';   // 0.22.3 最初の数秒（F3）: 起こした直後の誤り（消えている・許されない）も「起動できない」
       eng.proc = null; eng.ready = false;
     });
     p.on('exit', (code) => {
@@ -1404,6 +1413,7 @@ function startEngine(eng) {
         engineLog(logPaths(eng.lastError));   // 0.22.0 AUDIT A6-11: 標準エラーの末尾（モデルの場所など）も名前の最後だけ
         engineTrouble('crash', dg);   // 0.22.3 Task D2（決めたこと 3）: 落ちた。今の行の字は変えず、その後に末尾
         if (eng === whisperEng) engineErrSeen = { kind: 'crash', at: Date.now(), code };   // 0.22.3 Task D4（決めたこと 9）
+        noteEngSettle(eng, false, 'exit');   // 0.22.3 最初の数秒（F2・F3）: 準備の後に落ちた（今の会議の状態の行を直す）
         // 取り込んだエンジンが 0xC0000135（3221225781。DLL が見つからない）で落ちた: ウイルス対策が消したかもしれない。
         // 自分のファイルを照らし直す（RF3。第0b回 Task 14）。合えば上の hint のまま（0.15.1 GV-2b: 取り込んだ GPU 版の組（runtime: 'bundled'）は
         // ランタイムを言わない案内、前の組はランタイムの案内。照らし直しの記録の行も組で分ける: onManagedCrash）
@@ -1441,13 +1451,15 @@ function stopEnginesFromTray() {
   stopEngine(whisperEng);
 }
 
+// 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F2・F3）: どの終わり（準備できた・4つの return false）も noteEngSettle に渡す
+// （今の会議の状態の行の準備の様子。戻り値は今の真偽のまま）
 function ensureEngineReady(eng) {
-  if (eng.ready && eng.proc) return Promise.resolve(true);
+  if (eng.ready && eng.proc) { noteEngSettle(eng, true); return Promise.resolve(true); }
   if (eng.readyPromise) return eng.readyPromise;
   const self = (async () => {
     if (!eng.proc) await startEngine(eng);
     let p = eng.proc;
-    if (!p) return false;
+    if (!p) { noteEngSettle(eng, false, eng.readyFail || 'start'); return false; }
     // 「/」は見ない。エンジンはモデル読み込み中でも「/」に 200 を
     // 返すことがあり、準備完了と誤認して直後の推論が 503 になる（実機で発生）。
     // /health は読み込み中 503・完了で 200 を返す。エンドポイントを持たない
@@ -1455,7 +1467,7 @@ function ensureEngineReady(eng) {
     const deadline = Date.now() + ENGINE_READY_TIMEOUT_MS * READY_SCALE;   // 0.22.3 Task D2: 試験だけ縮める（READY_SCALE）
     while (Date.now() < deadline) {
       // 待っている間に再起動されていたら、新しいプロセスを待ち直す（#57）
-      if (eng.proc !== p) { if (!eng.proc) return false; p = eng.proc; }
+      if (eng.proc !== p) { if (!eng.proc) { noteEngSettle(eng, false, eng.readyFail || 'exit'); return false; } p = eng.proc; }
       // 0.22.0 AUDIT A2-1: 今のプロセスの合い言葉の道の下を聞く（起こし直すと道が変わるので、毎回組む。記録には書かない）
       const url = `http://127.0.0.1:${enginePort(eng)}${eng.reqPath}/health`;
       try {
@@ -1464,8 +1476,11 @@ function ensureEngineReady(eng) {
         if (eng.proc !== p) continue;
         if (res.ok || res.status === 404) {
           eng.ready = true;
+          eng.readyFail = null;
           if (eng.gpuSet) gpuReadyLog(eng);   // 0.15.1 GV-2b（決めたこと 50・55）: 準備ができるたびに1行
-          engineDiagReady(eng, p);   // 0.22.3 Task D2（決めたこと 2・5）: 準備の行と形の行（取り込んだ組も手のパスも）
+          // 0.22.3 Task D2（決めたこと 2・5）: 準備の行と形の行（取り込んだ組も手のパスも）。0.22.3 最初の数秒: 404 の古い組は GPU／CPU の印を確かにしない
+          engineDiagReady(eng, p, { old404: !res.ok });
+          noteEngSettle(eng, true);
           return true;
         }
       } catch (e) {
@@ -1475,6 +1490,7 @@ function ensureEngineReady(eng) {
         if (e instanceof TypeError && /URL/i.test(e.message)) {
           eng.lastError = `${eng.name}の接続先（ポート設定）が不正です`;
           engineLog(`${eng.lastError}: ${hideEnginePath(eng, url)}`);   // 0.22.0 AUDIT A2-1: 合い言葉の道は伏せる
+          noteEngSettle(eng, false, 'port');
           return false;
         }
         /* 起動中 */
@@ -1486,6 +1502,7 @@ function ensureEngineReady(eng) {
       eng.lastError = `${eng.name}の起動がタイムアウトしました${tail ? `: ${tail}` : '（モデル読み込み中の可能性）'}`;
     }
     engineDiagTimeout(eng, p);   // 0.22.3 Task D2（決めたこと 1）: 時間切れのたびに1行と末尾（プロセスは止めない・lastError は今の字のまま）
+    noteEngSettle(eng, false, 'timeout');
     return false;
   })().finally(() => { if (eng.readyPromise === self) eng.readyPromise = null; });   // 再起動後の新しい待ちを消さない
   eng.readyPromise = self;
@@ -4473,13 +4490,15 @@ function noteEmptySegment(m, seg, buffer) {
   if (lane) return noteEmptyTwo(m, lane, seg, buffer);
   const run = stallStep(m.stallRun, { text: '', levelDbfs: wavLevelDbfs(buffer) });
   if (run === m.stallRun) return false;
-  m.stallRun = run;
+  // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F9・M5）: 最初の短い区間（8 秒）は止まりの数えに足さない（区間は今どおり控える）
+  const firstShort = m.firstShort && seg.atMs === 0;
+  if (!firstShort) m.stallRun = run;
   const i = m.segments.indexOf(seg);
   if (i >= 0) m.segments.splice(i, 1);
   delete seg.pending;
   m.quietKept.push(seg);
   if (localSegs.has(seg) && m.localStat) m.localStat.audible += 1;   // 0.22.3 Task D3（決めたこと 8）: PC の区間の音のある空
-  if (run >= stallAfter(m.segmentMs)) {
+  if (!firstShort && run >= stallAfter(m.segmentMs)) {
     m.stallRun = 0;
     stallReached(m);
   }
@@ -4613,15 +4632,53 @@ function quietDoneNotice(m, pageId) {
     });
   }
 }
-// 画面へ渡す状態（文字起こしの文・札・メール・URL の道は入れない）。まだ文字が無いときの経路は見込み（PC の中だけ・長い側なら 'local'）
+// まだ文字が無いときの経路の見込み（PC の中だけ・長い側なら 'local'）
+const sttRouteGuess = (m) => m.stt.route || (m.localOnly || !m.segMode || m.segMode.mode === 'long' ? 'local' : 'cloud');
+// 画面へ渡す状態（文字起こしの文・札・メール・URL の道は入れない）。まだ文字が無いときの経路は見込み
+// 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F1・F2・F7）: firstSec（最初の区間の秒）と、PC の中の見込みで最初の字の前だけ eng（エンジンの準備の様子）
 function sttStatus(m) {
-  const route = m.stt.route || (m.localOnly || !m.segMode || m.segMode.mode === 'long' ? 'local' : 'cloud');
+  const route = sttRouteGuess(m);
   const p = sttProblemOf(m.problems);
   return {
-    route, lastTextAt: m.stt.lastTextAt, segSec: m.segmentMs / 1000,
+    route, lastTextAt: m.stt.lastTextAt, segSec: m.segmentMs / 1000, firstSec: m.firstSec,
     problem: p ? { ...p, text: STT_BANNER[p.code](p, sttProvider()), action: STT_BANNER_ACTION[p.code] || '' } : null,
     ...(m.pace && m.pace.slow ? { slow: true } : {}),   // 0.9.4 S-4: 遅い会議（画面の「聞き取り中」の行が替わる）
+    ...(m.eng && route === 'local' && m.stt.lastTextAt === null ? { eng: { ...m.eng } } : {}),
   };
+}
+// ---- 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F2〜F4。新しい確かめは足さず、今の準備の答えと calcSeen だけを使う）
+// m.eng = { st: 'starting' | 'ready' | 'failed', sec（会議の始めから。starting は null）, calc（'gpu' | 'cpu' | ''）, gpuFail, code（failed の符号） }。
+// warmWhisper が PC の中に決めた会議だけ作り（engWatch）、その会議の間の ensureEngineReady のどの終わりとエンジンの終わり（exit）で直す（noteEngSettle）
+const ENG_LINES_MAX = 6;   // 記録の「文字起こしの準備: 」の行は会議ごとにこの数まで
+// この起動で準備ができた時の印が CPU だけ（確かな印のときだけ。K15）
+const cpuOnlySeen = () => Boolean(calcSeen && calcSure && calcSeen.kind === 'cpu');
+function engSet(m, st, code = '') {
+  const sec = st === 'starting' ? null : Math.round((Date.now() - m.startedAt) / 100) / 10;
+  const label = st === 'ready' ? lib.engCalcOf({ seen: calcSeen, seenProc: calcProc, proc: whisperEng.proc, sure: calcSure }) : { calc: '', gpuFail: false };
+  const next = { st, sec, calc: label.calc, gpuFail: label.gpuFail, code: st === 'failed' ? code : '' };
+  const prev = m.eng;
+  if (prev && prev.st === next.st && prev.code === next.code && prev.calc === next.calc && prev.gpuFail === next.gpuFail) return;
+  m.eng = next;
+  if (st !== 'starting' && (m.engLines || 0) < ENG_LINES_MAX) {
+    const line = lib.engReadyLine(next);
+    if (line) { engineLog(line); m.engLines = (m.engLines || 0) + 1; }
+  }
+  sendToMainWin('meeting:update', meetingStatus());
+}
+// 会議の始めの warmWhisper が PC の中に決めた（その会議がまだ今の会議で、最初の字の前のときだけ）。すでに準備ができていれば始めから ready
+function engWatch(m) {
+  if (meeting !== m || state !== 'meeting' || m.stopping || m.eng || m.stt.lastTextAt !== null) return;
+  engSet(m, whisperEng.ready && whisperEng.proc ? 'ready' : 'starting');
+}
+// ensureEngineReady の終わり（ok: 準備できた。できないときは code）とエンジンの終わり（exit）。今の会議（締めていない）の最初の字の前だけ直す。
+// m.eng が無い会議（クラウドの会議が PC の側になった）は、経路の見込みが PC の中のときだけ作る
+function noteEngSettle(eng, ok, code) {
+  if (eng !== whisperEng) return;
+  const m = meeting;
+  if (!m || state !== 'meeting' || m.stopping) return;   // 世代の照らし: 会議が終わった・締めている間の答えは書かない
+  if (m.stt.lastTextAt !== null) return;
+  if (!m.eng && sttRouteGuess(m) !== 'local') return;
+  engSet(m, ok ? 'ready' : 'failed', ok ? '' : code);
 }
 // 会議の区間の文字起こしの後始末で共通: 手元の失敗はその経路の帯とエンジンの帯（中継の失敗 rate・rate-long は区間の失敗だけ）
 function noteSttFailure(m, e) {
@@ -5801,7 +5858,9 @@ async function startMeeting() {
     // 聞いている間に止めた（所要時間の終わりを切る）・自動で止めた（保存の後に知らせる）
     quiet: { sinceMs: 0, untilMs: 0, askedAt: null, askMin: 0 }, quietBar: null, quietNote: null, quietTrim: false, autoStopped: false,
     // 0.22.3 Task D3（決めたこと 8）: この会議の PC の区間の数え（区間・速さ（処理÷音声）・時間切れ・失敗・音のある空・電池の間・本体が後ろの間。メモリだけ）
-    localStat: { n: 0, speeds: [], late: 0, fail: 0, audible: 0, battery: 0, behind: 0 } };
+    localStat: { n: 0, speeds: [], late: 0, fail: 0, audible: 0, battery: 0, behind: 0 },
+    // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F2・F6）: エンジンの準備の様子（engSet）・その記録の行の数・最初の区間の秒（下で決める）
+    eng: null, engLines: 0, firstSec: lib.FIRST_SEG_SEC_SLOW, firstShort: false };
   // 第1d回 A-5（D16）: 始めの区切り。中継へ届くかは聞かない（録音の始まりを待たせない）。札があるか（復号しない）・hold・net.isOnline()・
   // 覚えている /health の答えだけで決め、外れたら区間の後で替わる（segmentRouted）
   const h0 = holdNow();
@@ -5812,13 +5871,20 @@ async function startMeeting() {
   meeting.segmentMs = segmentBaseMs(segMode, settings.segmentSec);
   engineLog(`文字起こしの状態: 区切り ${meeting.segmentMs / 1000} 秒（${segMode}・理由 start）`);
   paceStart(meeting);   // 0.9.4 S-4
+  // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F6・K15）: 最初の区間の秒（録音バーへ渡す）。クラウドの見込みはいつも 8 秒、
+  // PC の中の見込みで「遅い PC」と覚えている会議と、この起動の印が CPU だけの会議は 20 秒。firstShort: 最初の区間が2つ目からより短い（F9: 止まりの数えに足さない）
+  meeting.firstSec = lib.firstSegSecOf({ cloud: segMode === 'short', paceSlow: Boolean(meeting.pace && meeting.pace.slow), cpuOnly: cpuOnlySeen() });
+  meeting.firstShort = meeting.firstSec * 1000 < Math.min(meeting.segmentMs, lib.FIRST_SEG_SEC_SLOW * 1000);
+  engineLog(`文字起こしの状態: 最初の区間 ${meeting.firstSec} 秒`);
   segChain = Promise.resolve(); pendingSegs = 0;
   state = 'meeting';
   cutRecoveryForRecording();   // 0.18.1 PF-4（決めたこと 8）: 会議の後の PC の文字起こしの頼みを切る（エンジンの先読みより先）
   writeDraft();
   // DB の写しを始める（返事を待たない。失敗しても録音は続け、締め・復旧が下書きから作る）
   db.send('meeting.begin', { pageId, startedAt, localOnly: false });
-  warmWhisper().catch((e) => engineLog(`文字起こしエンジンの先読みに失敗: ${logReason(e)}`));
+  // 0.22.3 最初の数秒（F2・H3）: warmWhisper の答え（PC の中に決めたか）を待たずに受ける。録音バーを出すのも区間を送るのも待たない
+  const m0 = meeting;
+  warmWhisper().then((local) => { if (local) engWatch(m0); }).catch((e) => engineLog(`文字起こしエンジンの先読みに失敗: ${logReason(e)}`));
   // 経路を1回聞き、クラウドなら会議の始めの知らせ（M1）
   announceSttRoute(meeting);
   // 要約は利用者の Claude Code で作る（0.10.0 LS-2・D59）。手元の要約のエンジンは起こさない
@@ -5828,6 +5894,7 @@ async function startMeeting() {
   // 0.15.1 ND-2（D114・WQ1・F156）: 録音バーを起こすのはここ（会議の始め）だけ。mode はいつも 'meeting'（凍結の overlay.html の既定は音声入力の形）
   const payload = {
     mode: 'meeting', segmentSec: meeting.segmentMs / 1000,
+    firstSegSec: meeting.firstSec,   // 0.22.3 最初の数秒（F6）: 録音バーは数で 5〜20 のときだけ最初の区間をこの秒にする
     micId: settings.micId || '', sound: Boolean(settings.soundFeedback),
     systemAudio: Boolean(settings.useSystemAudio),
     form: overlayForm,

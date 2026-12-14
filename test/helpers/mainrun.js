@@ -2947,6 +2947,7 @@ process.on('exit', () => {
         localAppData, read: readUser, readLocal, waitFor, sleep, toneWav, releasePause, out: actOut, launches, launchPlan, closeLaunch, fakeKids, dbMeta, dbState,
         pasterLines: () => pasterLines.slice(), wevtutilCalls: () => wevtutilCalls.slice(), spawnsNow: () => spawns.slice(),   // 0.22.3 Task D2・D3
         revealed: () => revealed.slice(), downloadsDir,   // 0.22.3 Task D5
+        overlaySentNow: () => overlaySent.slice(), sttSeenNow: () => sttSeen.slice(),   // 0.22.3 最初の数秒（Task FT-2）: 録音バーへ送った始めの合図と、本体の窓へ送った stt の並び
         // 0.22.3 Task Q: 常駐の PowerShell の偽物（起こした台本・持った qos の答えを返す・今の物を終わらせる）とトレイの［エンジンを停止］
         pasterSpawns: () => pasterSpawns.slice(), pasterHeldIds: () => pasterHeld.map((h) => h.id),
         pasterRelease: (code, id) => { const i = id === undefined ? 0 : pasterHeld.findIndex((h) => h.id === id); if (i < 0 || !pasterHeld[i]) return false; const h = pasterHeld.splice(i, 1)[0]; h.say(`qos ${h.id} ${code}`); return true; },
