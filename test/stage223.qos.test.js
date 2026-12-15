@@ -147,7 +147,9 @@ test('DG-10: engineNoThrottle は 34 のキーの1つ・既定は入・無いキ
 // ---------------------------------------------------------------- DG-M11 main の場面（--win32 --paster-answers）
 function scene(name, args = [], env = {}) {
   return new Promise((resolve, reject) => {
-    execScene(process.execPath, [RUN, 'text', ...args, `--json-scene=${name}`],
+    // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R2）で意図して変えた: 状態の字は［バグを報告する］で送った報告から読む（helpers/diag-scenes.js の statusCopy）ので、
+    // 本物の中継のコードと偽の GitHub（--relay=text --report）で起こす（ログインは押す前だけ。起動と会議はログインしていない形のまま）
+    execScene(process.execPath, [RUN, 'text', '--relay=text', '--report', ...args, `--json-scene=${name}`],
       { env: { ...process.env, ...env }, timeout: 55000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
         if (err) { reject(new Error(`場面 ${name} が失敗: ${err.message}\n${stderr}`)); return; }
         const last = stdout.trim().split('\n').pop();
@@ -330,7 +332,8 @@ test('DG-S3・点検 L6: app:version の答えが win: false なら行と見出�
     assert.strictEqual(Boolean($(l, 'engineNoThrottleHead').hidden), hidden, JSON.stringify(v));
     assert.deepStrictEqual(l.errors.map(fmt), []);
   }
-  assert.ok(MAIN.includes("ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK, win: process.platform === 'win32' }));"));
+  // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R3）で意図して変えた: 答えに最後に送った報告の行（reportLast）を足した
+  assert.ok(MAIN.includes("ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK, win: process.platform === 'win32', reportLast: reportLastNow() }));"));
 });
 
 test('DG-S3・AQ2213-11: 設定の検索で「省エネ」と「電池」が［詳細設定］の行に当たる（今の検索の仕組みのまま）', T, async () => {

@@ -466,18 +466,19 @@ const SC_FULL = () => ({
   power: { battery: true, speedLimit: 70, free: 3.2 * GIB, total: 15.7 * GIB, tdr: 2 },
 });
 const scLine = (o, i) => L.statusCopyText({ ...SC_FULL(), ...o }).split('\n')[i];
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R7。持ち主の答え AQ2213-15「「ローカル AI の…」にそろえる（おすすめ）」と点検 L7）で意図して変えた: 5行の頭を「ローカル AI のエンジン」「ローカル AI の計算」・括弧を「（ローカル AI: …）」、時刻の行を「作った時刻」に
 test('DG-5: statusCopyText は 15 行。今の 10 行は1字も同じで、7 行目「ローカル AI」の次に PC の文字起こしのエンジン・計算・最後の会議・最後のエンジンの誤り・電源の5行', () => {
   assert.strictEqual(L.statusCopyText(SC_FULL()), [
     'NaTsu 0.22.0（build 1234abc）',
     'Windows 10.0.26100',
-    'コピーした時刻: 2026-12-10 10:23（+09:00）',
+    '作った時刻: 2026-12-10 10:23（+09:00）',
     'ログイン: している（期限 12/16）',
     '文字起こしの経路: クラウド',
     '今日の上限: 届いていない',
     'ローカル AI: 準備済み',
-    'PC の文字起こしのエンジン: 取り込んだ組（スレッド 4・区切り 30 秒・VAD あり・省エネの絞り 外した）・CPU 13th Gen Intel(R) Core(TM) i5-1335U',
-    'PC の文字起こしの計算: GPU（Intel(R) Iris(R) Xe Graphics・ドライバ 32.0.101.6078）',
-    '最後の会議: クラウド 12・オフライン 2・残した 0（PC の中: 速さ 中央 1.47 倍・最大 2.10 倍・時間切れ 0・失敗 0・遅い PC なし）',
+    'ローカル AI のエンジン: 取り込んだ組（スレッド 4・区切り 30 秒・VAD あり・省エネの絞り 外した）・CPU 13th Gen Intel(R) Core(TM) i5-1335U',
+    'ローカル AI の計算: GPU（Intel(R) Iris(R) Xe Graphics・ドライバ 32.0.101.6078）',
+    '最後の会議: クラウド 12・オフライン 2・残した 0（ローカル AI: 速さ 中央 1.47 倍・最大 2.10 倍・時間切れ 0・失敗 0・遅い PC なし）',
     '最後のエンジンの誤り: 起動の時間切れ（12/10 10:00・GPU の準備で）',
     '電源: 電池（CPU の速さの上限 50〜79%・メモリの空き 3.2 GB／15.7 GB・画面のドライバのリセット この起動で 2 回）',
     '要約に使う AI: Claude Code',
@@ -488,25 +489,25 @@ test('DG-5: statusCopyText は 15 行。今の 10 行は1字も同じで、7 行
 
 test('DG-5: エンジンの行（手のパス・VAD なし・省エネの絞りの4つの形とこの起動ではまだ）と、計算の行（CPU の理由・この起動ではまだ・装置の名前の無い GPU・ドライバの分からない）', () => {
   const eng = (o) => scLine({ localEngine: { ...SC_FULL().localEngine, ...o } }, 7);
-  assert.strictEqual(eng({ kind: 'manual', vad: false, threads: 8, segmentSec: 60 }), 'PC の文字起こしのエンジン: 手のパス（スレッド 8・区切り 60 秒・VAD なし・省エネの絞り 外した）・CPU 13th Gen Intel(R) Core(TM) i5-1335U');
+  assert.strictEqual(eng({ kind: 'manual', vad: false, threads: 8, segmentSec: 60 }), 'ローカル AI のエンジン: 手のパス（スレッド 8・区切り 60 秒・VAD なし・省エネの絞り 外した）・CPU 13th Gen Intel(R) Core(TM) i5-1335U');
   const qos = (q) => /・省エネの絞り ([^）]+(?:）)?)）・CPU /.exec(eng({ qos: q }))[1];
   assert.deepStrictEqual(['ok', 'off', 'no-ps', 'err-5', 'timeout', 'clm', 'later', null, undefined, 'C:\\x', 'err-x'].map(qos), [
     '外した', '外していない（設定で切った）', '外せなかった（no-ps）', '外せなかった（err-5）', '外せなかった（timeout）', '外せなかった（clm）', '外せなかった（later）',
     'この起動ではまだ', '分からない', '分からない', '分からない']);
   const calc = (c) => scLine({ localCalc: c }, 8);
-  assert.strictEqual(calc({ kind: 'cpu', why: 'init-failed' }), 'PC の文字起こしの計算: CPU（理由 init-failed）');
-  assert.strictEqual(calc({ kind: 'cpu', why: 'none' }), 'PC の文字起こしの計算: CPU（理由 none）');
-  assert.strictEqual(calc({ kind: 'cpu', why: 'C:\\x' }), 'PC の文字起こしの計算: CPU（理由 分からない）');
-  assert.strictEqual(calc(null), 'PC の文字起こしの計算: この起動ではまだ');
-  assert.strictEqual(calc({ kind: 'gpu', device: 'Vulkan0', driver: '' }), 'PC の文字起こしの計算: GPU（Vulkan0・ドライバ 分からない）');
-  assert.strictEqual(calc({ kind: 'gpu', device: 'C:\\Users\\TaroYamada\\x', driver: '32.0.101.6078 evil' }), 'PC の文字起こしの計算: GPU（分からない・ドライバ 分からない）');
+  assert.strictEqual(calc({ kind: 'cpu', why: 'init-failed' }), 'ローカル AI の計算: CPU（理由 init-failed）');
+  assert.strictEqual(calc({ kind: 'cpu', why: 'none' }), 'ローカル AI の計算: CPU（理由 none）');
+  assert.strictEqual(calc({ kind: 'cpu', why: 'C:\\x' }), 'ローカル AI の計算: CPU（理由 分からない）');
+  assert.strictEqual(calc(null), 'ローカル AI の計算: この起動ではまだ');
+  assert.strictEqual(calc({ kind: 'gpu', device: 'Vulkan0', driver: '' }), 'ローカル AI の計算: GPU（Vulkan0・ドライバ 分からない）');
+  assert.strictEqual(calc({ kind: 'gpu', device: 'C:\\Users\\TaroYamada\\x', driver: '32.0.101.6078 evil' }), 'ローカル AI の計算: GPU（分からない・ドライバ 分からない）');
 });
 
 test('DG-5: 最後の会議（クラウドだけ・この起動ではまだ・遅い PC）・最後のエンジンの誤り（4つとなし）・電源（AC・分からない）の行', () => {
   assert.strictEqual(scLine({ lastMeeting: { route: { cloud: 5, local: 0 }, kept: 1, local: null } }, 9), '最後の会議: クラウド 5・オフライン 0・残した 1');
   assert.strictEqual(scLine({ lastMeeting: null }, 9), '最後の会議: この起動ではまだ');
   assert.strictEqual(scLine({ lastMeeting: { route: { cloud: 0, local: 3 }, kept: 0, local: { n: 3, speeds: [1.2, 1.5, 1.1], late: 1, fail: 0, slow: true, slowWhy: 'late' } } }, 9),
-    '最後の会議: クラウド 0・オフライン 3・残した 0（PC の中: 速さ 中央 1.20 倍・最大 1.50 倍・時間切れ 1・失敗 0・遅い PC あり（late））');
+    '最後の会議: クラウド 0・オフライン 3・残した 0（ローカル AI: 速さ 中央 1.20 倍・最大 1.50 倍・時間切れ 1・失敗 0・遅い PC あり（late））');
   const at = Date.parse('2026-12-10T01:31:00.000Z');
   const err = (x) => scLine({ lastEngineErr: x }, 10);
   assert.strictEqual(err(null), '最後のエンジンの誤り: なし');

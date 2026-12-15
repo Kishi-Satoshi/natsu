@@ -34,18 +34,19 @@ const FULL = () => ({
 });
 
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R10・持ち主の答え「足す（おすすめ）」）で意図して変えた: ローカル AI の行の次に「要約に使う AI」の行を足した（9 → 10 行。保存と更新の行は1つ後ろ）
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R7。持ち主の答え AQ2213-15「「ローカル AI の…」にそろえる（おすすめ）」と点検 L7）で意図して変えた: 5行の頭を「ローカル AI のエンジン」「ローカル AI の計算」・括弧を「（ローカル AI: …）」、時刻の行を「作った時刻」に
 test('HB-1: statusCopyText は決まった形の字（版と build・Windows・時刻（時差つき）・ログイン・経路・今日の上限・ローカル AI・要約に使う AI・保存・更新）', () => {
   assert.strictEqual(lib.statusCopyText(FULL()), [
     'NaTsu 0.22.0（build 1234abc）',
     'Windows 10.0.26100',
-    'コピーした時刻: 2026-12-10 10:23（+09:00）',
+    '作った時刻: 2026-12-10 10:23（+09:00）',
     'ログイン: している（期限 12/16）',
     '文字起こしの経路: クラウド',
     '今日の上限: 届いていない',
     'ローカル AI: 準備済み',
     // 0.22.3 Task D4（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 9・「意図して変えるテスト」）で意図して変えた: ローカル AI の次に5行（10 → 15 行。値を渡さなければ「分からない」。値ごとの字は test/stage223.diag.lib.test.js の DG-5）
-    'PC の文字起こしのエンジン: 分からない（スレッド 分からない・区切り 分からない・VAD 分からない・省エネの絞り 分からない）・CPU 分からない',
-    'PC の文字起こしの計算: 分からない',
+    'ローカル AI のエンジン: 分からない（スレッド 分からない・区切り 分からない・VAD 分からない・省エネの絞り 分からない）・CPU 分からない',
+    'ローカル AI の計算: 分からない',
     '最後の会議: 分からない',
     '最後のエンジンの誤り: 分からない',
     '電源: 分からない（CPU の速さの上限 分からない・メモリの空き 分からない・画面のドライバのリセット この起動で 分からない 回）',
@@ -158,7 +159,8 @@ test('HB-1: サイドバーの下は［ゴミ箱］→［ヘルプ］→［設�
   assert.ok(btn && btn.parentNode === foot, '［バグを報告する］が設定の左下に無い');
   assert.ok(!btn.hidden && !btn.hasAttribute('hidden'), '［バグを報告する］が隠れている');
   assert.strictEqual(btn.textContent.trim(), 'バグを報告する');
-  assert.ok(foot.children.indexOf(btn) === 0 && foot.children.indexOf($(l, 'setVer')) === 1 && foot.children.length === 2, '［バグを報告する］→ 版の字の並びでない');
+  // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R3。持ち主の答え「…ボタンの横に「最後に送った報告: 受付 #123（時刻）」を出す（おすすめ）」）で意図して変えた: 間に最後に送った報告の行
+  assert.ok(foot.children.indexOf(btn) === 0 && foot.children.indexOf($(l, 'setReportLast')) === 1 && foot.children.indexOf($(l, 'setVer')) === 2 && foot.children.length === 3, '［バグを報告する］→ 最後に送った報告の行 → 版の字の並びでない');
   assert.ok(!$(l, 'setStatusCopy') && !$(l, 'setDiagExport'), '［状態をコピー］か［診断を書き出す］が残っている');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });

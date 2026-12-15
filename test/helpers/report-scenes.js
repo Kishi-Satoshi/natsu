@@ -1,7 +1,9 @@
 'use strict';
 // report-scenes.js — 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の Task BR-3 のテスト RM-1〜RM-10）の main の場面
 // （helpers/mainrun.js の --json-scene=名前。json-scenes.js の終わりで足す。形は json-scenes.js の頭の注釈と同じ）。
-// 場面は --relay=text --report（本物の中継のコードと偽の GitHub・Slack: relay-local）と --downloads=ok で起こす。ログインした形は relaySeed。
+// 場面は --relay=text --report（本物の中継のコードと偽の GitHub・Slack: relay-local）で起こす。ログインした形は relaySeed。
+// 0.22.3 Task AN（計画の AN-R1・AN-R2。持ち主の答え AQ2213-17「ファイルは書かず…」）で意図して変えた: 送れないときのファイル（--downloads）は無くなったので、
+// ダウンロードのフォルダを見ない。代わりに、最後に送った報告の覚え（data/report-last.json）と app:version の答えの reportLast を見る
 // engine.log には 0.22.3 の起動の行と、許した頭の行（3 つの部分に分かれる大きさ）を、NaTsu の起動の 1〜2 時間前の時刻で置く。見本の字は作った物。
 const fs = require('node:fs');
 const path = require('node:path');
@@ -17,15 +19,16 @@ const BR_LOG = () => [
 ].join('\n');
 const FILES = { 'settings.json': SETTINGS, 'engine.log': BR_LOG };
 const press = (c, sender) => c.handlers['app:bug-report']({ sender: sender === undefined ? c.mainWin.webContents : sender });
-const dlFiles = (c) => { try { return fs.readdirSync(c.downloadsDir || c.userData).filter((n) => n.startsWith('natsu-diag-')).sort(); } catch (_) { return []; } };
-const fileText = (c, name) => fs.readFileSync(path.join(c.downloadsDir || c.userData, name), 'utf8');
-// 偽の GitHub が受けた要求（体は issue の本文の「報告の番号」とコメントの「（続き k/n）」だけ写す）
+// userData の下に診断のファイル（natsu-diag-）が無いこと（前の版はダウンロードのフォルダに書いた。この台のダウンロードは userData）
+const dlFiles = (c) => { try { return fs.readdirSync(c.userData).filter((n) => n.startsWith('natsu-diag-')).sort(); } catch (_) { return []; } };
+const lastOf = (c) => { const t = c.read('data/report-last.json'); try { return t ? JSON.parse(t.toString('utf8')) : null; } catch (_) { return 'broken'; } };
+// 偽の GitHub が受けた要求（体は issue の本文の「送信の ID」（0.22.3 Task AN の L7 で「報告の番号」から変えた）とコメントの「（続き k/n）」だけ写す）
 const ghOf = (c) => c.relay.report.gh.map((r) => ({
   method: r.method, path: r.path, at: r.at,
-  id: r.body && typeof r.body.body === 'string' && /- 報告の番号: ([0-9a-f]{12})/.test(r.body.body) ? /- 報告の番号: ([0-9a-f]{12})/.exec(r.body.body)[1] : '',
+  id: r.body && typeof r.body.body === 'string' && /- 送信の ID: ([0-9a-f]{12})/.test(r.body.body) ? /- 送信の ID: ([0-9a-f]{12})/.exec(r.body.body)[1] : '',
   k: r.body && typeof r.body.body === 'string' && /^（続き (\d)\/(\d)）/.test(r.body.body) ? /^（続き (\d)\/(\d)）/.exec(r.body.body).slice(1).map(Number) : null,
 }));
-const repOut = (c) => ({
+const repOut = async (c) => ({
   gh: ghOf(c),
   issues: c.relay.report.issues.map((x) => ({ number: x.number, title: x.title, labels: x.labels, body: x.body })),
   comments: c.relay.report.comments.map((x) => ({ issue: x.issue, head: String(x.body).split('\n')[0] })),
@@ -33,6 +36,8 @@ const repOut = (c) => ({
   calls: c.relay.calls().filter((p) => p.startsWith('/v1/report')),
   seededMail: c.relay.seededMail,
   files: dlFiles(c),
+  last: lastOf(c),
+  reportLast: (await c.handlers['app:version']()).reportLast,
   log: engineLog(c),
 });
 const hang = (re) => (rec) => (rec.method === 'POST' && re.test(rec.path) ? 'hang' : null);
@@ -54,22 +59,20 @@ module.exports = {
       c.advanceClock(31000);
       c.out.c = await press(c);
       c.out.parts2 = c.relay.report.partsOf(2);
-      Object.assign(c.out, repOut(c));
+      Object.assign(c.out, await repOut(c));
     } },
   // RM-2: ログインしていない → 送らずにファイル（理由 login）
   'br-login': { files: FILES,
     act: async (c) => {
       c.out.a = await press(c);
-      const f = dlFiles(c);
-      c.out.text = f.length ? fileText(c, f[0]) : null;
-      Object.assign(c.out, repOut(c));
+      Object.assign(c.out, await repOut(c));
     } },
   // RM-3: つながっていない → 送らずにファイル（理由 offline）
   'br-offline': { relaySeed: true, files: FILES,
     act: async (c) => {
       c.setOnline(false);
       c.out.a = await press(c);
-      Object.assign(c.out, repOut(c));
+      Object.assign(c.out, await repOut(c));
     } },
   // RM-4: 中継・Access・GitHub の誤りと HTML の答え → どれもファイルと決めた理由（作る前の誤りは 1 人の数えを戻すので、続けて押せる）
   'br-fail': { relaySeed: true, files: FILES,
@@ -86,7 +89,7 @@ module.exports = {
       await one('redirect-other', () => c.relay.setFront('redirect-other'), () => c.relay.setFront(''));
       await one('drop', () => c.relay.setFront('drop'), () => c.relay.setFront(''));
       await one('denied', () => c.relay.block(), async () => {});
-      Object.assign(c.out, repOut(c));
+      Object.assign(c.out, await repOut(c));
     } },
   // RM-4: 1 日の回数の上限（DAILY_USER_REPORT=1。--report-env で渡す）
   'br-cap': { relaySeed: true, files: FILES,
@@ -94,7 +97,7 @@ module.exports = {
       c.out.a = await press(c);
       c.advanceClock(31000);
       c.out.b = await press(c);
-      Object.assign(c.out, repOut(c));
+      Object.assign(c.out, await repOut(c));
     } },
   // RM-4・RM-10: 1 つ目の時間切れ（NATSU_TEST_REPORT_WAIT_SCALE で 1 秒）→ ファイル。2 分の後（中継の作っている途中の取り置きが切れる）・10 分の内の押し直しは
   // 同じ番号で 1 つ目から送り、issue は1つ。もう一度 1 つ目を時間切れにして 10 分を過ぎてから押すと、新しい番号
@@ -112,7 +115,7 @@ module.exports = {
       R.setGh(null);
       c.advanceClock(601000);
       c.out.d = await press(c);
-      Object.assign(c.out, repOut(c));
+      Object.assign(c.out, await repOut(c));
     } },
   // RM-6・RM-10: 2 つ目の時間切れ → 一部だけ（ファイルも）。2 分の後・10 分の内の押し直しは同じ番号で 2 つ目から（issue は1つ・コメントは k ごとに1つ）
   'br-partial': { relaySeed: true, files: FILES, env: { NATSU_TEST_REPORT_WAIT_SCALE: '0.05' },
@@ -120,22 +123,27 @@ module.exports = {
       const R = c.relay.report;
       R.setGh(hang(COMMENTS));
       c.out.a = await press(c);
-      c.out.filesAfterA = dlFiles(c);
+      c.out.lastAfterA = lastOf(c);
       R.setGh(null);
       c.advanceClock(121000);
       c.out.b = await press(c);
-      Object.assign(c.out, repOut(c));
+      Object.assign(c.out, await repOut(c));
     } },
-  // RM-6: 2 つ目が 500（送り直さない誤り）→ 一部だけとファイル。ダウンロードのフォルダが無い（--downloads=missing）→ ファイルにも書けない字
+  // RM-6: 2 つ目が 500（送り直さない誤り）→ 一部だけ（受付の番号は覚える）
   'br-partial-500': { relaySeed: true, files: FILES,
     act: async (c) => {
       c.relay.report.setGh((rec) => (rec.method === 'POST' && COMMENTS.test(rec.path) ? { status: 500, json: {} } : null));
       c.out.a = await press(c);
-      Object.assign(c.out, repOut(c));
+      Object.assign(c.out, await repOut(c));
     } },
-  'br-nofile': { files: FILES,
+  // RM-12（0.22.3 Task AN: AN-R3）: 前に覚えた最後の報告（data/report-last.json）は、起動し直した後の app:version の reportLast に出る。壊れた・形の違う覚えは出さない
+  'br-last-seed': { files: { ...FILES, 'data/report-last.json': JSON.stringify({ schema: 1, issue: 41, at: Date.parse('2026-12-14T00:05:00Z') }) },
     act: async (c) => {
-      c.out.a = await press(c);
-      Object.assign(c.out, repOut(c));
+      c.out.v = await c.handlers['app:version']();
+      c.out.tz = -new Date(Date.parse('2026-12-14T00:05:00Z')).getTimezoneOffset();
     } },
+  'br-last-broken': { files: { ...FILES, 'data/report-last.json': '{"schema":1,"issue":' },
+    act: async (c) => { c.out.v = await c.handlers['app:version'](); } },
+  'br-last-shape': { files: { ...FILES, 'data/report-last.json': JSON.stringify({ schema: 1, issue: 'C:\\x', at: 1 }) },
+    act: async (c) => { c.out.v = await c.handlers['app:version'](); } },
 };

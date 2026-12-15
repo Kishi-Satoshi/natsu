@@ -40,8 +40,10 @@ const once = (k, f) => (memo[k] || (memo[k] = f()));
 const S = {
   boot: () => once('boot', () => scene('dg-boot-timeout')),
   ready: () => once('ready', () => scene('dg-ready-manual')),
-  crash: () => once('crash', () => scene('dg-crash', ['--userinfo=TaroYamada'], { COMPUTERNAME: 'DESK-QZ81' })),
-  crashThrow: () => once('crashThrow', () => scene('dg-crash', ['--userinfo=throw'])),
+  // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R2）で意図して変えた: 状態の字は［バグを報告する］で送った報告から読む（helpers/diag-scenes.js の statusCopy）ので、
+  // 状態を読む場面は本物の中継のコードと偽の GitHub（--relay=text --report）で起こす（ログインは押す前だけ）
+  crash: () => once('crash', () => scene('dg-crash', ['--userinfo=TaroYamada', '--relay=text', '--report'], { COMPUTERNAME: 'DESK-QZ81' })),
+  crashThrow: () => once('crashThrow', () => scene('dg-crash', ['--userinfo=throw', '--relay=text', '--report'])),
   // 0.22.3 Task Q（裁定 DG-R36。Windows の CI run 49104764412 の赤）: 「Windows でないとき」を見る場面は --not-win32（本物の Windows の上でも Windows でないと読ませる）
   late: () => once('late', () => scene('dg-late', ['--not-win32'])),
   lateWin: () => once('lateWin', () => scene('dg-late', ['--win32', '--paster-answers=cpu:1000,cpu:1100', '--wevtutil=xml'])),
@@ -55,7 +57,7 @@ const S = {
   summary: () => once('summary', () => scene('dg-summary')),
   gpuinfo: () => once('gpuinfo', () => scene('dg-gpuinfo')),
   gpuinfoFail: () => once('gpuinfoFail', () => scene('dg-gpuinfo-fail')),
-  status: () => once('status', () => scene('dg-status', ['--userinfo=TaroYamada', '--not-win32'], { COMPUTERNAME: 'DESK-QZ81' })),
+  status: () => once('status', () => scene('dg-status', ['--userinfo=TaroYamada', '--not-win32', '--relay=text', '--report'], { COMPUTERNAME: 'DESK-QZ81' })),
   managedGpu: () => once('managedGpu', () => runMain(['text', '--managed', '--gpu-set', '--segs=1'], { FAKE_GPU: 'gpu' })),
   manualGpu: () => once('manualGpu', () => runMain(['text', '--segs=1'], { FAKE_GPU: 'gpu' })),
 };
@@ -293,19 +295,20 @@ test('DG-S1: statusCopyValues は覚えている値だけで5行の値を渡す�
   assert.ok(/battery: onBatteryNow\(\)/.test(fn) && /free: os\.freemem\(\)/.test(fn), '電源とメモリの空きをその場で読まない');
 });
 
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R7。持ち主の答え AQ2213-15「「ローカル AI の…」にそろえる（おすすめ）」と点検 L7）で意図して変えた: 5行の頭を「ローカル AI のエンジン」「ローカル AI の計算」・括弧を「（ローカル AI: …）」、時刻の行を「作った時刻」に
 test('DG-S2: ［状態をコピー］の新しい5行。起動してすぐは最後の会議が「この起動ではまだ」・誤りは「なし」。PC の区間の会議の後は経路の数とまとめ・GPU の名前とドライバの版。場所と名前の字は無い', SCENE, async () => {
   const r = await S.status();
   const first = String(r.first || '').split('\n');
   assert.strictEqual(first.length, 15, r.first);
-  assert.match(first[7], /^PC の文字起こしのエンジン: 手のパス（スレッド \d+・区切り 30 秒・VAD (あり|なし)・省エネの絞り この起動ではまだ）・CPU /, first[7]);
-  assert.strictEqual(first[8], 'PC の文字起こしの計算: GPU（Intel(R) Iris(R) Xe Graphics・ドライバ 分からない）');
+  assert.match(first[7], /^ローカル AI のエンジン: 手のパス（スレッド \d+・区切り 30 秒・VAD (あり|なし)・省エネの絞り この起動ではまだ）・CPU /, first[7]);
+  assert.strictEqual(first[8], 'ローカル AI の計算: GPU（Intel(R) Iris(R) Xe Graphics・ドライバ 分からない）');
   assert.strictEqual(first[9], '最後の会議: この起動ではまだ');
   assert.strictEqual(first[10], '最後のエンジンの誤り: なし');
   assert.match(first[11], /^電源: (AC|電池|分からない)（CPU の速さの上限 分からない・メモリの空き \d+\.\d GB／\d+\.\d GB・画面のドライバのリセット この起動で 0 回）$/, first[11]);
   const after = String(r.after || '').split('\n');
   assert.strictEqual(after.length, 15, r.after);
-  assert.strictEqual(after[8], 'PC の文字起こしの計算: GPU（Intel(R) Iris(R) Xe Graphics・ドライバ 32.0.101.6078）');
-  assert.match(after[9], /^最後の会議: クラウド 0・オフライン 3・残した 0（PC の中: 速さ 中央 \d+\.\d\d 倍・最大 \d+\.\d\d 倍・時間切れ 0・失敗 0・遅い PC なし）$/, after[9]);
+  assert.strictEqual(after[8], 'ローカル AI の計算: GPU（Intel(R) Iris(R) Xe Graphics・ドライバ 32.0.101.6078）');
+  assert.match(after[9], /^最後の会議: クラウド 0・オフライン 3・残した 0（ローカル AI: 速さ 中央 \d+\.\d\d 倍・最大 \d+\.\d\d 倍・時間切れ 0・失敗 0・遅い PC なし）$/, after[9]);
   for (const t of [r.first, r.after]) {
     for (const s of ['TaroYamada', 'DESK-QZ81', 'C:\\', r.userData]) assert.ok(!t.includes(s), `字に ${s} が出た:\n${t}`);
   }

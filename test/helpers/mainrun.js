@@ -579,9 +579,8 @@ const { titleAt } = require('./titles');
 //                     （最初のエンジンと起動のときの常駐の PowerShell を Windows と読ませる前に済ませる形を、Linux の CI と同じにする）。出力に platformAtStart・platformAtAct
 //     --wevtutil=xml|fail|hang … 偽の execFile が wevtutil.exe に答える（xml: Display の 4101 を 2 件・fail: 終了コード 5・hang: 答えない）。
 //                     旗が無ければ今の「not in test」の誤り。呼んだ引数と opts（shell・windowsHide・timeout）を out.wevtutilCalls・場面の ctx.wevtutilCalls() に
-//   0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の「Task D4・D5 のテスト」DG-E1〜DG-E3）:
-//     --downloads=ok|missing|file … main.js の app.getPath('downloads') を一時フォルダの中の「Downloads 𠮷」にする（ok: 作る・missing: 作らない・
-//                     file: 同じ名前のファイルを置く）。旗が無ければ今どおり userData。偽の shell.showItemInFolder は開いた場所を out.revealed・場面の ctx.revealed() に
+//   0.22.3 Task D5 の --downloads（［診断を書き出す］のファイルの置き場所）は、0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R2。持ち主の答え AQ2213-17）で
+//     送れないときのファイルが無くなったので外した（偽の shell.showItemInFolder と out.revealed も）
 //   0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の RM-1〜RM-11）:
 //     --report      … --relay と組む。relay-local を report: true で起こす（偽の GitHub と偽の Slack・中継の env の REPORT_*）。場面の ctx.relay.report に偽物
 //                     （issues・comments・gh・setGh・partsOf など: relay-local の頭の注釈）
@@ -656,10 +655,8 @@ const pasterHeld = [];     // 0.22.3 Task Q: qos:hold で持った { id, p }
 let pasterLast = null;
 const wevtutilFlag = flagVal('--wevtutil');   // 0.22.3 Task D3（頭の注釈）
 const wevtutilCalls = [];
-const downloadsFlag = flagVal('--downloads');   // 0.22.3 Task D5（頭の注釈）
 const reportFlag = flags.includes('--report');   // 0.22.3 BR-3（頭の注釈）
 const reportEnv = flagVal('--report-env') ? JSON.parse(flagVal('--report-env')) : {};
-const revealed = [];
 const prioCalls = [];
 // 0.18.1 PF-4: 会議の後の文字起こしの頼みの間に録音を始める・前の NaTsu が残したエンジン（頭の注釈）
 const startWhenRecovering = flags.includes('--start-when-recovering');
@@ -1279,10 +1276,6 @@ process.on('exit', () => {
   const localAppData = path.join(claudeRootFlag || tmp, 'LocalAppData-取込𠮷');
   // 0.10.0 C-2: %APPDATA%（app.getPath('appData')）と Claude デスクトップの設定ファイル（--claude-config。頭の注釈）
   const appDataDir = path.join(claudeRootFlag || tmp, 'AppData-Roaming-設定𠮷');
-  // 0.22.3 Task D5: --downloads（頭の注釈）
-  const downloadsDir = downloadsFlag ? path.join(tmp, 'Downloads 𠮷') : '';
-  if (downloadsFlag === 'ok') fs.mkdirSync(downloadsDir, { recursive: true });
-  if (downloadsFlag === 'file') fs.writeFileSync(downloadsDir, 'ファイル');
   // 0.10.1 点検の直し: --claude-root の2回目の起動では、置いた場面のファイルをそのまま使う（印 .scene-placed）
   const claudeScenePlaced = Boolean(claudeRootFlag) && fs.existsSync(path.join(claudeRootFlag, '.scene-placed'));
   fs.mkdirSync(appDataDir, { recursive: true });
@@ -2180,7 +2173,7 @@ process.on('exit', () => {
     clipboard,
     ClipboardItem: FakeClipboardItem,
     app: withFallback(Object.assign(appEvents, {
-      getPath: (name) => (name === 'appData' ? appDataDir : name === 'downloads' && downloadsDir ? downloadsDir : userData),   // 0.10.0 C-2: appData。0.22.3 Task D5: --downloads
+      getPath: (name) => (name === 'appData' ? appDataDir : userData),   // 0.10.0 C-2: appData
       whenReady: () => { whenReadyCalls += 1; return ready; }, requestSingleInstanceLock: () => { lockCalls += 1; return true; },   // 0.22.2 Task L: 数える
       exit(code) { exitCalls.push(code); },   // 0.22.2 Task L: 番号を覚える（終わらない。第1d回 A-9 の再起動の場面も同じ）
       getVersion: () => require(path.join(ROOT, 'package.json')).version, isPackaged: packagedFlag,   // 0.10.0 LN-3: --packaged
@@ -2213,8 +2206,7 @@ process.on('exit', () => {
     Menu: { buildFromTemplate: (items) => ({ items }), setApplicationMenu: (m) => { appMenuCalls.push({ menu: m === null ? null : 'menu', wins: wins.length }); } },
     safeStorage,
     powerSaveBlocker: { start: (type) => { powerId += 1; power.push(['start', type, powerId]); return powerId; }, stop: (id) => { power.push(['stop', id]); }, isStarted: () => false },
-    shell: withFallback({ openPath: (p) => { opened.push(p); return Promise.resolve(''); }, openExternal: (u) => { external.push(String(u)); return Promise.resolve(); },
-      showItemInFolder: (p) => { revealed.push(String(p)); } }),   // 0.22.3 Task D5: --downloads（頭の注釈）
+    shell: withFallback({ openPath: (p) => { opened.push(p); return Promise.resolve(''); }, openExternal: (u) => { external.push(String(u)); return Promise.resolve(); } }),
     // 第2a1回 M-2b: 議事録の DB のプロセス（worker_threads の中の本物の server.js）と口
     utilityProcess: { fork: utilFork },
     MessageChannelMain: FakeChannel,
@@ -2952,7 +2944,6 @@ process.on('exit', () => {
       await scene.act({ handlers, listeners, app: electron.app, wins, mainWin: wins[1], power: powerMonitor, timers, clearedTimers, shortcuts, store, jsonfile, electron, userData,
         localAppData, read: readUser, readLocal, waitFor, sleep, toneWav, releasePause, out: actOut, launches, launchPlan, closeLaunch, fakeKids, dbMeta, dbState,
         pasterLines: () => pasterLines.slice(), wevtutilCalls: () => wevtutilCalls.slice(), spawnsNow: () => spawns.slice(),   // 0.22.3 Task D2・D3
-        revealed: () => revealed.slice(), downloadsDir,   // 0.22.3 Task D5
         overlaySentNow: () => overlaySent.slice(), sttSeenNow: () => sttSeen.slice(),   // 0.22.3 最初の数秒（Task FT-2）: 録音バーへ送った始めの合図と、本体の窓へ送った stt の並び
         // 0.22.3 Task Q: 常駐の PowerShell の偽物（起こした台本・持った qos の答えを返す・今の物を終わらせる）とトレイの［エンジンを停止］
         pasterSpawns: () => pasterSpawns.slice(), pasterHeldIds: () => pasterHeld.map((h) => h.id),

@@ -539,7 +539,8 @@ function statusCopyText(v) {
   lines.push(`Windows ${typeof o.os === 'string' && /^\d{1,3}(\.\d{1,6}){1,3}$/.test(o.os) ? o.os : SC_UNKNOWN}`);
   const now = cal(msOf(o.now));
   const off = tz === null ? '' : `${tz < 0 ? '-' : '+'}${p2(Math.floor(Math.abs(tz) / 60))}:${p2(Math.abs(tz) % 60)}`;
-  lines.push(`コピーした時刻: ${now ? `${now.y}-${p2(now.mo)}-${p2(now.d)} ${hm(now)}（${off}）` : SC_UNKNOWN}`);
+  // 0.22.3 Task AN（AN-R7。点検 L7）: ［状態をコピー］が無くなり、報告の中の状態なので「作った時刻」
+  lines.push(`作った時刻: ${now ? `${now.y}-${p2(now.mo)}-${p2(now.d)} ${hm(now)}（${off}）` : SC_UNKNOWN}`);
   const login = obj(o.login);
   const until = login.state === 'in' && Number.isFinite(login.until) ? cal(login.until * 1000) : null;
   lines.push(`ログイン: ${has(SC_LOGIN, login.state) ? SC_LOGIN[login.state] : SC_UNKNOWN}${until ? `（期限 ${md(until)}）` : ''}`);
@@ -584,7 +585,7 @@ function statusCopyDiagLines(o, t) {
   const cnt = (v) => (Number.isSafeInteger(v) && v >= 0 ? String(v) : U);
   const has = (tb, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(tb, k);
   const out = [];
-  // 1: PC の文字起こしのエンジン（組・スレッド・区切り・VAD・省エネの絞り・CPU の型）
+  // 1: ローカル AI のエンジン（組・スレッド・区切り・VAD・省エネの絞り・CPU の型）。0.22.3 Task AN（AN-R7。持ち主の答え AQ2213-15「「ローカル AI の…」にそろえる（おすすめ）」）: 頭を「ローカル AI の…」に
   const e = obj(o.localEngine) || {};
   const q = e.qos;
   const qos = q === null ? 'この起動ではまだ' : q === 'ok' ? '外した' : q === 'off' ? '外していない（設定で切った）'
@@ -593,15 +594,15 @@ function statusCopyDiagLines(o, t) {
   const segS = Number.isInteger(e.segmentSec) && e.segmentSec >= 20 && e.segmentSec <= 300 ? `${e.segmentSec} 秒` : U;
   const vad = e.vad === true ? 'あり' : e.vad === false ? 'なし' : U;
   const cpu = typeof e.cpu === 'string' && SC_CPU_MODEL.test(e.cpu.trim()) ? e.cpu.trim().replace(/\s+/g, ' ') : U;
-  out.push(`PC の文字起こしのエンジン: ${has(SC_ENGINE_KIND, e.kind) ? SC_ENGINE_KIND[e.kind] : U}（スレッド ${thr}・区切り ${segS}・VAD ${vad}・省エネの絞り ${qos}）・CPU ${cpu}`);
-  // 2: PC の文字起こしの計算（GPU（装置の名前・ドライバの版）か CPU（理由））
+  out.push(`ローカル AI のエンジン: ${has(SC_ENGINE_KIND, e.kind) ? SC_ENGINE_KIND[e.kind] : U}（スレッド ${thr}・区切り ${segS}・VAD ${vad}・省エネの絞り ${qos}）・CPU ${cpu}`);
+  // 2: ローカル AI の計算（GPU（装置の名前・ドライバの版）か CPU（理由））
   const c = obj(o.localCalc);
   let calc = o.localCalc === null ? 'この起動ではまだ' : U;
   if (c && c.kind === 'gpu') {
     const dev = typeof c.device === 'string' && SC_DEVICE.test(c.device) ? c.device : U;
     calc = `GPU（${dev}・ドライバ ${typeof c.driver === 'string' && SC_DRIVER.test(c.driver) ? c.driver : U}）`;
   } else if (c && c.kind === 'cpu') calc = `CPU（理由 ${GPU_WHY.includes(c.why) ? c.why : U}）`;
-  out.push(`PC の文字起こしの計算: ${calc}`);
+  out.push(`ローカル AI の計算: ${calc}`);
   // 3: 最後の会議（経路の数・残した数・PC の区間のまとめ）
   const m = obj(o.lastMeeting);
   let meet = o.lastMeeting === null ? 'この起動ではまだ' : U;
@@ -612,7 +613,7 @@ function statusCopyDiagLines(o, t) {
     if (st && Number.isSafeInteger(st.n) && st.n > 0) {
       const sp = localSpeedText(st.speeds);
       const why = typeof st.slowWhy === 'string' && /^[a-z0-9-]{1,20}$/.test(st.slowWhy) ? st.slowWhy : U;
-      meet += `（PC の中: 速さ 中央 ${sp.med}・最大 ${sp.max}・時間切れ ${cnt(st.late)}・失敗 ${cnt(st.fail)}・遅い PC ${st.slow === true ? `あり（${why}）` : 'なし'}）`;
+      meet += `（ローカル AI: 速さ 中央 ${sp.med}・最大 ${sp.max}・時間切れ ${cnt(st.late)}・失敗 ${cnt(st.fail)}・遅い PC ${st.slow === true ? `あり（${why}）` : 'なし'}）`;
     }
   }
   out.push(`最後の会議: ${meet}`);
@@ -3401,22 +3402,14 @@ function diagExportParts(o) {
   return { head, logHead, rows: out, tail, lines: out.length, other, dropped, since: sinceText };
 }
 /**
- * ［診断を書き出す］のファイルの字（改行は CRLF）。o = { statusText, settings, logTail, now, tzMin, names, dictionary, secret, sinceVersion, maxDays, maxLines }
- * → { text, lines（書いた記録の行）, other（許した頭でない行）, dropped（伏せ直しで落とした行） }。字は diagExportParts を CRLF でつないだ物（0.22.3 のまま）
+ * 診断の字の全部（改行は CRLF）。o = { statusText, settings, logTail, now, tzMin, names, dictionary, secret, sinceVersion, maxDays, maxLines }
+ * → { text, lines（書いた記録の行）, other（許した頭でない行）, dropped（伏せ直しで落とした行） }。字は diagExportParts を CRLF でつないだ物（0.22.3 の［診断を書き出す］の字のまま）。
+ * 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R2。持ち主の答え AQ2213-17）: 送れないときのファイルは無くなった（ファイルの名前の diagFileName・DIAG_NAME_RE も外した）。
+ * アプリは書き出さないが、報告の部分（diagExportParts）がこの字と同じ材料・同じ字であることの照らし（RL-7・DG-8）の基として残す
  */
 function diagExportText(o) {
   const p = diagExportParts(o);
   return { text: [...p.head, p.logHead, ...p.rows, ...p.tail].join('\r\n'), lines: p.lines, other: p.other, dropped: p.dropped };
-}
-// 書き出すファイルの名前（ASCII。PC の時差の暦で natsu-diag-<年月日>-<時分秒>.txt。2 つ目から -2〜-9）と、画面に返してよい名前の形
-const DIAG_NAME_RE = /^natsu-diag-\d{8}-\d{6}(-[2-9])?\.txt$/;
-function diagFileName(now, tzMin, k) {
-  const tz = Number.isInteger(tzMin) && Math.abs(tzMin) <= 14 * 60 ? tzMin : 0;
-  const d = new Date((now instanceof Date ? now.getTime() : Number(now)) + tz * 60000);
-  if (Number.isNaN(d.getTime())) return '';
-  const p2 = (n) => String(n).padStart(2, '0');
-  const n = Number.isInteger(k) && k >= 2 && k <= 9 ? `-${k}` : '';
-  return `natsu-diag-${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}${p2(d.getUTCDate())}-${p2(d.getUTCHours())}${p2(d.getUTCMinutes())}${p2(d.getUTCSeconds())}${n}.txt`;
 }
 
 // ---------------------------------------------------------------- 0.22.3 Task BR-2（計画 docs/plans/2026-12-14-private-report.md の R2・R5・R7）
@@ -3548,41 +3541,58 @@ function reportPayload(o) {
   if (!reportIntIn(x.lines, 0, L.count) || !reportIntIn(x.other, 0, L.count) || !reportIntIn(x.n, 1, L.parts)) return null;
   return { v: 1, id: x.id, ver: x.ver, build: x.build, reason: x.reason, lines: x.lines, other: x.other, n: x.n, part: x.part };
 }
-// 送れなかった理由の符号 → トーストの字（R5。知らない符号・中継の誤りの符号は「中継が受け付けませんでした」）
+// 送れなかった理由の符号 → トーストの字（R5。知らない符号・中継の誤りの符号は「NaTsu のサーバーが受け付けませんでした」）。
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R1・AN-R4。持ち主の答え AQ2213-17「ファイルは書かず、「送れませんでした（理由）。つながってからもう一度」だけ
+// 知らせる（おすすめ）」と点検の直し「中継」→「NaTsu のサーバー」）: 理由のあとに次の手（REPORT_NEXT）。daily-cap は 1 人の上限も全体の上限も同じ字（どちらも今日はもう送れない）
 const REPORT_WHY = Object.freeze({
   login: 'ログインしていません', offline: 'インターネットにつながっていません', denied: 'このメールアドレスでは使えません', 'daily-cap': '今日の報告の回数の上限です',
-  busy: '前の報告をまだ送っています', net: '中継につながりません', timeout: '中継につながりません',
+  busy: '前の報告をまだ送っています', net: 'NaTsu のサーバーにつながりません', timeout: 'NaTsu のサーバーにつながりません',
 });
-const REPORT_WHY_OTHER = '中継が受け付けませんでした';
+const REPORT_WHY_OTHER = 'NaTsu のサーバーが受け付けませんでした';
+const REPORT_AGAIN_LATER = '少し待ってからもう一度押してください';
+const REPORT_NEXT = Object.freeze({
+  login: 'ログインしてからもう一度押してください', offline: 'つながってからもう一度押してください', net: 'つながってからもう一度押してください',
+  timeout: 'つながってからもう一度押してください', busy: REPORT_AGAIN_LATER, 'daily-cap': '今日はもう送れません。明日また押してください', denied: '管理者に知らせてください',
+});
+const REPORT_RESUME_TEXT = '10 分の内にもう一度押すと続きから送ります';
+const hasKey = (t, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(t, k);
 /**
- * 送った後のトーストの字（R5）。kind: 'sent' | 'partial' | 'partial-nofile' | 'file' | 'nofile' | 'again'。
- * o = { issue, lines, k（送れた部分の数）, n, name（書き出したファイルの名前。形が違えば名前を出さない）, why（送れなかった理由の符号）, code（nodir|write） }
+ * 送った後のトーストの字（R5）。kind: 'sent' | 'partial' | 'fail' | 'again'（ほかは「バグの報告を送れませんでした。」）。
+ * o = { issue, k（送れた部分の数）, n, why（送れなかった理由の符号）, resume（10 分の内の押し直しで続きから送れる） }。ファイルは書かない（AQ2213-17）
  */
 function reportToast(kind, o) {
   const x = isPlain(o) ? o : {};
   const issue = reportIntIn(x.issue, 1, REPORT_LIMITS.issue) ? x.issue : '?';
-  const name = typeof x.name === 'string' && DIAG_NAME_RE.test(x.name) ? x.name : '';
-  const why = Object.prototype.hasOwnProperty.call(REPORT_WHY, x.why) ? REPORT_WHY[x.why] : REPORT_WHY_OTHER;
-  const code = x.code === 'nodir' ? 'nodir' : 'write';
+  const why = hasKey(REPORT_WHY, x.why) ? REPORT_WHY[x.why] : REPORT_WHY_OTHER;
+  const next = hasKey(REPORT_NEXT, x.why) ? REPORT_NEXT[x.why] : REPORT_AGAIN_LATER;
   const kn = `${reportIntIn(x.k, 0, 8) ? x.k : '?'}/${reportIntIn(x.n, 1, 8) ? x.n : '?'}`;
-  const lines = reportIntIn(x.lines, 0, REPORT_LIMITS.count) ? x.lines : 0;
   switch (kind) {
     case 'sent':
-      return `バグの報告を送りました（受付 #${issue}）。送ったのは、NaTsu の版と今の状態・文字起こしに関わる設定・直近 7 日の文字起こしとエンジンの記録（${lines} 行。場所と名前は伏せました）と、ログインしているメールアドレスです。議事録の題名と中身は送っていません。`;
+      return `バグの報告を送りました。受付 #${issue}（Teams の NaTsu のチャンネルで聞かれたら、この番号を伝えてください）。議事録の題名と中身は送っていません。`;
     case 'partial':
-      return `バグの報告の一部（${kn}）だけ送れました（受付 #${issue}）。残りのために、ダウンロードのフォルダに${name ? ` ${name} も` : 'もファイルを'}書き出しました。開いたフォルダのそのファイルを担当に送ってください。`;
-    case 'partial-nofile':
-      return `バグの報告の一部（${kn}）だけ送れました（受付 #${issue}）。残りをファイルにも書き出せませんでした（${code}）。`;
-    case 'file':
-      return name ? `バグの報告を送れませんでした（${why}）。代わりに、ダウンロードのフォルダに ${name} を書き出しました。開いたフォルダのそのファイルを担当に送ってください。`
-        : `バグの報告を送れませんでした（${why}）。代わりに、ダウンロードのフォルダに書き出しました。開いたフォルダのファイルを担当に送ってください。`;
-    case 'nofile':
-      return `バグの報告を送れず、ファイルにも書き出せませんでした（${why}・${code}）。`;
+      return `バグの報告の一部（${kn}）だけ送れました（受付 #${issue}）。${x.resume === true ? REPORT_RESUME_TEXT : next}。`;
+    case 'fail':
+      return `バグの報告を送れませんでした（${why}）。${next}。`;
     case 'again':
       return `さっき送りました（受付 #${issue}）。`;
     default:
       return 'バグの報告を送れませんでした。';
   }
+}
+// 0.22.3 Task AN（AN-R3。持ち主の答え「送った後、ボタンの横に「最後に送った報告: 受付 #123（時刻）」を出す（おすすめ）」）: 最後に送った報告の覚え（data/report-last.json）の形と、
+// 設定の左下に出す1行。覚えは { schema: 1, issue（受付の番号）, at（送った時刻のミリ秒） } だけ。時刻は PC の時差（tzMin。読めなければ UTC）の暦の「月/日 時:分」
+function reportLastOf(v) {
+  if (!isPlain(v) || v.schema !== 1 || !reportIntIn(v.issue, 1, REPORT_LIMITS.issue) || !Number.isFinite(v.at) || v.at < 0) return null;
+  return { issue: v.issue, at: v.at };
+}
+function reportLastText(last, tzMin) {
+  const l = isPlain(last) ? reportLastOf({ schema: 1, ...last }) : null;
+  if (!l) return '';
+  const tz = Number.isInteger(tzMin) && Math.abs(tzMin) <= 14 * 60 ? tzMin : 0;
+  const d = new Date(l.at + tz * 60000);
+  if (Number.isNaN(d.getTime())) return '';
+  const p2 = (n) => String(n).padStart(2, '0');
+  return `最後に送った報告: 受付 #${l.issue}（${d.getUTCMonth() + 1}/${d.getUTCDate()} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}）`;
 }
 
 module.exports = {
@@ -3605,8 +3615,8 @@ module.exports = {
   ENGINE_LOG_RULES, engineLineIn, engineRing, engineRingAdd, engineRingEntries, engineLines,
   BOOT_STAGE_MARKS, bootStageOf, bootStageStep, bootStageLast, bootReadyLine, bootTimeoutLine,
   ENGINE_SHAPE_MARKS, engineShapeOf, engineShapeLine, speedBucket, placeOf, placeLine, placeSame, meetingLocalSummary,
-  DIAG_LOG_HEADS, diagHeadOk, DIAG_FREE_TAIL, diagFreeTail, dictRegex, diagExportText, DIAG_NAME_RE, diagFileName,   // 0.22.3 Task D5
-  diagExportParts, REPORT_RE, REPORT_LIMITS, reportReason, reportNorm, reportParts, reportFit, reportPayload, REPORT_WHY, reportToast,   // 0.22.3 Task BR-2
+  DIAG_LOG_HEADS, diagHeadOk, DIAG_FREE_TAIL, diagFreeTail, dictRegex, diagExportText,   // 0.22.3 Task D5
+  diagExportParts, REPORT_RE, REPORT_LIMITS, reportReason, reportNorm, reportParts, reportFit, reportPayload, REPORT_WHY, reportToast, reportLastOf, reportLastText,   // 0.22.3 Task BR-2
   gpuInfoOf, gpuDriverOf, TDR_ARGS, tdrTimesOf, tdrLine, tdrFailLine, cpuTimeLine, cpuCommand, QOS_CODE_RE, qosCommand, qosPrepCommand,   // qos: 0.22.3 Task Q
   DUMP_CAPS, dumpGate, DUMP_LABEL, DUMP_CAP_LABEL,
   ENGINE_SETTING_KEYS, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason, logPaths,

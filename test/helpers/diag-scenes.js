@@ -35,22 +35,29 @@ const STDERR_LINES = [
 ];
 // 0.22.3 Task D4（DG-S2）: 本体の窓から［状態をコピー］を押した字（この台は Windows でないので Electron の文字の書き込み）。
 // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・「意図して変えるテスト」）で意図して変えた: ［状態をコピー］の口（app:status-copy）が無くなったので、
-// 同じ字（statusCopyText(statusCopyValues())）を、ログインしていない形の［バグを報告する］が書き出す診断のファイルの「== 状態 ==」の節から読む（CRLF を LF に戻す）。
+// 同じ字（statusCopyText(statusCopyValues())）を報告から読む。
+// 0.22.3 Task AN（計画の AN-R2。持ち主の答え AQ2213-17「ファイルは書かず…」）で意図して変えた: 送れないときのファイルが無くなったので、場面は --relay=text --report で起こし、
+// 押す前にだけログインし（account:login。起動のときはログインしていないので、エンジンの先読みと会議は PC の中のまま）、［バグを報告する］で送った 1 つ目の部分
+// （偽の GitHub の issue の囲みの中。LF）の「== 状態 ==」の節を読み、ログアウトして戻す。送れた後 30 秒の内は送らないので、2 回目からは時計を 31 秒進めてから押す。
 // 前の［状態をコピー］と同じく常駐の PowerShell を起こす形にするため、その字を履歴に残さない形の写し（clipboard:copy）でも写す（Task Q の場面が台本を見る）
-const dlDir = (c) => c.downloadsDir || c.userData;
-const diagNames = (c) => { try { return fs.readdirSync(dlDir(c)).filter((n) => /^natsu-diag-.*\.txt$/.test(n)); } catch (_) { return []; } };
 const statusCopy = async (c) => {
-  const before = new Set(diagNames(c));
+  if (!c.relay || !c.relay.report) return null;
+  if (c.reportPressed) c.advanceClock(31000);
+  const login = await c.handlers['account:login']({});
+  if (!login || !login.ok) return null;
   const r = await c.handlers['app:bug-report']({ sender: c.mainWin.webContents });
-  const name = diagNames(c).find((n) => !before.has(n));
-  if (!r || r.kind !== 'file' || !name) return null;
-  const t = fs.readFileSync(path.join(dlDir(c), name), 'utf8');
-  const sec = t.split('\r\n== 状態 ==\r\n')[1];
+  c.reportPressed = true;
+  await c.handlers['account:logout']({});
+  const m = r && r.kind === 'sent' ? /受付 #(\d+)/.exec(r.text) : null;
+  const part = m ? c.relay.report.partsOf(Number(m[1]))[0] : null;
+  const sec = part ? part.split('\n== 状態 ==\n')[1] : undefined;
   if (sec === undefined) return null;
-  const text = sec.split('\r\n\r\n')[0].split('\r\n').join('\n');
+  const text = sec.split('\n\n')[0];
   await c.handlers['clipboard:copy']({}, text);
   return text;
 };
+// 常駐の PowerShell を起こすだけ（前は［状態をコピー］を押して起こした。字は読まない）
+const psWake = (c) => c.handlers['clipboard:copy']({}, '写す文');
 // 0.22.3 Task Q（DG-M11）: 準備の行の数・省エネの印の行（「→ 」の後ろ）・トレイの［エンジンを停止］の後に［ローカル AI で試す］で起こし直す（答えの ok を返す）・場面の出力
 const readyN = (c) => count(c, /^文字起こしエンジン: 準備ができました/);
 const QOS_HEAD = '文字起こしエンジン: 省エネの絞りから外す → ';
@@ -84,18 +91,6 @@ const DIAG_LOG = () => [
   '',
 ].join('\n');
 const DIAG_SETTINGS = ({ base }) => SAFE({ ...base, accountEmail: DG_MAIL, dictionary: ['Alpha Project'] });
-// 0.22.3 BR-3 で意図して変えた: ［診断を書き出す］の口（app:diag-export）が無くなったので、ログインしていない形の［バグを報告する］（送らずに同じファイルを書き出す）で書き出す。
-// 答えは前の形 { ok: true, name } か { ok: false, code } に直す（書いたファイルの名前は新しく増えた物・書けなかった符号は記録の行から）
-const diagAsk = async (c) => {
-  const before = new Set(diagNames(c));
-  const r = await c.handlers['app:bug-report']({ sender: c.mainWin.webContents });
-  if (!r || !r.kind) return r;
-  if (r.kind === 'file') { const name = diagNames(c).find((n) => !before.has(n)); return name ? { ok: true, name } : { ok: true }; }
-  const m = /ファイルにも書き出せませんでした（[^・]+・(nodir|write)）/.exec(r.text || '');
-  return { ok: false, code: m ? m[1] : 'write' };
-};
-const downloadsList = (c) => { try { return fs.readdirSync(c.downloadsDir).sort(); } catch (_) { return null; } };
-
 module.exports = {
   // DG-M1: 起動が終わらない（部品・モデル・GPU の準備の行の後、口を開かない）。起動の先読みと、会議の区間で2回の時間切れ
   'dg-boot-timeout': { engine: true, files: { 'settings.json': BASE },
@@ -282,40 +277,18 @@ module.exports = {
       c.out.userData = c.userData;
       c.out.log = engineLog(c);
     } },
-  // DG-E1: 本体の窓からだけ・2回続けて押しても1つ・同じ名前があれば -2・フォルダを開く・名前だけを返す・記録に1行
-  'dg-export': { files: { 'settings.json': DIAG_SETTINGS, 'engine.log': DIAG_LOG },
+  // DG-E1: 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R2。持ち主の答え AQ2213-17）で意図して変えた: ファイル（名前・-2・フォルダを開く）は無くなったので、
+  // 同じ材料の報告（ログインした形: relaySeed。本物の中継のコードと偽の GitHub）の全部の部分をつないだ字を見る（伏せ直し・許した行・状態の 15 行）
+  'dg-export': { relaySeed: true, files: { 'settings.json': DIAG_SETTINGS, 'engine.log': DIAG_LOG },
     act: async (c) => {
-      const L = require('../../src/mainlib');
-      const tz = -new Date().getTimezoneOffset();
-      // この先 5 秒の名前のファイルを先に置く（書き出しは同じ名前を上書きせず -2 にする）
-      c.out.pre = [];
-      for (let i = 0; i < 6; i++) { const n = L.diagFileName(new Date(Date.now() + i * 1000), tz, 1); fs.writeFileSync(path.join(c.downloadsDir, n), '前のファイル'); c.out.pre.push(n); }
-      c.out.other = await c.handlers['app:bug-report']({ sender: {} });
-      c.out.filesAfterOther = downloadsList(c);
-      const [a, b] = await Promise.all([diagAsk(c), diagAsk(c)]);
-      c.out.a = a; c.out.b = b;
-      c.out.files = downloadsList(c);
-      c.out.pre = c.out.pre.filter((n) => fs.readFileSync(path.join(c.downloadsDir, n), 'utf8') === '前のファイル');
-      c.out.text = a && a.ok ? fs.readFileSync(path.join(c.downloadsDir, a.name), 'utf8') : null;
-      c.out.revealed = c.revealed();
-      c.out.downloadsDir = c.downloadsDir;
+      c.out.a = await c.handlers['app:bug-report']({ sender: c.mainWin.webContents });
+      const m = c.out.a && /受付 #(\d+)/.exec(c.out.a.text || '');
+      c.out.parts = m ? c.relay.report.partsOf(Number(m[1])) : null;
+      c.out.files = fs.readdirSync(c.userData).filter((n) => n.startsWith('natsu-diag-'));
       c.out.log = engineLog(c);
     } },
-  // DG-E2: フォルダが無い・ファイルがある・書き込みを断る → { ok: false, code }。投げない
-  'dg-export-fail': { files: { 'settings.json': BASE },
-    act: async (c) => {
-      c.out.r = await diagAsk(c);
-      c.out.revealed = c.revealed();
-      c.out.log = engineLog(c);
-    } },
-  'dg-export-deny': { files: { 'settings.json': BASE }, faults: [{ op: 'pwrite', match: /natsu-diag-/, code: 'EACCES', times: Infinity }],
-    act: async (c) => {
-      c.out.r = await diagAsk(c);
-      c.out.dlFiles = downloadsList(c);
-      c.out.revealed = c.revealed();
-      c.out.log = engineLog(c);
-    } },
-  // DG-E3: 10 MB の engine.log でも、終わりの 4 MB だけを読む（ほかの行の数で見る。100 バイトの行・1000 行ごとに 0.22.3 の起動の行）
+  // DG-E3: 10 MB の engine.log でも、終わりの 4 MB だけを読む（ほかの行の数で見る。100 バイトの行・1000 行ごとに 0.22.3 の起動の行）。
+  // 0.22.3 Task AN（AN-R2）で意図して変えた: ファイルでなく報告の 1 つ目の部分の頭の行「== 数（…ほかの行 N（入れていない）…）==」で見る
   'dg-export-big': { files: { 'settings.json': BASE,
     'engine.log': () => {
       const at = `[${tsAgo(3600000)}] `;
@@ -324,10 +297,12 @@ module.exports = {
       for (let i = 0; i < 104858; i++) out.push(i % 1000 === 0 ? `${at}起動: NaTsu 0.22.3・ふつうの起動` : fill(i));
       return `${out.join('\n')}\n`;
     } },
+    relaySeed: true,
     act: async (c) => {
       c.out.size = fs.statSync(path.join(c.userData, 'engine.log')).size;
-      c.out.r = await diagAsk(c);
-      c.out.text = c.out.r && c.out.r.ok ? fs.readFileSync(path.join(c.downloadsDir, c.out.r.name), 'utf8') : null;
+      c.out.a = await c.handlers['app:bug-report']({ sender: c.mainWin.webContents });
+      const m = c.out.a && /受付 #(\d+)/.exec(c.out.a.text || '');
+      c.out.head = m ? c.relay.report.partsOf(Number(m[1]))[0].split('\n')[0] : null;
     } },
   // ---------------------------------------------------------------- 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の DG-M11。test/stage223.qos.test.js）
   // 場面は --win32（最初のエンジンを起こした後に Windows と読ませる）なので、トレイの［エンジンを停止］と［ローカル AI で試す］で起こし直したときに qos を送る
@@ -353,7 +328,7 @@ module.exports = {
   'dg-qos-off': { engine: true, files: { 'settings.json': ({ base }) => SAFE({ ...base, engineNoThrottle: false }) }, env: { NATSU_TEST_READY_SCALE: '0.05' },
     act: async (c) => {
       await c.waitFor(() => readyN(c) >= 1, 15000);
-      await statusCopy(c);
+      await psWake(c);
       await restartEngine(c);
       await c.waitFor(() => qosLines(c).length >= 1, 5000).catch(() => {});
       c.out.status = await statusCopy(c);
@@ -384,7 +359,7 @@ module.exports = {
       await c.waitFor(() => readyN(c) >= 1, 15000);
       await restartEngine(c);
       await c.waitFor(() => qosLines(c).length >= 1, 5000).catch(() => {});
-      await statusCopy(c);
+      await psWake(c);
       const n = c.pasterLines().length;
       await c.handlers['settings:save']({}, { engineNoThrottle: true });
       await c.sleep(300);
@@ -400,7 +375,7 @@ module.exports = {
     env: { FAKE_MODE: 'hang-first', NATSU_TEST_LOCAL_TIME_SCALE: '0.02', NATSU_TEST_STT_SLEEP_SCALE: '0.01', NATSU_TEST_READY_SCALE: '0.05' },
     act: async (c) => {
       await c.waitFor(() => readyN(c) >= 1, 15000);
-      await statusCopy(c);
+      await psWake(c);
       await c.handlers['settings:save']({}, { engineNoThrottle: true });
       c.out.start = await c.handlers['meeting:toggle']({});
       seg(c, 3, false);

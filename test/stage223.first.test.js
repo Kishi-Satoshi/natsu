@@ -130,20 +130,21 @@ const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 const tailOf = (l) => { const t = l.document.getElementById('pScript').querySelectorAll('.livetail'); return t.length ? norm(t[0].textContent) : null; };
 const emptyOf = (l) => { const e = l.document.getElementById('pScript').querySelectorAll('.empty'); return e.length ? norm(e[0].textContent) : null; };
 
+// 0.22.3 Task AN（AN-R5）で意図して変えた: 状態の行の字（上の FM-8 の注）
 test('FM-8: 状態の行 — 準備している（秒は会議の始めから・0.5 秒ごとに進む）・できた（GPU・CPU・CPU。GPU を使えませんでした・印なし）・できない（6つの理由）', TA, async () => {
   const l = await load(APP, { now: T0 });
-  assert.strictEqual(await lineOf(l, LIVE(LOCAL({ st: 'starting', sec: null, calc: '', gpuFail: false, code: '' }))), '文字起こし中（この PC）・文字起こしを準備しています（12 秒）');
+  assert.strictEqual(await lineOf(l, LIVE(LOCAL({ st: 'starting', sec: null, calc: '', gpuFail: false, code: '' }))), '文字起こし中（この PC）・準備しています（12 秒）');
   await l.clock.advance(3000);
-  assert.strictEqual(l.byId.get('liveStt').textContent, '文字起こし中（この PC）・文字起こしを準備しています（15 秒）');
+  assert.strictEqual(l.byId.get('liveStt').textContent, '文字起こし中（この PC）・準備しています（15 秒）');
   const ready = (calc, gpuFail) => LIVE(LOCAL({ st: 'ready', sec: 3.2, calc, gpuFail, code: '' }));
-  assert.strictEqual(await lineOf(l, ready('gpu', false)), '文字起こし中（この PC）・文字起こしの準備ができました（GPU）・最初の文字を待っています');
-  assert.strictEqual(await lineOf(l, ready('cpu', false)), '文字起こし中（この PC）・文字起こしの準備ができました（CPU）・最初の文字を待っています');
-  assert.strictEqual(await lineOf(l, ready('cpu', true)), '文字起こし中（この PC）・文字起こしの準備ができました（CPU。GPU を使えませんでした）・最初の文字を待っています');
-  assert.strictEqual(await lineOf(l, ready('', false)), '文字起こし中（この PC）・文字起こしの準備ができました・最初の文字を待っています');
+  assert.strictEqual(await lineOf(l, ready('gpu', false)), '文字起こし中（この PC）・準備できました（GPU）・最初の文字を待っています');
+  assert.strictEqual(await lineOf(l, ready('cpu', false)), '文字起こし中（この PC）・準備できました（CPU）・最初の文字を待っています');
+  assert.strictEqual(await lineOf(l, ready('cpu', true)), '文字起こし中（この PC）・準備できました（CPU。GPU を使えませんでした）・最初の文字を待っています');
+  assert.strictEqual(await lineOf(l, ready('', false)), '文字起こし中（この PC）・準備できました・最初の文字を待っています');
   const why = { timeout: '起動が 90 秒で終わりません', exit: 'エンジンが止まりました', start: 'エンジンを起動できません', busy: 'ポートを別のアプリが使っています',
     port: 'ポートの設定を確かめてください', missing: 'ローカル AI がまだありません' };
   for (const [code, text] of Object.entries(why)) {
-    assert.strictEqual(await lineOf(l, LIVE(LOCAL({ st: 'failed', sec: 1, calc: '', gpuFail: false, code }))), `文字起こし中（この PC）・文字起こしを準備できません（${text}）`, code);
+    assert.strictEqual(await lineOf(l, LIVE(LOCAL({ st: 'failed', sec: 1, calc: '', gpuFail: false, code }))), `文字起こし（この PC）: 準備できません（${text}）。録音は続いています`, code);
   }
   // 最初の字の後は今の字・クラウドは今の字・eng の無い答え（古い main）は今の字・一時停止は隠す
   assert.strictEqual(await lineOf(l, LIVE(LOCAL({ st: 'ready', sec: 1, calc: 'gpu', gpuFail: false, code: '' }, { lastTextAt: T0 - 2000 }))), '文字起こし中（この PC）・最後の文字 5 秒前');
@@ -153,15 +154,22 @@ test('FM-8: 状態の行 — 準備している（秒は会議の始めから・
   assert.strictEqual(l.byId.get('liveStt').hidden, true);
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
-test('FM-8: 待ちの字 — 空の字は「10〜30 秒ほど」。いちばん下は最初の字の前「最初は約 8 秒、その後は約 30 秒ごと」（クラウド 15・20 秒の会議）、後は今の字', TA, async () => {
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の「作ったときの裁定（持ち主の答えと点検の直し）」AN-R5・AN-R6）で意図して変えた: 状態の行の字を短くし
+// （「準備しています」「準備できました」）、準備できないときは「文字起こし（この PC）: 準備できません（…）。録音は続いています」。待ちの字は「約 N 秒ぶんずつ」、空の字は最初の区間の秒で分ける
+test('FM-8: 待ちの字 — 空の字は 8 秒の会議「10〜30 秒ほど」・20 秒の会議「30 秒〜1 分ほど」・遅い PC は時間を言わない。いちばん下は最初の字の前「最初は約 8 秒ぶん、その後は約 30 秒ぶんずつ」（クラウド 15・20 秒の会議）、後は今の字', TA, async () => {
   const l = await load(APP, { now: T0 });
   l.fire('onMeetingUpdate', LIVE(LOCAL(null))); await l.drain();
   assert.strictEqual(emptyOf(l), '発言を待っています…（最初の結果は開始から 10〜30 秒ほどで表示されます）');
-  assert.strictEqual(tailOf(l), '聞き取り中…（最初は約 8 秒、その後は約 30 秒ごとに文字になります）');
+  assert.strictEqual(tailOf(l), '聞き取り中…（最初は約 8 秒ぶん、その後は約 30 秒ぶんずつ文字になります）');
   l.fire('onMeetingUpdate', LIVE({ route: 'cloud', lastTextAt: null, segSec: 15, firstSec: 8, problem: null })); await l.drain();
-  assert.strictEqual(tailOf(l), '聞き取り中…（最初は約 8 秒、その後は約 15 秒ごとに文字になります）');
+  assert.strictEqual(tailOf(l), '聞き取り中…（最初は約 8 秒ぶん、その後は約 15 秒ぶんずつ文字になります）');
+  assert.strictEqual(emptyOf(l), '発言を待っています…（最初の結果は開始から 10〜30 秒ほどで表示されます）');
   l.fire('onMeetingUpdate', LIVE(LOCAL(null, { firstSec: 20 }))); await l.drain();
-  assert.strictEqual(tailOf(l), '聞き取り中…（最初は約 20 秒、その後は約 30 秒ごとに文字になります）');
+  assert.strictEqual(tailOf(l), '聞き取り中…（最初は約 20 秒ぶん、その後は約 30 秒ぶんずつ文字になります）');
+  assert.strictEqual(emptyOf(l), '発言を待っています…（最初の結果は開始から 30 秒〜1 分ほどで表示されます）');
+  l.fire('onMeetingUpdate', LIVE(LOCAL(null, { firstSec: 20, slow: true }))); await l.drain();
+  assert.strictEqual(emptyOf(l), '発言を待っています…');
+  assert.strictEqual(tailOf(l), '音声を残しています（会議の後で文字起こしします）');
   const seg = [{ id: 's1', atMs: 0, durationMs: 8000, text: '本日の議題です。' }];
   l.fire('onMeetingUpdate', LIVE(LOCAL(null, { lastTextAt: T0 - 1000 }), { segments: seg })); await l.drain();
   assert.strictEqual(tailOf(l), '聞き取り中…（約 30 秒ごとに文字になります）');

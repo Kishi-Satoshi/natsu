@@ -292,7 +292,8 @@ const NOTICE = {
   // 0.22.0 AUDIT AU-3（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果・持ち主の答え「壊れを確かめて知らせる」）: 毎日の控えの確かめで分かったこと
   dbBroken: '議事録の保存のファイルが壊れていることが分かりました。NaTsu を終了して、もう一度起動してください（起動のときに、確かめた控えから戻します）。',
   // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の「字の下書き」・RM-9）: ［状態をコピー］を［バグを報告する］に置き換えた
-  backupStale: (at) => `議事録の控えを 3 日より長く取れていません（最後に取れた控え: ${at}）。［設定］の左の列の下の［バグを報告する］を押してください。`,
+  // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R8。点検の直し）: 押した後に、受付の番号と「控えが取れていない」ことをチャンネルに書いてもらう
+  backupStale: (at) => `議事録の控えを 3 日より長く取れていません（最後に取れた控え: ${at}）。［設定］の左の列の下の［バグを報告する］を押し、出た受付の番号と「控えが取れていない」ことを Teams の NaTsu のチャンネルに書いてください。`,
   // 画面の覚え書き（第1b回 W1。P16）
   winStateBroken: (name) => `画面の覚え書き（窓の大きさ・開いていたタブ）のファイルが壊れていたため、脇へ退けて最初の大きさで開きました（退けた先: ${name}）。`,
   // Claude との連携（0.10.0 C-2。計画の「左下の知らせ（N）」と決めたこと 151。どちらも［設定を開く］で項目「要約」）
@@ -6871,12 +6872,11 @@ async function statusCopyValues() {
     power: { battery: onBatteryNow(), speedLimit: speedLimitNow, free: os.freemem(), total: os.totalmem(), tdr: tdrCount },
   };
 }
-// 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・AQ2213-4・AQ2213-12）: ［診断を書き出す］のファイル。字は lib.diagExportText（［状態をコピー］と同じ字・
-// 許した設定の欄・engine.log の終わりの 4 MB のうち 0.22.3 からの許した頭の行を伏せ直した物）。ダウンロードのフォルダに natsu-diag-<日時>.txt を wx で新しく書き
-// （同じ名前は -2〜-9）、エクスプローラーでそのファイルを選んだ形で開く。読み書きは fs.promises だけ（main のイベントの輪を止めない: 点検 L3）。
-// 画面にはファイルの名前だけを返す（場所は返さない: 点検 L4）。記録の行には場所も名前も書かない。
-// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・R4）: ボタン［診断を書き出す］は［バグを報告する］に置き換えた。このファイルは、
-// 報告を送れないとき（と一部だけ送れたとき）に書き出す
+// 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・AQ2213-4・AQ2213-12）: 診断の材料。字は lib.diagExportParts（状態と同じ字・
+// 許した設定の欄・engine.log の終わりの 4 MB のうち 0.22.3 からの許した頭の行を伏せ直した物）。読みは fs.promises だけ（main のイベントの輪を止めない: 点検 L3）。
+// 記録の行には場所も名前も書かない。
+// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・R4）: ボタン［診断を書き出す］は［バグを報告する］に置き換えた。
+// 0.22.3 Task AN（計画の AN-R2。持ち主の答え AQ2213-17）: ファイルは書き出さなくなった（diagExportRun を外した）。ここは報告の材料（diagInputOf・readLogTail）だけ
 const DIAG_SINCE = '0.22.3';
 const DIAG_TAIL_BYTES = 4 * 1024 * 1024;
 // engine.log の終わりの max バイトだけを読む（読めなければ空）
@@ -6908,34 +6908,12 @@ async function diagInputOf(values) {
     dictionary: settings.dictionary, secret: whisperEng.reqPath, sinceVersion: DIAG_SINCE, maxDays: 7, maxLines: 2000,
   };
 }
-async function diagExportRun() {
-  let dir = '';
-  try { dir = app.getPath('downloads'); } catch (_) { dir = ''; }
-  let isDir = false;
-  try { isDir = Boolean(dir) && (await fs.promises.stat(dir)).isDirectory(); } catch (_) { isDir = false; }
-  if (!isDir) { engineLog('診断を書き出せませんでした（nodir）'); return { ok: false, code: 'nodir' }; }
-  const o = await diagInputOf(await statusCopyValues());
-  const r = lib.diagExportText(o);
-  for (let k = 1; k <= 9; k++) {
-    const name = lib.diagFileName(o.now, o.tzMin, k);
-    const file = path.join(dir, name);
-    try {
-      await fs.promises.writeFile(file, r.text, { encoding: 'utf8', flag: 'wx' });
-    } catch (e) {
-      if (e && e.code === 'EEXIST') continue;
-      break;
-    }
-    engineLog(`診断を書き出した（記録の行 ${r.lines}・ほかの行 ${r.other}）`);
-    try { shell.showItemInFolder(file); } catch (_) { /* 開けなくても書いたファイルは残る */ }
-    return lib.DIAG_NAME_RE.test(name) ? { ok: true, name } : { ok: true };
-  }
-  engineLog('診断を書き出せませんでした（write）');
-  return { ok: false, code: 'write' };
-}
 // ---------------------------------------------------------------- 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・R2・R4・R5・R7・K1・K2・K7）
 // ［バグを報告する］。押すとすぐ、診断と同じ材料を部分に分けて（lib.reportFit）、Access のログインの session で中継へ1つずつ送る（1 つ目で issue の番号を受け、
-// 2 つ目からは 1 秒あけて /v1/report/part。どれも 20 秒で切る）。ログインしていない・つながらない・どこかで 200 でない（時間切れも）ときは、
-// ［診断を書き出す］と同じファイルをダウンロードのフォルダに書き出し、トーストで理由を言う。一部だけ送れたときもファイルを書く（K9）。
+// 2 つ目からは 1 秒あけて /v1/report/part。どれも 20 秒で切る）。ログインしていない・つながらない・どこかで 200 でない（時間切れも）ときは、トーストで理由と次の手を言う。
+// 0.22.3 Task AN（計画の AN-R1〜AN-R3。持ち主の答え AQ2213-17「ファイルは書かず、「送れませんでした（理由）。つながってからもう一度」だけ知らせる（おすすめ）」）: 送れない・一部だけの
+// ときにファイルを書かない（前は［診断を書き出す］と同じファイルをダウンロードのフォルダに書いた）。送れた・一部だけ送れたときは、最後に送った報告（受付の番号と時刻）を
+// <userData>/data/report-last.json に覚え、答えと app:version の reportLast（設定の左下の1行）で画面に渡す。
 // 時間切れ・つながらないで止まったら、送った所までと番号と部分をメモリに 10 分持ち、その内の押し直しは同じ番号で続きから送る（中継の取り置きで2回作らない）。
 // 送れた後 30 秒の内の押し直しは送らない（K2）。押している途中の押し直しは同じ約束を返す（2つ目を送らない）。メールはアプリから送らない。
 // 記録は受付の番号・数・符号だけ（R7。頭「バグの報告」は診断の許した行）。PC や中継にためて後で送り直すことはしない
@@ -6950,17 +6928,31 @@ const REPORT_AGAIN_MS = 30000;        // 送れた後に送らない間（K2）
 let reportRunning = null;
 let reportSent = null;   // { at, issue }（メモリだけ）
 let reportHold = null;   // { at, id, issue, parts, lines, other, reason, ver, build, next }（メモリだけ。10 分）
+// 最後に送った報告（AN-R3）: { issue, at } | null。undefined はまだ読んでいない（起動の後の最初の app:version で読む）。読めない・壊れた・形の違う覚えは無いことにする
+const reportLastPath = () => path.join(app.getPath('userData'), 'data', 'report-last.json');
+let reportLast;
+function reportLastNow() {
+  if (reportLast === undefined) {
+    try {
+      const r = J.loadJsonFile(reportLastPath(), { shape: (v) => lib.reportLastOf(v) !== null, maxBytes: J.SMALL_MAX, keep: 3 });
+      reportLast = r.state === 'ok' ? lib.reportLastOf(r.value) : null;
+    } catch (_) { reportLast = null; }
+  }
+  return lib.reportLastText(reportLast, -new Date().getTimezoneOffset());
+}
+function reportLastSave(issue) {
+  reportLast = { issue, at: Date.now() };
+  try { J.writeJsonFile(reportLastPath(), { schema: 1, issue, at: reportLast.at }, { onFsyncUnsupported: noteFsyncOnce }); } catch (e) { engineLog(`バグの報告の受付の番号を覚えられなかった（${errCode(e)}）`); }
+}
 async function bugReportRun() {
   if (reportSent && Date.now() - reportSent.at < REPORT_AGAIN_MS) return { ok: true, kind: 'again', text: lib.reportToast('again', { issue: reportSent.issue }) };
-  // 送れないとき: 記録に1行 → 診断のファイル → トースト
-  const toFile = async (why) => {
+  // 送れないとき: 記録に1行 → トースト（理由と次の手）
+  const fail = (why) => {
     engineLog(`バグの報告を送れなかった（${why}）`);
-    const f = await diagExportRun();
-    return f.ok ? { ok: false, kind: 'file', text: lib.reportToast('file', { why, name: f.name }) }
-      : { ok: false, kind: 'nofile', text: lib.reportToast('nofile', { why, code: f.code }) };
+    return { ok: false, kind: 'fail', text: lib.reportToast('fail', { why }) };
   };
-  if (!hasRelayLogin()) return toFile('login');
-  if (!netOnline()) return toFile('offline');
+  if (!hasRelayLogin()) return fail('login');
+  if (!netOnline()) return fail('offline');
   let st = reportHold && Date.now() - reportHold.at <= REPORT_RESUME_MS ? reportHold : null;
   reportHold = null;
   if (!st) {
@@ -6979,25 +6971,26 @@ async function bugReportRun() {
       timeoutMs: Math.round(relay.REPORT_TIMEOUT_MS * REPORT_WAIT_SCALE) }) : { ok: false, code: 'bad-request', retry: false };
     if (!r.ok) {
       // 時間切れ・つながらない・中継の作っている途中（busy）は、同じ番号で続きから送れるように持つ
-      if (r.retry || r.code === 'busy') reportHold = { ...st, next: k, at: Date.now() };
+      const resume = Boolean(r.retry || r.code === 'busy');
+      if (resume) reportHold = { ...st, next: k, at: Date.now() };
       // 記録とトーストの理由の符号: 時間切れは timeout・ほかのつながらないは net・中継の答えはその符号（login・denied・daily-cap・busy・gh-auth など。[a-z-] だけ）
       const why = r.retry ? (r.code === 'timeout' ? 'timeout' : 'net') : r.code;
-      if (k === 1) return toFile(why);
+      if (k === 1) return fail(why);
       engineLog(`バグの報告の一部だけ送った（受付 #${st.issue}・${k - 1}/${n}）`);
-      const f = await diagExportRun();
-      return f.ok ? { ok: false, kind: 'partial', text: lib.reportToast('partial', { issue: st.issue, k: k - 1, n, name: f.name }) }
-        : { ok: false, kind: 'partial-nofile', text: lib.reportToast('partial-nofile', { issue: st.issue, k: k - 1, n, code: f.code }) };
+      reportLastSave(st.issue);
+      return { ok: false, kind: 'partial', text: lib.reportToast('partial', { issue: st.issue, k: k - 1, n, why, resume }), reportLast: reportLastNow() };
     }
     if (k === 1) st.issue = r.issue;
   }
   engineLog(`バグの報告を送った（受付 #${st.issue}・分けた数 ${n}・記録の行 ${st.lines}）`);
   reportSent = { at: Date.now(), issue: st.issue };
-  return { ok: true, kind: 'sent', text: lib.reportToast('sent', { issue: st.issue, lines: st.lines }) };
+  reportLastSave(st.issue);
+  return { ok: true, kind: 'sent', text: lib.reportToast('sent', { issue: st.issue }), reportLast: reportLastNow() };
 }
 // 送っている途中にもう一度押されたら、前の約束を待つ（2つ目は送らない）
 function bugReport() {
   if (!reportRunning) {
-    reportRunning = bugReportRun().catch(() => ({ ok: false, kind: 'nofile', text: lib.reportToast('nofile', { why: 'server', code: 'write' }) }))
+    reportRunning = bugReportRun().catch(() => ({ ok: false, kind: 'fail', text: lib.reportToast('fail', { why: 'server' }) }))
       .finally(() => { reportRunning = null; });
   }
   return reportRunning;
@@ -7455,7 +7448,8 @@ function setupIpc() {
   // 0.14.0 EB-5 直し（R209）: 本体の窓の画面から来たときだけ受ける（録音バー・ログインの窓・ヘルプの窓から既定のブラウザやページを開かせない。ほかは false）
   ipcMain.handle('app:open-link', (e, url) => (fromMainWin(e) ? openRowLink(url) : false));
   // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・点検 L6）: win は Windows か（Windows でないときは設定の省エネの行を隠す。preload に口は足さない）
-  ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK, win: process.platform === 'win32' }));
+  // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R3）: 設定の左下に出す最後に送った報告の行（reportLast。preload の口は増やさない）
+  ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK, win: process.platform === 'win32', reportLast: reportLastNow() }));
   ipcMain.handle('update:check', async () => {
     const r = await checkUpdateNow();
     // 画面側が「更新して再起動」を出すか「ダウンロード」を出すかの判断に使う（文とボタンは notice）

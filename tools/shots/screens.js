@@ -611,10 +611,13 @@ const NUDGE_ACT = (theme, menu) => `document.body.style.background = '${PS.DESKS
 const LATE_STT = { route: 'local', lastTextAt: FIXED_NOW - 95000, segSec: 75, slow: true,
   problem: { code: 'kept-late', action: '', text: 'この PC の文字起こしが録音に追いつかないため、音声を残しています。会議が終わったら文字起こしします。録音はそのまま続けてください。' } };
 const SLOW_SEG = '（文字起こし待ち: 会議の後で文字起こしします）';
-// 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」）: ［バグを報告する］のトーストの字（main の lib.reportToast('sent', { issue: 123, lines: 812 })・
-// lib.reportToast('file', { why: 'login', name: 'natsu-diag-20261018-090000.txt' }) と同じ字。test/stage223.taskg2.test.js が照らす）と、押して知らせが出るまで待つ手
-const REPORT_SENT_TEXT = 'バグの報告を送りました（受付 #123）。送ったのは、NaTsu の版と今の状態・文字起こしに関わる設定・直近 7 日の文字起こしとエンジンの記録（812 行。場所と名前は伏せました）と、ログインしているメールアドレスです。議事録の題名と中身は送っていません。';
-const REPORT_FILE_TEXT = 'バグの報告を送れませんでした（ログインしていません）。代わりに、ダウンロードのフォルダに natsu-diag-20261018-090000.txt を書き出しました。開いたフォルダのそのファイルを担当に送ってください。';
+// 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」）: ［バグを報告する］のトーストの字（main の lib.reportToast('sent', { issue: 123 })・
+// lib.reportToast('fail', { why: 'login' }) と同じ字。test/stage223.taskg2.test.js が照らす）と、押して知らせが出るまで待つ手
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R1・AN-R3）で意図して変えた: 送れた字を短くし、送れないときはファイルを書かない（理由と次の手）。
+// 送れた答えには最後に送った報告の行（reportLast。撮るときの時計 FIXED_NOW の 10/18 09:00）
+const REPORT_SENT_TEXT = 'バグの報告を送りました。受付 #123（Teams の NaTsu のチャンネルで聞かれたら、この番号を伝えてください）。議事録の題名と中身は送っていません。';
+const REPORT_FAIL_TEXT = 'バグの報告を送れませんでした（ログインしていません）。ログインしてからもう一度押してください。';
+const REPORT_LAST_TEXT = '最後に送った報告: 受付 #123（10/18 09:00）';
 const REPORT_TOAST = `(async () => {
   document.getElementById('tabBtnSettings').click();
   document.getElementById('setBugReport').click();
@@ -924,8 +927,12 @@ const SCREENS = [
   // 0.22.3 Task G2（計画の「取り直す画面」・R5。「トーストの画面は、今の撮り方でトーストを撮れるかを Task G2 で確かめて決める」）: ［バグを報告する］を押した後の左下の知らせ。
   // 撮り方は page-claude-light と同じ（知らせが出るまで待つ）。字は main の lib.reportToast の字そのもの（test/stage223.taskg2.test.js が照らす）。送れた（明）と、
   // 送れずファイルに書いた（暗）の2枚。足した画面（まだ基準が無い）
-  { name: 'settings-report-sent-light', page: 'app', theme: 'light', answers: { 'koeApp.bugReport': { ok: true, kind: 'sent', text: REPORT_SENT_TEXT } }, act: REPORT_TOAST },
-  { name: 'settings-report-file-dark', page: 'app', theme: 'dark', answers: { 'koeApp.bugReport': { ok: false, kind: 'file', text: REPORT_FILE_TEXT } }, act: REPORT_TOAST },
+  // 0.22.3 Task AN（AN-R1・AN-R3）で意図して変えた: 送れた答えに最後に送った報告の行。送れずファイルに書いた（暗）は、送れない（ログインしていない。暗）に替えた（settings-report-fail-dark）
+  { name: 'settings-report-sent-light', page: 'app', theme: 'light', answers: { 'koeApp.bugReport': { ok: true, kind: 'sent', text: REPORT_SENT_TEXT, reportLast: REPORT_LAST_TEXT } }, act: REPORT_TOAST },
+  { name: 'settings-report-fail-dark', page: 'app', theme: 'dark', answers: { 'koeApp.bugReport': { ok: false, kind: 'fail', text: REPORT_FAIL_TEXT } }, act: REPORT_TOAST },
+  // 0.22.3 Task AN（計画の AN-R3。持ち主の答え「送った後、ボタンの横に「最後に送った報告: 受付 #123（時刻）」を出す（おすすめ）」）: 起動し直した後の設定の左下
+  // （appVersion の reportLast。［バグを報告する］の下・版の字の上の1行）の暗。足した画面（まだ基準が無い）
+  { name: 'settings-report-last-dark', page: 'app', theme: 'dark', answers: { 'koeApp.appVersion': { version: '0.4.0', repo: '', reportLast: REPORT_LAST_TEXT } }, act: OPEN_SETTINGS },
 ];
 // 0.9.0 O-3（RP9）: 録音バーの画面（形 → 地 → 拡大率 → 状態の順。撮る道具は形・地・拡大率の組ごとに窓を1つ開いて状態を act で替える）。
 // 録音は始めずに見た目だけを撮る（act は pill-states の見本を録音バーの DOM に当てる。撮るときだけ体の地にデスクトップの色を塗る）。
@@ -1121,12 +1128,15 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」）: PC の中の会議の最初の字の前のエンジンの準備の4枚（live-engine-…）と、［バグを報告する］の
 // 知らせの2枚（送れた・送れずファイルに書いた）を足した（まだ基準が無い）。字を変えた録音中のページ（live-）は、撮る物がどれも文字のある区間と lastTextAt を持つので変わらない。
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の「作ったときの裁定（Task AN）」AN-R1・AN-R3）: 送れずファイルに書いた知らせ（settings-report-file-dark）は、
+// ファイルが無くなったので送れない知らせ（settings-report-fail-dark）に替え、最後に送った報告の行の1枚（settings-report-last-dark）を足した（どれもまだ基準が無い）
 const RETAKE = new Set(['settings-light', 'settings-dark', 'settings-zoom200-dark', 'settings-record-light', 'settings-search-light', 'settings-offline-light',
   'settings-quiet-search-light', 'settings-record-dark', 'settings-record-zoom200-light', 'settings-summary-light', 'settings-account-light', 'settings-info-loop-light',
   'settings-info-stt-dark', 'settings-info-claude-light', 'settings-info-zoom200-light', 'settings-info-search-light', 'settings-detect-light', 'settings-detect-dark',
   'settings-mcp-light', 'settings-info-mcp-light', 'settings-mcp-running-light', 'settings-quality-light', 'settings-shortcuts-light', 'settings-shortcuts-db-light',
   'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-offline-adv-light', 'settings-offline-adv-dark', 'settings-report-busy-light',
-  'live-engine-starting-light', 'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', 'settings-report-sent-light', 'settings-report-file-dark']);
+  'live-engine-starting-light', 'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', 'settings-report-sent-light', 'settings-report-fail-dark',
+  'settings-report-last-dark']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）

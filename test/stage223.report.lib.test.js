@@ -157,28 +157,20 @@ test('RL-4: reportPayload は 1 回目と 2 回目からの欄がちょうど中
 });
 
 // ---------------------------------------------------------------- RL-5 reportToast
-test('RL-5: reportToast の字（送れた・一部だけ・送れずファイル・ファイルにも書けない・30 秒の内の二度目）。ファイルは名前だけ・送れた字は 150 字以下', () => {
-  const name = 'natsu-diag-20261214-103105.txt';
-  const sent = L.reportToast('sent', { issue: 123, lines: 812 });
-  assert.strictEqual(sent, 'バグの報告を送りました（受付 #123）。送ったのは、NaTsu の版と今の状態・文字起こしに関わる設定・直近 7 日の文字起こしとエンジンの記録（812 行。場所と名前は伏せました）と、ログインしているメールアドレスです。議事録の題名と中身は送っていません。');
-  assert.ok(sent.length <= 150 && L.reportToast('sent', { issue: 1000000000, lines: 2000 }).length <= 150);
-  assert.strictEqual(L.reportToast('partial', { issue: 123, k: 2, n: 3, name }),
-    'バグの報告の一部（2/3）だけ送れました（受付 #123）。残りのために、ダウンロードのフォルダに natsu-diag-20261214-103105.txt も書き出しました。開いたフォルダのそのファイルを担当に送ってください。');
-  assert.strictEqual(L.reportToast('partial', { issue: 123, k: 1, n: 3, name: 'C:\\Users\\x\\a.txt' }),
-    'バグの報告の一部（1/3）だけ送れました（受付 #123）。残りのために、ダウンロードのフォルダにもファイルを書き出しました。開いたフォルダのそのファイルを担当に送ってください。');
-  assert.strictEqual(L.reportToast('partial-nofile', { issue: 123, k: 2, n: 3, code: 'nodir' }), 'バグの報告の一部（2/3）だけ送れました（受付 #123）。残りをファイルにも書き出せませんでした（nodir）。');
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R1・AN-R4。持ち主の答え AQ2213-17・点検の直し）で意図して変えた: 送れないときのファイルの字
+// （file・nofile・partial-nofile）は無くなり、送れないは 'fail'（理由と次の手）。送れた字は短く（受付の番号とチャンネルで伝えること）、「中継」は「NaTsu のサーバー」
+test('RL-5: reportToast の字（送れた・一部だけ・送れない・30 秒の内の二度目）。送れた字は 110 字以下・場所の字は出ない', () => {
+  const sent = L.reportToast('sent', { issue: 123 });
+  assert.strictEqual(sent, 'バグの報告を送りました。受付 #123（Teams の NaTsu のチャンネルで聞かれたら、この番号を伝えてください）。議事録の題名と中身は送っていません。');
+  assert.ok(sent.length <= 110 && L.reportToast('sent', { issue: 1000000000 }).length <= 110);
+  assert.strictEqual(L.reportToast('partial', { issue: 123, k: 2, n: 3, why: 'net', resume: true }), 'バグの報告の一部（2/3）だけ送れました（受付 #123）。10 分の内にもう一度押すと続きから送ります。');
   const why = { login: 'ログインしていません', offline: 'インターネットにつながっていません', denied: 'このメールアドレスでは使えません', 'daily-cap': '今日の報告の回数の上限です',
-    busy: '前の報告をまだ送っています', net: '中継につながりません', timeout: '中継につながりません', server: '中継が受け付けませんでした', 'gh-auth': '中継が受け付けませんでした',
-    'not-ready': '中継が受け付けませんでした', mismatch: '中継が受け付けませんでした', 'C:\\x': '中継が受け付けませんでした' };
-  for (const [code, w] of Object.entries(why)) {
-    assert.strictEqual(L.reportToast('file', { why: code, name }), `バグの報告を送れませんでした（${w}）。代わりに、ダウンロードのフォルダに ${name} を書き出しました。開いたフォルダのそのファイルを担当に送ってください。`, code);
-  }
-  assert.strictEqual(L.reportToast('file', { why: 'login', name: '..\\x.txt' }), 'バグの報告を送れませんでした（ログインしていません）。代わりに、ダウンロードのフォルダに書き出しました。開いたフォルダのファイルを担当に送ってください。');
-  assert.strictEqual(L.reportToast('nofile', { why: 'offline', code: 'write' }), 'バグの報告を送れず、ファイルにも書き出せませんでした（インターネットにつながっていません・write）。');
-  assert.strictEqual(L.reportToast('nofile', { why: 'offline', code: 'C:\\x' }), 'バグの報告を送れず、ファイルにも書き出せませんでした（インターネットにつながっていません・write）。');
+    busy: '前の報告をまだ送っています', net: 'NaTsu のサーバーにつながりません', timeout: 'NaTsu のサーバーにつながりません', server: 'NaTsu のサーバーが受け付けませんでした',
+    'gh-auth': 'NaTsu のサーバーが受け付けませんでした', 'not-ready': 'NaTsu のサーバーが受け付けませんでした', mismatch: 'NaTsu のサーバーが受け付けませんでした', 'C:\\x': 'NaTsu のサーバーが受け付けませんでした' };
+  for (const [code, w] of Object.entries(why)) assert.ok(L.reportToast('fail', { why: code }).startsWith(`バグの報告を送れませんでした（${w}）。`), code);
   assert.strictEqual(L.reportToast('again', { issue: 123 }), 'さっき送りました（受付 #123）。');
-  for (const k of ['sent', 'partial', 'partial-nofile', 'file', 'nofile', 'again']) {
-    const t = L.reportToast(k, { issue: 7, lines: 1, k: 1, n: 2, name, why: 'net', code: 'nodir' });
+  for (const k of ['sent', 'partial', 'fail', 'again']) {
+    const t = L.reportToast(k, { issue: 7, k: 1, n: 2, why: 'C:\\Users\\x', resume: false });
     assert.ok(!/\\|[A-Za-z]:|\/[A-Za-z]/.test(t) && !t.includes('Users'), `${k}: 場所が出た: ${t}`);
   }
 });

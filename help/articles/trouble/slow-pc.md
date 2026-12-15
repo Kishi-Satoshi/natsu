@@ -57,5 +57,5 @@ related: trouble/transcription-stops, record/status-line, settings/offline
 
 ## 担当に知らせるとき {#report}
 
-遅い・文字にならないことが続くときは、［設定］ の左の列のいちばん下の ［バグを報告する］ を押してください（0.22.3 から。[遅い・できないときに知らせる](trouble/transcription-stops.md#diag)）。NaTsu の担当に届きます。
+遅い・文字にならないことが続くときは、［設定］ の左の列のいちばん下の ［バグを報告する］ を押してください（0.22.3 から。[遅い・できないときに知らせる](trouble/transcription-stops.md#diag)）。NaTsu の担当に届きます。送れたら、出た受付の番号（「受付 #123」のように）と「遅い」ことを Teams の NaTsu のチャンネルに書いてください。
 

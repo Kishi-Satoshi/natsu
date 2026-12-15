@@ -308,59 +308,43 @@ function scene(name, args = [], env = {}) {
 }
 const fnBody = (name) => { const i = MAIN.indexOf(`async function ${name}(`); return i < 0 ? '' : MAIN.slice(i, MAIN.indexOf('\n}\n', i)); };
 
-test('DG-E1: ［診断を書き出す］は本体の窓からだけ・ダウンロードのフォルダに wx で書く（同じ名前は -2）・2回続けて押しても1つ・フォルダを開く・画面には名前だけ・記録に1行', SCENE, async () => {
-  const r = await scene('dg-export', ['--downloads=ok', '--userinfo=TaroYamada'], { COMPUTERNAME: 'DESK-QZ81' });
-  assert.deepStrictEqual(r.other, { ok: false });
-  assert.deepStrictEqual(r.filesAfterOther, [...new Set(r.files.filter((n) => r.pre.includes(n)))].sort(), '本体の窓でない所から書いた');
-  assert.deepStrictEqual(r.a, r.b, '2回続けて押したら答えが違う');
-  assert.deepStrictEqual(Object.keys(r.a).sort(), ['name', 'ok']);
-  assert.ok(r.a.ok === true && L.DIAG_NAME_RE.test(r.a.name) && /-2\.txt$/.test(r.a.name) && !/[\\/:]/.test(r.a.name), JSON.stringify(r.a));
-  assert.strictEqual(r.files.length, r.pre.length + 1, `書いたファイルが1つでない: ${r.files}`);
-  assert.strictEqual(r.pre.length, 6, '前のファイルを上書きした');
-  assert.deepStrictEqual(r.revealed, [path.join(r.downloadsDir, r.a.name)]);
-  const t = r.text;
-  assert.ok(t.startsWith('NaTsu の診断（書き出した日時 '), t.slice(0, 80));
-  assert.ok(/\r\n\[[^\]]+\] 文字起こしの速さ: 音声 30 秒・処理 25 秒（0\.84 倍）\r\n/.test(t), t);
-  assert.ok(/\r\n\[[^\]]+\] 区間 s3（音声 30 秒）: （メール） （語） （利用者）\r\n/.test(t), t);
-  for (const s of ['TaroYamada', 'taro.y', 'example.invalid', 'Alpha', '会議タイプ', 'ホットキー', '古い版の行', 'C:\\', 'DESK-QZ81']) assert.ok(!t.includes(s), `${s} が出た`);
-  assert.ok(!/(^|[^\r])\n/.test(t), 'LF だけの改行がある');
-  assert.strictEqual(t.split('\r\n== 状態 ==\r\n')[1].split('\r\n\r\n')[0].split('\r\n').length, 15, '状態が［状態をコピー］の 15 行でない');
-  assert.ok(r.log.some((l) => /^診断を書き出した（記録の行 \d+・ほかの行 \d+）$/.test(l)), JSON.stringify(r.log.slice(-5)));
-  assert.strictEqual(r.log.filter((l) => l.startsWith('診断を書き出')).length, 1);
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R1・AN-R2。持ち主の答え AQ2213-17「ファイルは書かず、「送れませんでした（理由）。つながってからもう一度」だけ
+// 知らせる（おすすめ）」）で意図して変えた: 送れないときのファイル（diagExportRun）は無くなった。DG-E1 は同じ材料の報告（ログインした形・本物の中継のコードと偽の GitHub）を
+// つないだ字で、伏せ直し・許した行・状態の 15 行を見る（名前の -2・フォルダを開く・書けないとき（DG-E2）は、ファイルと一緒に無くなった）
+test('DG-E1: 報告をつないだ字は、許した行だけ・伏せ直した字・状態の 15 行（LF）。ファイルは書かない', SCENE, async () => {
+  const r = await scene('dg-export', ['--relay=text', '--report', '--userinfo=TaroYamada'], { COMPUTERNAME: 'DESK-QZ81' });
+  assert.strictEqual(r.a.kind, 'sent', JSON.stringify(r.a));
+  const t = r.parts.join('\n');
+  assert.ok(r.parts[0].startsWith('== 数（記録の行 ') && t.includes('\nNaTsu の診断（書き出した日時 '), t.slice(0, 200));
+  assert.ok(/\n\[[^\]]+\] 文字起こしの速さ: 音声 30 秒・処理 25 秒（0\.84 倍）(\n|$)/.test(t), t);
+  assert.ok(/\n\[[^\]]+\] 区間 s3（音声 30 秒）: （メール） （語） （利用者）(\n|$)/.test(t), t);
+  for (const x of ['TaroYamada', 'taro.y', 'example.invalid', 'Alpha', '会議タイプ', 'ホットキー', '古い版の行', 'C:\\', 'DESK-QZ81']) assert.ok(!t.includes(x), `${x} が出た`);
+  assert.ok(!t.includes('\r'), 'CR が残っている');
+  assert.strictEqual(t.split('\n== 状態 ==\n')[1].split('\n\n')[0].split('\n').length, 15, '状態が 15 行でない');
+  assert.deepStrictEqual(r.files, [], 'ファイルを書いた');
+  assert.ok(!r.log.some((l) => l.startsWith('診断を書き出')), JSON.stringify(r.log.slice(-5)));
 });
 
-// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・「意図して変えるテスト」）で意図して変えた: ［診断を書き出す］の口（app:diag-export・preload の diagExport）は
-// ［バグを報告する］（app:bug-report・bugReport）に置き換えた（本体の窓からだけ・口が1つは RM-8）。ファイルは送れないときに同じ diagExportRun で書く。
-// 診断の材料は diagInputOf（報告の字と同じ材料）にまとめた
-test('DG-E1・点検 L3: 書き出しの関数は fs.promises だけ（同期の読み書きを使わない）・状態は［状態をコピー］と同じ字・口は［バグを報告する］の1つ', T, () => {
-  const run = fnBody('diagExportRun');
+// 0.22.3 Task AN（AN-R2）で意図して変えた: 送れないときのファイルの関数（diagExportRun）は無くなった。読むのは fs.promises だけ・状態は statusCopyText の字・口は［バグを報告する］の1つ
+test('DG-E1・点検 L3: 記録を読む関数は fs.promises だけ（同期の読み書きを使わない）・状態は statusCopyText の字・口は［バグを報告する］の1つ', T, () => {
   const tail = fnBody('readLogTail');
   const input = fnBody('diagInputOf');
-  assert.ok(run.length > 100 && tail.length > 50 && input.length > 100, '書き出しの関数が無い');
-  for (const s of ['readFileSync', 'writeFileSync', 'openSync', 'readSync', 'appendFileSync', 'existsSync', 'statSync']) assert.ok(!run.includes(s) && !tail.includes(s) && !input.includes(s), s);
-  assert.ok(run.includes("fs.promises.writeFile(") && run.includes("flag: 'wx'") && tail.includes('fs.promises.open('), '書き出しが fs.promises でない');
-  assert.ok(run.includes('await diagInputOf(await statusCopyValues())') && input.includes('statusText: lib.statusCopyText(values),'), '状態を［状態をコピー］と同じ字で作らない');
-  assert.ok(!MAIN.includes("'app:diag-export'"), '［診断を書き出す］の口が残っている');
+  const run = fnBody('bugReportRun');
+  assert.ok(tail.length > 50 && input.length > 100 && run.length > 100, '報告の関数が無い');
+  for (const x of ['readFileSync', 'writeFileSync', 'openSync', 'readSync', 'appendFileSync', 'existsSync', 'statSync']) assert.ok(!tail.includes(x) && !input.includes(x), x);
+  assert.ok(tail.includes('fs.promises.open('), '読みが fs.promises でない');
+  assert.ok(run.includes('lib.reportFit(lib.diagExportParts(await diagInputOf(values)))') && input.includes('statusText: lib.statusCopyText(values),'), '状態を statusCopyText の字で作らない');
+  assert.ok(!MAIN.includes("'app:diag-export'") && !MAIN.includes('async function diagExportRun('), '［診断を書き出す］の口かファイルの関数が残っている');
   const pre = fs.readFileSync(path.join(ROOT, 'src', 'preload.js'), 'utf8');
   assert.ok(!pre.includes('diagExport') && pre.includes("bugReport: () => ipcRenderer.invoke('app:bug-report'),"), 'preload の口が［バグを報告する］の1つでない');
 });
 
-test('DG-E2: フォルダが無い・同じ名前のファイルがある・書き込みを断る → { ok: false, code } と記録に1行。投げない・フォルダを開かない', SCENE, async () => {
-  for (const [flag, sc, code] of [['missing', 'dg-export-fail', 'nodir'], ['file', 'dg-export-fail', 'nodir'], ['ok', 'dg-export-deny', 'write']]) {
-    const r = await scene(sc, [`--downloads=${flag}`]);
-    assert.deepStrictEqual(r.r, { ok: false, code }, flag);
-    assert.deepStrictEqual(r.revealed, [], flag);
-    assert.ok(r.log.includes(`診断を書き出せませんでした（${code}）`), `${flag}: ${JSON.stringify(r.log.slice(-3))}`);
-    if (sc === 'dg-export-deny') assert.deepStrictEqual(r.dlFiles, [], flag);
-  }
-});
-
-test('DG-E3: 大きな engine.log（10 MB）でも終わりの 4 MB だけを読む', SCENE, async () => {
-  const r = await scene('dg-export-big', ['--downloads=ok']);
+test('DG-E3: 大きな engine.log（10 MB）でも終わりの 4 MB だけを読む（報告の頭の「ほかの行」の数で見る）', SCENE, async () => {
+  const r = await scene('dg-export-big', ['--relay=text', '--report']);
   assert.ok(r.size > 10000000, `${r.size}`);
-  assert.ok(r.r && r.r.ok, JSON.stringify(r.r));
-  const m = /== 終わり（記録の行 (\d+)・ほかの行 (\d+)（入れていない）/.exec(r.text);
-  assert.ok(m, r.text.slice(-300));
+  assert.strictEqual(r.a && r.a.kind, 'sent', JSON.stringify(r.a));
+  const m = /^== 数（記録の行 (\d+)・大きさで落とした古い行 \d+・ほかの行 (\d+)（入れていない）/.exec(r.head || '');
+  assert.ok(m, r.head);
   const other = Number(m[2]);
   // 4 MB ÷ 100 バイトの行 ≒ 41943 行（その中の 0.22.3 の起動の行と切れ端を除く）。全部読めば 10 万行を越える
   assert.ok(other > 41000 && other < 42000, `ほかの行 ${other}`);
@@ -368,17 +352,14 @@ test('DG-E3: 大きな engine.log（10 MB）でも終わりの 4 MB だけを読
 
 // ---------------------------------------------------------------- DG-E4 画面
 // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・R5・「意図して変えるテスト」）で意図して変えた: 設定の左下の［状態をコピー］・［診断を書き出す］は
-// ［バグを報告する］の1つに置き換えた（ボタンと押したときは test/stage223.report.main.test.js の RM-5・RM-11）。書き出したファイルの名前は、送れなかったときの
-// トーストの字（main の lib.reportToast）に名前だけで出る。名前の形が違えば名前を出さない（DG-R25 の形のまま）
+// ［バグを報告する］の1つに置き換えた（ボタンと押したときは test/stage223.report.main.test.js の RM-5・RM-11）。
+// 0.22.3 Task AN（AN-R1）で意図して変えた: 送れないときのファイルは無くなったので、知らせにファイルの名前は出ない
 const LIST = () => [];
-test('DG-E4: 設定の左下に［診断を書き出す］は無く［バグを報告する］だけ。書き出したファイルの名前はトーストに名前だけ（形が違えば名前を出さない）', T, async () => {
+test('DG-E4: 設定の左下に［診断を書き出す］は無く［バグを報告する］だけ。送れない知らせにファイルの名前やダウンロードのフォルダは出ない', T, async () => {
   const l = await load(APP, { returns: { pagesSearch: LIST } });
   await l.drain();
   assert.ok(!l.document.getElementById('setDiagExport'), '［診断を書き出す］が残っている');
   assert.ok(l.document.getElementById('setBugReport'), '［バグを報告する］が無い');
-  assert.strictEqual(L.reportToast('file', { why: 'login', name: 'natsu-diag-20261213-103105.txt' }),
-    'バグの報告を送れませんでした（ログインしていません）。代わりに、ダウンロードのフォルダに natsu-diag-20261213-103105.txt を書き出しました。開いたフォルダのそのファイルを担当に送ってください。');
-  assert.strictEqual(L.reportToast('file', { why: 'login', name: 'C:\\Users\\x\\natsu-diag-20261213-103105.txt' }),
-    'バグの報告を送れませんでした（ログインしていません）。代わりに、ダウンロードのフォルダに書き出しました。開いたフォルダのファイルを担当に送ってください。');
+  assert.strictEqual(L.reportToast('fail', { why: 'login', name: 'natsu-diag-20261213-103105.txt' }), 'バグの報告を送れませんでした（ログインしていません）。ログインしてからもう一度押してください。');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
