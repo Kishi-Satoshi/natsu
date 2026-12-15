@@ -51,25 +51,25 @@
     {
       "name": "login",
       "from": "test/shots/win32/settings-account-light.png",
-      "fromSha256": "FMXumYz5jXAQLo8owrgKAknmljw4qx_q3q84VYSXVh8",
+      "fromSha256": "_zF1A8ftfsL-rxPq3NXS_ZFQVVFPRUWirLrcZhOg76Y",
       "crop": [50, 40, 1020, 260]
     },
     {
       "name": "mcp",
       "from": "test/shots/win32/settings-mcp-light.png",
-      "fromSha256": "Ixly3PZ9pnm3ZiYyj0biD-TKb9pQcDflcj2OCGeeoIM",
+      "fromSha256": "4QHBh-ugqOWwYX3-A-GdxhSYYjabtqrH4pDBGSoPmH4",
       "crop": [50, 160, 1020, 480]
     },
     {
       "name": "settings-summary",
       "from": "test/shots/win32/settings-summary-light.png",
-      "fromSha256": "bCgKtL3v7HK5bPMpl0wDeD7VvcGqniLweZYGT0QjxJ8",
+      "fromSha256": "UN9EjUGxMPRP7WfwnualZswaB5s00R9WWQY1HXl2eMI",
       "crop": [50, 40, 1020, 280]
     },
     {
       "name": "settings-record",
       "from": "test/shots/win32/settings-record-light.png",
-      "fromSha256": "2ZGNi8K7IOGpgY7_UbmaLlgBIu1sqoRbbKhgR0hrtM8",
+      "fromSha256": "76qB9Mow2MxsXIAu6GnGOBOkTIt86PMj48OKOf8r8Gc",
       "crop": [50, 118, 1020, 512]
     },
     {

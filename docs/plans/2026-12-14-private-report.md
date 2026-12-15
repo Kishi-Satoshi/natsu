@@ -2,7 +2,9 @@
 
 > **今の状態（2026-12-14）: 第3版。持ち主が承認した（AQPR-11「この第3版で作る（おすすめ）」。問わずに決めた題とラベル K13・分けて送る形・CPU だけの PC の最初の 20 秒 K15 も、承認の問いに書いて見せた上で）。次は落ちるテストから作る。中継だけの commit を main へ入れる前に、持ち主にはっきり問う（AQPR-13）。**
 >
-> **今の状態（2026-12-15・Task AN の後）: 第3版・承認済み（AQPR-11）。Task G2 の字の問いに持ち主が答えた（AQ2213-15・AQ2213-17・AQ2213-18 と受付の番号の行。下の「字の問いの答え（2026-12-15）」）ので、答えと取りまとめ役の点検の直しを Task AN として落ちるテストから作った（裁定は「作ったときの裁定（持ち主の答えと点検の直し。Task AN）」AN-R1〜AN-R19）。次は持ち主に字（下の「0.22.3 に足した字の一覧（持ち主の OK 待ち）」の ★ の行と AQ2213-16・AQ2213-19）と、取り直し待ち RETAKE の 36 枚を見せて OK をもらう所。**
+> **今の状態（2026-12-15・Task AN の後・取り直した画面を基準にした後）: 第3版・承認済み（AQPR-11）。Task AN の後、持ち主に取り直し待ち RETAKE の 36 枚（CI run 49472079336（`a5af0b62`）の artifact `shots`）を見せ、問い「この画面を 0.22.3 の新しい基準にしてよいですか？」に「OK」と答えをもらった（下の「画面の問いの答え（2026-12-15。取り直した画面。そのまま）」）ので、その `.after.png` をバイトのまま基準にして取り直し待ちを空にした（下の「取り直す画面」の「基準にした（2026-12-15）」）。字の問い（下の「0.22.3 に足した字の一覧（持ち主の OK 待ち）」の AQ2213-16・AQ2213-19）は、この commit では変えていない（画面だけ）。**
+>
+> **取り直し待ちを空にする前の状態（記録）:** **今の状態（2026-12-15・Task AN の後）: 第3版・承認済み（AQPR-11）。Task G2 の字の問いに持ち主が答えた（AQ2213-15・AQ2213-17・AQ2213-18 と受付の番号の行。下の「字の問いの答え（2026-12-15）」）ので、答えと取りまとめ役の点検の直しを Task AN として落ちるテストから作った（裁定は「作ったときの裁定（持ち主の答えと点検の直し。Task AN）」AN-R1〜AN-R19）。次は持ち主に字（下の「0.22.3 に足した字の一覧（持ち主の OK 待ち）」の ★ の行と AQ2213-16・AQ2213-19）と、取り直し待ち RETAKE の 36 枚を見せて OK をもらう所。**
 >
 > **Task AN の前の状態（記録）:** 第3版・承認済み（AQPR-11）。Task FT-1・FT-2・BR-1〜BR-4 と Task G2 を作った（Task G2 の裁定は下の「作ったときの裁定（Task G2。2026-12-15）」G2-R1〜G2-R12）。次は持ち主に字と画面を見せて OK をもらう所（下の「0.22.3 に足した字の一覧（持ち主の OK 待ち）」の AQ2213-15〜AQ2213-18 と、取り直し待ち RETAKE の 35 枚: 0.22.3 の 28 枚・送っている間の1枚・Task G2 で足した6枚）。画面は手で動かす CI の `.after.png` ができてから見せる（この作業環境には Electron の本体が無く、撮っていない）。**
 >
@@ -85,6 +87,12 @@
 | 受付の番号（Task G2 の字を見た後の問い） | 「送った後、ボタンの横に「最後に送った報告: 受付 #123（時刻）」を出す（おすすめ）」 | 送れた・一部だけ送れた後、設定の左下の［バグを報告する］のすぐ下（版の字の上）に「最後に送った報告: 受付 #123（12/15 10:31）」。`<userData>/data/report-last.json` に覚え、起動し直しても出す（裁定 AN-R3） |
 
 **取りまとめ役の決め（2026-12-15。別の点検の指摘への裁定。持ち主の答えではない）:** 送れた字を短く（「受付 #123（Teams の NaTsu のチャンネルで聞かれたら、この番号を伝えてください）」・「場所と名前は伏せました」と言いきらない）・利用者の字の「中継」を「NaTsu のサーバー」に・`backupStale` に受付の番号と「控えが取れていない」ことをチャンネルに書く（slow-pc と INSTALL も同じ考え）・ヘルプに届く先（担当だけが見られる非公開の置き場所（GitHub）と担当の Slack）・状態の行の字（「準備しています（12 秒）」「準備できました（GPU）」「文字起こし（この PC）: 準備できません（…）。録音は続いています」）・待ちの字（「約 8 秒ぶん、その後は約 30 秒ぶんずつ」・空の字は最初の区間の秒で分ける）・ヘルプ #not-ready（3 つの理由のときの次の手・音声が残るか・「最初の準備」「ポート番号」）・L1（20 秒の言い方をコードに合わせる）・L6（「議事録の題名と中身は送りません」「NaTsu の担当」「伏せたもの」）・L7（中継の Slack の失敗の字・issue の「送信の ID」・状態の「作った時刻」）・L8（記録に会議の始めの時刻と区間の数が入る）・L9（CHANGELOG の日付は公開の時に）。裁定は下の「作ったときの裁定（持ち主の答えと点検の直し。Task AN）」AN-R1〜。
+
+### 画面の問いの答え（2026-12-15。取り直した画面。そのまま）
+
+| 問い | 持ち主の答え（そのまま） | この計画での形 |
+| --- | --- | --- |
+| 「この画面を 0.22.3 の新しい基準にしてよいですか？」（取り直し待ち RETAKE の 36 枚。CI run 49472079336（`a5af0b62`）の artifact `shots`） | 「OK」 | 36 枚の `.after.png` をバイトのまま `test/shots/win32/` の基準にし、取り直し待ちを空にした（下の「取り直す画面」の「基準にした（2026-12-15）」） |
 
 ## 受けた失うもの（持ち主が知った上で選んだ物）
 
@@ -473,6 +481,11 @@
 - **Task G2 で決めた（裁定 G2-R7）:** トーストは今の撮り方で撮れる（`page-claude-light` と同じく、知らせが出るまで待ってから撮る。知らせは設定の窓より上に出る: `#toast` の z-index 99）ので、`settings-report-sent-light`（送れた）・`settings-report-file-dark`（送れずファイルに書いた）の2枚を足した。準備の4枚（上の `live-engine-…`）も偽の橋の答え（`stt.eng`・`firstSec`・区間なし）で作れるので足した。足した画面は 7 枚（`settings-report-busy-light` を入れて）で、どれもまだ基準が無い。
 - **Task AN で替えた（裁定 AN-R17）:** 送れずファイルに書いた知らせの `settings-report-file-dark` は、ファイルが無くなった（AQ2213-17 の答え）ので外し、送れない知らせ（ログインしていない。理由と次にすること）の `settings-report-fail-dark` に替えた。最後に送った報告の行（受付の番号の答え）の `settings-report-last-dark`（起動し直した後の設定の左下: `appVersion` の `reportLast`）を足した。`settings-report-sent-light` は送れた答えに `reportLast` が入り、ボタンの下に行が出る形になった。取り直し待ちは 36 枚（RETAKE_223 の 28 枚・`settings-report-busy-light`・Task G2 の5枚・Task AN の2枚）。
 - 持ち主の OK の後に基準にして RETAKE を空にしてから出す（`release.yml` の止め: CR44・CR49）。
+- **基準にした（2026-12-15。持ち主の画面の OK の後。0.22.2 の TG222-R12 と同じ形）:** 持ち主の答え「OK」（問い「この画面を 0.22.3 の新しい基準にしてよいですか？」。上の「画面の問いの答え（2026-12-15。取り直した画面。そのまま）」）で、手で動かした CI run 49472079336（`a5af0b62`）の artifact `shots` の `.after.png`（36 枚）をバイトのまま `test/shots/win32/` の基準にした（置いた後に `cmp` で 36 枚とも同じことを確かめた）。artifact は `a5af0b62` で撮った物で、基準にした commit の前の HEAD も `a5af0b62`（`git diff a5af0b62 HEAD -- src tools/shots` が空）なので、撮る画面は変わらない。
+  - 置き換えた 26 枚（`.before.png` はどれも今までの基準とバイトが同じ。変わった所はどれも設定の左下のボタンの所だけ）: `settings-light`・`settings-dark`・`settings-zoom200-dark`・`settings-record-light`・`settings-search-light`・`settings-offline-light`・`settings-quiet-search-light`・`settings-record-dark`・`settings-record-zoom200-light`・`settings-summary-light`・`settings-account-light`・`settings-info-loop-light`・`settings-info-stt-dark`・`settings-info-claude-light`・`settings-info-zoom200-light`・`settings-info-search-light`・`settings-detect-light`・`settings-detect-dark`・`settings-mcp-light`・`settings-info-mcp-light`・`settings-mcp-running-light`・`settings-quality-light`・`settings-shortcuts-light`・`settings-shortcuts-db-light`・`settings-mcp-chatgpt-light`・`settings-mcp-nocodex-light`。
+  - 新しい基準の 10 枚（`.before.png` は無い）: `settings-offline-adv-light`・`settings-offline-adv-dark`・`settings-report-busy-light`・`live-engine-starting-light`・`live-engine-ready-gpu-light`・`live-engine-ready-cpu-dark`・`live-engine-failed-light`・`settings-report-sent-light`・`settings-report-fail-dark`・`settings-report-last-dark`。
+  - `tools/shots/screens.js` の RETAKE を空に戻した。`test/shots.test.js` は F14 の 0.22.3 の許しの枝を外し（取り直し待ちが残る間は 0.22.3 のまま）、F14・CR49 に 0.22.3 を足し、取り直し待ちが空・足した 10 枚（NEW_223・NEW_BR・NEW_G2・NEW_AN）にも基準がある形にした。`test/stage223.taskg2.test.js` の足した画面のテストも、取り直し待ちに無く基準がある形にした。
+  - `node tools/help-appshots.js` でヘルプの写真を作り直した。変わったのは `help/shots-from-app.json` の元の指紋（`login`・`mcp`・`settings-summary`・`settings-record`）だけで、写真と図（`help/assets/shots/`）はバイトが同じ（設定の画面で変わったのは左下のボタンの所 y 666〜696 で、どの切り抜きにも入らない。中身の位置は動いていない）。図 `login`・`mcp`・`claude`・`loop` を絵にして目で見て、印が今の画面の物（［アカウント］・［ログイン］・「ログイン」の ⓘ・「AI との連携（MCP）」・［Claude デスクトップに登録］・「Claude Code の状態を読めませんでした」・［Claude Code を確かめる］・［録音］・相手の声のスイッチと注）を指すことを確かめた。印は直していない。
 
 ## ヘルプと文書の直し（Task G2。字は持ち主に見せる）
 

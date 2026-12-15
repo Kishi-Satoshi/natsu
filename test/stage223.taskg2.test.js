@@ -198,15 +198,17 @@ test('Task G2: はじめかた・外観・slow-pc・offline は［バグを報�
 });
 
 // ---------------------------------------------------------------- 足した画面
-test('Task G2: 足した画面（エンジンの準備の4枚・知らせの2枚）の答えは main の形・画面の字・lib.reportToast の字で、取り直し待ち（まだ基準が無い）', T, () => {
+// 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 足した画面も
+// CI run 49472079336（a5af0b62）の artifact `shots` の .after.png をバイトのまま基準にし、取り直し待ちを空に戻したので、取り直し待ちに無く基準があることを見る
+test('Task G2: 足した画面（エンジンの準備の4枚・知らせの2枚）の答えは main の形・画面の字・lib.reportToast の字で、基準がある（取り直し待ちを空にする commit で基準にした）', T, () => {
   const SH = require('../tools/shots/screens');
   const by = (n) => SH.SCREENS.find((s) => s.name === n);
   const eng = (n) => by(n).answers['koeApp.meetingStatus'];
   // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の「作ったときの裁定（持ち主の答えと点検の直し。Task AN）」）で意図して変えた: 送れずファイルに書いた知らせは送れない知らせ（settings-report-fail-dark）に替え、最後に送った報告の行の1枚を足した
   const NEW = ['live-engine-starting-light', 'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', 'settings-report-sent-light', 'settings-report-fail-dark', 'settings-report-last-dark'];
   for (const n of NEW) {
-    assert.ok(by(n) && SH.RETAKE.has(n), `${n} が撮る画面か取り直し待ちに無い`);
-    assert.ok(!fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `${n} に、取り直し待ちなのに基準がある（作っていない基準を置かない）`);
+    assert.ok(by(n) && !SH.RETAKE.has(n), `${n} が撮る画面に無いか、取り直し待ちに残っている`);
+    assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `${n} の基準が無い`);
   }
   const ST = { 'live-engine-starting-light': { st: 'starting' }, 'live-engine-ready-gpu-light': { st: 'ready', calc: 'gpu' },
     'live-engine-ready-cpu-dark': { st: 'ready', calc: 'cpu', gpuFail: true }, 'live-engine-failed-light': { st: 'failed', code: 'timeout' } };

@@ -1130,13 +1130,9 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の「作ったときの裁定（Task AN）」AN-R1・AN-R3）: 送れずファイルに書いた知らせ（settings-report-file-dark）は、
 // ファイルが無くなったので送れない知らせ（settings-report-fail-dark）に替え、最後に送った報告の行の1枚（settings-report-last-dark）を足した（どれもまだ基準が無い）
-const RETAKE = new Set(['settings-light', 'settings-dark', 'settings-zoom200-dark', 'settings-record-light', 'settings-search-light', 'settings-offline-light',
-  'settings-quiet-search-light', 'settings-record-dark', 'settings-record-zoom200-light', 'settings-summary-light', 'settings-account-light', 'settings-info-loop-light',
-  'settings-info-stt-dark', 'settings-info-claude-light', 'settings-info-zoom200-light', 'settings-info-search-light', 'settings-detect-light', 'settings-detect-dark',
-  'settings-mcp-light', 'settings-info-mcp-light', 'settings-mcp-running-light', 'settings-quality-light', 'settings-shortcuts-light', 'settings-shortcuts-db-light',
-  'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-offline-adv-light', 'settings-offline-adv-dark', 'settings-report-busy-light',
-  'live-engine-starting-light', 'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', 'settings-report-sent-light', 'settings-report-fail-dark',
-  'settings-report-last-dark']);
+// 0.22.3（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 持ち主が取り直した 36 枚に OK と答えたので、
+// CI run 49472079336（a5af0b62）の artifact `shots` の .after.png（36 枚）をバイトのまま基準にし、空に戻した（.before.png の 26 枚はどれも今までの基準とバイトが同じ。足した 10 枚は新しい基準）
+const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）

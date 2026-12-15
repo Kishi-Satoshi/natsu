@@ -322,6 +322,8 @@ const RETAKE_223BR = [...RETAKE_223, ...NEW_BR];
 const RETAKE_223G2 = [...RETAKE_223BR, ...NEW_G2];
 // 0.22.3 Task AN: 取り直し待ちは RETAKE_223G2 と足した NEW_AN（撮る道具の RETAKE と同じ並び）
 const RETAKE_223AN = [...RETAKE_223G2, ...NEW_AN];
+// 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: CI run 49472079336（a5af0b62）の artifact `shots` の .after.png（36 枚）を
+// バイトのまま基準にし、取り直し待ちを空に戻した（RETAKE_223AN の 36 枚はどれも基準がある。足した NEW_223・NEW_BR・NEW_G2・NEW_AN の 10 枚も）
 // 0.22.2 で意図して変えた（取り直し待ちを空にする commit。Task G: 持ち主の答え「この画面でよい（おすすめ）」（2026-12-12））: CI run 49009107562（c30d5a5）の artifact `shots` の .after.png（16 枚）を
 // バイトのまま基準にし、取り直し待ちを空に戻した（RETAKE_222 の 16 枚はどれも基準がある。足した NEW_222 の2枚も）
 // 0.22.0 で意図して変えた（取り直し待ちを空にする commit。Task G: 持ち主の答え「OK（おすすめ）」・「この形でよい（おすすめ）」・「このままでよい（おすすめ）」）: 持ち主が字と画面に「OK（おすすめ）」（2026-12-10）と答えたので、
@@ -710,14 +712,9 @@ test('G2・F14・RP9・G-3: 第1a回の録音バーの画面と基準は無い�
 // 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G）で意図して変えた: 版を 0.22.3 にした。取り直し待ちは 0.22.3 の画面（RETAKE_223）で、
 // 基準にするのは持ち主の OK の後（下書きの通しの前）。その間だけ、取り直し待ちが RETAKE_223 とちょうど同じなら 0.22.3 を許す（ほかの取り直し待ちが混じれば赤）。
 // 取り直し待ちを空にする commit で、この許しの枝を外して「取り直し待ちが残る間は 0.22.3 のまま」に戻す（下の F14・CR49 にも 0.22.3 を足す）
+// 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 取り直し待ちを空にし、0.22.3 の許しの枝を外した。次の版も、取り直し待ちが残る間は 0.22.3 のまま
 test('F14: 取り直し待ちが残っている間は、版を上げられない（取り直し待ちのまま次の版を出さない）', { timeout: 5000 }, () => {
-  if (!SH.RETAKE.size) return;
-  const v = JSON.parse(read('package.json')).version;
-  if (v === '0.22.3') {
-    assert.deepStrictEqual([...SH.RETAKE], RETAKE_223AN, '0.22.3 の取り直し待ちに、0.22.3 の画面でないものが混じった');   // 0.22.3 BR-3 で意図して変えた: NEW_BR も。Task G2: NEW_G2 も
-    return;
-  }
-  assert.strictEqual(v, '0.22.2', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
+  if (SH.RETAKE.size) assert.strictEqual(JSON.parse(read('package.json')).version, '0.22.3', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
 });
 // Task G の後の点検（2026-11-30。計画 docs/plans/2026-11-28-190.md の「別のモデルの点検（Task G の後、2026-11-30）」の TG2・CR49）: 上の F14 の 0.19.0 の許し（CR44）は、
 // 取り直し待ちが撮る画面の全部の間だけのもの。基準にして RETAKE を空にする commit で許しの枝を外し忘れると、次に全部を取り直し待ちにしたときに
@@ -728,9 +725,10 @@ test('F14: 取り直し待ちが残っている間は、版を上げられない
 // 0.21.0 で意図して変えた（取り直し待ちを空にする commit。Task G: AQEA-9・AQEA-10）: 0.21.0 の許しの枝も外したので、同じ形で 0.21.0 の枝も残っていないことを見る
 // 0.22.0 で意図して変えた（取り直し待ちを空にする commit。Task G: 持ち主の答え「OK（おすすめ）」・「この形でよい（おすすめ）」・「このままでよい（おすすめ）」）: 0.22.0 の許しの枝も外したので、同じ形で 0.22.0 の枝も残っていないことを見る
 // 0.22.2 で意図して変えた（取り直し待ちを空にする commit。Task G: 持ち主の答え「この画面でよい（おすすめ）」（2026-12-12））: 0.22.2 の許しの枝も外したので、同じ形で 0.22.2 の枝も残っていないことを見る
-test('F14・CR49: F14 の 0.19.0・0.20.0・0.21.0・0.22.0・0.22.2 の許しの枝（CR44・Task G-R2）は、取り直し待ちを空にした commit で外し、残っていない', { timeout: 5000 }, () => {
+// 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 0.22.3 の許しの枝も外したので、同じ形で 0.22.3 の枝も残っていないことを見る
+test('F14・CR49: F14 の 0.19.0・0.20.0・0.21.0・0.22.0・0.22.2・0.22.3 の許しの枝（CR44・Task G-R2）は、取り直し待ちを空にした commit で外し、残っていない', { timeout: 5000 }, () => {
   const src = read('test/shots.test.js');
-  for (const v of ['0.19.0', '0.20.0', '0.21.0', '0.22.0', '0.22.2']) {
+  for (const v of ['0.19.0', '0.20.0', '0.21.0', '0.22.0', '0.22.2', '0.22.3']) {
     const branch = new RegExp(`^ {2}if \\(v === '${v.replace(/\./g, '\\.')}'\\) \\{$`, 'm');
     const REMOVED = ['  if (v === ', `'${v}'`, ') {'].join('');   // 外した枝の行（ファイルの中で行そのものにならないよう、つないで作る）
     assert.ok(branch.test(REMOVED), `見張りの読みが、外した F14 の ${v} の許しの枝の字に当たらない（形を変えたら、この見張りも直す）`);
@@ -1037,19 +1035,20 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 左下のボタンが2つから1つになる設定の画面は RETAKEN_223 の 26 枚のまま（数は増えない）
   // 0.22.3 Task G2（計画の「取り直す画面」）で意図して変えた: エンジンの準備の4枚と［バグを報告する］の知らせの2枚（NEW_G2。まだ基準が無い）も取り直し待ち
   // 0.22.3 Task AN（計画の AN-R1・AN-R3）で意図して変えた: NEW_G2 の送れずファイルに書いた知らせを外し、NEW_AN の2枚（送れない知らせ・最後に送った報告の行）も取り直し待ち
-  assert.deepStrictEqual([...SH.RETAKE], RETAKE_223AN);
+  // 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 取り直し待ちを空に戻した。0.22.3 の画面（RETAKE_223AN）の 36 枚はどれも基準がある
+  assert.deepStrictEqual([...SH.RETAKE], []);
   assert.deepStrictEqual([RETAKEN_223.length, NEW_223.length, NEW_BR.length, NEW_G2.length, NEW_AN.length], [26, 2, 1, 5, 2]);
   const planBr = read('docs/plans/2026-12-14-private-report.md');
   const gBr = planBr.slice(planBr.indexOf('\n## 取り直す画面（RETAKE。'), planBr.indexOf('\n## ', planBr.indexOf('\n## 取り直す画面（RETAKE。') + 5));
   for (const n of [...NEW_BR, ...NEW_G2, ...NEW_AN]) {   // 0.22.3 Task G2: NEW_G2 も。Task AN: NEW_AN も
     assert.ok(gBr.includes(`\`${n}\``), `バグの報告の計画の「取り直す画面」に ${n} が無い`);
-    assert.ok(!fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.22.3 BR-3 で足した ${n} に、取り直し待ちなのに基準がある`);
+    assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.22.3 で足した ${n} の基準が無い`);   // 0.22.3 で意図して変えた（取り直し待ちを空にする commit）: 足した NEW_BR・NEW_G2・NEW_AN も基準にした
   }
   const plan223 = read('docs/plans/2026-12-13-0.22.3.md');
   const g223 = plan223.slice(plan223.indexOf('\n### Task G\n'), plan223.indexOf('\n## ', plan223.indexOf('\n### Task G\n')));
   for (const n of RETAKE_223) assert.ok(g223.includes(`\`${n}\``), `0.22.3 の計画の Task G の「取り直す画面」に ${n} が無い`);
   for (const n of RETAKEN_223) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.22.3 で取り直す ${n} の今の基準が無い`);
-  for (const n of NEW_223) assert.ok(!fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.22.3 で足した ${n} に、取り直し待ちなのに基準がある`);
+  for (const n of NEW_223) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.22.3 で足した ${n} の基準が無い`);   // 0.22.3 で意図して変えた（取り直し待ちを空にする commit）: 足した2枚も基準にした
   const plan222 = read('docs/plans/2026-12-12-0.22.2.md');
   const g222 = plan222.slice(plan222.indexOf('- **取り直す画面（RETAKE。`tools/shots/screens.js` の名前）:**'), plan222.indexOf('\n## ', plan222.indexOf('### Task G（版・案内）')));
   for (const n of RETAKE_222) assert.ok(g222.includes(`\`${n}\``), `0.22.2 の計画の Task G の「取り直す画面」に ${n} が無い`);
@@ -1066,7 +1065,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.22.2 Task G で意図して変えた: 取り直し待ちの形（1行目が「const RETAKE = new Set([」で始まる。前の版の RETAKE の変異4つの from）。空にする commit で空の形に戻す
   // 0.22.2 で意図して変えた（取り直し待ちを空にする commit。Task G: 持ち主の答え「この画面でよい（おすすめ）」（2026-12-12））: 取り直し待ちを空の形に戻した
   // 0.22.3 Task G で意図して変えた: 取り直し待ちの形（1行目が「const RETAKE = new Set([」で始まる。前の版の RETAKE の変異4つの from）。空にする commit で空の形に戻す
-  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\['settings-light', /m, '取り直し待ちの形（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
+  // 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 取り直し待ちを空の形に戻した
+  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\[\]\);$/m, '取り直し待ちを空の形に戻していない（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
   assert.deepStrictEqual([RETAKE_180.length, ADDED_180.length, NEW_180.length], [159, 144, 10]);
   assert.ok(ADDED_180.every((n) => SH.SCREENS.find((x) => x.name === n).page === 'app'), '録音バーかパネルの画面が 0.18.0 の画面にある');
   const plan180 = read('docs/plans/2026-11-18-180.md');
@@ -1141,7 +1141,7 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   for (const s of SH.SCREENS) {
     // 0.19.0 EL-3（計画 docs/plans/2026-11-28-190.md の「取り直す画面（RETAKE）」）で意図して変えた: 0.19.0 の取り直し待ち（RETAKE_190）は今の基準を取り直すので、足した画面（NEW_180）にも基準がある（飛ばさない）
     if (NEW_180.includes(s.name) && SH.RETAKE.has(s.name) && !RETAKE_190.includes(s.name)) continue;
-    if (NEW_223X.includes(s.name) && SH.RETAKE.has(s.name)) continue;   // 0.22.3 Task G で意図して変えた: 足した画面（NEW_223）は取り直し待ちの間は基準が無くてよい（0.22.3 BR-3: NEW_BR も。Task G2: NEW_G2 も）
+    // 0.22.3 で意図して変えた（取り直し待ちを空にする commit）: 足した画面（NEW_223・NEW_BR・NEW_G2・NEW_AN）も基準にしたので飛ばさない（Task G の「取り直し待ちの間は基準が無くてよい」を外した）
     // 0.22.2 で意図して変えた（取り直し待ちを空にする commit。Task G）: 足した画面（NEW_222）も基準にしたので飛ばさない（Task G の「取り直し待ちの間は基準が無くてよい」を外した）
     // 0.20.0 で意図して変えた（取り直し待ちを空にする commit。Task G・AQ200-15）: 足した画面（NEW_200）も基準にしたので飛ばさない（IM-3 の「取り直し待ちの間は基準が無くてよい」を外した）   // 0.18.0 CU-1 で意図して変えた: 足した画面（NEW_180）は取り直し待ちの間は基準が無くてよい
     const f = path.join(ROOT, 'test', 'shots', 'win32', `${s.name}.png`);
