@@ -8,19 +8,21 @@ const R = require('./helpers/relay-run');
 
 // 第1d回 W-5 で意図して変えた: ready の名前は db・openai・access・domains（mail を外し、Access の秘密の欄 TEAM_DOMAIN・POLICY_AUD が
 // そろったかの access を足した）・relay は 2。Access がそろった後の /health（確かめた JWT のときだけ）は test/relay-access.test.js が見る
+// 0.22.3 BR-1（計画 docs/plans/2026-12-14-private-report.md の K8）で意図して変えた: ready に report（バグの報告の秘密がそろったか）を足した
+// （relay: 2 は変えない。足すだけ。そろったときの真は test/relay-report.test.js の RR-1 が見る）
 test('RL1: GET /health は 200 で、秘密の有無と D1 の表だけを真偽で返す（値は出さない）', { timeout: 5000 }, async () => {
   await R.withRelay({}, async ({ call, env, logs }) => {
     const res = await call('GET', '/health');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.headers.get('cache-control'), 'no-store');
     const j = await res.json();
-    assert.deepStrictEqual(j, { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true } });
+    assert.deepStrictEqual(j, { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true, report: false } });
     const all = JSON.stringify(j) + logs.join('\n');
     for (const s of [env.OPENAI_API_KEY, 'example.com']) assert.ok(!all.includes(s), `答えか記録に ${s}`);
   });
   await R.withRelay({ env: { OPENAI_API_KEY: undefined, ALLOWED_EMAIL_DOMAINS: ' , ' } }, async ({ call }) => {
     const j = await (await call('GET', '/health')).json();
-    assert.deepStrictEqual(j.ready, { db: true, openai: false, access: false, domains: false });
+    assert.deepStrictEqual(j.ready, { db: true, openai: false, access: false, domains: false, report: false });
   });
   // （第1d回 W-6 で、Resend の秘密の欄の場面は下の「RL2: RESEND_API_KEY・MAIL_FROM・MAIL_DAILY_MAX を入れても…」に移した）
   await R.withRelay({ noSchema: true }, async ({ call }) => {
@@ -278,15 +280,18 @@ test('RL2: RESEND_API_KEY・MAIL_FROM・MAIL_DAILY_MAX を入れても ready に
   const old = { RESEND_API_KEY: 're_test_must_not_show_1', MAIL_FROM: 'NaTsu <' + R.mail('login') + '>', MAIL_DAILY_MAX: '77', RESEND_BASE: 'http://127.0.0.1:4011' };
   const c = readConfig({ OPENAI_API_KEY: 'k', ALLOWED_EMAIL_DOMAINS: 'example.com', ...old });
   // 0.14.0 DQ-2（R196）で意図して変えた: 口述の整えの口の TIDY_MODEL（tidyModel）と1日の回数（dailyUserTidy・dailyAllTidy）を足した
-  assert.deepStrictEqual(Object.keys(c).sort(), ['certsBase', 'dailyAllSec', 'dailyAllTidy', 'dailyUserSec', 'dailyUserTidy', 'dayOffsetMin', 'domains', 'maxAudioBytes', 'model',
-    'openaiBase', 'openaiKey', 'policyAud', 'ready', 'teamDomain', 'tidyModel']);
-  assert.deepStrictEqual(Object.keys(c.ready).sort(), ['access', 'domains', 'openai']);
-  assert.deepStrictEqual(Object.keys(DEFAULTS).sort(), ['dailyAllSec', 'dailyAllTidy', 'dailyUserSec', 'dailyUserTidy', 'dayOffsetMin', 'maxAudioBytes', 'model', 'openaiBase', 'tidyModel']);
+  // 0.22.3 BR-1（R3・R6・K8）で意図して変えた: バグの報告の秘密（reportToken・reportRepo・reportSlackUrl）・試しの宛先（ghBase・slackBase）・
+  // 1日の回数（dailyUserReport・dailyAllReport）と ready.report を足した
+  assert.deepStrictEqual(Object.keys(c).sort(), ['certsBase', 'dailyAllReport', 'dailyAllSec', 'dailyAllTidy', 'dailyUserReport', 'dailyUserSec', 'dailyUserTidy', 'dayOffsetMin', 'domains',
+    'ghBase', 'maxAudioBytes', 'model', 'openaiBase', 'openaiKey', 'policyAud', 'ready', 'reportRepo', 'reportSlackUrl', 'reportToken', 'slackBase', 'teamDomain', 'tidyModel']);
+  assert.deepStrictEqual(Object.keys(c.ready).sort(), ['access', 'domains', 'openai', 'report']);
+  assert.deepStrictEqual(Object.keys(DEFAULTS).sort(), ['dailyAllReport', 'dailyAllSec', 'dailyAllTidy', 'dailyUserReport', 'dailyUserSec', 'dailyUserTidy', 'dayOffsetMin', 'ghBase', 'maxAudioBytes',
+    'model', 'openaiBase', 'tidyModel']);
   assert.ok(!JSON.stringify(c, (k, v) => (v instanceof Set ? [...v] : v)).match(/re_test|login|4011|77/), '読んだ値に Resend とメールの欄');
   await R.withRelay({ env: old }, async ({ call, logs }) => {
     const res = await call('GET', '/health');
     const text = await res.text();
-    assert.deepStrictEqual(JSON.parse(text), { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true } });
+    assert.deepStrictEqual(JSON.parse(text), { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true, report: false } });
     for (const v of Object.values(old)) assert.ok(!(text + logs.join('\n')).includes(v), `答えか記録に ${v}`);
   });
 });

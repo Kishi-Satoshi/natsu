@@ -53,7 +53,27 @@
 //   rl.stt       … 偽の OpenAI（requests・setMode）。（第1d回 W-6 で偽の Resend・rl.resend・rl.codeFor を外した。確認コードのメールが無い）
 //   rl.db・rl.env・rl.logs（中継の記録の行）・rl.clock
 //   rl.close()   … 中継・偽物を閉じ、ctx.waitUntil の約束を待ち、D1 を閉じる。globalThis.fetch と console.log を戻す
-// 中継の外への fetch（偽の OpenAI・偽の Access の鍵の口）は、開いている間 globalThis.fetch を「127.0.0.1 のほかは断る」で包む。
+//   0.22.3 BR-1（計画 docs/plans/2026-12-14-private-report.md の R3・RC-1〜RC-3）: startRelayLocal({ report: true }) で、偽の GitHub と偽の Slack
+//                  （下の startFakeReport）を起こし、中継の env に REPORT_GH_TOKEN・REPORT_REPO・REPORT_SLACK_URL と試しの宛先 REPORT_GH_BASE・
+//                  REPORT_SLACK_BASE を足す（env の引数はその後に重ねる）。rl.report が偽物（issues・comments・slack・setRepo など）。
+//                  アプリの約束の試し（lane/220 の RC-1〜RC-3）は、access: true と report: true で起こし、rl.request（偽の net.request）で
+//                  /v1/report と /v1/report/part へ送る。
+//   startFakeReport({ token, repo }) → Promise<fr> … 127.0.0.1 の偽の GitHub の API（/gh の下）と Slack の Incoming Webhook（/slack の下）
+//     fr.ghBase（'http://127.0.0.1:<port>/gh'）・fr.slackBase（'http://127.0.0.1:<port>/slack'）・fr.token・fr.repo・fr.slackUrl（本物の形の URL）
+//     GitHub: GET /repos/<repo>（既定は非公開の答え）・POST /repos/<repo>/issues（201 { number, html_url }。番号は 1 から）・
+//       POST /repos/<repo>/issues/<n>/comments（201 { id }）。Authorization が Bearer <token> でなければ 401。
+//       fr.gh … 受けた要求の全部 [{ method, path, headers（小文字のキー）, body（JSON か null）, at（受けた時のミリ秒） }]
+//       fr.issues … 作った issue [{ number, title, body, labels }]・fr.comments … [{ issue, body }]
+//       fr.setRepo(over) … GET /repos の答えに重ねる（{ private: false } など）
+//       fr.setGh(fn) … fn(req) が { status, json, headers } か 'hang' か null（null は既定の答え）を返す（誤りの場面）
+//       fr.setExpiry(text | null) … 答えの見出し github-authentication-token-expiration（既定は無し）
+//       fr.setHtmlUrl(url) … issue の答えの html_url（中継が使わないことを見る）
+//       fr.partsOf(number) → その issue の本文と、その issue へのコメントを着いた順に、囲み（「`」の並びだけの行）の中の字だけにした配列
+//         （約束の試しで、つなぐと送った診断の字と同じかを見る）。fr.unfence(body) → 1つの本文の囲みの中の字（囲みが無ければ null）
+//     Slack: POST /slack/services/…（JSON を fr.slack に積む）。fr.setSlack(mode) … 'ok'（既定。200 'ok'）・'404'（404 'no_service'）・
+//       'hang'（返事をしない）・'delay'（1.5 秒後に 200 'ok'）
+//     fr.close()
+// 中継の外への fetch（偽の OpenAI・偽の Access の鍵の口・偽の GitHub と Slack）は、開いている間 globalThis.fetch を「127.0.0.1 のほかは断る」で包む。
 // 中継の記録（console.log）は、開いている間 rl.logs に取り込む（いくつ開いても、閉じた最後の1つで元に戻す）。
 
 const http = require('node:http');
@@ -109,6 +129,100 @@ const cookiePairs = (header) => String(header || '').split(';').map((x) => x.tri
 
 const cfRay = () => crypto.randomBytes(8).toString('hex') + '-NRT';
 
+// issue の本文・コメントの囲みの中の字（中継は「囲みの行 LF 字 LF 囲みの行 LF」で書く。囲みは字の中のどの「`」の並びより長い）
+function unfence(body) {
+  const s = String(body == null ? '' : body);
+  const m = s.match(/(^|\n)(`{3,})\n/);
+  if (!m) return null;
+  const from = m.index + m[0].length;
+  const end = s.lastIndexOf('\n' + m[2] + '\n');
+  return end < from - 1 ? null : s.slice(from, end);
+}
+
+// 偽の GitHub の API と Slack の Incoming Webhook（0.22.3 BR-1。上の注）
+async function startFakeReport({ token = 'gh-test-' + crypto.randomBytes(12).toString('hex'), repo = 'report-owner/report-box' } = {}) {
+  const gh = [];
+  const issues = [];
+  const comments = [];
+  const slack = [];
+  let repoOver = {};
+  let ghFn = () => null;
+  let expiry = null;
+  let htmlUrl = null;
+  let slackMode = 'ok';
+  const hanging = new Set();
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      let body = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch (_) { body = null; }
+      const p = new URL(req.url, 'http://127.0.0.1').pathname;
+      const send = (st, j, extra = {}) => {
+        res.writeHead(st, { 'content-type': 'application/json; charset=utf-8', ...extra });
+        res.end(typeof j === 'string' ? j : JSON.stringify(j));
+      };
+      if (p.startsWith('/slack/')) {
+        slack.push({ path: p, headers: { ...req.headers }, body, raw, at: Date.now() });
+        if (slackMode === 'hang') { hanging.add(res); return; }
+        if (slackMode === '404') { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('no_service'); return; }
+        const ok = () => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); };
+        if (slackMode === 'delay') { setTimeout(ok, 1500); return; }
+        ok();
+        return;
+      }
+      if (!p.startsWith('/gh/')) { send(404, { message: 'Not Found' }); return; }
+      const path0 = p.slice(3);
+      const rec = { method: req.method, path: path0, headers: { ...req.headers }, body, at: Date.now() };
+      gh.push(rec);
+      const head = expiry ? { 'github-authentication-token-expiration': expiry } : {};
+      if (req.headers.authorization !== 'Bearer ' + token) { send(401, { message: 'Bad credentials' }); return; }
+      const over = ghFn(rec);
+      if (over === 'hang') { hanging.add(res); return; }
+      if (over) { send(over.status, over.json === undefined ? {} : over.json, { ...head, ...(over.headers || {}) }); return; }
+      const base = `/repos/${repo}`;
+      if (req.method === 'GET' && path0 === base) {
+        send(200, { id: 1, name: repo.split('/')[1], full_name: repo, private: true, visibility: 'private', html_url: `https://github.com/${repo}`, ...repoOver }, head);
+        return;
+      }
+      if (req.method === 'POST' && path0 === base + '/issues') {
+        const number = issues.length + 1;
+        issues.push({ number, title: body && body.title, body: body && body.body, labels: body && body.labels });
+        send(201, { number, title: body && body.title, body: body && body.body, html_url: htmlUrl || `https://github.com/${repo}/issues/${number}` }, head);
+        return;
+      }
+      const m = req.method === 'POST' ? path0.match(/^\/repos\/[^/]+\/[^/]+\/issues\/(\d+)\/comments$/) : null;
+      if (m && path0.startsWith(base + '/')) {
+        comments.push({ issue: Number(m[1]), body: body && body.body });
+        send(201, { id: comments.length, body: body && body.body }, head);
+        return;
+      }
+      send(404, { message: 'Not Found' });
+    });
+  });
+  await new Promise((resolve, reject) => { server.on('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const at = `http://127.0.0.1:${server.address().port}`;
+  return {
+    token, repo, gh, issues, comments, slack,
+    ghBase: at + '/gh',
+    slackBase: at + '/slack',
+    slackUrl: 'https://hooks.slack.com/services/T0TEST/B0TEST/' + crypto.randomBytes(12).toString('hex'),
+    setRepo(over) { repoOver = over || {}; },
+    setGh(fn) { ghFn = fn || (() => null); },
+    setExpiry(v) { expiry = v; },
+    setHtmlUrl(v) { htmlUrl = v; },
+    setSlack(mode) { slackMode = mode || 'ok'; },
+    unfence,
+    partsOf(number) {
+      const i = issues.find((x) => x.number === number);
+      if (!i) return [];
+      return [i.body, ...comments.filter((c) => c.issue === number).map((c) => c.body)].map(unfence);
+    },
+    close: () => new Promise((r) => { for (const x of hanging) { try { x.destroy(); } catch (_) { /* 切るだけ */ } } server.close(() => r()); server.closeAllConnections(); }),
+  };
+}
+
 // 書き換えと記録をする偽の net.request
 function recordingRequest(base, sent) {
   const inner = makeFakeRequest({ rewrite: (u) => (String(u).startsWith(RELAY_BASE) ? base + String(u).slice(RELAY_BASE.length) : u) });
@@ -127,7 +241,7 @@ function recordingRequest(base, sent) {
   };
 }
 
-async function startRelayLocal({ stt: sttOpts = {}, env: over = {}, start = Date.now(), access = false } = {}) {
+async function startRelayLocal({ stt: sttOpts = {}, env: over = {}, start = Date.now(), access = false, report = false } = {}) {
   const key = 'sk-test-' + crypto.randomBytes(12).toString('hex');
   const stt = await startFakeStt({ key, ...sttOpts });
   const db = makeFakeD1();
@@ -142,6 +256,10 @@ async function startRelayLocal({ stt: sttOpts = {}, env: over = {}, start = Date
   if (fa) {
     Object.assign(env, { TEAM_DOMAIN: fa.teamDomain, POLICY_AUD: fa.aud, ACCESS_CERTS_BASE: fa.certsBase });
     (await R.load('access.mjs'))._resetCertsCache();   // ポートの使い回しで前の場面の鍵が残らないように（relay-run の withRelay と同じ）
+  }
+  const fr = report ? await startFakeReport() : null;   // 0.22.3 BR-1
+  if (fr) {
+    Object.assign(env, { REPORT_GH_TOKEN: fr.token, REPORT_REPO: fr.repo, REPORT_SLACK_URL: fr.slackUrl, REPORT_GH_BASE: fr.ghBase, REPORT_SLACK_BASE: fr.slackBase });
   }
   for (const [k, v] of Object.entries(over)) {
     if (v === undefined) delete env[k]; else env[k] = v;
@@ -242,7 +360,7 @@ async function startRelayLocal({ stt: sttOpts = {}, env: over = {}, start = Date
   const base = `http://127.0.0.1:${server.address().port}`;
   const sent = [];
   const rl = {
-    base, env, db, clock, stt, sent, received, access: fa, logs: [],
+    base, env, db, clock, stt, sent, received, access: fa, report: fr, logs: [],
     request: recordingRequest(base, sent),
     setFront(mode) { front = mode || ''; },
     setReqText(seq) { reqText = String(seq || ''); },
@@ -282,6 +400,7 @@ async function startRelayLocal({ stt: sttOpts = {}, env: over = {}, start = Date
       unhook(rl);
       await stt.close();
       if (fa) await fa.close();
+      if (fr) await fr.close();
       db.close();
     },
   };
@@ -289,4 +408,4 @@ async function startRelayLocal({ stt: sttOpts = {}, env: over = {}, start = Date
   return rl;
 }
 
-module.exports = { startRelayLocal };
+module.exports = { startRelayLocal, startFakeReport };

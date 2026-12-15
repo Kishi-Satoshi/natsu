@@ -20,6 +20,7 @@ NaTsu は、会議を録音して文字起こしし、要約まで作る Windows
 
 1. 配布のページ（[最新のリリース](https://github.com/Kishi-Satoshi/natsu-releases/releases/latest)）を開きます。
 2. 「Assets」の中の `NaTsu-<版>-setup.exe` だけを落として、ダブルクリックします。
+   - Microsoft Edge で落として「一般的にダウンロードされていません」と出たときは、**･･･** → **保存** → **削除** の横の **∨** → **保持する** の順に押すと保存できます（[Edge で落とすとき](start/install-update.md#edge)）。
    - 「Windows によって PC が保護されました」と出たら、**詳細情報** → **実行** で進めます（署名を付けていないため出ます）。
    - ダウンロードが途中で止まるときは、同じページの `get-installer.ps1` を落として実行します。
 3. デスクトップとスタートメニューに NaTsu ができます。

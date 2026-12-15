@@ -431,6 +431,35 @@ test('G3: 第1d回の変異が一覧にそろい、IDS_1D は計画の「変異�
   }
   for (const id of IDS_1D.filter((x) => x.startsWith('rg-'))) assert.deepStrictEqual(byId.get(id).tests, ['test/gate.test.js'], id);
 });
+// 0.22.3 Task BR-1（計画 docs/plans/2026-12-14-private-report.md の「変異の表」の br-）: バグの報告の中継の分。中継だけの commit を先に main へ
+// 入れる（AQPR-13）ので、計画の表（lane/220 にある）が無い枝でも通る形にした: 表があれば、表の br- のうちアプリの側（br-app-*・br-toast-what）を除いた
+// 行とちょうど同じかを見る。アプリの側の変異は lane/220 の Task BR-2〜BR-4 で足し、そのときこの照らしを表の全部に広げる
+const IDS_BR_RELAY = [
+  'br-ready', 'br-repo-regex', 'br-access-any', 'br-unknown-key', 'br-part-bytes', 'br-ctrl', 'br-cr', 'br-private-check', 'br-visibility', 'br-title-email',
+  'br-email-tick', 'br-fence', 'br-idem', 'br-busy-expire', 'br-cap-user', 'br-refund', 'br-refund-all', 'br-label-retry', 'br-part-idem', 'br-part-owner',
+  'br-slack-escape', 'br-slack-url', 'br-unfurl-media', 'br-slack-fail', 'br-wait-until', 'br-fail-cap', 'br-expiry', 'br-log-email', 'br-redirect',
+];
+test('G3・BR-1: バグの報告の中継の変異（br-）が一覧にそろい、どれも relay/ に当たり、中継のテストで殺す。計画の表があれば、その中継の行とちょうど同じ', { timeout: 5000 }, () => {
+  const byId = new Map(MUTANTS.map((m) => [m.id, m]));
+  assert.deepStrictEqual(IDS_BR_RELAY.filter((id) => !byId.has(id)), [], 'IDS_BR_RELAY の変異が一覧に無い');
+  assert.deepStrictEqual(MUTANTS.filter((m) => /^br-/.test(m.id) && !/^br-(app-|toast-)/.test(m.id) && !IDS_BR_RELAY.includes(m.id)).map((m) => m.id), [], 'IDS_BR_RELAY に無い中継の br- の変異がある');
+  for (const id of IDS_BR_RELAY) {
+    const m = byId.get(id);
+    assert.ok(/^relay\/[a-z-]+\.mjs$/.test(m.file), `${id}: ${m.file}`);
+    assert.ok(m.tests.length > 0 && m.tests.every((t) => /^test\/relay-[a-z-]+\.test\.js$/.test(t)), `${id}: ${m.tests}`);
+    assert.ok(typeof m.pattern === 'string' && m.pattern.length > 0, `${id}: pattern`);
+    assert.ok(typeof m.why === 'string' && m.why.startsWith('0.22.3 BR-1（'), `${id}: why`);
+  }
+  const planPath = path.join(ROOT, 'docs', 'plans', '2026-12-14-private-report.md');
+  if (fs.existsSync(planPath)) {
+    const plan = fs.readFileSync(planPath, 'utf8');
+    const at = plan.search(/^## 変異の表/m);
+    assert.ok(at > 0, '計画の「変異の表」の節が無い');
+    const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
+    const rows = [...table.matchAll(/^\| `(br-[a-z0-9-]+)` \|/gm)].map((x) => x[1]).filter((id) => !/^br-(app-|toast-)/.test(id));
+    assert.deepStrictEqual(rows, IDS_BR_RELAY, 'IDS_BR_RELAY が計画の「変異の表」の中継の br- の行とちょうど同じでない');
+  }
+});
 test('G3: 第1d回の作り替え（G-3）で足した 60 個の変異が一覧にそろい、計画の「作り替えの変異」の節には足す表が残っていない（「変異確認」の表へ移した）', { timeout: 5000 }, () => {
   const added = IDS_1D_ACCESS_ADDED();
   assert.strictEqual(added.length, 60);
