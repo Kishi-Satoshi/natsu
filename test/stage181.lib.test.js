@@ -112,9 +112,11 @@ test('PF-2 字（決めたこと 5）: 設定の説明・ヘルプ・README の�
   const stops = read('help', 'articles', 'trouble', 'transcription-stops.md');
   assert.ok(stops.includes('PC の中で文字起こしする間は区切りが長い（既定 30 秒）ので、'), 'transcription-stops.md');
   assert.ok(read('help', 'articles', 'settings', 'offline.md').includes('区切りが設定の長さ（既定 30 秒）なので、クラウド（15 秒）より'), 'offline.md');
-  assert.ok(read('help', 'articles', 'record', 'status-line.md').includes('設定の長さ（既定 30 秒。最初の1回は 20 秒。長くても 90 秒）ずつです。'), 'status-line.md');
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の F6・F8・Task G2）で意図して変えた: 最初の区間は約 8 秒（遅い PC と CPU だけの PC は約 20 秒）になったので、
+  // ヘルプと README の「最初の1回は 20 秒」を直した（2つ目からの区切りの既定 30 秒はそのまま）。設定の画面の説明「（既定30秒。最初の1回は20秒）」は持ち主の答え待ち（AQ2213-18）で今のまま
+  assert.ok(read('help', 'articles', 'record', 'status-line.md').includes('PC の中で文字起こしする会議は、設定の長さ（既定 30 秒。長くても 90 秒）ずつです。'), 'status-line.md');
   const readme = read('README.md');
-  assert.ok(readme.includes('- 録音 → 約30秒ごと（PC の中で文字起こしする会議。クラウドは 15 秒ごと）にリアルタイム文字起こし（最初の1回は20秒で早く結果を出す）'), 'README の機能の行');
+  assert.ok(readme.includes('- 録音 → 約30秒ごと（PC の中で文字起こしする会議。クラウドは 15 秒ごと）にリアルタイム文字起こし（最初の区間は約 8 秒で区切って早く結果を出す。遅い PC と CPU だけの PC は約 20 秒。'), 'README の機能の行');
   assert.ok(readme.includes('PC の中で文字起こしする会議は今までどおり設定の長さ（既定 30 秒）です。'), 'README の区切りの行');
   assert.ok(readme.includes('NaTsu の長い区切りの文字起こしでは'), 'README の kotoba の行');
   assert.ok(read('src', 'main.js').includes("const KOTOBA_NOTE = '文字起こしのモデルが kotoba-whisper です。長い区切りの文字起こしでは文の抜け落ちが多いため、'"), 'KOTOBA_NOTE');

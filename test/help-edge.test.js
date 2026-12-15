@@ -69,7 +69,8 @@ test('HE-4: はじめかたの手順1・INSTALL の手順1・README のインス
   const LINE = `Microsoft Edge で落として「一般的にダウンロードされていません」と出たときは、${FLOW} の順に押すと保存できます`;
   const gs = sectionOf(read('help/articles/start/getting-started.md'), '## 手順1. インストールする {#install}');
   assert.ok(gs.includes(`   - ${LINE}（[Edge で落とすとき](start/install-update.md#edge)）。`), 'はじめかたの手順1に Edge の1行が無い');
-  assert.match(read('help/articles/start/getting-started.md'), /^updated: 2026-12-14$/m);
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の R8・裁定 G2-R2・G2-R10）で意図して変えた: 困ったときの節を［バグを報告する］に直して updated を 2026-12-15 にした（2026-12-14 から後なら通す）
+  assert.ok(((read('help/articles/start/getting-started.md').match(/^updated: (\d{4}-\d\d-\d\d)$/m) || [])[1] || '') >= '2026-12-14', 'はじめかたの updated を直していない');
   const install = sectionOf(read('INSTALL.md'), '## 手順1. インストーラーを取得する');
   assert.ok(install.includes(`${LINE}（くわしくはヘルプの「インストールと更新」の「Edge で落とすとき」）。`), 'INSTALL の手順1に Edge の1行が無い');
   const readme = sectionOf(read('README.md'), '### インストーラー（配布するならこれ）');

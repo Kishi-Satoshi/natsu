@@ -1,7 +1,7 @@
 ---
 title: 文字起こしが遅い・「文字起こし待ち」が出る
 description: ローカル AI の文字起こしが録音に追いつかないとき。会議中は音声を残し、会議が終わってから PC で文字起こしする仕組みと、帯・区間の文の意味
-updated: 2026-12-14
+updated: 2026-12-15
 sources: src/main.js, src/mainlib.js, src/renderer/app.html
 related: trouble/transcription-stops, record/status-line, settings/offline
 ---
@@ -57,5 +57,5 @@ related: trouble/transcription-stops, record/status-line, settings/offline
 
 ## 担当に知らせるとき {#report}
 
-遅い・文字にならないことが続くときは、[遅い・できないときに送ってほしいもの](trouble/transcription-stops.md#diag) のとおりに、時刻と ［状態をコピー］ と ［診断を書き出す］ のファイルを送ってください（［診断を書き出す］ は 0.22.3 から）。
+遅い・文字にならないことが続くときは、［設定］ の左の列のいちばん下の ［バグを報告する］ を押してください（0.22.3 から。[遅い・できないときに知らせる](trouble/transcription-stops.md#diag)）。NaTsu の担当に届きます。
 

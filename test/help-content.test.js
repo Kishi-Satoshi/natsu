@@ -1115,8 +1115,9 @@ test('ND-4・F155・RF51: 記事の ［…］ の言葉は、今の画面に見�
   // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・R8・AQPR-9「［バグを報告する］に置き換え、古い版の人向けに 1 段だけ残す」・「意図して変えるテスト」）で
   // 意図して変えた: アプリの設定の左下の［状態をコピー］と［診断を書き出す］は［バグを報告する］の1つになった。案内の字（ヘルプ）は Task G2 で持ち主に見せてから直すので、
   // それまでの間だけ前の2つの字を外して数える除外（PENDING_G2。0.22.2 の PENDING_G と同じ形）を置いた。Task G2 で除外を外す（古い版の人向けの1段だけは別に扱う）
-  const PENDING_G2 = ['状態をコピー', '診断を書き出す'];
-  const missing = articles.flatMap((a) => L.missingLabels(a.text, seen).map((m) => ({ ...m, file: a.file }))).filter((m) => !PENDING_G2.includes(m.label));
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の Task G2・RT-1・AQPR-9）で意図して変えた: ヘルプを［バグを報告する］に直したので、除外（PENDING_G2）を外した
+  // （どの ［…］ も今の画面の字。古い版の人向けの1段は前のボタンの名前を「状態をコピー」と ［…］ でなく書く: test/stage223.taskg2.test.js の RT-1）
+  const missing = articles.flatMap((a) => L.missingLabels(a.text, seen).map((m) => ({ ...m, file: a.file })));
   const bad = missing.map((m) => `${m.file}:${m.line} ［${m.label}］`);
   assert.deepStrictEqual(bad, [], '今の画面に見えない ［…］ がある（注釈・凍結の録音バー・ほかのファイルの字だけで通っていた）');
   // 照らしの元は注釈を数えない（決まった小さな src/ で見る）

@@ -1,7 +1,7 @@
 ---
 title: ローカル AI
 description: ［設定］の「ローカル AI」。文字起こしを PC の中でする AI は最初の起動で自動で取り込む（［取り込まない］で止める）。取り込まないときの動きと確かめ方
-updated: 2026-12-14
+updated: 2026-12-15
 sources: src/renderer/app.html, src/main.js, src/mainlib.js, INSTALL.md, README.md
 related: start/getting-started, record/pc-only, record/status-line
 ---
@@ -78,7 +78,7 @@ PC の中で文字起こしする会議は、区切りが設定の長さ（既�
   - NaTsu を起動し直した後
 - 切って NaTsu を起動し直すと、絞りから外すための命令の字も、NaTsu が裏で動かしている PowerShell（文字を写すときに、クリップボードの履歴に残さないために使います）から消えます。
 - 会社の決まりで PowerShell が止められている PC では、外せません（記録には「文字起こしエンジン: 省エネの絞りから外す → no-ps」と残ります）。
-- 外せたかは、［状態をコピー］ の1行「省エネの絞り 外した」と、記録（%APPDATA%\natsu\engine.log）の「文字起こしエンジン: 省エネの絞りから外す → ok」の行で分かります。切っているときは「外していない（設定で切った）」「→ off（設定）」です。
+- 外せたかは、記録（%APPDATA%\natsu\engine.log）の「文字起こしエンジン: 省エネの絞りから外す → ok」の行で分かります（［バグを報告する］ で送る今の状態にも「省エネの絞り 外した」と入ります）。切っているときは「→ off（設定）」と「外していない（設定で切った）」です。
 
 ## GPU で文字起こしする {#gpu}
 

@@ -611,6 +611,18 @@ const NUDGE_ACT = (theme, menu) => `document.body.style.background = '${PS.DESKS
 const LATE_STT = { route: 'local', lastTextAt: FIXED_NOW - 95000, segSec: 75, slow: true,
   problem: { code: 'kept-late', action: '', text: 'この PC の文字起こしが録音に追いつかないため、音声を残しています。会議が終わったら文字起こしします。録音はそのまま続けてください。' } };
 const SLOW_SEG = '（文字起こし待ち: 会議の後で文字起こしします）';
+// 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」）: ［バグを報告する］のトーストの字（main の lib.reportToast('sent', { issue: 123, lines: 812 })・
+// lib.reportToast('file', { why: 'login', name: 'natsu-diag-20261018-090000.txt' }) と同じ字。test/stage223.taskg2.test.js が照らす）と、押して知らせが出るまで待つ手
+const REPORT_SENT_TEXT = 'バグの報告を送りました（受付 #123）。送ったのは、NaTsu の版と今の状態・文字起こしに関わる設定・直近 7 日の文字起こしとエンジンの記録（812 行。場所と名前は伏せました）と、ログインしているメールアドレスです。議事録の題名と中身は送っていません。';
+const REPORT_FILE_TEXT = 'バグの報告を送れませんでした（ログインしていません）。代わりに、ダウンロードのフォルダに natsu-diag-20261018-090000.txt を書き出しました。開いたフォルダのそのファイルを担当に送ってください。';
+const REPORT_TOAST = `(async () => {
+  document.getElementById('tabBtnSettings').click();
+  document.getElementById('setBugReport').click();
+  const shown = () => document.getElementById('toast').classList.contains('show');
+  for (let i = 0; i < 50 && !shown(); i++) await new Promise((r) => setTimeout(r, 100));
+  if (!shown()) throw new Error('左下の知らせが出ない');
+  return 1;
+})()`;
 const SIGNED_OUT = { ok: true, signedIn: false, email: '', method: 'access', until: null, canStore: true, online: { up: true, why: 'ok' } };
 const SCREENS = [
   // 0.15.1 PS-2（D124）で意図して変えた: notes-empty-light は起動したままの形（見出しを押す手順は無い。押していた goNotes は、開いたタブの無い起動では何もしなかった）
@@ -902,6 +914,18 @@ const SCREENS = [
   // 偽の橋の bugReport は答えを返さない（main.js の answers の { __hang: true }）。足した画面（まだ基準が無い）
   { name: 'settings-report-busy-light', page: 'app', theme: 'light', answers: { 'koeApp.bugReport': { __hang: true } },
     act: `${OPEN_SETTINGS}; document.getElementById('setBugReport').click()` },
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」・F1・F7）: PC の中の会議で、最初の字の前のエンジンの準備の様子（状態の行）と待ちの字
+  // （空の「発言を待っています…」・いちばん下の「最初は約 N 秒、その後は約 30 秒ごと」）。準備している（12 秒）・できた（GPU）・できた（CPU。GPU を使えなかった。最初の区間は 20 秒）・
+  // できない（起動が 90 秒で終わらない）の4枚。stt.eng の形は main の sttStatus と同じ（test/stage223.taskg2.test.js が画面の字と照らす）。足した画面（まだ基準が無い）
+  { name: 'live-engine-starting-light', page: 'app', theme: 'light', answers: engAnswers({ st: 'starting' }, 8, 12000) },
+  { name: 'live-engine-ready-gpu-light', page: 'app', theme: 'light', answers: engAnswers({ st: 'ready', calc: 'gpu' }, 8, 15000) },
+  { name: 'live-engine-ready-cpu-dark', page: 'app', theme: 'dark', answers: engAnswers({ st: 'ready', calc: 'cpu', gpuFail: true }, 20, 15000) },
+  { name: 'live-engine-failed-light', page: 'app', theme: 'light', answers: engAnswers({ st: 'failed', code: 'timeout' }, 8, 95000) },
+  // 0.22.3 Task G2（計画の「取り直す画面」・R5。「トーストの画面は、今の撮り方でトーストを撮れるかを Task G2 で確かめて決める」）: ［バグを報告する］を押した後の左下の知らせ。
+  // 撮り方は page-claude-light と同じ（知らせが出るまで待つ）。字は main の lib.reportToast の字そのもの（test/stage223.taskg2.test.js が照らす）。送れた（明）と、
+  // 送れずファイルに書いた（暗）の2枚。足した画面（まだ基準が無い）
+  { name: 'settings-report-sent-light', page: 'app', theme: 'light', answers: { 'koeApp.bugReport': { ok: true, kind: 'sent', text: REPORT_SENT_TEXT } }, act: REPORT_TOAST },
+  { name: 'settings-report-file-dark', page: 'app', theme: 'dark', answers: { 'koeApp.bugReport': { ok: false, kind: 'file', text: REPORT_FILE_TEXT } }, act: REPORT_TOAST },
 ];
 // 0.9.0 O-3（RP9）: 録音バーの画面（形 → 地 → 拡大率 → 状態の順。撮る道具は形・地・拡大率の組ごとに窓を1つ開いて状態を act で替える）。
 // 録音は始めずに見た目だけを撮る（act は pill-states の見本を録音バーの DOM に当てる。撮るときだけ体の地にデスクトップの色を塗る）。
@@ -1094,11 +1118,15 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す。基準と同じだった画面は成果物に無く、基準を替えない）
 // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」）: 設定の左下の［状態をコピー］と［診断を書き出す］が［バグを報告する］の1つになる
 // （設定の左の列が写る settings- の 26 枚はもう取り直し待ち）。押して送っている間の1枚（まだ基準が無い）を足した。基準にするのは Task G2 と持ち主の OK の後
+// 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」）: PC の中の会議の最初の字の前のエンジンの準備の4枚（live-engine-…）と、［バグを報告する］の
+// 知らせの2枚（送れた・送れずファイルに書いた）を足した（まだ基準が無い）。字を変えた録音中のページ（live-）は、撮る物がどれも文字のある区間と lastTextAt を持つので変わらない。
+// 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 const RETAKE = new Set(['settings-light', 'settings-dark', 'settings-zoom200-dark', 'settings-record-light', 'settings-search-light', 'settings-offline-light',
   'settings-quiet-search-light', 'settings-record-dark', 'settings-record-zoom200-light', 'settings-summary-light', 'settings-account-light', 'settings-info-loop-light',
   'settings-info-stt-dark', 'settings-info-claude-light', 'settings-info-zoom200-light', 'settings-info-search-light', 'settings-detect-light', 'settings-detect-dark',
   'settings-mcp-light', 'settings-info-mcp-light', 'settings-mcp-running-light', 'settings-quality-light', 'settings-shortcuts-light', 'settings-shortcuts-db-light',
-  'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-offline-adv-light', 'settings-offline-adv-dark', 'settings-report-busy-light']);
+  'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-offline-adv-light', 'settings-offline-adv-dark', 'settings-report-busy-light',
+  'live-engine-starting-light', 'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', 'settings-report-sent-light', 'settings-report-file-dark']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
@@ -1212,6 +1240,13 @@ function liveAnswers(stt = LIVE_STT, extra = {}) {
       localOnly: false, cloud: true, stt, ...extra,
     },
   };
+}
+
+// 0.22.3 Task G2: PC の中の会議で、始めて startMs ミリ秒・まだ文字が無い録音中のページ（区間が無く、lastTextAt も無い。区切り 30 秒・最初の区間 firstSec 秒・
+// エンジンの準備の様子 eng）。ほかは liveAnswers と同じ会議（一時停止は無し）
+function engAnswers(eng, firstSec, startMs) {
+  const stt = { route: 'local', segSec: 30, firstSec, problem: null, eng };
+  return liveAnswers(stt, { startedAt: FIXED_NOW - startMs, memo: '', segments: [], pausedMs: 0, pauses: [], cloud: false });
 }
 
 /**

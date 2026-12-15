@@ -41,7 +41,7 @@ test('RL-1: reportReason は最後のエンジンの誤り → 帯の符号 → 
 });
 
 // ---------------------------------------------------------------- RL-7 diagExportParts と diagExportText
-test('RL-7: diagExportText の字は diagExportParts から作っても今と1バイトも同じ（頭・記録・終わりに分けて返す）', () => {
+test('RL-7: diagExportText の字は diagExportParts から作っても1バイトも同じ（頭・記録・終わりに分けて返す。頭の2行目は Task G2 の D10 の字）', () => {
   const o = opts({ logTail: logOf(5) + `\n${ln(DAY - 9000, '会議タイプ: 採用=1on1')}` });
   const p = L.diagExportParts(o);
   const t = L.diagExportText(o);
@@ -49,6 +49,8 @@ test('RL-7: diagExportText の字は diagExportParts から作っても今と1�
   assert.deepStrictEqual([t.lines, t.other, t.dropped], [p.lines, p.other, p.dropped]);
   assert.deepStrictEqual([p.lines, p.other, p.rows.length], [6, 1, 6]);
   assert.ok(p.head[0].startsWith('NaTsu の診断（書き出した日時 2026-12-14 10:31 +09:00）'), p.head[0]);
+  // 0.22.3 Task G2（計画の D10・裁定 G2-R3）で意図して足した: 頭の2行目は「状態」とだけ言う（無くなった［状態をコピー］の名前を出さない。報告の 1 つ目の部分にも入る字）
+  assert.ok(p.head[1].startsWith('この PC の中で作りました。入れたのは、状態・文字起こしに関わる設定の値・') && !p.head.join('\n').includes('状態をコピー'), p.head[1]);
   assert.ok(p.logHead.startsWith('== 記録（NaTsu 0.22.3 からの'), p.logHead);
   assert.ok(p.tail[1].startsWith('== 終わり（記録の行 6・ほかの行 1（入れていない）'), p.tail[1]);
   // 0.22.3 で決めた字（DG-8 の終わりの行）のまま

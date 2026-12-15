@@ -28,11 +28,16 @@ const sectionOf = (text, head) => {
 const app = () => read('src/renderer/app.html');
 const src = () => ['src/renderer/app.html', 'src/main.js', 'src/mainlib.js', 'src/settings.js'].map(read).join('\n');
 
+// 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の Task G2・R8・AQPR-9・F7）で意図して変えた: ［診断を書き出す］と［状態をコピー］の2行を［バグを報告する］の3行に置き換え、
+// 最初の数秒の2行を足し、記録の手がかりの行の終わりに準備の様子と報告を足した（ほかの行は Task G の字のまま）
 const CL_223 = [
   'アプリの中の［更新して再起動］で当てられます（インストーラーの入れ直しは要りません）。',
-  '- **［設定］の左の列のいちばん下の［状態をコピー］のすぐ下に、［診断を書き出す］を足しました。** ローカル AI の文字起こしが遅い・できないときに押すと、ダウンロードのフォルダに natsu-diag-（日時）.txt を書き出して、そのフォルダを開きます。入るのは、［状態をコピー］と同じ状態・文字起こしに関わる設定の値・0.22.3 からの記録のうち文字起こし・エンジン・電源・GPU の行だけです（直近 7 日）。議事録の題名と文・会議の種類は入りません。フォルダの場所・PC と利用者の名前・メールアドレス・ユーザー辞書の語は、見つけた所を伏せます。伏せきれない字が残ることがあるので、送る前にファイルを開いて中を見てから、Teams の NaTsu のチャンネルには貼らず、NaTsu の担当に個別に送ってください。',
-  '- ［状態をコピー］に5行足しました（ローカル AI のエンジンの形・省エネの絞りを外せたか・CPU の名前、GPU と CPU のどちらで計算したか・GPU の名前とドライバの版、最後の会議の経路の数と速さ、最後のエンジンの誤り、電源・CPU の速さの上限・メモリの空き）。',
-  '- ローカル AI の文字起こしで困ったときの手がかりを、記録（engine.log）に足しました。エンジンの起動がどこで止まったか・エンジンが落ちたときや時間切れのときのエンジン自身の記録の終わり（フォルダの場所や名前を伏せて）・電源（電池か）と NaTsu の窓の様子・会議ごとのまとめ・GPU とドライバの版・画面のドライバのリセットの時刻・計算の時間切れのときの CPU の時間です。',
+  '- **［設定］の左の列のいちばん下に、［バグを報告する］を置きました。** 困ったときに押すと、すぐに NaTsu の担当に届きます（送る前に見せる画面はありません）。送るのは、NaTsu の版と今の状態・文字起こしに関わる設定の値・直近 7 日の文字起こしとエンジンの記録（0.22.3 からの記録のうち、文字起こし・エンジン・電源・GPU の行だけ）と、ログインしているメールアドレスです。記録の中のフォルダの場所・PC と利用者の名前・メールアドレス・ユーザー辞書の語は、見つけた所を伏せます。議事録の題名と中身・会議の種類は送りません。届く先は、担当だけが見られる報告専用の置き場所です。送れたら、窓の下に受付の番号（「受付 #123」のように）が出ます。',
+  '- 送れないとき（ログインしていない・インターネットにつながっていない・1 日に送れる回数の上限など）は、同じ中身をダウンロードのフォルダに natsu-diag-（日時）.txt として書き出して、そのフォルダを開きます。伏せきれない字が残ることがあるので、送る前にファイルを開いて中を見てから、Teams の NaTsu のチャンネルには貼らず、NaTsu の担当に個別に送ってください。',
+  '- 0.22.0 から設定の左下にあった「状態をコピー」は、［バグを報告する］に置き換えました（今の状態は報告に入ります）。報告に入る今の状態には5行足しました（ローカル AI のエンジンの形・省エネの絞りを外せたか・CPU の名前、GPU と CPU のどちらで計算したか・GPU の名前とドライバの版、最後の会議の経路の数と速さ、最後のエンジンの誤り、電源・CPU の速さの上限・メモリの空き）。',
+  '- **録音を始めてから最初の文字が出るまでを短くしました。** 最初の区間を約 8 秒で区切るので、最初の文字はふつう開始から 10〜30 秒ほどで出ます（前は 30 秒〜1 分ほど）。相手の声も録る会議では、両方の声の最初の区間が約 8 秒です。2つ目からの区間の長さは今までどおりです。遅い PC と、CPU だけで文字起こしする PC は、今までどおり最初の区間を約 20 秒にします。最初の短い区間は、続く区間より少し精度が落ちることがあります。',
+  '- PC の中で文字起こしする会議では、最初の文字が出るまで、録音中のページの状態の行に文字起こしの準備の様子（「文字起こしを準備しています（12 秒）」「文字起こしの準備ができました（GPU）・最初の文字を待っています」「文字起こしを準備できません（起動が 90 秒で終わりません）」など）を出します。',
+  '- ローカル AI の文字起こしで困ったときの手がかりを、記録（engine.log）に足しました。エンジンの起動がどこで止まったか・エンジンが落ちたときや時間切れのときのエンジン自身の記録の終わり（フォルダの場所や名前を伏せて）・電源（電池か）と NaTsu の窓の様子・会議ごとのまとめ・GPU とドライバの版・画面のドライバのリセットの時刻・計算の時間切れのときの CPU の時間・会議ごとの文字起こしの準備の様子と最初の区間の長さ・バグの報告を送れたかです。',
   '- **ローカル AI の文字起こしのエンジンを、Windows の省エネの絞りから外すようにしました。** 電池のときや NaTsu の窓が後ろにあるときに、Windows が文字起こしの速さを落とさないようにします。電池の減りが早くなることがあります。会議のアプリが重いと感じたら、［設定］→［ローカル AI］→［詳細設定］の「電池と省エネ」の「文字起こしを省エネで遅くしない」を切ってください。変えたら、次にエンジンが起きたときから効きます。会議のアプリより後に回す決まり（優先度）は今までどおりです。',
   '- 文字起こしの動き（エンジンの起こし方・使うモデル・スレッド数・待ち時間）は、ほかには変えていません。',
   '- インストーラーには、今までどおり署名がありません（Windows の画面で「詳細情報」→「実行」と進みます）。',
@@ -57,7 +62,9 @@ test('Task G（0.22.3）: CHANGELOG の 0.22.3 の節は日付つきの見出し
   assert.ok(!sec.includes('PC の中の文字起こし'), '0.22.3 の節に「PC の中の文字起こし」（0.22.0 の決めたこと 6 で「ローカル AI」にそろえた）');
   const s = src();
   for (const m of sec.matchAll(/［([^］]+)］/g)) assert.ok(s.includes(m[1]), `0.22.3 の節の［${m[1]}］が src/ に無い`);
-  for (const w of ['電池と省エネ', '文字起こしを省エネで遅くしない', '診断を書き出す']) assert.ok(s.includes(w), `「${w}」が src/ に無い`);
+  // 0.22.3 Task G2 で意図して変えた: ［診断を書き出す］は［バグを報告する］に置き換えた（前のボタンの名前は「状態をコピー」と［…］でなく書く）
+  for (const w of ['電池と省エネ', '文字起こしを省エネで遅くしない', 'バグを報告する', '文字起こしを準備しています（', '文字起こしの準備ができました', '文字起こしを準備できません（']) assert.ok(s.includes(w), `「${w}」が src/ に無い`);
+  assert.ok(!/［(?:状態をコピー|診断を書き出す)］/.test(sec), '0.22.3 の節に前のボタンを今の機能として書いている');
 });
 
 test('Task G（0.22.3）: 案内が引くアプリの字（ボタン・設定の1行・知らせ・ファイルの名前の形）は、今のコードの字（変えたら案内も直す）', T, () => {
@@ -74,24 +81,27 @@ test('Task G（0.22.3）: 案内が引くアプリの字（ボタン・設定の
   const lib = require('../src/mainlib');
   assert.ok(lib.DIAG_NAME_RE.test('natsu-diag-20261213-103105.txt'), 'ファイルの名前の形が変わった（ヘルプの例も直す）');
   // 引いた知らせの例の字は、今のコードの字に名前を入れた形
+  // 0.22.3 Task G2（計画の R5・R8）で意図して変えた: ［診断を書き出す］の知らせは［バグを報告する］の知らせ（lib.reportToast）になった
   const t = art('trouble/transcription-stops');
-  assert.ok(t.includes('「ダウンロードのフォルダに natsu-diag-20261213-103105.txt を書き出しました。開いたフォルダのそのファイルを送ってください」'), 'ヘルプの知らせの例がコードの字と違う');
-  assert.ok(t.includes('「書き出せませんでした」'), 'ヘルプに失敗の字が無い');
+  assert.ok(t.includes(`「${lib.reportToast('file', { why: 'login', name: 'natsu-diag-20261213-103105.txt' })}」`), 'ヘルプの知らせの例がコードの字と違う');
+  assert.ok(t.includes('「バグの報告を送れず、ファイルにも書き出せませんでした（…）。」') && lib.reportToast('nofile', { why: 'login', code: 'write' }).startsWith('バグの報告を送れず、ファイルにも書き出せませんでした（'), 'ヘルプに失敗の字が無い');
 });
 
-test('Task G（0.22.3）: trouble/transcription-stops に「遅い・できないときに送ってほしいもの」（3つ・［診断を書き出す］・0.22.2 までの版・記録の手がかり・CPU の時間の読み方）。引いた記録の行の頭はコードの字', T, () => {
+// 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の R8・AQPR-9）で意図して変えた: 節 #diag は「遅い・できないときに知らせる」（［バグを報告する］）、#diag-export は
+// ［バグを報告する］の節（節の印は残した: リンク切れを出さない）、#diag-old は古い版の人向けの1段だけ。ほかの照らしは test/stage223.taskg2.test.js
+test('Task G（0.22.3）: trouble/transcription-stops に「遅い・できないときに知らせる」（［バグを報告する］・0.22.2 までの版・記録の手がかり・CPU の時間の読み方）。引いた記録の行の頭はコードの字', T, () => {
   const t = art('trouble/transcription-stops');
-  assert.match(t, /^updated: 2026-12-14$/m);
+  assert.match(t, /^updated: 2026-12-15$/m);
   for (const id of ['diag', 'diag-export', 'diag-old', 'diag-log', 'cpu-time']) assert.ok(t.includes(` {#${id}}\n`), `transcription-stops に {#${id}} の見出しが無い`);
-  const diag = sectionOf(t, '## 遅い・できないときに送ってほしいもの {#diag}');
-  for (const w of ['だいたいの時刻と、そのとき電源につないでいたか', '［状態をコピー］', 'Teams の NaTsu のチャンネルに貼れます', '［診断を書き出す］']) assert.ok(diag.includes(w), `#diag に「${w}」が無い`);
-  const ex = sectionOf(t, '### ［診断を書き出す］ {#diag-export}');
+  const diag = sectionOf(t, '## 遅い・できないときに知らせる {#diag}');
+  for (const w of ['だいたいの時刻・そのとき電源につないでいたか', '［バグを報告する］', '受付の番号']) assert.ok(diag.includes(w), `#diag に「${w}」が無い`);
+  const ex = sectionOf(t, '### ［バグを報告する］ {#diag-export}');
   for (const w of ['ダウンロードのフォルダ', '`natsu-diag-<年月日>-<時分秒>.txt`', 'フォルダが開きます', '文字起こし・エンジン・電源・GPU の行だけ', '直近 7 日・2,000 行まで',
-    '議事録の題名と文・会議の種類', '0.22.2 までの版が書いた記録の行も入れません', '「（場所）」「（利用者）」「（PC）」「（メール）」「（語）」', '伏せきれない字が残ることがあります',
+    '議事録の題名と文・会議の種類', '0.22.2 までの版が書いた記録の行も送りません', '「（場所）」「（利用者）」「（PC）」「（メール）」「（語）」', '伏せきれない字が残ることがあります',
     '**送る前に、ファイルを開いて中を見てください。**', 'Teams の NaTsu のチャンネルには貼らず、NaTsu の担当に個別のチャットで送ってください']) assert.ok(ex.includes(w), `#diag-export に「${w}」が無い`);
   const old = sectionOf(t, '### 0.22.2 までの版を使っているとき {#diag-old}');
   for (const w of ['`%APPDATA%\\natsu\\engine.log`', '`%APPDATA%\\natsu`', '[[Enter]]', '前の版が書いたフォルダの場所や名前が残っていることがあります',
-    '**Teams の NaTsu のチャンネルには貼らず、NaTsu の担当に個別のチャットで送ってください。**']) assert.ok(old.includes(w), `#diag-old に「${w}」が無い`);
+    'チャンネルには貼らずに NaTsu の担当に個別のチャットで送ってください']) assert.ok(old.includes(w), `#diag-old に「${w}」が無い`);
   // 書き出しの頭の字・伏せた所の字はコードの字（ヘルプの説明と同じ）
   const lib = require('../src/mainlib');
   const out = lib.diagExportText({ statusText: '', settings: {}, logTail: '', now: Date.parse('2026-12-13T01:31:05Z'), tzMin: 540, names: [], dictionary: [] }).text;
@@ -114,7 +124,7 @@ test('Task G（0.22.3）: trouble/transcription-stops に「遅い・できな�
 
 test('Task G（0.22.3）: settings/offline の「電池と省エネ」は #when の後・#gpu の前で、EcoQoS・優先度はそのまま・電池・切る所・次にエンジンが起きたときから（いつ起きるか）・no-ps・見方を書く', T, () => {
   const t = art('settings/offline');
-  assert.match(t, /^updated: 2026-12-14$/m);
+  assert.match(t, /^updated: 2026-12-15$/m);   // 0.22.3 Task G2 で意図して変えた: 外せたかの見方を［バグを報告する］に合わせた
   const at = t.indexOf('\n## 電池と省エネ {#power}\n');
   assert.ok(at > t.indexOf('\n## PC の中で文字起こしするとき {#when}\n') && at < t.indexOf('\n## GPU で文字起こしする {#gpu}\n'), '節 #power が #when と #gpu の間に無い');
   const p = sectionOf(t, '## 電池と省エネ {#power}');
@@ -132,20 +142,22 @@ test('Task G（0.22.3）: settings/offline の「電池と省エネ」は #when 
   assert.ok(!p.includes('PC の中の文字起こし'), '0.22.0 の決めたこと 6');
 });
 
-test('Task G（0.22.3）: slow-pc に設定の1文と「担当に知らせるとき」、はじめかたと外観に［状態をコピー］の5行と［診断を書き出す］', T, () => {
+// 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の R8・AQPR-9）で意図して変えた: はじめかたと外観の［状態をコピー］・［診断を書き出す］は［バグを報告する］に、
+// slow-pc の「担当に知らせるとき」も［バグを報告する］に。updated は 2026-12-15
+test('Task G（0.22.3）: slow-pc に設定の1文と「担当に知らせるとき」、はじめかたと外観に［バグを報告する］', T, () => {
   const sp = art('trouble/slow-pc');
-  assert.match(sp, /^updated: 2026-12-14$/m);
+  assert.match(sp, /^updated: 2026-12-15$/m);
   const heavy = sectionOf(sp, '## PC 全体が重いとき {#heavy}');
   assert.ok(heavy.includes('「文字起こしを省エネで遅くしない」を切ってください') && heavy.includes('次にエンジンが起きたときから効きます') && heavy.includes('](settings/offline.md#power)'), 'slow-pc の #heavy に設定の1文が無い');
   assert.ok(sectionOf(sp, '## 担当に知らせるとき {#report}').includes('](trouble/transcription-stops.md#diag)'), 'slow-pc に担当に知らせるときの節が無い');
   const gs = art('start/getting-started');
-  assert.match(gs, /^updated: 2026-12-14$/m);
+  assert.match(gs, /^updated: 2026-12-15$/m);
   const help = sectionOf(gs, '## 困ったとき {#help}');
-  for (const w of ['0.22.3 から、ローカル AI のエンジンの形・計算（GPU か CPU か。CPU と GPU の名前・ドライバの版も）・最後の会議・最後のエンジンの誤り・電源も写ります。',
-    '［状態をコピー］ のすぐ下の ［診断を書き出す］ も押してください（0.22.3 から）', 'チャンネルには貼らずに NaTsu の担当に個別に送ってください', '](trouble/transcription-stops.md#diag)']) assert.ok(help.includes(w), `はじめかたの困ったときに「${w}」が無い`);
+  for (const w of ['［設定］ の左の列のいちばん下の ［バグを報告する］ を押してください（0.22.3 から）', '議事録の中身は送りません', '受付の番号（「受付 #123」のように）',
+    'チャンネルには貼らずに NaTsu の担当に個別に送ってください', '](trouble/transcription-stops.md#diag)', '](trouble/transcription-stops.md#diag-old)', '［バグを報告する］ が押せません']) assert.ok(help.includes(w), `はじめかたの困ったときに「${w}」が無い`);
   const ap = art('settings/appearance');
-  assert.match(ap, /^updated: 2026-12-14$/m);
-  assert.ok(ap.includes('- そのすぐ下の ［診断を書き出す］ を押すと、') && ap.includes('「NaTsu 0.22.3」のように') && ap.includes('エンジンと計算・最後の会議・最後のエンジンの誤り・電源の5行は 0.22.3 から'), '外観の設定の画面の使い方に［診断を書き出す］と5行が無い');
+  assert.match(ap, /^updated: 2026-12-15$/m);
+  assert.ok(ap.includes('- 左の列のいちばん下の ［バグを報告する］ を押すと、') && ap.includes('「NaTsu 0.22.3」のように') && ap.includes('ローカル AI のエンジンと計算・最後の会議・最後のエンジンの誤り・電源'), '外観の設定の画面の使い方に［バグを報告する］が無い');
   // ［状態をコピー］の5行の頭はコードの字（AQ2213-15 で変えたら、ヘルプの言い方も見直す）
   const m = read('src/mainlib.js');
   for (const w of ['`PC の文字起こしのエンジン: ', '`PC の文字起こしの計算: ', '`最後の会議: ', '`最後のエンジンの誤り: ', '`電源: ${pl.power}']) assert.ok(m.includes(w), `［状態をコピー］の行「${w}」が mainlib に無い（ヘルプと字の一覧も見直す）`);
@@ -153,7 +165,8 @@ test('Task G（0.22.3）: slow-pc に設定の1文と「担当に知らせると
 
 test('Task G（0.22.3）: INSTALL の「困ったときは」に2行、README の「高速化」に 4', T, () => {
   const ins = read('INSTALL.md');
-  assert.ok(ins.includes('| （0.22.3 から）ローカル AI の文字起こしが遅い・文字にならないのを担当に知らせる | ［設定］の左の列の下の［状態をコピー］を押してチャンネルに貼り、そのすぐ下の［診断を書き出す］で書き出したファイル（ダウンロードのフォルダの `natsu-diag-…txt`）は、開いて中を見てから NaTsu の担当に個別に送る（チャンネルには貼らない） |'), 'INSTALL に担当に知らせる行が無い');
+  // 0.22.3 Task G2（計画の R8）で意図して変えた: ［状態をコピー］と［診断を書き出す］は［バグを報告する］に
+  assert.ok(ins.includes('| （0.22.3 から）ローカル AI の文字起こしが遅い・文字にならないのを担当に知らせる | ［設定］の左の列のいちばん下の［バグを報告する］を押す（すぐ担当に届く。議事録の中身は送らない）。送れないときに書き出したファイル（ダウンロードのフォルダの `natsu-diag-…txt`）は、開いて中を見てから NaTsu の担当に個別に送る（チャンネルには貼らない） |'), 'INSTALL に担当に知らせる行が無い');
   assert.ok(ins.includes('| （0.22.3 から）会議中に会議のアプリが重い | ［設定］→［ローカル AI］→［詳細設定］の「電池と省エネ」の「文字起こしを省エネで遅くしない」を切る（次にエンジンが起きたときから効く） |'), 'INSTALL に会議のアプリが重い行が無い');
   const r = read('README.md');
   const sp = r.slice(r.indexOf('## 高速化'), r.indexOf('\n## ', r.indexOf('## 高速化') + 3));
@@ -167,7 +180,8 @@ test('Task G（0.22.3）: 設計書の版の表の 0.22.0 の欄に「直しの�
   const d = read('docs/plans/natsu-design.md');
   const lines = d.split('\n');
   const ver = lines.find((l) => l.startsWith('| 版 | 0.1.0'));
-  assert.ok(/D220〜D226。直しの版 0\.22\.3: [^|]*`docs\/plans\/2026-12-13-0\.22\.3\.md`[^|]*D227〜D231） \| 1\.0\.0 \|/.test(ver), '版の表の 0.22.0 の欄に直しの版 0.22.3 が無い');
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md）で意図して変えた: 足した2つ（［バグを報告する］・最初の数秒）と D232〜D234 を同じ欄に
+  assert.ok(/D220〜D226。直しの版 0\.22\.3: [^|]*`docs\/plans\/2026-12-13-0\.22\.3\.md`・`docs\/plans\/2026-12-14-private-report\.md`[^|]*D227〜D234） \| 1\.0\.0 \|/.test(ver), '版の表の 0.22.0 の欄に直しの版 0.22.3 が無い');
   const head = lines.find((l) => l.startsWith('| 回 | 0a'));
   assert.strictEqual(head.split('|').length, ver.split('|').length, '版の表の見出しと版の行の欄の数が違う');
   const H = '## 利用者が決めたこと（PC の中の文字起こしの記録と省エネの絞り。直しの版 0.22.3。2026-12-13）';
@@ -196,10 +210,15 @@ test('Task G（0.22.3）: 計画に Task G の裁定 TG223-R1〜R13・食い違�
   for (let i = 1; i <= 13; i++) assert.ok(plan.includes(`**TG223-R${i}（`), `計画に TG223-R${i} が無い`);
   for (let i = 33; i <= 40; i++) assert.ok(plan.includes(`- **M${i}**（Task G）`), `計画に M${i} が無い`);
   for (const q of ['AQ2213-15（新しい行の頭の字。K10・K11）', 'AQ2213-16（0.22.3 の字の OK）', 'AQ2213-17（［診断を書き出す］で書き出したファイルの送り先。M36）']) assert.ok(plan.includes(`- **${q}:**`), `計画に問い ${q} が無い`);
-  // 字の一覧の CHANGELOG は、CHANGELOG の節と同じ字
   const list = plan.slice(plan.indexOf('\n## 0.22.3 の字の一覧（持ち主の OK 待ち）\n'), plan.indexOf('\n### F. ヘルプ（前 → 後）'));
-  assert.ok(list.includes('> ## natsu-v0.22.3 （2026-12-14）'), '字の一覧に CHANGELOG の見出しが無い');
-  for (const l of CL_223) assert.ok(list.includes(`> ${l}`), `字の一覧の CHANGELOG に「${l.slice(0, 30)}…」が無い`);
+  // 字の一覧の CHANGELOG は、CHANGELOG の節と同じ字
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の Task G2）で意図して変えた: CHANGELOG の今の字は、バグの報告の計画の「0.22.3 に足した字の一覧（持ち主の OK 待ち）」
+  // にある（この計画の一覧の E は Task G の字の記録のまま。頭に、今の字の置き場所を書き添えた）
+  assert.ok(list.includes('Task G2 の後の今の字は'), '0.22.3 の計画の字の一覧に、Task G2 の後の字の置き場所の書き添えが無い');
+  const pr = read('docs/plans/2026-12-14-private-report.md');
+  const list2 = pr.slice(pr.indexOf('\n## 0.22.3 に足した字の一覧（持ち主の OK 待ち）\n'));
+  assert.ok(list2.includes('> ## natsu-v0.22.3 （2026-12-14）'), '字の一覧に CHANGELOG の見出しが無い');
+  for (const l of CL_223) assert.ok(list2.includes(`> ${l}`), `字の一覧の CHANGELOG に「${l.slice(0, 30)}…」が無い`);
   // 字の一覧のアプリの字はコードの字
   const a = app();
   // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1）で意図して変えた: ［診断を書き出す］のボタンと知らせ「書き出せませんでした」は［バグを報告する］に置き換えたので、

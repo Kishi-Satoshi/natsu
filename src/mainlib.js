@@ -3382,9 +3382,10 @@ function diagExportParts(o) {
   const p2 = (n) => String(n).padStart(2, '0');
   const d = new Date((Number.isFinite(now) ? now : 0) + tz * 60000);
   const stamp = `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} ${tz < 0 ? '-' : '+'}${p2(Math.floor(Math.abs(tz) / 60))}:${p2(Math.abs(tz) % 60)}`;
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の D10・裁定 G2-R3）: ［状態をコピー］のボタンは無くなったので、頭の字の「状態（［状態をコピー］と同じ字）」を「状態」にした
   const head = [
     `NaTsu の診断（書き出した日時 ${stamp}）`,
-    `この PC の中で作りました。入れたのは、状態（［状態をコピー］と同じ字）・文字起こしに関わる設定の値・NaTsu ${sinceText} からの記録のうち文字起こし・エンジン・電源・GPU の行だけです。`,
+    `この PC の中で作りました。入れたのは、状態・文字起こしに関わる設定の値・NaTsu ${sinceText} からの記録のうち文字起こし・エンジン・電源・GPU の行だけです。`,
     'フォルダの場所・PC と利用者の名前・メールアドレス・ユーザー辞書の語は、見つけた所を伏せました。議事録の題名と文・会議の種類・ほかの記録の行は入れていません。',
     '伏せきれない字が残ることがあります。送る前に、このファイルを開いて中を見てください。',
     '',
