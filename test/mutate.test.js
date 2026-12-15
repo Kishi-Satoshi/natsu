@@ -460,6 +460,29 @@ test('G3・BR-1: バグの報告の中継の変異（br-）が一覧にそろい
     assert.deepStrictEqual(rows, IDS_BR_RELAY, 'IDS_BR_RELAY が計画の「変異の表」の中継の br- の行とちょうど同じでない');
   }
 });
+// 0.22.3 Task BR-2〜BR-4（計画 docs/plans/2026-12-14-private-report.md の「変異の表」の br-app-*・br-toast-*）: 上の照らしを計画の表の全部に広げた（アプリの側の行も
+// 一覧にそろい、src/ に当たり、アプリの報告のテストで殺す。表に無い足しの br-app-resume-10m は表にも足した: 裁定 BR-R）
+const IDS_BR_APP = [
+  'br-app-lf', 'br-app-order', 'br-app-split', 'br-app-surrogate', 'br-app-trim', 'br-app-email', 'br-app-login', 'br-app-timeout', 'br-app-busy', 'br-app-cooldown',
+  'br-app-partial-file', 'br-app-mainwin', 'br-app-wait', 'br-app-reuse', 'br-toast-what', 'br-app-resume-10m',
+];
+test('G3・BR-2〜BR-4: バグの報告のアプリの側の変異（br-app-*・br-toast-*）が一覧にそろい、src/ に当たり、アプリの報告のテストで殺す。計画の表の br- の行は中継とアプリの全部とちょうど同じ', { timeout: 5000 }, () => {
+  const byId = new Map(MUTANTS.map((m) => [m.id, m]));
+  assert.deepStrictEqual(IDS_BR_APP.filter((id) => !byId.has(id)), [], 'IDS_BR_APP の変異が一覧に無い');
+  assert.deepStrictEqual(MUTANTS.filter((m) => /^br-(app-|toast-)/.test(m.id) && !IDS_BR_APP.includes(m.id)).map((m) => m.id), [], 'IDS_BR_APP に無いアプリの br- の変異がある');
+  for (const id of IDS_BR_APP) {
+    const m = byId.get(id);
+    assert.ok(/^src\/(mainlib|main)\.js$|^src\/renderer\/app\.html$/.test(m.file), `${id}: ${m.file}`);
+    assert.ok(m.tests.length > 0 && m.tests.every((t) => /^test\/stage223\.report\.(lib|main|contract)\.test\.js$/.test(t)), `${id}: ${m.tests}`);
+    assert.ok(/^0\.22\.3 BR-[234]（/.test(m.why), `${id}: why`);
+    if (m.tests.includes('test/stage223.report.main.test.js')) assert.ok(typeof m.pattern === 'string' && m.pattern.length > 0, `${id}: 場面のテストに pattern が無い`);
+  }
+  const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-12-14-private-report.md'), 'utf8');
+  const at = plan.search(/^## 変異の表/m);
+  const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
+  const rows = [...table.matchAll(/^\| `(br-[a-z0-9-]+)` \|/gm)].map((x) => x[1]);
+  assert.deepStrictEqual([...rows].sort(), [...IDS_BR_RELAY, ...IDS_BR_APP].sort(), '計画の「変異の表」の br- の行が一覧の br- とちょうど同じでない');
+});
 test('G3: 第1d回の作り替え（G-3）で足した 60 個の変異が一覧にそろい、計画の「作り替えの変異」の節には足す表が残っていない（「変異確認」の表へ移した）', { timeout: 5000 }, () => {
   const added = IDS_1D_ACCESS_ADDED();
   assert.strictEqual(added.length, 60);

@@ -1669,4 +1669,6 @@ module.exports = {
   ...require('./diag-scenes'),
   // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の Task FT-2）の場面は helpers/first-scenes.js
   ...require('./first-scenes'),
+  // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の Task BR-3）の場面は helpers/report-scenes.js
+  ...require('./report-scenes'),
 };

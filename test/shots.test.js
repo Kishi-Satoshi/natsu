@@ -295,7 +295,11 @@ const NEW_222 = ['settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light'];
 // 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G の「取り直す画面」）: ［詳細設定］の「電池と省エネ」の1行まで送った形の明暗の2枚を足した（NEW_223。まだ基準が無い。
 // 基準にするのは持ち主の OK の後）。前の版の表（撮る画面の全部から作る SIDE_180・RETAKE_170・ADDED_151・RETAKE_190・RETAKE_220）には数えない
 const NEW_223 = ['settings-offline-adv-light', 'settings-offline-adv-dark'];
-const RETAKE_220 = SH.SCREENS.filter((s) => s.page === 'app' && !NEW_222.includes(s.name) && !NEW_223.includes(s.name)).map((s) => s.name);   // 0.22.2 Task G で意図して直した: NEW_222 は数えない。0.22.3 Task G: NEW_223 も
+// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」・R1・M9）: ［バグを報告する］を押して送っている間（「送っています…」・aria-busy）の1枚を足した
+// （NEW_BR。まだ基準が無い。基準にするのは Task G2 と持ち主の OK の後）。前の版の表（撮る画面の全部から作る SIDE_180・RETAKE_170・ADDED_151・RETAKE_190・RETAKE_220・RETAKEN_223）には数えない
+const NEW_BR = ['settings-report-busy-light'];
+const NEW_223X = [...NEW_223, ...NEW_BR];
+const RETAKE_220 = SH.SCREENS.filter((s) => s.page === 'app' && !NEW_222.includes(s.name) && !NEW_223X.includes(s.name)).map((s) => s.name);   // 0.22.2 Task G で意図して直した: NEW_222 は数えない。0.22.3 Task G: NEW_223 も
 // 0.22.2 Task G: カード「AI との連携（MCP）」（Task C・字の点検）・書き戻しと戻しの「AI」の字（Task A）・ゴミ箱の注（字の点検 M6）・経路の行（AQ2212-15）で変わる、
 // 今の基準がある 14 枚（RETAKEN_222）。取り直し待ちは RETAKE_222（RETAKEN_222 と NEW_222。撮る道具の RETAKE と同じ並び）
 const RETAKEN_222 = ['settings-summary-light', 'settings-info-claude-light', 'settings-mcp-light', 'settings-info-mcp-light', 'settings-mcp-running-light',
@@ -304,8 +308,10 @@ const RETAKEN_222 = ['settings-summary-light', 'settings-info-claude-light', 'se
 const RETAKE_222 = [...RETAKEN_222, ...NEW_222];
 // 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G の「取り直す画面」・決めたこと 12）: 設定の左下に［診断を書き出す］が増える（Task D5）ので、設定の左の列が写る
 // settings- の 26 枚（今の基準がある。RETAKEN_223）。撮る画面の名前の一覧から作る（名前を書き写さない）。取り直し待ちは RETAKE_223（RETAKEN_223 と NEW_223。撮る道具の RETAKE と同じ並び）
-const RETAKEN_223 = SH.SCREENS.filter((s) => s.name.startsWith('settings-') && !NEW_223.includes(s.name)).map((s) => s.name);
+const RETAKEN_223 = SH.SCREENS.filter((s) => s.name.startsWith('settings-') && !NEW_223X.includes(s.name)).map((s) => s.name);
 const RETAKE_223 = [...RETAKEN_223, ...NEW_223];
+// 0.22.3 BR-3: 取り直し待ちは RETAKE_223 と足した NEW_BR（撮る道具の RETAKE と同じ並び）。設定の左下のボタンが2つから1つになる設定の画面は RETAKEN_223 にもうある
+const RETAKE_223BR = [...RETAKE_223, ...NEW_BR];
 // 0.22.2 で意図して変えた（取り直し待ちを空にする commit。Task G: 持ち主の答え「この画面でよい（おすすめ）」（2026-12-12））: CI run 49009107562（c30d5a5）の artifact `shots` の .after.png（16 枚）を
 // バイトのまま基準にし、取り直し待ちを空に戻した（RETAKE_222 の 16 枚はどれも基準がある。足した NEW_222 の2枚も）
 // 0.22.0 で意図して変えた（取り直し待ちを空にする commit。Task G: 持ち主の答え「OK（おすすめ）」・「この形でよい（おすすめ）」・「このままでよい（おすすめ）」）: 持ち主が字と画面に「OK（おすすめ）」（2026-12-10）と答えたので、
@@ -314,7 +320,7 @@ const RETAKE_223 = [...RETAKEN_223, ...NEW_223];
 // 「欄も実際に要る空きにする（おすすめ）」で直したので、CI run 48301672574（c43b584）の artifact 16284238298 の .after.png をバイトのまま基準にし、取り直し待ちを空に戻した（RETAKE_210 の 1 枚は基準がある）
 // 0.20.0 で意図して変えた（取り直し待ちを空にする commit。Task G: 計画の AQ200-15）: 持ち主が字と4つの画面に「この字と画面で出す（おすすめ）」（2026-12-07）と答えたので、
 // CI run 47760602551（f10f121）の artifact 16034492515 の .after.png（4 枚）をバイトのまま基準にし、取り直し待ちを空に戻した（RETAKE_200 の 4 枚はどれも基準がある）
-const SIDE_180 = SH.SCREENS.filter((s) => s.page === 'app' && !NEW_200.includes(s.name) && !NEW_222.includes(s.name) && !NEW_223.includes(s.name)).map((s) => s.name);   // 0.20.0 IM-3: NEW_200 は数えない。0.22.2 Task G: NEW_222 も。0.22.3 Task G: NEW_223 も
+const SIDE_180 = SH.SCREENS.filter((s) => s.page === 'app' && !NEW_200.includes(s.name) && !NEW_222.includes(s.name) && !NEW_223X.includes(s.name)).map((s) => s.name);   // 0.20.0 IM-3: NEW_200 は数えない。0.22.2 Task G: NEW_222 も。0.22.3 Task G: NEW_223 も
 const RETAKE_180 = [...new Set([...NEW_180, ...RETAKEN_180, ...SIDE_180])];
 // 0.18.0 で意図して変えた（版を 0.18.0 に上げる commit。Task G: 計画の AQ48・CR166）: 0.18.0 で基準にした画面（ADDED_180: 取り直した RETAKE_180 のうち基準と違った 134 枚と
 // NEW_180 の 10 枚）。持ち主が見比べ（18 組）と CHANGELOG の字に「この見た目と字でよい（おすすめ）」（2026-11-24）と答え、ほかの画面は機械の確かめで見たので、
@@ -325,7 +331,7 @@ const SAME_180 = ['notes-collapsed-light', 'settings-record-light', 'settings-se
 const ADDED_180 = RETAKE_180.filter((n) => !SAME_180.includes(n));
 // 0.17.0 IV-1（計画 docs/plans/2026-11-13-170.md の「取り直す画面（RETAKE）」）: 既定のアイコンが変わるアプリの画面の全部（RETAKE_170。Task G の前に基準にする）
 // 0.18.0 CU-1 で意図して直した: 0.18.0 で足した画面（NEW_180）は 0.17.0 の画面に数えない
-const RETAKE_170 = SH.SCREENS.filter((s) => s.page === 'app' && !NEW_180.includes(s.name) && !NEW_200.includes(s.name) && !NEW_222.includes(s.name) && !NEW_223.includes(s.name)).map((s) => s.name);   // 0.20.0 IM-3: NEW_200 も数えない。0.22.2 Task G: NEW_222 も。0.22.3 Task G: NEW_223 も
+const RETAKE_170 = SH.SCREENS.filter((s) => s.page === 'app' && !NEW_180.includes(s.name) && !NEW_200.includes(s.name) && !NEW_222.includes(s.name) && !NEW_223X.includes(s.name)).map((s) => s.name);   // 0.20.0 IM-3: NEW_200 も数えない。0.22.2 Task G: NEW_222 も。0.22.3 Task G: NEW_223 も
 // 0.17.0 PD-2 で足した2枚（空の白紙のページの［データベース］。まだ基準が無い）
 const NEW_170 = ['page-blank-empty-light', 'page-blank-empty-dark',
   'sidebar-db-views-light', 'sidebar-db-views-dark',   // 0.17.0 SV-2 で足した2枚（サイドバーのビューの行。まだ基準が無い）
@@ -342,10 +348,10 @@ const SAME_170 = ['settings-zoom200-dark', 'settings-record-zoom200-light', 'set
 const ADDED_170 = RETAKE_170.filter((n) => !SAME_170.includes(n));
 // 0.17.0 PD-2 で意図して直した: 0.17.0 で足した画面（NEW_170）も 0.15.1 の画面に数えない
 // 0.18.0 CU-1 で意図して直した: 0.18.0 で足した画面（NEW_180）も
-const ADDED_151 = SH.SCREENS.filter((s) => s.page === 'app' && s.name !== 'notes-collapsed-light' && !NEW_160.includes(s.name) && !NEW_170.includes(s.name) && !NEW_180.includes(s.name) && !NEW_200.includes(s.name) && !NEW_222.includes(s.name) && !NEW_223.includes(s.name)).map((s) => s.name);   // 0.20.0 IM-3: NEW_200 も数えない。0.22.3 Task G: NEW_223 も
+const ADDED_151 = SH.SCREENS.filter((s) => s.page === 'app' && s.name !== 'notes-collapsed-light' && !NEW_160.includes(s.name) && !NEW_170.includes(s.name) && !NEW_180.includes(s.name) && !NEW_200.includes(s.name) && !NEW_222.includes(s.name) && !NEW_223X.includes(s.name)).map((s) => s.name);   // 0.20.0 IM-3: NEW_200 も数えない。0.22.3 Task G: NEW_223 も
 // 0.19.0 EL-3（計画 docs/plans/2026-11-28-190.md の「取り直す画面（RETAKE）」・決めたこと 11）: Electron 45（Chromium 152 → 156）で文字の描き方が変わる見込みなので、
 // 撮る画面の全部（録音バーと会議の知らせのパネルも）を取り直し待ちにする（RETAKE_190。Task G で持ち主の OK の後に CI の画像を基準にして空に戻す）
-const RETAKE_190 = SH.SCREENS.filter((s) => !NEW_200.includes(s.name) && !NEW_222.includes(s.name) && !NEW_223.includes(s.name)).map((s) => s.name);   // 0.20.0 IM-3 で意図して直した: 0.20.0 で足した画面（NEW_200）は数えない。0.22.2 Task G: NEW_222 も。0.22.3 Task G: NEW_223 も
+const RETAKE_190 = SH.SCREENS.filter((s) => !NEW_200.includes(s.name) && !NEW_222.includes(s.name) && !NEW_223X.includes(s.name)).map((s) => s.name);   // 0.20.0 IM-3 で意図して直した: 0.20.0 で足した画面（NEW_200）は数えない。0.22.2 Task G: NEW_222 も。0.22.3 Task G: NEW_223 も
 // 0.19.0 で意図して変えた（取り直し待ちを空にする commit。Task G: 計画の AQ190-21・CR50）: 0.19.0 で基準にした画面（ADDED_190: 取り直した RETAKE_190 のうち基準と違った 1 枚）。
 // 持ち主が字と画面（代表の 12 枚と settings-info-stt-dark の前・後・違い）に「この字と画面でよい（おすすめ）」（2026-12-01）と答え、ほかの画面は機械の確かめで見たので、
 // CI run 46543960207（3d03240）・artifact 15438855707 の .after.png（1 枚）をバイトのまま基準にし、取り直し待ちを空に戻した。基準と色の差 2 の中で同じだった 244 枚は替えていない
@@ -417,7 +423,9 @@ test('G2: 撮る画面は決まった並び（第1b回の 13 と第1b2回の検�
     // 0.22.2 Task G で意図して変えた: カード「AI との連携（MCP）」の2つの行が登録済みの形と、ChatGPT（Codex）が無い形の2枚を足した（取り直し待ち・まだ基準が無い）
     NEW_222,
     // 0.22.3 Task G で意図して変えた: ［詳細設定］の「電池と省エネ」の1行まで送った形の明暗の2枚を足した（取り直し待ち・まだ基準が無い）
-    NEW_223));
+    NEW_223,
+    // 0.22.3 BR-3 で意図して変えた: ［バグを報告する］の送っている間の1枚を足した（取り直し待ち・まだ基準が無い）
+    NEW_BR));
   assert.deepStrictEqual(SH.SCREENS.filter((s) => s.page === 'overlay').map((s) => s.name), PS.screenNames());
   // 0.9.3 M-7 で意図して変えた: 会議の検出のパネル（page nudge）の5枚を録音バーのあと（いちばん後ろ）に足した
   assert.deepStrictEqual(SH.SCREENS.filter((s) => s.page === 'nudge').map((s) => s.name), M7_NUDGE_093);
@@ -692,7 +700,7 @@ test('F14: 取り直し待ちが残っている間は、版を上げられない
   if (!SH.RETAKE.size) return;
   const v = JSON.parse(read('package.json')).version;
   if (v === '0.22.3') {
-    assert.deepStrictEqual([...SH.RETAKE], RETAKE_223, '0.22.3 の取り直し待ちに、0.22.3 の画面でないものが混じった');
+    assert.deepStrictEqual([...SH.RETAKE], RETAKE_223BR, '0.22.3 の取り直し待ちに、0.22.3 の画面でないものが混じった');   // 0.22.3 BR-3 で意図して変えた: NEW_BR も
     return;
   }
   assert.strictEqual(v, '0.22.2', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
@@ -1011,8 +1019,16 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.22.2 で意図して変えた（取り直し待ちを空にする commit。Task G: 持ち主の答え「この画面でよい（おすすめ）」（2026-12-12））: 取り直し待ちを空に戻した。0.22.2 の画面（RETAKE_222）の 16 枚はどれも基準がある
   // 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G の「取り直す画面」）で意図して変えた: 取り直し待ちは 0.22.3 の画面（RETAKE_223）とちょうど同じ。
   // 今の基準のある settings- の 26 枚（RETAKEN_223）と、足した2枚（NEW_223。まだ基準が無い）。どれも計画の Task G の「取り直す画面」にある
-  assert.deepStrictEqual([...SH.RETAKE], RETAKE_223);
-  assert.deepStrictEqual([RETAKEN_223.length, NEW_223.length], [26, 2]);
+  // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」）で意図して変えた: ［バグを報告する］の送っている間の1枚（NEW_BR。まだ基準が無い）も取り直し待ち。
+  // 左下のボタンが2つから1つになる設定の画面は RETAKEN_223 の 26 枚のまま（数は増えない）
+  assert.deepStrictEqual([...SH.RETAKE], RETAKE_223BR);
+  assert.deepStrictEqual([RETAKEN_223.length, NEW_223.length, NEW_BR.length], [26, 2, 1]);
+  const planBr = read('docs/plans/2026-12-14-private-report.md');
+  const gBr = planBr.slice(planBr.indexOf('\n## 取り直す画面（RETAKE。'), planBr.indexOf('\n## ', planBr.indexOf('\n## 取り直す画面（RETAKE。') + 5));
+  for (const n of NEW_BR) {
+    assert.ok(gBr.includes(`\`${n}\``), `バグの報告の計画の「取り直す画面」に ${n} が無い`);
+    assert.ok(!fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.22.3 BR-3 で足した ${n} に、取り直し待ちなのに基準がある`);
+  }
   const plan223 = read('docs/plans/2026-12-13-0.22.3.md');
   const g223 = plan223.slice(plan223.indexOf('\n### Task G\n'), plan223.indexOf('\n## ', plan223.indexOf('\n### Task G\n')));
   for (const n of RETAKE_223) assert.ok(g223.includes(`\`${n}\``), `0.22.3 の計画の Task G の「取り直す画面」に ${n} が無い`);
@@ -1109,7 +1125,7 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   for (const s of SH.SCREENS) {
     // 0.19.0 EL-3（計画 docs/plans/2026-11-28-190.md の「取り直す画面（RETAKE）」）で意図して変えた: 0.19.0 の取り直し待ち（RETAKE_190）は今の基準を取り直すので、足した画面（NEW_180）にも基準がある（飛ばさない）
     if (NEW_180.includes(s.name) && SH.RETAKE.has(s.name) && !RETAKE_190.includes(s.name)) continue;
-    if (NEW_223.includes(s.name) && SH.RETAKE.has(s.name)) continue;   // 0.22.3 Task G で意図して変えた: 足した画面（NEW_223）は取り直し待ちの間は基準が無くてよい
+    if (NEW_223X.includes(s.name) && SH.RETAKE.has(s.name)) continue;   // 0.22.3 Task G で意図して変えた: 足した画面（NEW_223）は取り直し待ちの間は基準が無くてよい（0.22.3 BR-3: NEW_BR も）
     // 0.22.2 で意図して変えた（取り直し待ちを空にする commit。Task G）: 足した画面（NEW_222）も基準にしたので飛ばさない（Task G の「取り直し待ちの間は基準が無くてよい」を外した）
     // 0.20.0 で意図して変えた（取り直し待ちを空にする commit。Task G・AQ200-15）: 足した画面（NEW_200）も基準にしたので飛ばさない（IM-3 の「取り直し待ちの間は基準が無くてよい」を外した）   // 0.18.0 CU-1 で意図して変えた: 足した画面（NEW_180）は取り直し待ちの間は基準が無くてよい
     const f = path.join(ROOT, 'test', 'shots', 'win32', `${s.name}.png`);
@@ -1699,7 +1715,11 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // エンジンの準備の字（main の stt.eng。<script>）と、待ちの字2つ（空の「発言を待っています…」の括弧・最初の字の前の「聞き取り中…」の括弧。<script>）。
   // 撮る録音中のページ（live-）はどれも文字のある区間と lastTextAt があり eng も firstSec も無いので、見た目は変わらない（RETAKE に足さない）。
   // 準備の字の画面（計画の「取り直す画面」の live-engine-…）を足すのは Task G2。値を今の app.html に合わせた（前の値は ec59ce6a…）
-  assert.strictEqual(sha, '4f7286510bce07a01b85792c4ae10eb2c7dcfad535f3db81aca19dfe3b9feb9a',
+  // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・R5・M9・「取り直す画面」）で意図して変えた: 設定の左下の［状態をコピー］と［診断を書き出す］を外し、
+  // 同じ所に［バグを報告する］を1つ（説明の title・押したら送っている間は押せず「送っています…」・トーストは main の字。<script>）。変わる画面は設定の左の列が写る
+  // settings- の 26 枚（もう取り直し待ち RETAKEN_223 にある）と、足した送っている間の1枚（NEW_BR）。基準にするのは Task G2 と持ち主の OK の後。
+  // 値を今の app.html に合わせた（前の値は 4f728651…）
+  assert.strictEqual(sha, 'bdf6856ec7d610c7cb618686347015fdb78d5a50e4c14d89f3ef938f9a23ee0e',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 
@@ -1976,10 +1996,10 @@ test('ND-5・0.15.1 Task G: 撮る画面の一覧に音声入力の画面が無�
   // 0.15.1 を出した main の取り込み（R123）で意図して直した: 0.16.0 で足した画面（NEW_160）は数えない。取り直し待ちは 0.16.0 の画面だけ（NEW_160・RETAKEN_160）
   // 0.17.0 PD-2 で意図して直した: 0.17.0 で足した画面（NEW_170）も数えない
   // 0.18.0 CU-1 で意図して直した: 0.18.0 で足した画面（NEW_180）も数えない
-  assert.deepStrictEqual(ADDED_151, SH.SCREENS.filter((s) => s.page === 'app' && s.name !== 'notes-collapsed-light' && !NEW_160.includes(s.name) && !NEW_170.includes(s.name) && !NEW_180.includes(s.name) && !NEW_200.includes(s.name) && !NEW_222.includes(s.name) && !NEW_223.includes(s.name)).map((s) => s.name), '0.15.1 の画面がサイドバーの出る app の画面の全部でない');   // 0.22.3 Task G: NEW_223 も
+  assert.deepStrictEqual(ADDED_151, SH.SCREENS.filter((s) => s.page === 'app' && s.name !== 'notes-collapsed-light' && !NEW_160.includes(s.name) && !NEW_170.includes(s.name) && !NEW_180.includes(s.name) && !NEW_200.includes(s.name) && !NEW_222.includes(s.name) && !NEW_223X.includes(s.name)).map((s) => s.name), '0.15.1 の画面がサイドバーの出る app の画面の全部でない');   // 0.22.3 Task G: NEW_223 も
   // 0.17.0 IV-1 で意図して変えた: 0.17.0 の取り直し待ち（RETAKE_170: アプリの画面の全部）は数えない。0.18.0 CU-1 で意図して直した: 0.18.0 の取り直し待ち（RETAKE_180）も
   // 0.19.0 EL-3（計画 docs/plans/2026-11-28-190.md の「取り直す画面（RETAKE）」）で意図して変えた: 0.19.0 の取り直し待ち（RETAKE_190: 撮る画面の全部）も数えない
-  assert.deepStrictEqual([...SH.RETAKE].filter((n) => !NEW_160.includes(n) && !RETAKEN_160.includes(n) && !RETAKE_170.includes(n) && !RETAKE_180.includes(n) && !RETAKE_190.includes(n) && !NEW_200.includes(n) && !NEW_222.includes(n) && !NEW_223.includes(n)), [], '0.15.1 の取り直し待ちが残っている');   // 0.22.2 Task G: 足した画面（NEW_222）も
+  assert.deepStrictEqual([...SH.RETAKE].filter((n) => !NEW_160.includes(n) && !RETAKEN_160.includes(n) && !RETAKE_170.includes(n) && !RETAKE_180.includes(n) && !RETAKE_190.includes(n) && !NEW_200.includes(n) && !NEW_222.includes(n) && !NEW_223X.includes(n)), [], '0.15.1 の取り直し待ちが残っている');   // 0.22.2 Task G: 足した画面（NEW_222）も
   for (const n of ADDED_151) assert.ok(names.includes(n) && fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `${n}: 撮る画面に無いか、基準が無い`);
   for (const n of GONE_SHOTS_151) assert.ok(!fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `消した ${n} の基準が残っている`);
 });
@@ -2107,7 +2127,7 @@ test('R128・近道の表のデータベースの行の画面: settings-shortcut
   assert.ok((!SH.RETAKE.has('settings-shortcuts-db-light') || RETAKE_220.includes('settings-shortcuts-db-light')) && SAME_190.includes('settings-shortcuts-db-light') && ADDED_180.includes('settings-shortcuts-db-light') && RETAKEN_180.includes('settings-shortcuts-db-light') && ADDED_170.includes('settings-shortcuts-db-light') && NEW_160.includes('settings-shortcuts-db-light') && fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', 'settings-shortcuts-db-light.png')));
   // 0.18.0 CU-1 で意図して直した: 取り直し待ちは 0.18.0 の表の画面（RETAKE_180）だけ（0.16.0 の画面は入らない）
   // 0.19.0 EL-3（計画 docs/plans/2026-11-28-190.md の「取り直す画面（RETAKE）」）で意図して変えた: 0.19.0 の取り直し待ち（RETAKE_190: 撮る画面の全部）も
-  assert.deepStrictEqual([...SH.RETAKE].filter((n) => !RETAKE_180.includes(n) && !RETAKE_190.includes(n) && !NEW_200.includes(n) && !NEW_222.includes(n) && !NEW_223.includes(n)), []);   // 0.22.3 Task G: NEW_223 も   // 0.20.0 IM-3: 足した画面（NEW_200）も。0.22.2 Task G: NEW_222 も
+  assert.deepStrictEqual([...SH.RETAKE].filter((n) => !RETAKE_180.includes(n) && !RETAKE_190.includes(n) && !NEW_200.includes(n) && !NEW_222.includes(n) && !NEW_223X.includes(n)), []);   // 0.22.3 Task G: NEW_223 も   // 0.20.0 IM-3: 足した画面（NEW_200）も。0.22.2 Task G: NEW_222 も
   assert.strictEqual(ADDED_160.length, 24);
   // db-subitems-light: 見本の答えは r1 と r3 の子を並べる（開いた形）ので、r3 の ▸ も押して ▾ にする（取り直しの画面で、閉じた ▸ の下に子が写っていた）
   const sub = SH.SCREENS.find((x) => x.name === 'db-subitems-light');

@@ -122,6 +122,8 @@ function boot() {
         const own = typeof first === 'string' ? `${key}:${first}` : '';
         const v = own && Object.prototype.hasOwnProperty.call(t.answers, own) ? t.answers[own]
           : Object.prototype.hasOwnProperty.call(t.answers, key) ? t.answers[key] : { ok: true };
+        // 0.22.3 BR-3: { __hang: true } の答えは返さない（［バグを報告する］の送っている間の形を撮る。静まるのを待つ数には入れない）
+        if (v && typeof v === 'object' && v.__hang === true) return new Promise(() => {});
         // 0.20.0 IM-3: メモの画像の media:read の答えは JSON を通るので base64 の字（bytesB64）で持ち、本物の main と同じバイト（Buffer）に戻して返す
         if (v && typeof v === 'object' && typeof v.bytesB64 === 'string') { const { bytesB64, ...rest } = v; return { ...rest, bytes: Buffer.from(bytesB64, 'base64') }; }
         return v;

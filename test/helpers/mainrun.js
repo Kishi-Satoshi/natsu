@@ -582,6 +582,10 @@ const { titleAt } = require('./titles');
 //   0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の「Task D4・D5 のテスト」DG-E1〜DG-E3）:
 //     --downloads=ok|missing|file … main.js の app.getPath('downloads') を一時フォルダの中の「Downloads 𠮷」にする（ok: 作る・missing: 作らない・
 //                     file: 同じ名前のファイルを置く）。旗が無ければ今どおり userData。偽の shell.showItemInFolder は開いた場所を out.revealed・場面の ctx.revealed() に
+//   0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の RM-1〜RM-11）:
+//     --report      … --relay と組む。relay-local を report: true で起こす（偽の GitHub と偽の Slack・中継の env の REPORT_*）。場面の ctx.relay.report に偽物
+//                     （issues・comments・gh・setGh・partsOf など: relay-local の頭の注釈）
+//     --report-env=<JSON> … --report と組む。中継の env に重ねる値（{"DAILY_USER_REPORT":"1"} など）
 // 画面へ送った知らせと進み具合は、送った順に out.seq へ残す。進み具合が初めて「使える」（whisperReady・sumReady）と
 // 言ったときの engine:status を out.atReady に、壊れた知らせを送ったときの engine:status を out.atBroken に残す
 // （画面はその知らせでエンジンの状態を聞き直すので、そのとき main の答えがもう新しいこと: 第0b回 Task 14・15）
@@ -653,6 +657,8 @@ let pasterLast = null;
 const wevtutilFlag = flagVal('--wevtutil');   // 0.22.3 Task D3（頭の注釈）
 const wevtutilCalls = [];
 const downloadsFlag = flagVal('--downloads');   // 0.22.3 Task D5（頭の注釈）
+const reportFlag = flags.includes('--report');   // 0.22.3 BR-3（頭の注釈）
+const reportEnv = flagVal('--report-env') ? JSON.parse(flagVal('--report-env')) : {};
 const revealed = [];
 const prioCalls = [];
 // 0.18.1 PF-4: 会議の後の文字起こしの頼みの間に録音を始める・前の NaTsu が残したエンジン（頭の注釈）
@@ -1103,7 +1109,7 @@ process.on('exit', () => {
   const claudeReach = (claudeMode || codexMode) && !sttMode && !relayMode ? await require('./fake-stt').startFakeStt({ mode: 'text', key: STT_KEY }) : null;
   const fakeEnc = (s) => Buffer.from(`ENC1:${Buffer.from(s, 'utf8').toString('hex')}`);
   // 本物の中継のコードを 127.0.0.1 で（--relay。第1d回 A-2）。終わるときに閉じなくても、process.exit で消える
-  const relayLocal = relayMode ? await require('./relay-local').startRelayLocal({ stt: { mode: relaySttMode, ...(relayMode === 'tagged' ? { textOf: streamTextOf } : {}), ...(relayTextFlag ? { text: relayTextFlag } : {}) }, env: RELAY_ENV[relayMode] || {}, access: true }) : null;
+  const relayLocal = relayMode ? await require('./relay-local').startRelayLocal({ stt: { mode: relaySttMode, ...(relayMode === 'tagged' ? { textOf: streamTextOf } : {}), ...(relayTextFlag ? { text: relayTextFlag } : {}) }, env: { ...(RELAY_ENV[relayMode] || {}), ...reportEnv }, access: true, report: reportFlag }) : null;
   // 0.14.0 DQ-3: 偽の中継の整えの口（頭の注。--relay の場面だけ）
   const tidyFake = relayLocal ? await startFakeTidy(tidyFlag) : null;
   const tidyWaits = [];   // main の tidyTimeUp の時計に渡した ms
@@ -2968,6 +2974,7 @@ process.on('exit', () => {
         setOnline: (on) => { netUp = Boolean(on); },
         relay: relayLocal ? { mail: require('./relay-run').mail, setFront: (m) => relayLocal.setFront(m), db: relayLocal.db,
           calls: () => relayPaths.slice(), seededMail, base: relayLocal.base, sttRequests: () => relayLocal.stt.requests.slice(), logs: () => relayLocal.logs.slice(),
+          report: relayLocal.report,   // 0.22.3 BR-3: --report の偽の GitHub と Slack（無ければ null）
           // 第1d回 A-11: 取り消しは偽の Access で（Zero Trust の Revoke）。block は種の人を止めたメールにする（中継は 403 denied）
           revoke: async () => { relayLocal.revokeAt(loginMail()); },
           block: () => relayLocal.db.prepare('INSERT OR IGNORE INTO blocked_emails (email, at) VALUES (?1, ?2)').bind(loginMail(), 0).run() } : null,

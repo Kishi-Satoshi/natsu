@@ -898,6 +898,10 @@ const SCREENS = [
     act: `${OPEN_SETTINGS}; ${NAV('setNavOffline')}; document.getElementById('engineAdv').open = true; document.getElementById('engineNoThrottleRow').scrollIntoView({ block: 'end' })` },
   { name: 'settings-offline-adv-dark', page: 'app', theme: 'dark',
     act: `${OPEN_SETTINGS}; ${NAV('setNavOffline')}; document.getElementById('engineAdv').open = true; document.getElementById('engineNoThrottleRow').scrollIntoView({ block: 'end' })` },
+  // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」・R1・M9）: 設定の左下の［バグを報告する］を押して、送っている間（「送っています…」・押せない・aria-busy）の形。
+  // 偽の橋の bugReport は答えを返さない（main.js の answers の { __hang: true }）。足した画面（まだ基準が無い）
+  { name: 'settings-report-busy-light', page: 'app', theme: 'light', answers: { 'koeApp.bugReport': { __hang: true } },
+    act: `${OPEN_SETTINGS}; document.getElementById('setBugReport').click()` },
 ];
 // 0.9.0 O-3（RP9）: 録音バーの画面（形 → 地 → 拡大率 → 状態の順。撮る道具は形・地・拡大率の組ごとに窓を1つ開いて状態を act で替える）。
 // 録音は始めずに見た目だけを撮る（act は pill-states の見本を録音バーの DOM に当てる。撮るときだけ体の地にデスクトップの色を塗る）。
@@ -1088,11 +1092,13 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G の「取り直す画面」・決めたこと 12・15）: 設定の左下に［診断を書き出す］が増える（Task D5）ので、
 // 設定の左の列が写る settings- の 26 枚と、足した［詳細設定］の「電池と省エネ」の明暗の2枚（まだ基準が無い）を取り直し待ちにする（RETAKE_223）。
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す。基準と同じだった画面は成果物に無く、基準を替えない）
+// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」）: 設定の左下の［状態をコピー］と［診断を書き出す］が［バグを報告する］の1つになる
+// （設定の左の列が写る settings- の 26 枚はもう取り直し待ち）。押して送っている間の1枚（まだ基準が無い）を足した。基準にするのは Task G2 と持ち主の OK の後
 const RETAKE = new Set(['settings-light', 'settings-dark', 'settings-zoom200-dark', 'settings-record-light', 'settings-search-light', 'settings-offline-light',
   'settings-quiet-search-light', 'settings-record-dark', 'settings-record-zoom200-light', 'settings-summary-light', 'settings-account-light', 'settings-info-loop-light',
   'settings-info-stt-dark', 'settings-info-claude-light', 'settings-info-zoom200-light', 'settings-info-search-light', 'settings-detect-light', 'settings-detect-dark',
   'settings-mcp-light', 'settings-info-mcp-light', 'settings-mcp-running-light', 'settings-quality-light', 'settings-shortcuts-light', 'settings-shortcuts-db-light',
-  'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-offline-adv-light', 'settings-offline-adv-dark']);
+  'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-offline-adv-light', 'settings-offline-adv-dark', 'settings-report-busy-light']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）

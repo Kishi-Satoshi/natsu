@@ -33,8 +33,24 @@ const STDERR_LINES = [
   'ggml_vulkan: device lost on Vulkan0',
   '  node 3: MUL_MAT C:\\Users\\Taro Yamada\\w.txt',
 ];
-// 0.22.3 Task D4（DG-S2）: 本体の窓から［状態をコピー］を押した字（この台は Windows でないので Electron の文字の書き込み）
-const statusCopy = async (c) => { const r = await c.handlers['app:status-copy']({ sender: c.mainWin.webContents }); return r && r.ok ? String(await c.electron.clipboard.readText()) : null; };
+// 0.22.3 Task D4（DG-S2）: 本体の窓から［状態をコピー］を押した字（この台は Windows でないので Electron の文字の書き込み）。
+// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・「意図して変えるテスト」）で意図して変えた: ［状態をコピー］の口（app:status-copy）が無くなったので、
+// 同じ字（statusCopyText(statusCopyValues())）を、ログインしていない形の［バグを報告する］が書き出す診断のファイルの「== 状態 ==」の節から読む（CRLF を LF に戻す）。
+// 前の［状態をコピー］と同じく常駐の PowerShell を起こす形にするため、その字を履歴に残さない形の写し（clipboard:copy）でも写す（Task Q の場面が台本を見る）
+const dlDir = (c) => c.downloadsDir || c.userData;
+const diagNames = (c) => { try { return fs.readdirSync(dlDir(c)).filter((n) => /^natsu-diag-.*\.txt$/.test(n)); } catch (_) { return []; } };
+const statusCopy = async (c) => {
+  const before = new Set(diagNames(c));
+  const r = await c.handlers['app:bug-report']({ sender: c.mainWin.webContents });
+  const name = diagNames(c).find((n) => !before.has(n));
+  if (!r || r.kind !== 'file' || !name) return null;
+  const t = fs.readFileSync(path.join(dlDir(c), name), 'utf8');
+  const sec = t.split('\r\n== 状態 ==\r\n')[1];
+  if (sec === undefined) return null;
+  const text = sec.split('\r\n\r\n')[0].split('\r\n').join('\n');
+  await c.handlers['clipboard:copy']({}, text);
+  return text;
+};
 // 0.22.3 Task Q（DG-M11）: 準備の行の数・省エネの印の行（「→ 」の後ろ）・トレイの［エンジンを停止］の後に［ローカル AI で試す］で起こし直す（答えの ok を返す）・場面の出力
 const readyN = (c) => count(c, /^文字起こしエンジン: 準備ができました/);
 const QOS_HEAD = '文字起こしエンジン: 省エネの絞りから外す → ';
@@ -68,7 +84,16 @@ const DIAG_LOG = () => [
   '',
 ].join('\n');
 const DIAG_SETTINGS = ({ base }) => SAFE({ ...base, accountEmail: DG_MAIL, dictionary: ['Alpha Project'] });
-const diagAsk = (c) => c.handlers['app:diag-export']({ sender: c.mainWin.webContents });
+// 0.22.3 BR-3 で意図して変えた: ［診断を書き出す］の口（app:diag-export）が無くなったので、ログインしていない形の［バグを報告する］（送らずに同じファイルを書き出す）で書き出す。
+// 答えは前の形 { ok: true, name } か { ok: false, code } に直す（書いたファイルの名前は新しく増えた物・書けなかった符号は記録の行から）
+const diagAsk = async (c) => {
+  const before = new Set(diagNames(c));
+  const r = await c.handlers['app:bug-report']({ sender: c.mainWin.webContents });
+  if (!r || !r.kind) return r;
+  if (r.kind === 'file') { const name = diagNames(c).find((n) => !before.has(n)); return name ? { ok: true, name } : { ok: true }; }
+  const m = /ファイルにも書き出せませんでした（[^・]+・(nodir|write)）/.exec(r.text || '');
+  return { ok: false, code: m ? m[1] : 'write' };
+};
 const downloadsList = (c) => { try { return fs.readdirSync(c.downloadsDir).sort(); } catch (_) { return null; } };
 
 module.exports = {
@@ -265,7 +290,7 @@ module.exports = {
       // この先 5 秒の名前のファイルを先に置く（書き出しは同じ名前を上書きせず -2 にする）
       c.out.pre = [];
       for (let i = 0; i < 6; i++) { const n = L.diagFileName(new Date(Date.now() + i * 1000), tz, 1); fs.writeFileSync(path.join(c.downloadsDir, n), '前のファイル'); c.out.pre.push(n); }
-      c.out.other = await c.handlers['app:diag-export']({ sender: {} });
+      c.out.other = await c.handlers['app:bug-report']({ sender: {} });
       c.out.filesAfterOther = downloadsList(c);
       const [a, b] = await Promise.all([diagAsk(c), diagAsk(c)]);
       c.out.a = a; c.out.b = b;

@@ -327,18 +327,20 @@ test('DG-E1: ［診断を書き出す］は本体の窓からだけ・ダウン�
   assert.strictEqual(r.log.filter((l) => l.startsWith('診断を書き出')).length, 1);
 });
 
-test('DG-E1・点検 L3: 書き出しの関数は fs.promises だけ（同期の読み書きを使わない）・本体の窓からだけ受ける・preload の口は diagExport の1つ', T, () => {
+// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・「意図して変えるテスト」）で意図して変えた: ［診断を書き出す］の口（app:diag-export・preload の diagExport）は
+// ［バグを報告する］（app:bug-report・bugReport）に置き換えた（本体の窓からだけ・口が1つは RM-8）。ファイルは送れないときに同じ diagExportRun で書く。
+// 診断の材料は diagInputOf（報告の字と同じ材料）にまとめた
+test('DG-E1・点検 L3: 書き出しの関数は fs.promises だけ（同期の読み書きを使わない）・状態は［状態をコピー］と同じ字・口は［バグを報告する］の1つ', T, () => {
   const run = fnBody('diagExportRun');
   const tail = fnBody('readLogTail');
-  assert.ok(run.length > 100 && tail.length > 50, '書き出しの関数が無い');
-  for (const s of ['readFileSync', 'writeFileSync', 'openSync', 'readSync', 'appendFileSync', 'existsSync', 'statSync']) assert.ok(!run.includes(s) && !tail.includes(s), s);
+  const input = fnBody('diagInputOf');
+  assert.ok(run.length > 100 && tail.length > 50 && input.length > 100, '書き出しの関数が無い');
+  for (const s of ['readFileSync', 'writeFileSync', 'openSync', 'readSync', 'appendFileSync', 'existsSync', 'statSync']) assert.ok(!run.includes(s) && !tail.includes(s) && !input.includes(s), s);
   assert.ok(run.includes("fs.promises.writeFile(") && run.includes("flag: 'wx'") && tail.includes('fs.promises.open('), '書き出しが fs.promises でない');
-  assert.ok(run.includes('lib.statusCopyText(await statusCopyValues())'), '状態を［状態をコピー］と同じ字で作らない');
-  const at = MAIN.indexOf("ipcMain.handle('app:diag-export'");
-  assert.ok(at > 0 && /fromMainWin\(e\)/.test(MAIN.slice(at, MAIN.indexOf('\n  });', at))), '本体の窓からだけ受けない');
+  assert.ok(run.includes('await diagInputOf(await statusCopyValues())') && input.includes('statusText: lib.statusCopyText(values),'), '状態を［状態をコピー］と同じ字で作らない');
+  assert.ok(!MAIN.includes("'app:diag-export'"), '［診断を書き出す］の口が残っている');
   const pre = fs.readFileSync(path.join(ROOT, 'src', 'preload.js'), 'utf8');
-  assert.ok(pre.includes("diagExport: () => ipcRenderer.invoke('app:diag-export'),"), 'preload に diagExport の口が無い');
-  assert.strictEqual(pre.split('app:diag-export').length - 1, 1);
+  assert.ok(!pre.includes('diagExport') && pre.includes("bugReport: () => ipcRenderer.invoke('app:bug-report'),"), 'preload の口が［バグを報告する］の1つでない');
 });
 
 test('DG-E2: フォルダが無い・同じ名前のファイルがある・書き込みを断る → { ok: false, code } と記録に1行。投げない・フォルダを開かない', SCENE, async () => {
@@ -363,34 +365,18 @@ test('DG-E3: 大きな engine.log（10 MB）でも終わりの 4 MB だけを読
 });
 
 // ---------------------------------------------------------------- DG-E4 画面
+// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・R5・「意図して変えるテスト」）で意図して変えた: 設定の左下の［状態をコピー］・［診断を書き出す］は
+// ［バグを報告する］の1つに置き換えた（ボタンと押したときは test/stage223.report.main.test.js の RM-5・RM-11）。書き出したファイルの名前は、送れなかったときの
+// トーストの字（main の lib.reportToast）に名前だけで出る。名前の形が違えば名前を出さない（DG-R25 の形のまま）
 const LIST = () => [];
-async function boot(returns = {}) {
-  const l = await load(APP, { returns: { pagesSearch: LIST, statusCopy: () => ({ ok: true }), diagExport: () => ({ ok: true, name: 'natsu-diag-20261213-103105.txt' }), ...returns } });
+test('DG-E4: 設定の左下に［診断を書き出す］は無く［バグを報告する］だけ。書き出したファイルの名前はトーストに名前だけ（形が違えば名前を出さない）', T, async () => {
+  const l = await load(APP, { returns: { pagesSearch: LIST } });
   await l.drain();
-  return l;
-}
-test('DG-E4: 設定の左下は［状態をコピー］→［診断を書き出す］→ 版の字。押すと diagExport を1回・知らせにファイルの名前。名前の形が違えば名前を出さない・失敗は「書き出せませんでした」', T, async () => {
-  const l = await boot();
-  const $ = (id) => l.document.getElementById(id);
-  const foot = l.document.querySelector('.setfoot');
-  const kids = foot.children;
-  const ix = ['setStatusCopy', 'setDiagExport', 'setVer'].map((id) => kids.indexOf($(id)));
-  assert.ok(ix[0] >= 0 && ix[1] === ix[0] + 1 && ix[2] === ix[1] + 1, `並び ${ix}`);
-  const btn = $('setDiagExport');
-  assert.ok(!btn.hidden && !btn.hasAttribute('hidden'));
-  assert.strictEqual(btn.textContent.trim(), '診断を書き出す');
-  assert.strictEqual(btn.getAttribute('type'), 'button');
-  btn.dispatchEvent({ type: 'click' }); await l.drain();
-  assert.strictEqual(l.called('diagExport').length, 1);
-  assert.strictEqual($('toast').textContent, 'ダウンロードのフォルダに natsu-diag-20261213-103105.txt を書き出しました。開いたフォルダのそのファイルを送ってください');
-  const odd = await boot({ diagExport: () => ({ ok: true, name: 'C:\\Users\\x\\natsu-diag-20261213-103105.txt' }) });
-  odd.document.getElementById('setDiagExport').dispatchEvent({ type: 'click' }); await odd.drain();
-  assert.strictEqual(odd.document.getElementById('toast').textContent, 'ダウンロードのフォルダに書き出しました。開いたフォルダのファイルを送ってください');
-  const ng = await boot({ diagExport: () => ({ ok: false, code: 'nodir' }) });
-  ng.document.getElementById('setDiagExport').dispatchEvent({ type: 'click' }); await ng.drain();
-  assert.strictEqual(ng.document.getElementById('toast').textContent, '書き出せませんでした');
-  const thrown = await boot({ diagExport: () => { throw new Error('x'); } });
-  thrown.document.getElementById('setDiagExport').dispatchEvent({ type: 'click' }); await thrown.drain();
-  assert.strictEqual(thrown.document.getElementById('toast').textContent, '書き出せませんでした');
-  assert.deepStrictEqual([...l.errors, ...odd.errors, ...ng.errors, ...thrown.errors].map(fmt), []);
+  assert.ok(!l.document.getElementById('setDiagExport'), '［診断を書き出す］が残っている');
+  assert.ok(l.document.getElementById('setBugReport'), '［バグを報告する］が無い');
+  assert.strictEqual(L.reportToast('file', { why: 'login', name: 'natsu-diag-20261213-103105.txt' }),
+    'バグの報告を送れませんでした（ログインしていません）。代わりに、ダウンロードのフォルダに natsu-diag-20261213-103105.txt を書き出しました。開いたフォルダのそのファイルを担当に送ってください。');
+  assert.strictEqual(L.reportToast('file', { why: 'login', name: 'C:\\Users\\x\\natsu-diag-20261213-103105.txt' }),
+    'バグの報告を送れませんでした（ログインしていません）。代わりに、ダウンロードのフォルダに書き出しました。開いたフォルダのファイルを担当に送ってください。');
+  assert.deepStrictEqual(l.errors.map(fmt), []);
 });

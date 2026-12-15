@@ -3227,6 +3227,8 @@ const DIAG_LOG_HEADS = Object.freeze({
     '手元の文字起こし', '音の無い区間: ', '認識ヒントの繰り返し: ', '復旧の文字起こし',
     // 電源・様子・GPU（0.22.3 の行。会議のまとめの頭は 0.22.0 の決めたこと 6 にそろえた: 裁定 DG-R3）
     '計算の場の様子: ', '電源: ', 'GPU: ', '画面のドライバのリセット: ', 'ローカル AI の文字起こしのまとめ: ', '診断を書き出',
+    // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R7・FM-9）: ［バグを報告する］の行（受付の番号・数・符号だけ。次の報告で前に送れたかが分かる）
+    'バグの報告',
   ]),
   forms: Object.freeze([/^区間 [A-Za-z0-9_-]{1,20}[:（]/]),
   // 今の会議中の電源の行（1行まるごと）
@@ -3328,10 +3330,11 @@ function diagSettingsLines(st) {
   ];
 }
 /**
- * ［診断を書き出す］のファイルの字（改行は CRLF）。o = { statusText, settings, logTail, now, tzMin, names, dictionary, secret, sinceVersion, maxDays, maxLines }
- * → { text, lines（書いた記録の行）, other（許した頭でない行）, dropped（伏せ直しで落とした行） }
+ * ［診断を書き出す］の字の材料（0.22.3 Task BR-2: 計画 docs/plans/2026-12-14-private-report.md の R2。diagExportText の中身を分けた物）。
+ * o は diagExportText と同じ → { head（頭・状態・設定の行。設定の後の空の行まで）, logHead（記録の見出しの行）, rows（記録の行。古い → 新しい）,
+ *   tail（終わりの行の前後の空の行と終わりの行）, lines, other, dropped, since（'0.22.3' の形） }。行には改行を含めない
  */
-function diagExportText(o) {
+function diagExportParts(o) {
   const x = isPlain(o) ? o : {};
   const since = verOf(/^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(String(x.sinceVersion || '0.22.3'))) || [0, 22, 3];
   const sinceText = since.join('.');
@@ -3379,7 +3382,7 @@ function diagExportText(o) {
   const p2 = (n) => String(n).padStart(2, '0');
   const d = new Date((Number.isFinite(now) ? now : 0) + tz * 60000);
   const stamp = `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} ${tz < 0 ? '-' : '+'}${p2(Math.floor(Math.abs(tz) / 60))}:${p2(Math.abs(tz) % 60)}`;
-  const text = [
+  const head = [
     `NaTsu の診断（書き出した日時 ${stamp}）`,
     `この PC の中で作りました。入れたのは、状態（［状態をコピー］と同じ字）・文字起こしに関わる設定の値・NaTsu ${sinceText} からの記録のうち文字起こし・エンジン・電源・GPU の行だけです。`,
     'フォルダの場所・PC と利用者の名前・メールアドレス・ユーザー辞書の語は、見つけた所を伏せました。議事録の題名と文・会議の種類・ほかの記録の行は入れていません。',
@@ -3391,13 +3394,18 @@ function diagExportText(o) {
     '== 設定（文字起こしに関わるものだけ） ==',
     ...diagSettingsLines(x.settings),
     '',
-    `== 記録（NaTsu ${sinceText} からの、文字起こし・エンジン・電源・GPU の行。直近 ${maxDays} 日・${maxLines.toLocaleString('en-US')} 行まで。場所と名前を伏せ直した） ==`,
-    ...out,
-    '',
-    `== 終わり（記録の行 ${out.length}・ほかの行 ${other}（入れていない）・伏せ直しで落とした行 ${dropped}・${sinceText} より前の版の行は入れていない） ==`,
-    '',
-  ].join('\r\n');
-  return { text, lines: out.length, other, dropped };
+  ];
+  const logHead = `== 記録（NaTsu ${sinceText} からの、文字起こし・エンジン・電源・GPU の行。直近 ${maxDays} 日・${maxLines.toLocaleString('en-US')} 行まで。場所と名前を伏せ直した） ==`;
+  const tail = ['', `== 終わり（記録の行 ${out.length}・ほかの行 ${other}（入れていない）・伏せ直しで落とした行 ${dropped}・${sinceText} より前の版の行は入れていない） ==`, ''];
+  return { head, logHead, rows: out, tail, lines: out.length, other, dropped, since: sinceText };
+}
+/**
+ * ［診断を書き出す］のファイルの字（改行は CRLF）。o = { statusText, settings, logTail, now, tzMin, names, dictionary, secret, sinceVersion, maxDays, maxLines }
+ * → { text, lines（書いた記録の行）, other（許した頭でない行）, dropped（伏せ直しで落とした行） }。字は diagExportParts を CRLF でつないだ物（0.22.3 のまま）
+ */
+function diagExportText(o) {
+  const p = diagExportParts(o);
+  return { text: [...p.head, p.logHead, ...p.rows, ...p.tail].join('\r\n'), lines: p.lines, other: p.other, dropped: p.dropped };
 }
 // 書き出すファイルの名前（ASCII。PC の時差の暦で natsu-diag-<年月日>-<時分秒>.txt。2 つ目から -2〜-9）と、画面に返してよい名前の形
 const DIAG_NAME_RE = /^natsu-diag-\d{8}-\d{6}(-[2-9])?\.txt$/;
@@ -3408,6 +3416,172 @@ function diagFileName(now, tzMin, k) {
   const p2 = (n) => String(n).padStart(2, '0');
   const n = Number.isInteger(k) && k >= 2 && k <= 9 ? `-${k}` : '';
   return `natsu-diag-${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}${p2(d.getUTCDate())}-${p2(d.getUTCHours())}${p2(d.getUTCMinutes())}${p2(d.getUTCSeconds())}${n}.txt`;
+}
+
+// ---------------------------------------------------------------- 0.22.3 Task BR-2（計画 docs/plans/2026-12-14-private-report.md の R2・R5・R7）
+// ［バグを報告する］の純粋な関数。送る字は［診断を書き出す］と同じ材料（diagExportParts）を、並びを変えて LF にそろえ、部分に分けるだけ（AQ2213-12 を広げない）。
+// 欄の形は中継（relay/report.mjs の REPORT_FIELDS）と同じ字（約束の試し RC-3 が照らす）。メールはアプリから送らない（中継が Access の JWT から足す）
+const REPORT_RE = Object.freeze({
+  id: /^[0-9a-f]{32}$/,
+  ver: /^\d{1,4}\.\d{1,4}\.\d{1,4}$/,
+  build: /^(?:[0-9a-f]{7})?$/,
+  reason: /^[a-z0-9][a-z0-9-]{0,31}$/,
+});
+// 1 つの部分の UTF-8 のバイト（58,000）・本文全体の JSON のバイト（65,536）と、JSON の部分の外の欄に取っておく分・部分の数・数と番号の上限（中継と同じ）
+const REPORT_LIMITS = Object.freeze({ partBytes: 58000, bodyBytes: 65536, bodyReserve: 512, parts: 8, count: 1000000, issue: 1000000000 });
+const REPORT_ENGINE_KINDS = Object.freeze(['boot', 'crash', 'late', 'stall']);
+/** ［状態をコピー］の値（statusCopyValues）→ 理由の符号。最後のエンジンの誤り → 帯の符号 → ローカル AI の取り込みの誤り → 'none'（形の違う値は次へ） */
+function reportReason(v) {
+  const o = isPlain(v) ? v : {};
+  const cands = [];
+  if (isPlain(o.lastEngineErr) && REPORT_ENGINE_KINDS.includes(o.lastEngineErr.kind)) cands.push(`engine-${o.lastEngineErr.kind}`);
+  if (typeof o.band === 'string') cands.push(o.band);
+  if (isPlain(o.ai) && o.ai.state === 'error' && typeof o.ai.code === 'string') cands.push(`ai-${o.ai.code}`);
+  return cands.find((c) => REPORT_RE.reason.test(c)) || 'none';
+}
+// 送る字にそろえる: CRLF と CR は LF・タブと LF のほかの制御の字と対になっていないサロゲートは U+FFFD（中継はそれらを断る: M1）
+const REPORT_CTRL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+function reportNorm(s) {
+  return String(s ?? '').replace(/\r\n?/g, '\n').replace(REPORT_CTRL, '\ufffd');
+}
+// 字の重さ: [UTF-8 のバイト, JSON の文字列にしたときのバイト（囲みの「"」を除く）]
+function reportCost(s) {
+  const raw = Buffer.byteLength(s, 'utf8');
+  let esc = raw;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c === 0x22 || c === 0x5c || c === 0x0a || c === 0x09) esc += 1; }
+  return [raw, esc];
+}
+// 1 行を、重さ [raw, esc] の上限の内の切れに分ける（符号位置の切れ目。サロゲートの対を割らない）
+function reportSplit(s, rawMax, escMax) {
+  const out = [];
+  let cur = '';
+  let raw = 0;
+  let esc = 0;
+  for (const ch of s) {
+    const [r, e] = reportCost(ch);
+    if (cur && (raw + r > rawMax || esc + e > escMax)) { out.push(cur); cur = ''; raw = 0; esc = 0; }
+    cur += ch; raw += r; esc += e;
+  }
+  out.push(cur);
+  return out;
+}
+const reportPartHead = (k, n) => `== 記録（${k}/${n}。新しい方から）==`;
+/**
+ * 頭（1 つ目の部分の頭の字）と記録の行（古い → 新しい）→ { parts（LF。1 つ目が頭といちばん新しい行・2 つ目からそれより古い行。部分の中は古い → 新しい）,
+ * used（入れた行の数。新しい方から。入らない古い行は落とす） }。どの部分も UTF-8 で lim.partBytes まで・JSON の本文で lim.bodyBytes − lim.bodyReserve まで・lim.parts まで
+ */
+function reportParts({ head, rows } = {}, lim = REPORT_LIMITS) {
+  const rawCap = lim.partBytes;
+  const escCap = lim.bodyBytes - lim.bodyReserve - 2;
+  const [hr, he] = reportCost(reportPartHead(8, 8));
+  // 行を部分に入る切れにする（[行の番号, 字, raw, esc]。切れの頭の LF の分も数える）
+  const units = [];
+  (Array.isArray(rows) ? rows : []).forEach((row, i) => {
+    for (const piece of reportSplit(reportNorm(row), rawCap - hr - 1, escCap - he - 2)) units.push([i, piece, ...reportCost(piece)]);
+  });
+  let h = reportNorm(head);
+  const [r0, e0] = reportCost(h);
+  if (r0 + 1 + hr > rawCap || e0 + 2 + he > escCap) h = reportSplit(h, rawCap - hr - 1, escCap - he - 2)[0];   // 頭だけで越える（起きない形）は切る
+  const [hr0, he0] = reportCost(h);
+  const parts = [];   // [{ units: [], raw, esc }]（新しい方から詰める）
+  let cur = { units: [], raw: hr0 + 1 + hr, esc: he0 + 2 + he };
+  let u = units.length - 1;
+  for (; u >= 0; u--) {
+    const [, , r, e] = units[u];
+    if (cur.raw + r + 1 <= rawCap && cur.esc + e + 2 <= escCap) { cur.units.unshift(units[u]); cur.raw += r + 1; cur.esc += e + 2; continue; }
+    if (parts.length + 1 >= lim.parts) break;
+    parts.push(cur);
+    cur = { units: [units[u]], raw: hr + r + 1, esc: he + e + 2 };
+  }
+  parts.push(cur);
+  const n = parts.length;
+  const used = new Set(units.slice(u + 1).map((x) => x[0])).size;
+  return {
+    parts: parts.map((p, i) => [...(i === 0 ? [h] : []), reportPartHead(i + 1, n), ...p.units.map((x) => x[1])].join('\n')),
+    used,
+  };
+}
+const reportCountLine = ({ lines, trimmed, other, dropped, since }) =>
+  `== 数（記録の行 ${lines}・大きさで落とした古い行 ${trimmed}・ほかの行 ${other}（入れていない）・伏せ直しで落とした行 ${dropped}・${since} より前の版の行は入れていない） ==`;
+/**
+ * diagExportParts の答え → { parts, lines（送る記録の行）, trimmed（大きさで落とした古い行）, other, dropped }。
+ * 8 つに収まらないときは古い行からバイトで落とす（maxLines を減らさない）。落とした数は 1 つ目の部分の頭の行（終わりの行を頭に移した物）に出す
+ */
+function reportFit(dp, lim = REPORT_LIMITS) {
+  const d = isPlain(dp) ? dp : {};
+  const rows = Array.isArray(d.rows) ? d.rows : [];
+  const other = Number.isInteger(d.other) ? d.other : 0;
+  const dropped = Number.isInteger(d.dropped) ? d.dropped : 0;
+  const since = typeof d.since === 'string' ? d.since : '0.22.3';
+  const headOf = (trimmed) => [reportCountLine({ lines: rows.length - trimmed, trimmed, other, dropped, since }), '',
+    ...(Array.isArray(d.head) ? d.head : []), String(d.logHead ?? '')].join('\n');
+  let trimmed = 0;
+  let r = reportParts({ head: headOf(0), rows }, lim);
+  // 頭の数の桁が変われば入る行も変わるので、落とす数が決まるまで作り直す（数は増える一方なので数回で決まる）
+  for (let i = 0; i < 8 && rows.length - r.used !== trimmed; i++) {
+    trimmed = rows.length - r.used;
+    r = reportParts({ head: headOf(trimmed), rows: rows.slice(trimmed) }, lim);
+  }
+  return { parts: r.parts, lines: r.used, trimmed: rows.length - r.used, other, dropped };
+}
+const reportIntIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+// 中継の照らしと同じ（1 字以上・UTF-8 で 58,000 バイトまで・タブと LF と CR のほかの制御の字と対になっていないサロゲートが無い）
+function reportPartOk(s) {
+  if (typeof s !== 'string' || s.length === 0 || Buffer.byteLength(s, 'utf8') > REPORT_LIMITS.partBytes) return false;
+  REPORT_CTRL.lastIndex = 0;
+  return !REPORT_CTRL.test(s);
+}
+/**
+ * 中継へ送る本文。o に k があれば 2 つ目からの形 { v, id, issue, k, n, part }、無ければ 1 つ目の形 { v, id, ver, build, reason, lines, other, n, part }。
+ * ほかの欄（メールなど）は入れない。形が違えば null
+ */
+function reportPayload(o) {
+  const x = isPlain(o) ? o : {};
+  if (typeof x.id !== 'string' || !REPORT_RE.id.test(x.id) || !reportPartOk(x.part)) return null;
+  const L = REPORT_LIMITS;
+  if (x.k !== undefined) {
+    if (!reportIntIn(x.issue, 1, L.issue) || !reportIntIn(x.n, 2, L.parts) || !reportIntIn(x.k, 2, x.n)) return null;
+    return { v: 1, id: x.id, issue: x.issue, k: x.k, n: x.n, part: x.part };
+  }
+  for (const k of ['ver', 'build', 'reason']) if (typeof x[k] !== 'string' || !REPORT_RE[k].test(x[k])) return null;
+  if (!reportIntIn(x.lines, 0, L.count) || !reportIntIn(x.other, 0, L.count) || !reportIntIn(x.n, 1, L.parts)) return null;
+  return { v: 1, id: x.id, ver: x.ver, build: x.build, reason: x.reason, lines: x.lines, other: x.other, n: x.n, part: x.part };
+}
+// 送れなかった理由の符号 → トーストの字（R5。知らない符号・中継の誤りの符号は「中継が受け付けませんでした」）
+const REPORT_WHY = Object.freeze({
+  login: 'ログインしていません', offline: 'インターネットにつながっていません', denied: 'このメールアドレスでは使えません', 'daily-cap': '今日の報告の回数の上限です',
+  busy: '前の報告をまだ送っています', net: '中継につながりません', timeout: '中継につながりません',
+});
+const REPORT_WHY_OTHER = '中継が受け付けませんでした';
+/**
+ * 送った後のトーストの字（R5）。kind: 'sent' | 'partial' | 'partial-nofile' | 'file' | 'nofile' | 'again'。
+ * o = { issue, lines, k（送れた部分の数）, n, name（書き出したファイルの名前。形が違えば名前を出さない）, why（送れなかった理由の符号）, code（nodir|write） }
+ */
+function reportToast(kind, o) {
+  const x = isPlain(o) ? o : {};
+  const issue = reportIntIn(x.issue, 1, REPORT_LIMITS.issue) ? x.issue : '?';
+  const name = typeof x.name === 'string' && DIAG_NAME_RE.test(x.name) ? x.name : '';
+  const why = Object.prototype.hasOwnProperty.call(REPORT_WHY, x.why) ? REPORT_WHY[x.why] : REPORT_WHY_OTHER;
+  const code = x.code === 'nodir' ? 'nodir' : 'write';
+  const kn = `${reportIntIn(x.k, 0, 8) ? x.k : '?'}/${reportIntIn(x.n, 1, 8) ? x.n : '?'}`;
+  const lines = reportIntIn(x.lines, 0, REPORT_LIMITS.count) ? x.lines : 0;
+  switch (kind) {
+    case 'sent':
+      return `バグの報告を送りました（受付 #${issue}）。送ったのは、NaTsu の版と今の状態・文字起こしに関わる設定・直近 7 日の文字起こしとエンジンの記録（${lines} 行。場所と名前は伏せました）と、ログインしているメールアドレスです。議事録の題名と中身は送っていません。`;
+    case 'partial':
+      return `バグの報告の一部（${kn}）だけ送れました（受付 #${issue}）。残りのために、ダウンロードのフォルダに${name ? ` ${name} も` : 'もファイルを'}書き出しました。開いたフォルダのそのファイルを担当に送ってください。`;
+    case 'partial-nofile':
+      return `バグの報告の一部（${kn}）だけ送れました（受付 #${issue}）。残りをファイルにも書き出せませんでした（${code}）。`;
+    case 'file':
+      return name ? `バグの報告を送れませんでした（${why}）。代わりに、ダウンロードのフォルダに ${name} を書き出しました。開いたフォルダのそのファイルを担当に送ってください。`
+        : `バグの報告を送れませんでした（${why}）。代わりに、ダウンロードのフォルダに書き出しました。開いたフォルダのファイルを担当に送ってください。`;
+    case 'nofile':
+      return `バグの報告を送れず、ファイルにも書き出せませんでした（${why}・${code}）。`;
+    case 'again':
+      return `さっき送りました（受付 #${issue}）。`;
+    default:
+      return 'バグの報告を送れませんでした。';
+  }
 }
 
 module.exports = {
@@ -3431,6 +3605,7 @@ module.exports = {
   BOOT_STAGE_MARKS, bootStageOf, bootStageStep, bootStageLast, bootReadyLine, bootTimeoutLine,
   ENGINE_SHAPE_MARKS, engineShapeOf, engineShapeLine, speedBucket, placeOf, placeLine, placeSame, meetingLocalSummary,
   DIAG_LOG_HEADS, diagHeadOk, DIAG_FREE_TAIL, diagFreeTail, dictRegex, diagExportText, DIAG_NAME_RE, diagFileName,   // 0.22.3 Task D5
+  diagExportParts, REPORT_RE, REPORT_LIMITS, reportReason, reportNorm, reportParts, reportFit, reportPayload, REPORT_WHY, reportToast,   // 0.22.3 Task BR-2
   gpuInfoOf, gpuDriverOf, TDR_ARGS, tdrTimesOf, tdrLine, tdrFailLine, cpuTimeLine, cpuCommand, QOS_CODE_RE, qosCommand, qosPrepCommand,   // qos: 0.22.3 Task Q
   DUMP_CAPS, dumpGate, DUMP_LABEL, DUMP_CAP_LABEL,
   ENGINE_SETTING_KEYS, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason, logPaths,

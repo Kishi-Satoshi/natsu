@@ -115,13 +115,16 @@ test('HB-1・F337: 値が無い・形が違っても投げず、どの行も「�
   }
 });
 
+// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・「意図して変えるテスト」）で意図して変えた: ［状態をコピー］の口（app:status-copy）は
+// ［バグを報告する］（app:bug-report。本体の窓からだけ）に置き換えた。字は同じ statusCopyText(statusCopyValues()) で、報告と診断のファイルの「== 状態 ==」に入る
 test('HB-1: main は本体の窓からだけ受け、覚えている値だけで字を作る（コピーのときに更新の確かめ・sttRoute・engine.log を使わない）。更新の確かめは1か所を通して結果を覚える', () => {
-  const at = MAIN.indexOf("ipcMain.handle('app:status-copy'");
-  assert.ok(at > 0, 'app:status-copy が無い');
+  assert.ok(!MAIN.includes("'app:status-copy'"), '［状態をコピー］の口が残っている');
+  const at = MAIN.indexOf("ipcMain.handle('app:bug-report'");
+  assert.ok(at > 0, 'app:bug-report が無い');
   const h = MAIN.slice(at, MAIN.indexOf('\n  });', at));
   assert.ok(/fromMainWin\(e\)/.test(h), '本体の窓からだけ受けない');
-  assert.ok(h.includes('lib.statusCopyText(await statusCopyValues())'), '字を statusCopyText で作らない');
-  assert.ok(h.includes('copyPrivate('), 'クリップボードの履歴に残さない形で写さない');
+  const input = MAIN.slice(MAIN.indexOf('async function diagInputOf('), MAIN.indexOf('\n}\n', MAIN.indexOf('async function diagInputOf(')));
+  assert.ok(input.includes('statusText: lib.statusCopyText(values),'), '字を statusCopyText で作らない');
   const fn = MAIN.slice(MAIN.indexOf('async function statusCopyValues()'), MAIN.indexOf('\n}\n', MAIN.indexOf('async function statusCopyValues()')));
   assert.ok(fn.length > 50, 'statusCopyValues が無い');
   for (const s of ['updater.check(', 'checkUpdateNow(', 'sttRoute(', 'engineLog(', 'online.isUp(', 'accountEmail', 'accessState.pack', 'settings,', '...settings', '...accessState']) {
@@ -134,13 +137,14 @@ test('HB-1: main は本体の窓からだけ受け、覚えている値だけで
 
 const LIST = () => [{ id: 'm1', title: titleAt('2026-12-09T01:00:00.000Z'), date: '2026-12-09', durationSec: 600, hasSummary: true, createdAt: '2026-12-09T01:00:00.000Z', parentId: null, ord: 'i' }];
 async function boot(o = {}) {
-  const l = await load(APP, { returns: { pagesSearch: () => LIST(), statusCopy: () => ({ ok: true }), ...(o.returns || {}) }, ...(o.load || {}) });
+  const l = await load(APP, { returns: { pagesSearch: () => LIST(), bugReport: () => ({ ok: true, kind: 'sent', text: 'バグの報告を送りました（受付 #1）。' }), ...(o.returns || {}) }, ...(o.load || {}) });
   await l.drain();
   return l;
 }
 
-// 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・「意図して変えるテスト」）で意図して変えた: 設定の左下は［状態をコピー］→［診断を書き出す］→ 版の字（K6）
-test('HB-1: サイドバーの下は［ゴミ箱］→［ヘルプ］→［設定］の並び。設定の中に［ヘルプ］は無い。設定の左下は［状態をコピー］→［診断を書き出す］→ 版の字', T, async () => {
+// 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・「意図して変えるテスト」）で意図して変えた: 設定の左下は［状態をコピー］→［診断を書き出す］→ 版の字（K6）。
+// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・持ち主の答え「［バグを報告する］1 つだけにする」・「意図して変えるテスト」）で意図して変えた: 左下は［バグを報告する］→ 版の字
+test('HB-1: サイドバーの下は［ゴミ箱］→［ヘルプ］→［設定］の並び。設定の中に［ヘルプ］は無い。設定の左下は［バグを報告する］→ 版の字', T, async () => {
   const l = await boot();
   const side = ['tabBtnTrash', 'tabBtnHelp', 'tabBtnSettings'].map((id) => $(l, id));
   assert.ok(side.every(Boolean), 'サイドバーの［ゴミ箱］［ヘルプ］［設定］がそろわない');
@@ -150,30 +154,28 @@ test('HB-1: サイドバーの下は［ゴミ箱］→［ヘルプ］→［設�
   // 要素そのものを比べない（赤のときに報告が偽の DOM の要素をまるごと書き出し、メモリを使い切った: 公開の CI run 48699771200 の mutate-3。hb-settings）
   assert.ok($(l, 'setHelpLink') === null, '設定の中に［ヘルプ］が残っている');
   const foot = l.document.querySelector('.setfoot');
-  const btn = $(l, 'setStatusCopy');
-  assert.ok(btn && btn.parentNode === foot, '［状態をコピー］が設定の左下に無い');
-  assert.ok(!btn.hidden && !btn.hasAttribute('hidden'), '［状態をコピー］が隠れている');
-  assert.strictEqual(btn.textContent.trim(), '状態をコピー');
-  assert.ok(foot.children.indexOf(btn) < foot.children.indexOf($(l, 'setVer')), '［状態をコピー］が版の字の上に無い');
-  assert.ok(foot.children.indexOf($(l, 'setDiagExport')) === foot.children.indexOf(btn) + 1 && foot.children.indexOf($(l, 'setVer')) === foot.children.indexOf(btn) + 2,
-    '［状態をコピー］→［診断を書き出す］→ 版の字の並びでない');
+  const btn = $(l, 'setBugReport');
+  assert.ok(btn && btn.parentNode === foot, '［バグを報告する］が設定の左下に無い');
+  assert.ok(!btn.hidden && !btn.hasAttribute('hidden'), '［バグを報告する］が隠れている');
+  assert.strictEqual(btn.textContent.trim(), 'バグを報告する');
+  assert.ok(foot.children.indexOf(btn) === 0 && foot.children.indexOf($(l, 'setVer')) === 1 && foot.children.length === 2, '［バグを報告する］→ 版の字の並びでない');
+  assert.ok(!$(l, 'setStatusCopy') && !$(l, 'setDiagExport'), '［状態をコピー］か［診断を書き出す］が残っている');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 
-test('HB-1: ［状態をコピー］を押すと main に頼み、「コピーしました。Teams の NaTsu のチャンネルに貼り付けてください」と出す。失敗したら「コピーできませんでした」', T, async () => {
+// 0.22.3 BR-3 で意図して変えた: ［状態をコピー］を押す場面は［バグを報告する］を押す場面にした（送っている間の形は test/stage223.report.main.test.js の RM-5）
+test('HB-1: ［バグを報告する］を押すと main に頼み、答えの字をトーストに出す', T, async () => {
   const l = await boot();
-  $(l, 'setStatusCopy').dispatchEvent({ type: 'click' }); await l.drain();
-  assert.strictEqual(l.called('statusCopy').length, 1);
-  assert.strictEqual($(l, 'toast').textContent, 'コピーしました。Teams の NaTsu のチャンネルに貼り付けてください');
-  const f = await boot({ returns: { statusCopy: () => ({ ok: false }) } });
-  $(f, 'setStatusCopy').dispatchEvent({ type: 'click' }); await f.drain();
-  assert.strictEqual($(f, 'toast').textContent, 'コピーできませんでした');
-  assert.deepStrictEqual([...l.errors, ...f.errors].map(fmt), []);
+  $(l, 'setBugReport').dispatchEvent({ type: 'click' }); await l.drain();
+  assert.strictEqual(l.called('bugReport').length, 1);
+  assert.strictEqual($(l, 'toast').textContent, 'バグの報告を送りました（受付 #1）。');
+  assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 
-test('HB-1: ［ヘルプ］はヘルプのサイトが使えるときだけ出て、押すとヘルプセンターを開く。［状態をコピー］はいつも出る', T, async () => {
+// 0.22.3 BR-3 で意図して変えた: いつも出るのは［バグを報告する］
+test('HB-1: ［ヘルプ］はヘルプのサイトが使えるときだけ出て、押すとヘルプセンターを開く。［バグを報告する］はいつも出る', T, async () => {
   const src = fs.readFileSync(APP, 'utf8');
   assert.ok(/\$\('tabBtnHelp'\)\.hidden = !helpOk\(\);/.test(src), '［ヘルプ］の出し方がヘルプのサイトの有無に従わない');
   assert.ok(/\$\('tabBtnHelp'\)\.(addEventListener\('click', |onclick = )\(\) => \{ if \(helpOk\(\)\) window\.koeApp\.openHelp\(\); \}/.test(src), '［ヘルプ］を押してもヘルプセンターを開かない');
-  assert.ok(!/setStatusCopy'\)\.hidden = /.test(src), '［状態をコピー］を隠す所がある');
+  assert.ok(!/setBugReport'\)\.hidden = /.test(src), '［バグを報告する］を隠す所がある');
 });

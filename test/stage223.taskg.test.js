@@ -62,13 +62,14 @@ test('Task G（0.22.3）: CHANGELOG の 0.22.3 の節は日付つきの見出し
 
 test('Task G（0.22.3）: 案内が引くアプリの字（ボタン・設定の1行・知らせ・ファイルの名前の形）は、今のコードの字（変えたら案内も直す）', T, () => {
   const a = app();
-  assert.ok(a.includes('<span>診断を書き出す</span></button>'), '［診断を書き出す］のボタンの字が変わった');
-  assert.ok(a.indexOf('id="setStatusCopy"') < a.indexOf('id="setDiagExport"') && a.indexOf('id="setDiagExport"') < a.indexOf('id="setVer"'), '［診断を書き出す］が［状態をコピー］と版の字の間に無い');
+  // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・R8・「意図して変えるテスト」）で意図して変えた: ［状態をコピー］と［診断を書き出す］のボタン・知らせは
+  // ［バグを報告する］に置き換えた（ボタンの字と知らせは test/stage223.report.main.test.js・test/stage223.report.lib.test.js）。ヘルプの案内を［バグを報告する］に
+  // 書き換えるのは Task G2（R8・AQPR-9）で、それまでヘルプは前の字のまま（下のヘルプの照らしは Task G2 で直す）
+  assert.ok(!a.includes('id="setStatusCopy"') && !a.includes('id="setDiagExport"') && a.includes('<span>バグを報告する</span></button>'), '左下が［バグを報告する］でない');
   assert.ok(a.includes('<h3 id="engineNoThrottleHead">電池と省エネ</h3>'), '「電池と省エネ」の見出しが変わった');
   assert.ok(a.includes('<span>文字起こしを省エネで遅くしない<br />'), '設定の行の名前が変わった');
   assert.ok(a.includes('<span class="d">Windows の省エネの絞りから外します。次にエンジンが起きたときから効きます。</span>'), '設定の説明が変わった');
   assert.ok(a.includes('<span class="d warn">※ 電池の減りが早くなることがあります。会議のアプリが重いときは切ってください。</span>'), '設定の注意が変わった');
-  assert.ok(a.includes("toast(name ? `ダウンロードのフォルダに ${name} を書き出しました。開いたフォルダのそのファイルを送ってください`") && a.includes("toast('書き出せませんでした')"), '［診断を書き出す］の知らせの字が変わった');
   assert.ok(read('src/settings.js').includes("engineNoThrottle: { label: '文字起こしを省エネで遅くしない', kind: 'bool', notFalse: true }"), '設定の決まりの字が変わった');
   const lib = require('../src/mainlib');
   assert.ok(lib.DIAG_NAME_RE.test('natsu-diag-20261213-103105.txt'), 'ファイルの名前の形が変わった（ヘルプの例も直す）');
@@ -201,9 +202,12 @@ test('Task G（0.22.3）: 計画に Task G の裁定 TG223-R1〜R13・食い違�
   for (const l of CL_223) assert.ok(list.includes(`> ${l}`), `字の一覧の CHANGELOG に「${l.slice(0, 30)}…」が無い`);
   // 字の一覧のアプリの字はコードの字
   const a = app();
+  // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1）で意図して変えた: ［診断を書き出す］のボタンと知らせ「書き出せませんでした」は［バグを報告する］に置き換えたので、
+  // app.html の字とは照らさない（字の一覧は Task G2 で［バグを報告する］の字を足して持ち主に見せ直す）
+  const GONE_BR = ['「診断を書き出す」', '「書き出せませんでした」'];
   for (const w of ['「診断を書き出す」', '「電池と省エネ」', '「文字起こしを省エネで遅くしない」', '「Windows の省エネの絞りから外します。次にエンジンが起きたときから効きます。」',
     '「※ 電池の減りが早くなることがあります。会議のアプリが重いときは切ってください。」', '「書き出せませんでした」']) {
     assert.ok(list.includes(w), `字の一覧に ${w} が無い`);
-    assert.ok(a.includes(w.slice(1, -1)), `${w} が app.html に無い`);
+    if (!GONE_BR.includes(w)) assert.ok(a.includes(w.slice(1, -1)), `${w} が app.html に無い`);
   }
 });

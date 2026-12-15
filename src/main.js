@@ -291,7 +291,8 @@ const NOTICE = {
   dbNetwork: '保存先がネットワークの場所にあるため、少し遅いが安全な書き方に切り替えました。',
   // 0.22.0 AUDIT AU-3（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果・持ち主の答え「壊れを確かめて知らせる」）: 毎日の控えの確かめで分かったこと
   dbBroken: '議事録の保存のファイルが壊れていることが分かりました。NaTsu を終了して、もう一度起動してください（起動のときに、確かめた控えから戻します）。',
-  backupStale: (at) => `議事録の控えを 3 日より長く取れていません（最後に取れた控え: ${at}）。設定の［状態をコピー］を押して、Teams の NaTsu のチャンネルに貼り付けてください。`,
+  // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の「字の下書き」・RM-9）: ［状態をコピー］を［バグを報告する］に置き換えた
+  backupStale: (at) => `議事録の控えを 3 日より長く取れていません（最後に取れた控え: ${at}）。［設定］の左の列の下の［バグを報告する］を押してください。`,
   // 画面の覚え書き（第1b回 W1。P16）
   winStateBroken: (name) => `画面の覚え書き（窓の大きさ・開いていたタブ）のファイルが壊れていたため、脇へ退けて最初の大きさで開きました（退けた先: ${name}）。`,
   // Claude との連携（0.10.0 C-2。計画の「左下の知らせ（N）」と決めたこと 151。どちらも［設定を開く］で項目「要約」）
@@ -6870,13 +6871,14 @@ async function statusCopyValues() {
     power: { battery: onBatteryNow(), speedLimit: speedLimitNow, free: os.freemem(), total: os.totalmem(), tdr: tdrCount },
   };
 }
-// 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・AQ2213-4・AQ2213-12）: ［診断を書き出す］。字は lib.diagExportText（［状態をコピー］と同じ字・
+// 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・AQ2213-4・AQ2213-12）: ［診断を書き出す］のファイル。字は lib.diagExportText（［状態をコピー］と同じ字・
 // 許した設定の欄・engine.log の終わりの 4 MB のうち 0.22.3 からの許した頭の行を伏せ直した物）。ダウンロードのフォルダに natsu-diag-<日時>.txt を wx で新しく書き
 // （同じ名前は -2〜-9）、エクスプローラーでそのファイルを選んだ形で開く。読み書きは fs.promises だけ（main のイベントの輪を止めない: 点検 L3）。
-// 画面にはファイルの名前だけを返す（場所は返さない: 点検 L4）。記録の行には場所も名前も書かない
+// 画面にはファイルの名前だけを返す（場所は返さない: 点検 L4）。記録の行には場所も名前も書かない。
+// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・R4）: ボタン［診断を書き出す］は［バグを報告する］に置き換えた。このファイルは、
+// 報告を送れないとき（と一部だけ送れたとき）に書き出す
 const DIAG_SINCE = '0.22.3';
 const DIAG_TAIL_BYTES = 4 * 1024 * 1024;
-let diagRunning = null;
 // engine.log の終わりの max バイトだけを読む（読めなければ空）
 async function readLogTail(file, max) {
   let fh = null;
@@ -6893,25 +6895,29 @@ async function readLogTail(file, max) {
     if (fh) await fh.close().catch(() => {});
   }
 }
+// 診断の材料（lib.diagExportText・lib.diagExportParts に渡す o）。values は statusCopyValues() の答え
+async function diagInputOf(values) {
+  // 伏せる名前（値は書かない）。利用者名を読めない PC は残りの名前で伏せる（USERPROFILE の最後の名前がふつう同じ: 裁定 DG-R24）
+  let user = '';
+  try { user = os.userInfo().username; } catch (_) { user = ''; }
+  const now = new Date();
+  return {
+    statusText: lib.statusCopyText(values),
+    settings, logTail: await readLogTail(path.join(app.getPath('userData'), 'engine.log'), DIAG_TAIL_BYTES),
+    now, tzMin: -now.getTimezoneOffset(), names: [user, path.basename(String(process.env.USERPROFILE || '')), String(process.env.COMPUTERNAME || ''), os.hostname()],
+    dictionary: settings.dictionary, secret: whisperEng.reqPath, sinceVersion: DIAG_SINCE, maxDays: 7, maxLines: 2000,
+  };
+}
 async function diagExportRun() {
   let dir = '';
   try { dir = app.getPath('downloads'); } catch (_) { dir = ''; }
   let isDir = false;
   try { isDir = Boolean(dir) && (await fs.promises.stat(dir)).isDirectory(); } catch (_) { isDir = false; }
   if (!isDir) { engineLog('診断を書き出せませんでした（nodir）'); return { ok: false, code: 'nodir' }; }
-  const now = new Date();
-  const tzMin = -now.getTimezoneOffset();
-  // 伏せる名前（値は書かない）。利用者名を読めない PC は残りの名前で伏せる（USERPROFILE の最後の名前がふつう同じ: 裁定 DG-R24）
-  let user = '';
-  try { user = os.userInfo().username; } catch (_) { user = ''; }
-  const r = lib.diagExportText({
-    statusText: lib.statusCopyText(await statusCopyValues()),
-    settings, logTail: await readLogTail(path.join(app.getPath('userData'), 'engine.log'), DIAG_TAIL_BYTES),
-    now, tzMin, names: [user, path.basename(String(process.env.USERPROFILE || '')), String(process.env.COMPUTERNAME || ''), os.hostname()],
-    dictionary: settings.dictionary, secret: whisperEng.reqPath, sinceVersion: DIAG_SINCE, maxDays: 7, maxLines: 2000,
-  });
+  const o = await diagInputOf(await statusCopyValues());
+  const r = lib.diagExportText(o);
   for (let k = 1; k <= 9; k++) {
-    const name = lib.diagFileName(now, tzMin, k);
+    const name = lib.diagFileName(o.now, o.tzMin, k);
     const file = path.join(dir, name);
     try {
       await fs.promises.writeFile(file, r.text, { encoding: 'utf8', flag: 'wx' });
@@ -6926,10 +6932,75 @@ async function diagExportRun() {
   engineLog('診断を書き出せませんでした（write）');
   return { ok: false, code: 'write' };
 }
-// 書き出しの途中にもう一度押されたら、前の書き出しを待つ（2つ目は作らない）
-function diagExport() {
-  if (!diagRunning) diagRunning = diagExportRun().catch(() => ({ ok: false, code: 'write' })).finally(() => { diagRunning = null; });
-  return diagRunning;
+// ---------------------------------------------------------------- 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・R2・R4・R5・R7・K1・K2・K7）
+// ［バグを報告する］。押すとすぐ、診断と同じ材料を部分に分けて（lib.reportFit）、Access のログインの session で中継へ1つずつ送る（1 つ目で issue の番号を受け、
+// 2 つ目からは 1 秒あけて /v1/report/part。どれも 20 秒で切る）。ログインしていない・つながらない・どこかで 200 でない（時間切れも）ときは、
+// ［診断を書き出す］と同じファイルをダウンロードのフォルダに書き出し、トーストで理由を言う。一部だけ送れたときもファイルを書く（K9）。
+// 時間切れ・つながらないで止まったら、送った所までと番号と部分をメモリに 10 分持ち、その内の押し直しは同じ番号で続きから送る（中継の取り置きで2回作らない）。
+// 送れた後 30 秒の内の押し直しは送らない（K2）。押している途中の押し直しは同じ約束を返す（2つ目を送らない）。メールはアプリから送らない。
+// 記録は受付の番号・数・符号だけ（R7。頭「バグの報告」は診断の許した行）。PC や中継にためて後で送り直すことはしない
+const REPORT_WAIT_SCALE = (() => {   // 試験だけ: 1 回の要求の時間切れ（20 秒）を縮める（数で 0〜1 のときだけ効き、ほかは 1。READY_SCALE と同じ形）
+  const raw = String(process.env.NATSU_TEST_REPORT_WAIT_SCALE || '').trim();
+  const v = /^\d*\.?\d+$/.test(raw) ? Number(raw) : NaN;
+  return v > 0 && v <= 1 ? v : 1;
+})();
+const REPORT_GAP_MS = 1000;           // 部分の間（GitHub の書き込みの間を 1 秒あける: R3）
+const REPORT_RESUME_MS = 10 * 60000;  // 時間切れ・つながらないの後に続きから送れる間
+const REPORT_AGAIN_MS = 30000;        // 送れた後に送らない間（K2）
+let reportRunning = null;
+let reportSent = null;   // { at, issue }（メモリだけ）
+let reportHold = null;   // { at, id, issue, parts, lines, other, reason, ver, build, next }（メモリだけ。10 分）
+async function bugReportRun() {
+  if (reportSent && Date.now() - reportSent.at < REPORT_AGAIN_MS) return { ok: true, kind: 'again', text: lib.reportToast('again', { issue: reportSent.issue }) };
+  // 送れないとき: 記録に1行 → 診断のファイル → トースト
+  const toFile = async (why) => {
+    engineLog(`バグの報告を送れなかった（${why}）`);
+    const f = await diagExportRun();
+    return f.ok ? { ok: false, kind: 'file', text: lib.reportToast('file', { why, name: f.name }) }
+      : { ok: false, kind: 'nofile', text: lib.reportToast('nofile', { why, code: f.code }) };
+  };
+  if (!hasRelayLogin()) return toFile('login');
+  if (!netOnline()) return toFile('offline');
+  let st = reportHold && Date.now() - reportHold.at <= REPORT_RESUME_MS ? reportHold : null;
+  reportHold = null;
+  if (!st) {
+    const values = await statusCopyValues();
+    const fit = lib.reportFit(lib.diagExportParts(await diagInputOf(values)));
+    st = { id: require('crypto').randomBytes(16).toString('hex'), issue: 0, parts: fit.parts, lines: fit.lines, other: fit.other,
+      reason: lib.reportReason(values), ver: app.getVersion(), build: BUILD_MARK, next: 1 };
+  }
+  const n = st.parts.length;
+  for (let k = st.next; k <= n; k++) {
+    if (k > 1) await new Promise((r) => setTimeout(r, REPORT_GAP_MS));
+    const body = k === 1
+      ? lib.reportPayload({ id: st.id, ver: st.ver, build: st.build, reason: st.reason, lines: st.lines, other: st.other, n, part: st.parts[0] })
+      : lib.reportPayload({ id: st.id, issue: st.issue, k, n, part: st.parts[k - 1] });
+    const r = body ? await relay.sendReportPart({ request: relayRequest, session: accessSession(), path: k === 1 ? '/v1/report' : '/v1/report/part', body,
+      timeoutMs: Math.round(relay.REPORT_TIMEOUT_MS * REPORT_WAIT_SCALE) }) : { ok: false, code: 'bad-request', retry: false };
+    if (!r.ok) {
+      // 時間切れ・つながらない・中継の作っている途中（busy）は、同じ番号で続きから送れるように持つ
+      if (r.retry || r.code === 'busy') reportHold = { ...st, next: k, at: Date.now() };
+      // 記録とトーストの理由の符号: 時間切れは timeout・ほかのつながらないは net・中継の答えはその符号（login・denied・daily-cap・busy・gh-auth など。[a-z-] だけ）
+      const why = r.retry ? (r.code === 'timeout' ? 'timeout' : 'net') : r.code;
+      if (k === 1) return toFile(why);
+      engineLog(`バグの報告の一部だけ送った（受付 #${st.issue}・${k - 1}/${n}）`);
+      const f = await diagExportRun();
+      return f.ok ? { ok: false, kind: 'partial', text: lib.reportToast('partial', { issue: st.issue, k: k - 1, n, name: f.name }) }
+        : { ok: false, kind: 'partial-nofile', text: lib.reportToast('partial-nofile', { issue: st.issue, k: k - 1, n, code: f.code }) };
+    }
+    if (k === 1) st.issue = r.issue;
+  }
+  engineLog(`バグの報告を送った（受付 #${st.issue}・分けた数 ${n}・記録の行 ${st.lines}）`);
+  reportSent = { at: Date.now(), issue: st.issue };
+  return { ok: true, kind: 'sent', text: lib.reportToast('sent', { issue: st.issue, lines: st.lines }) };
+}
+// 送っている途中にもう一度押されたら、前の約束を待つ（2つ目は送らない）
+function bugReport() {
+  if (!reportRunning) {
+    reportRunning = bugReportRun().catch(() => ({ ok: false, kind: 'nofile', text: lib.reportToast('nofile', { why: 'server', code: 'write' }) }))
+      .finally(() => { reportRunning = null; });
+  }
+  return reportRunning;
 }
 // トレイからの更新確認。画面を経由しないので、レンダラーが壊れていても動く。
 // 文とボタンは設定の画面・起動時の告知と同じ（withNotice → updater.updateNotice。第0c回 EL4）
@@ -7277,15 +7348,11 @@ function setupIpc() {
     if (!text) return { ok: false };
     try { await copyPrivate(text, { html }); return { ok: true }; } catch (_) { return { ok: false }; }
   });
-  // 0.22.0 HB-1（決めたこと 7）: 設定の左下の［状態をコピー］。本体の窓からだけ受け、字は lib.statusCopyText で作り、履歴に残さない形で写す
-  ipcMain.handle('app:status-copy', async (e) => {
+  // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1）: 設定の左下の［バグを報告する］（0.22.0 の［状態をコピー］と 0.22.3 の［診断を書き出す］を置き換えた）。
+  // 本体の窓からだけ受ける。答えは { ok, kind, text }（text はトーストの字。ファイルは名前だけで場所は入れない）
+  ipcMain.handle('app:bug-report', async (e) => {
     if (!fromMainWin(e)) return { ok: false };
-    try { await copyPrivate(lib.statusCopyText(await statusCopyValues())); return { ok: true }; } catch (_) { return { ok: false }; }
-  });
-  // 0.22.3 Task D5（決めたこと 12）: 設定の左下の［診断を書き出す］。本体の窓からだけ受ける。答えは { ok: true, name } か { ok: false, code } だけ
-  ipcMain.handle('app:diag-export', async (e) => {
-    if (!fromMainWin(e)) return { ok: false };
-    return diagExport();
+    return bugReport();
   });
   // 0.14.0 EK-4 直し（R153）: 要約の欄の選んだ行・区切り線の行への貼り付けのために、クリップボードの文字と HTML を読む（読むだけ。本体の窓にフォーカスがあるときだけ答える）
   ipcMain.handle('clipboard:read-rows', async (e) => {
