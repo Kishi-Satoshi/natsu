@@ -156,7 +156,7 @@ test('AN-5: main の app:version の答えに reportLast（最後に送った報
 
 // ---------------------------------------------------------------- AN-6 中継の字（L7）
 test('AN-6（L7）: 中継の Slack の失敗の字は「本人には、もう一度押すよう知らせました。」・issue の本文は「送信の ID」', T, async () => {
-  const R = await import(path.join(ROOT, 'relay', 'report.mjs'));
+  const R = await import(require('node:url').pathToFileURL(path.join(ROOT, 'relay', 'report.mjs')).href);   // Windows では絶対の道を file:// にしないと読めない（CI run 49466601461）
   const a = { code: 'gh-auth', email: 'x', stamp: '12/15 10:31', ver: '0.22.3' };
   assert.ok(R.slackFailText(a).endsWith('本人には、もう一度押すよう知らせました。'), R.slackFailText(a));
   assert.ok(R.slackFailText({ ...a, k: 2, n: 3, link: 'https://example.invalid/1', issue: 1 }).endsWith('本人には、もう一度押すよう知らせました。'));
