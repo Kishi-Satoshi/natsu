@@ -159,7 +159,7 @@ export function issueBody({ email, stamp, b }) {
     `- 版: NaTsu ${b.ver}${b.build ? `（build ${b.build}）` : ''}`,
     `- 理由の符号: ${b.reason}`,
     `- 記録の行: ${b.lines}（入れていない行 ${b.other}）`,
-    `- 報告の番号: ${b.id.slice(0, 12)}（先頭 12 字）`,
+    `- 送信の ID: ${b.id.slice(0, 12)}（先頭 12 字）`,
     `- 分けた数: ${b.n}${more}`,
     '',
     fenced(b.part),
@@ -187,10 +187,10 @@ export function slackFailText({ code, email, stamp, ver, k, n, link, issue }) {
   }
   if (k) {
     return `バグの報告の続き（${k}/${n}）を GitHub に上げられませんでした（${slackEscape(code)}）: ${slackEscape(email)}・${slackEscape(stamp)}・${linkOf(link, issue)}。`
-      + '本人の PC にファイルを書き出すよう伝えました。';
+      + '本人には、もう一度押すよう知らせました。';
   }
   return `バグの報告を GitHub に上げられませんでした（${slackEscape(code)}）: ${slackEscape(email)}・${slackEscape(stamp)}・NaTsu ${slackEscape(ver)}。`
-    + '本人の PC にファイルを書き出すよう伝えました。';
+    + '本人には、もう一度押すよう知らせました。';
 }
 
 export function slackExpiryText(days) {

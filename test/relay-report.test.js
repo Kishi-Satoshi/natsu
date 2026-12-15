@@ -290,7 +290,7 @@ test('RR-5: issue の題（メールが無い）・本文の頭（` で囲んだ
       '- 版: NaTsu 0.22.3（build abc1234）',
       '- 理由の符号: engine-crash',
       '- 記録の行: 812（入れていない行 3401）',
-      `- 報告の番号: ${b.id.slice(0, 12)}（先頭 12 字）`,
+      `- 送信の ID: ${b.id.slice(0, 12)}（先頭 12 字）`,   // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R9。点検 L7）で意図して変えた: 「報告の番号」は受付の番号と紛れるので「送信の ID」
       '- 分けた数: 3（続きはこの下のコメント 2/3・3/3。古い記録の行ほど後ろ）',
       '',
       '```',
@@ -416,7 +416,7 @@ test('RR-9: GitHub 401 → 502 gh-auth と Slack の知らせ・403 の上限と
     const r = await report(a.token, first());
     assert.deepStrictEqual([r.status, r.body], [502, { error: 'gh-auth' }]);
     await settle();
-    assert.deepStrictEqual(fr.slack.map((s) => s.body.text), [`バグの報告を GitHub に上げられませんでした（gh-auth）: ${a.email}・12/14 10:31・NaTsu 0.22.3。本人の PC にファイルを書き出すよう伝えました。`]);
+    assert.deepStrictEqual(fr.slack.map((s) => s.body.text), [`バグの報告を GitHub に上げられませんでした（gh-auth）: ${a.email}・12/14 10:31・NaTsu 0.22.3。本人には、もう一度押すよう知らせました。`]);   // 0.22.3 Task AN（AN-R9。持ち主の答え AQ2213-17: アプリはファイルを書かない）で意図して変えた
   });
   const cases = [
     [{ status: 403, json: { message: 'API rate limit exceeded' }, headers: { 'x-ratelimit-remaining': '0' } }, 'gh-rate'],
