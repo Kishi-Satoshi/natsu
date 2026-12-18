@@ -175,7 +175,16 @@ function readPage(db, id) {
   const l = loadPage(db, id);
   if (!l) return null;
   R.markShortBlocks(l.page.blocks);
-  return l.page;
+  return noComments(l.page);
+}
+// 0.22.3 C12: 画面と AI へのページの答えからセルのコメントを外す（loadPage・書くための読みは生のまま）
+function noComments(page) {
+  if (isObj(page) && Object.hasOwn(page, 'comments')) delete page.comments;
+  return page;
+}
+// page.put（page.get の答えの送り直し）では、コメントは DB の今の値のまま（keepStoredCells と同じ形）
+function keepStoredComments(was, page) {
+  if (Object.hasOwn(was, 'comments')) page.comments = structuredClone(was.comments); else delete page.comments;
 }
 
 // 生の形（markShortBlocks の前。rev と空の children を持つ）。D-5a の移行の確かめと、テストの dbpeek.rawPage が使う。
@@ -1138,7 +1147,7 @@ const FIT_RESERVE = 4096;
 function pageFits(p, ctx) {
   if (BT.flattenBlocks(p.blocks).length > LIMITS.blocks) throw refuse('too-big');
   // 0.14.0 MB-2 直し2（R210）: saveIfExists はメモ（memo・memoDoc）を外して送る（R165）ので、ここでも数えない（大きなメモのページの貼り付け・複製を断らない）
-  const { memo: _memo, memoDoc: _memoDoc, ...view } = forView(p, ctx && ctx.labels);
+  const { memo: _memo, memoDoc: _memoDoc, comments: _comments, ...view } = forView(p, ctx && ctx.labels);   // 0.22.3 C7: セルのコメントも数えない
   const wire = { page: { ...view, rev: Number.MAX_SAFE_INTEGER }, baseRev: Number.MAX_SAFE_INTEGER };
   if (Buffer.byteLength(JSON.stringify(wire), 'utf8') + FIT_RESERVE > LIMITS.bytes) throw refuse('too-big');
 }
@@ -1653,6 +1662,14 @@ function tasksMergeOps(db, id, tails = new Map()) {
       const n = curCols.get(k);
       if (n && !keeps(oldCols.get(k), n, v)) ops.push({ op: 'set', id: r.id, key: `cell:${k}`, value: undefined, old: v });
     }
+    // 0.22.3 C13: コメントもセルと同じ照らしで外す（値が空でコメントだけの列も: 種類と名前が同じ列だけ残す）
+    for (const k of Object.keys(isObj(at.comments) ? at.comments : {})) {
+      const n = curCols.get(k);
+      const cells = isObj(at.cells) ? at.cells : {};
+      const o = oldCols.get(k);
+      const same = Object.hasOwn(cells, k) ? keeps(o, n, cells[k]) : Boolean(o) && Boolean(n) && o.type === n.type && o.name === n.name;
+      if (n && !same) ops.push(...cmtPurgeOps({ id: r.id, attrs: at }, k));
+    }
   }
   tails.set(cur.id, last);
   if (rows.length) ops.push({ op: 'set', id: cur.id, key: 'nextNo', value: no, old: cur.attrs.nextNo });
@@ -2038,6 +2055,8 @@ function rowView(r) {
   const out = { id: r.id, ord: r.ord, title: r.text, cells: isObj(attrs.cells) ? attrs.cells : {}, createdAt: r.created_at, updatedAt: r.updated_at, by: isObj(attrs.by) ? attrs.by : {} };
   if (Number.isSafeInteger(attrs.no)) out.no = attrs.no;
   if (typeof attrs.icon === 'string' && attrs.icon) out.icon = attrs.icon;
+  const cmt = cmtCounts(attrs.comments);   // 0.22.3 C7: セルごとの開いている数と解決済みの数だけ（本文は cmt.get で読む）
+  if (cmt) out.cmt = cmt;
   if (r.page) {   // 0.17.0 MG-1（決めたこと 50）: 「議事録」データベースの議事録の行。作成者はいつも「自分」・日付と要約は議事録から読む
     out.page = true;   // 0.17.0 MG-4（決めたこと 52）: 画面は議事録のページとして開く（行のページにしない）
     out.by = { c: 'me' };
@@ -2094,6 +2113,115 @@ function liveRow(db, d, id) {
   const raw = page ? { ...r, page: true } : r;
   return { ...rowView(raw), raw, attrs };
 }
+// ---------------------------------------------------------------- 0.22.3 セルのコメント（計画 docs/plans/2026-12-17-cellcopy.md の C5〜C14）
+const CMT_ITEMS = 100;              // 1スレッドの項目（C7）
+const CMT_BYTES = 256 * 1024;       // 1行のコメントの合計（JSON の大きさ。C7）
+// 壊れた comments（形の違う値）は無いものとして読む（古い版の行は comments を持たない）
+const cmtThreadsOf = (comments, col) => {
+  const c = isObj(comments) && isObj(comments[col]) ? comments[col] : {};
+  return Object.entries(c).filter(([, t]) => isObj(t) && isObj(t.items)).map(([id, t]) => ({
+    id, done: t.done === true,
+    items: Object.entries(t.items).filter(([, x]) => isObj(x) && typeof x.text === 'string')
+      .map(([iid, x]) => ({ id: iid, text: x.text, at: typeof x.at === 'string' ? x.at : '', ...(typeof x.edited === 'string' ? { edited: x.edited } : {}) }))
+      .sort((x, y) => cmpStr(x.at, y.at) || cmpStr(x.id, y.id)),
+  })).filter((t) => t.items.length).sort((x, y) => cmpStr(x.items[0].at, y.items[0].at) || cmpStr(x.id, y.id));   // スレッドは最初の項目の時刻で並べる
+};
+function cmtCounts(comments) {
+  if (!isObj(comments)) return null;
+  const out = {};
+  for (const col of Object.keys(comments)) {
+    const ts = cmtThreadsOf(comments, col);
+    if (ts.length) out[col] = { open: ts.filter((t) => !t.done).length, done: ts.filter((t) => t.done).length };
+  }
+  return Object.keys(out).length ? out : null;
+}
+// コメントを書ける行（C6・C14）: 生きている列・生きているふつうの行（テンプレートとゴミ箱の行は断る）・議事録のデータベースは断る
+function cmtRow(db, a) {
+  const d = mustDb(db, a.db);
+  if (isMinutesDb(d)) throw refuse('bad-args');
+  liveCol(d, a.col);
+  const r = liveRow(db, d, a.id);
+  if (r.raw.type !== 'row' || r.attrs.tpl === true) throw refuse('bad-args');
+  return { d, r };
+}
+// スレッドと項目の ID（行の ID と同じ作り方: c＋時刻の36進＋5字。その行のコメントの中で重ならない）
+function cmtId(now, taken) {
+  for (;;) {
+    const id = `c${now().getTime().toString(36)}${randU32().toString(36).padStart(7, '0').slice(-5)}`;
+    if (!taken.has(id)) { taken.add(id); return id; }
+  }
+}
+const cmtIdsIn = (comments) => {
+  const out = new Set();
+  if (!isObj(comments)) return out;
+  for (const c of Object.values(comments)) if (isObj(c)) for (const [tid, t] of Object.entries(c)) { out.add(tid); if (isObj(t) && isObj(t.items)) for (const iid of Object.keys(t.items)) out.add(iid); }
+  return out;
+};
+const cmtThreadRaw = (r, col, thread) => (isObj(r.attrs.comments) && isObj(r.attrs.comments[col]) && isObj(r.attrs.comments[col][thread]) && isObj(r.attrs.comments[col][thread].items) ? r.attrs.comments[col][thread] : null);
+// コメントの命令の終わり: 当てて、1行の大きさを照らし（越えれば命令ごと戻る）、答えは row.setCell と同じ { row }（最終更新は変えない: C9）
+function cmtDone(db, d, r, ops) {
+  applyOps(db, ops);
+  const now = db.prepare(HOT_QUERIES.dbRow).get(r.id);
+  const c = JSON.parse(now.attrs || '{}').comments;
+  if (c !== undefined && Buffer.byteLength(JSON.stringify(c), 'utf8') > CMT_BYTES) throw refuse('too-big');
+  return { ops, pageIds: ops.length ? [d.id, r.id] : [], result: { row: rowView(now) } };
+}
+function cmtAdd(db, a, ctx) {
+  const { d, r } = cmtRow(db, a);
+  const taken = cmtIdsIn(r.attrs.comments);
+  let thread = a.thread;
+  if (thread !== undefined) {
+    const t = cmtThreadRaw(r, a.col, thread);
+    if (!t) throw refuse('bad-args');
+    if (Object.keys(t.items).length >= CMT_ITEMS) throw refuse('too-big');
+  } else thread = cmtId(ctx.now, taken);
+  const item = cmtId(ctx.now, taken);
+  return cmtDone(db, d, r, [{ op: 'set', id: r.id, key: `cmt:${a.col}:${thread}:i:${item}`, value: { text: a.text, at: ctx.now().toISOString() }, old: undefined }]);
+}
+function cmtEdit(db, a, ctx) {
+  const { d, r } = cmtRow(db, a);
+  const t = cmtThreadRaw(r, a.col, a.thread);
+  const was = t && isObj(t.items[a.item]) ? t.items[a.item] : null;
+  if (!was) throw refuse('bad-args');
+  if (was.text === a.text) return { ops: [], pageIds: [], result: { row: rowView(r.raw) } };
+  return cmtDone(db, d, r, [{ op: 'set', id: r.id, key: `cmt:${a.col}:${a.thread}:i:${a.item}`, value: { ...was, text: a.text, edited: ctx.now().toISOString() }, old: was }]);
+}
+// 消す。スレッドの最後の項目なら「:done の消し（前の値つき）→ 項目の消し」の順（取り消しは逆の順に戻るので、解決済みのまま戻る: C5）
+function cmtRemoveOps(r, col, thread, items) {
+  const t = cmtThreadRaw(r, col, thread);
+  if (!t) return [];
+  const ids = items === null ? Object.keys(t.items) : items.filter((i) => Object.hasOwn(t.items, i));
+  const out = [];
+  if (t.done === true && ids.length === Object.keys(t.items).length) out.push({ op: 'set', id: r.id, key: `cmt:${col}:${thread}:done`, value: undefined, old: true });
+  for (const i of ids) out.push({ op: 'set', id: r.id, key: `cmt:${col}:${thread}:i:${i}`, value: undefined, old: t.items[i] });
+  return out;
+}
+function cmtRemove(db, a) {
+  const { d, r } = cmtRow(db, a);
+  const t = cmtThreadRaw(r, a.col, a.thread);
+  if (!t || !isObj(t.items[a.item])) throw refuse('bad-args');
+  return cmtDone(db, d, r, cmtRemoveOps(r, a.col, a.thread, [a.item]));
+}
+function cmtResolve(db, a) {
+  const { d, r } = cmtRow(db, a);
+  const t = cmtThreadRaw(r, a.col, a.thread);
+  if (!t) throw refuse('bad-args');
+  if ((t.done === true) === a.done) return { ops: [], pageIds: [], result: { row: rowView(r.raw) } };
+  return cmtDone(db, d, r, [{ op: 'set', id: r.id, key: `cmt:${a.col}:${a.thread}:done`, value: a.done ? true : undefined, old: t.done === true ? true : undefined }]);
+}
+// 1行のすべてのコメントを消す操作（列ごと。col.purge・タスク管理に寄せる道: C13）
+function cmtPurgeOps(r, col) {
+  const c = isObj(r.attrs.comments) && isObj(r.attrs.comments[col]) ? r.attrs.comments[col] : {};
+  return Object.keys(c).flatMap((thread) => cmtRemoveOps(r, col, thread, null));
+}
+// 読む（1つのセルのスレッド。消した列も読める: 列の種類を変えても読めるように。行は生きているふつうの行だけ）
+function cmtGet(db, a) {
+  const d = mustDb(db, a.db);
+  const r = db.prepare(HOT_QUERIES.dbRow).get(a.id);
+  if (!r || r.parent_id !== d.id || r.type !== 'row') throw refuse('bad-args');
+  return { result: { threads: cmtThreadsOf(JSON.parse(r.attrs || '{}').comments, a.col) } };
+}
+
 // 新しい行の ID（決めたこと 2: r＋時刻の36進＋5字。ページの ID と同じ作り方）
 // issued: 同じ命令の中で振った ID（まだ書いていない。同じ時刻に足す行で重ならない: rv42 M2・R60）
 function newRowId(db, now, rand = randU32, issued = null) {
@@ -3080,6 +3208,8 @@ function colPurge(db, a) {
   const col = colIn(d.cols, a.col);
   if (!col || !col.gone) throw refuse('bad-args');
   const cells = allRows(db, d).filter((r) => Object.hasOwn(r.cells, col.id)).map((r) => ({ op: 'set', id: r.id, key: `cell:${col.id}`, value: undefined, old: r.cells[col.id] }));
+  // 0.22.3 C13: その列のコメントも消す（前の値つき）
+  for (const raw of cellRowsOf(db, d.id)) { const attrs = JSON.parse(raw.attrs || '{}'); if (isObj(attrs.comments) && isObj(attrs.comments[col.id])) cells.push(...cmtPurgeOps({ id: raw.id, attrs }, col.id)); }
   const rest = d.cols.filter((c) => c.id !== col.id);
   const views = d.views.map((v) => DV.normalizeView(v, rest).view);   // ビューの設定からもその列を外す（R56）
   const out = [dbSet(d, 'cols', rest)];
@@ -3269,7 +3399,10 @@ function dbRevert(db, a, ctx, fwd) {
     if (o.op !== 'set' || o.key !== 'cols' || !Array.isArray(o.value) || !Array.isArray(o.old)) continue;
     const keep = new Set(o.value.map((c) => c && c.id));
     const lost = o.old.map((c) => c && c.id).filter((id) => !keep.has(id));
-    if (lost.length && cellRowsOf(db, o.id).some((r) => { const c = JSON.parse(r.attrs || '{}').cells; return isObj(c) && lost.some((id) => Object.hasOwn(c, id)); })) throw refuse('stale');
+    if (lost.length && cellRowsOf(db, o.id).some((r) => {
+      const at = JSON.parse(r.attrs || '{}');
+      return lost.some((id) => (isObj(at.cells) && Object.hasOwn(at.cells, id)) || (isObj(at.comments) && Object.hasOwn(at.comments, id)));   // 0.22.3 C13: コメントも
+    })) throw refuse('stale');
   }
   applyOps(db, back);
   // 戻すと消える選択肢（足した選択肢の戻し）を、戻した後も持つ行があれば戻さない（ゴミ箱の行も。行に持ち主の無い選択肢の ID を残さない: rv44 F5・R72）。
@@ -3868,7 +4001,7 @@ const DEFS = {
       const l = loadPage(db, a.id);
       if (l && l.orphans && ctx && typeof ctx.log === 'function') ctx.log(`DB: 親をたどれない要約の行 ${l.orphans} 件を末尾に並べた`);
       // 2026-10-28 の点検 6（NR42）: 読んだページをそのまま使う（readPage と同じ形。読み直さない）
-      const page = l ? l.page : null;
+      const page = l ? noComments(l.page) : null;
       if (page) R.markShortBlocks(page.blocks);
       // 0.16.0 DV-4（R91）: データベースの行なら、答えにデータベースの ID（db）を添える（画面が行のページと分かり、列とパンくずを読む）。
       // ページの欄には入れない（ページを書き戻す命令が行の attrs に書かないように）
@@ -4375,6 +4508,7 @@ const DEFS = {
       keepStoredMemo(was.page, page);   // 0.14.0 MB-3（R165）: メモを送らない書き戻しは保存してあるメモのまま
       keepStoredLook(was.page, page);   // 0.15.0 PL-2: アイコンと見た目も保存してあるまま
       keepStoredCells(was.page, page);   // 0.17.0 MG-1: 「議事録」の列の値も
+      keepStoredComments(was.page, page);   // 0.22.3 C12: セルのコメントも
       if (!Array.isArray(page.blocks)) page.blocks = [];
       keepTaskMarks(was.page, page);   // 0.17.0 点検 3（rv60 軽い 3・R67）: 作り直した同じ文の ToDo に［タスクにする］の印を引き継ぐ
       const ops = saveOps(was, page, ctx.now);
@@ -4455,6 +4589,12 @@ const DEFS = {
   'row.setCell': { roles: ['app'], write: true, args: { db: 'id', id: 'id', col: 'id', value: 'cellArg' }, pageOf: dbOfArgs,
     run: (db, a, ctx) => { const out = setCells(db, a, ctx, [a.id]); return { ...out, result: { row: rowView(db.prepare(HOT_QUERIES.dbRow).get(a.id)) } }; },
     dupResult: (db, a) => { const r = db.prepare(HOT_QUERIES.dbRow).get(a.id); return r ? { row: rowView(r) } : null; } },
+  // 0.22.3 セルのコメント（C6）: 書く4つ（役 app だけ・データベースの歩み・ロック中も書ける: C10）と読む1つ
+  'cmt.add': { roles: ['app'], write: true, args: { db: 'id', id: 'id', col: 'id', text: 'cmtText', thread: 'id?' }, pageOf: dbOfArgs, run: cmtAdd, dupResult: (db, a) => { const r = db.prepare(HOT_QUERIES.dbRow).get(a.id); return r ? { row: rowView(r) } : null; } },
+  'cmt.edit': { roles: ['app'], write: true, args: { db: 'id', id: 'id', col: 'id', thread: 'id', item: 'id', text: 'cmtText' }, pageOf: dbOfArgs, run: cmtEdit, dupResult: (db, a) => { const r = db.prepare(HOT_QUERIES.dbRow).get(a.id); return r ? { row: rowView(r) } : null; } },
+  'cmt.remove': { roles: ['app'], write: true, args: { db: 'id', id: 'id', col: 'id', thread: 'id', item: 'id' }, pageOf: dbOfArgs, run: cmtRemove, dupResult: (db, a) => { const r = db.prepare(HOT_QUERIES.dbRow).get(a.id); return r ? { row: rowView(r) } : null; } },
+  'cmt.resolve': { roles: ['app'], write: true, args: { db: 'id', id: 'id', col: 'id', thread: 'id', done: 'bool' }, pageOf: dbOfArgs, run: cmtResolve, dupResult: (db, a) => { const r = db.prepare(HOT_QUERIES.dbRow).get(a.id); return r ? { row: rowView(r) } : null; } },
+  'cmt.get': { roles: ['app'], write: false, args: { db: 'id', id: 'id', col: 'id' }, run: cmtGet },
   'rows.setCell': { roles: ['app'], write: true, args: { db: 'id', ids: 'ids', col: 'id', value: 'cellArg' }, pageOf: dbOfArgs,
     run: (db, a, ctx) => { const out = setCells(db, a, ctx, a.ids); return { ...out, result: { changed: out.changed.length } }; },
     dupResult: DUP['rows.setCell'] },

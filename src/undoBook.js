@@ -25,6 +25,8 @@ const UNDO_CMDS = new Set([
   'tpl.add', 'tpl.dup', 'tpl.remove', 'tpl.setDefault', 'row.fromTpl',
   // 0.18.0 XE-1（計画 docs/plans/2026-11-18-180.md の決めたこと 57）: 印を1つ戻す・進める（その tx は保存の歩みに足し、印が始めの次まで来たら歩みごと edit.revert で戻す）
   'edit.textStep',
+  // 0.22.3 セルのコメント（計画 docs/plans/2026-12-17-cellcopy.md の C8）: 書く・編集・消す・解決（データベースの歩み）
+  'cmt.add', 'cmt.edit', 'cmt.remove', 'cmt.resolve',
 ]);
 const UNDO_MAX = 100;          // 1つの列の歩みの数（古いものから捨てる）
 const TYPE_PAUSE_MS = 2000;    // 打つ手がこれだけ止まったら保存する（1回の保存が1歩。決めたこと 8）

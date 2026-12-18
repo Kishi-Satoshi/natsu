@@ -269,6 +269,8 @@ const TYPES = Object.freeze(Object.assign(Object.create(null), {
   cellsByName: checkCellsByName,
   oneLineTitle: (v) => { if (typeof v !== 'string' || !v.trim() || [...v].length > LIMITS.oneLineTitle || LINE_CTRL_RE.test(v)) throw bad('title'); return v; },
   short: (v) => { if (!isStr(v, SHORT)) throw bad('short'); return v; },
+  // 0.22.3 セルのコメント（計画 docs/plans/2026-12-17-cellcopy.md の C6・C7）: 本文は 1〜2,000 字（空白だけは空と同じに断る）
+  cmtText: (v) => { if (typeof v !== 'string' || !v.trim() || v.length > 2000) throw bad('text'); return v; },
   name: (v) => { if (typeof v !== 'string' || !NAME_RE.test(v)) throw bad('name'); return v; },
   // 0.11.0 M-4（持ち主の試作の命令ごとの照らし）: 会議の種類は選べる鍵（meetingType.SELECTABLE）と auto（自動に戻す）だけ
   meetingTypeArg: (v) => { if (v !== 'auto' && !mtype.isSelectable(v)) throw bad('meetingType'); return v; },
