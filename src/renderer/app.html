@@ -434,6 +434,15 @@
   .dbcell[aria-selected="true"]:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
   /* 0.16.0 DV-4（決めたこと 26・R90）: 題名のセルの［開く］（行に乗ったときと選んだセルで見せる。見せる文字は aria-label の「開く」） */
   .dbcell[data-col="title"] { position: relative; }
+  /* 0.22.3 CC-4（計画 2026-12-17-cellcopy.md の決めたこと 4・8）: セルにマウスを乗せると右端に［クリップボードにコピー］。セルに位置を持たせ、ボタンは地の色で塗って重ねる */
+  .dbcell { position: relative; }
+  .dbtools { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; }
+  .dbcopy { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); visibility: hidden; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); cursor: pointer; }
+  .dbcell:hover .dbcopy { visibility: visible; }
+  .dbcopy:hover { background: var(--hover); color: var(--text); }
+  .dbcopy:focus-visible { outline: 2px solid var(--accent); }
+  .dblist .dbcell.dbtools1 { min-width: 34px; }
+  .dblist .dbcell.dbtools2 { min-width: 60px; }
   .dbopen { position: absolute; right: 4px; top: 4px; visibility: hidden; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); font: inherit; font-size: 12px; line-height: 18px; padding: 0 6px; cursor: pointer; }
   .dbopen::before { content: attr(aria-label); }
   .dbrow:hover .dbopen, .dbcell[aria-selected="true"] .dbopen { visibility: visible; }
@@ -458,7 +467,7 @@
   .dbrow:hover .dbgrip { opacity: 1; }
   .dbcheck, .dbcheckall { margin: 0; }
   .dbrow.dropbefore, .dbrow.dropafter { position: relative; }
-  .dbrow.dropbefore::before, .dbrow.dropafter::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); color: var(--on-accent); pointer-events: none; }
+  .dbrow.dropbefore::before, .dbrow.dropafter::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; height: 2px; background: var(--accent); color: var(--on-accent); pointer-events: none; }
   .dbrow.dropbefore::before { top: -1px; }
   .dbrow.dropafter::after { bottom: -1px; }
   .dbwait { min-height: 32px; }
@@ -14021,7 +14030,49 @@
     return n === null ? { value: null, bad: true } : { value: n, bad: false };
   }
   // セルの中身（URL・メール・電話は値の文字を押すと開く・写す: 決めたこと 25・SEC2）
+  // 0.22.3 CC-2（計画 2026-12-17-cellcopy.md の決めたこと 2・3）: ホバーの［クリップボードにコピー］を出す列の種類（Notion の実機に合わせた。選んで入れる列・題名・チェックには出さない）
+  const DB_COPY_TYPES = new Set(['text', 'number', 'date', 'url', 'email', 'phone', 'no', 'ctime', 'mtime', 'mdate', 'msum']);
+  const DB_COPY = 'クリップボードにコピー';
+  let dbCopySvg = null;
+  // 写す字（Ctrl+C とボタンで同じ。空なら '' でボタンを出さない）。リレーションは画面のチップと同じ道（row._rel・dbRelName）で題名を読点でつなぐ（CQ-4）
+  function dbCopyText(st, row, col) {
+    const v = dbModelView.cellValue(row, col);
+    if (col.type === 'rel') return (Array.isArray(v) ? v : []).filter((id) => row._rel && Object.hasOwn(row._rel, id)).map((id) => dbRelName(row._rel[id])).join('、');
+    return dbModelView.fmtCell(col, v, { rowsById: st.known });
+  }
+  function dbCopyBtn(st, rowId, colId) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dbcopy'; b.tabIndex = -1;   // キーの人は Ctrl+C（決めたこと 9）
+    b.setAttribute('aria-label', DB_COPY); b.title = DB_COPY;
+    if (!dbCopySvg) {   // 重なった2つの四角（1回だけ組んで、セルごとには写す）
+      dbCopySvg = document.createElementNS(SVG_NS, 'svg');
+      for (const [k, v] of [['viewBox', '0 0 16 16'], ['width', '14'], ['height', '14'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.5'], ['focusable', 'false'], ['aria-hidden', 'true']]) dbCopySvg.setAttribute(k, v);
+      for (const [x, y] of [['5.5', '5.5'], ['2.5', '2.5']]) {
+        const r = document.createElementNS(SVG_NS, 'rect');
+        for (const [k, v] of [['x', x], ['y', y], ['width', '8'], ['height', '8'], ['rx', '1.5']]) r.setAttribute(k, v);
+        dbCopySvg.appendChild(r);
+      }
+    }
+    b.appendChild(dbCopySvg.cloneNode(true));
+    b.onmousedown = (ev) => { if (ev && typeof ev.preventDefault === 'function') ev.preventDefault(); };   // フォーカスと開いている書き手を動かさない
+    b.onclick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();   // セルを押した（書き手を開く）にしない
+      dbCopyCell(rowId, colId, st);   // 作ったときの表（st）を閉じ込める（表が2つのページ: 決めたこと 6）
+    };
+    return b;
+  }
+  // セルの右端のボタン（値の字を描いた後に1か所で足す: 決めたこと 4）
+  function dbCellTools(st, cell, col, row) {
+    cell.classList.remove('dbtools1', 'dbtools2');
+    const copy = DB_COPY_TYPES.has(col.type);
+    if (copy) cell.classList.add('dbtools1');   // リストの最小の幅（出しうるボタンの数: 決めたこと 8）
+    if (copy && dbCopyText(st, row, col) !== '') cell.appendChild(dbCopyBtn(st, row.id, col.id));
+  }
   function dbCellFill(st, cell, col, row) {
+    dbCellPaint(st, cell, col, row);
+    dbCellTools(st, cell, col, row);
+  }
+  function dbCellPaint(st, cell, col, row) {
     const v = dbModelView.cellValue(row, col);
     cell.textContent = '';
     if (col.type === 'rel') { dbRelChips(cell, v, row._rel); return; }   // 0.16.0 DR-1（決めたこと 34）: 「アイコン 題名」の並び
@@ -15297,11 +15348,11 @@
     start.focus();
   }
   // ---- 写す・貼る（決めたこと 52・DQ7 (a)）
-  async function dbCopyCell(rowId, colId) {
-    const st = dbSt;
+  async function dbCopyCell(rowId, colId, st = dbSt) {
+    if (!st) return;
     const row = st.known.get(rowId); const col = dbColOf(st, colId);
     if (!row || !col) return;
-    await window.koeApp.copy(dbModelView.fmtCell(col, dbModelView.cellValue(row, col), { rowsById: st.known }));
+    try { await window.koeApp.copy(dbCopyText(st, row, col)); } catch { toast('コピーできませんでした'); return; }   // 0.22.3 CC-7
     toast('コピーしました');
   }
   // タブ区切り・改行区切りの文字 → 行と列（表計算の引用符 "…" の中の改行とタブ・"" を読む。終わりの改行は捨てる）
