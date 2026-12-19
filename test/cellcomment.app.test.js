@@ -207,6 +207,9 @@ test('CM-3: ボタンで窓が開き、Enter で送る（cmtAdd の1回）。下
     assert.deepStrictEqual(threadsIn(l, r0, l.c1).map((t) => t.items.map((x) => x.text)), [['数字を確かめる']]);
     assert.ok(win(l), '送った後に窓が閉じた');
     assert.ok(win(l).textContent.includes('数字を確かめる'), '窓に送ったコメントが無い');
+    const quotes = win(l).querySelectorAll('.dbcmtquote');
+    assert.deepStrictEqual(quotes.map((q) => q.textContent), ['メモ　メモ 0'], 'スレッドに列の名前と書いた時の値の引用が無い（C4・OB17-10）');
+    assert.ok(quotes[0].parentNode.classList.contains('dbcmtthread'), '引用がスレッドの中に無い');
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });

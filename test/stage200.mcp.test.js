@@ -134,9 +134,9 @@ test('IM-6「切のとき」（F312）: MCP_IMAGE が切なら、道具の一覧
   try {
     assert.strictEqual(tools.MCP_IMAGE, true, 'この版は入で出す（実機で受け取れなければ切にする）');
     assert.deepStrictEqual(tools.toolsFor({ image: false }).map((t) => t.name), tools.TOOLS_BASE.map((t) => t.name));
-    assert.strictEqual(tools.toolsFor({ image: false }).length, 15);
+    assert.strictEqual(tools.toolsFor({ image: false }).length, 16);   // 0.22.3 C15（計画 docs/plans/2026-12-17-cellcopy.md の (e)・(g)。CQ-23）で意図して直した: get_comments を足して 16
     const on = tools.toolsFor({ image: true }).map((t) => t.name);
-    assert.deepStrictEqual([on.length, on.indexOf('get_memo_image'), on.indexOf('query_database')], [16, 7, 6], '読む道具のいちばん後ろでない');
+    assert.deepStrictEqual([on.length, on.indexOf('get_memo_image'), on.indexOf('query_database')], [17, 8, 6], '読む道具のいちばん後ろでない');
     assert.strictEqual(tools.IMAGE_TOOL.annotations.readOnlyHint, true);
     assert.deepStrictEqual(tools.IMAGE_TOOL.inputSchema.required, ['page_id', 'n']);
     const call = callOn(m, false);

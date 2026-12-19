@@ -68,6 +68,22 @@ test('CM-5: cmt.add で新しいスレッド・返信は同じスレッドに足
   assert.deepStrictEqual(v.cmt, { [s.c1]: { open: 2, done: 0 } });
 }));
 
+test('C4（実機 OB17-10）: 新しいスレッドの最初の項目に、書いた時のセルの見せる字（quote）を残す。返信には無い。後で値を変えても、編集しても残る。空のセルは空の字', T, () => withDb((db) => {
+  const s = sample(db);
+  ok(add(db, s, '数字を確かめる').r, 'cmt.add');
+  const th = getC(db, s).threads[0];
+  assert.strictEqual(th.items[0].quote, '下書き');
+  ok(add(db, s, '確かめた', { thread: th.id }).r, 'reply');
+  ok(call(db, 'row.setCell', { db: s.d, id: s.r1, col: s.c1, value: '清書' }), 'row.setCell');
+  ok(call(db, 'cmt.edit', { db: s.d, id: s.r1, col: s.c1, thread: th.id, item: th.items[0].id, text: '数字を確かめた' }), 'cmt.edit');
+  const t2 = getC(db, s).threads[0];
+  assert.strictEqual(t2.items[0].quote, '下書き', '値を変えた後に引用が変わった');
+  assert.strictEqual(Object.hasOwn(t2.items[1], 'quote'), false, '返信に引用がある');
+  ok(add(db, s, '空のセル', {}).r, 'cmt.add');
+  ok(call(db, 'cmt.add', { db: s.d, id: s.r2, col: s.c1, text: '空' }), 'cmt.add');
+  assert.strictEqual(getC(db, s, s.r2).threads[0].items[0].quote, '');
+}));
+
 test('CM-6: 編集・消す・解決・開き直す。最後の項目を消すとスレッド・列・comments の入れ物を残さない。解決は done: true だけを持つ', T, () => withDb((db) => {
   const s = sample(db);
   ok(add(db, s, 'はじめ').r, 'add');

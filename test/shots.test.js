@@ -1739,7 +1739,11 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 「（既定30秒。最初は約8秒）」・ボタンの説明の字・左下の最後に送った報告の行（#setReportLast。無い答えでは隠す）・状態の行と待ちの字（<script>）。変わる画面は settings- の 26 枚
   // （もう取り直し待ち）・足した settings-report-fail-dark と settings-report-last-dark（NEW_AN）・送れた答えに行の入る settings-report-sent-light・準備の4枚（NEW_G2）。
   // 値を今の app.html に合わせた（前の値は bdf6856e…）
-  assert.strictEqual(sha, '0001a0358acc59aecbd3f8fe5f2e0d196a2a1792201326baf305ef741568c727',
+  // 0.22.3 CC・CM（計画 docs/plans/2026-12-17-cellcopy.md の CC-4・C2〜C4）で意図して変えた: データベースのセルのホバーの［クリップボードにコピー］と［コメント］のボタン
+  // （.dbtools。普段は visibility: hidden）・コメントの下線（.dbcmt。コメントのあるセルだけ）・コメントの窓（.dbcmtwin。押したときだけ）・リストのボタンのセルの最小の幅・
+  // ドロップの線の z-index と <script>。撮る画面にはホバーもコメントも無いので見た目は変わらない見込み（RETAKE に足さない。Windows の CI の画面の比べで確かめる）。
+  // 値を今の app.html に合わせた（前の値は 0001a035…）
+  assert.strictEqual(sha, '24688d7ec6eb4903e0eaf34136f2fd018d34668622bb0d7b43994b3c03f2a0b0',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

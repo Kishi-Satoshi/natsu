@@ -2122,7 +2122,7 @@ const cmtThreadsOf = (comments, col) => {
   return Object.entries(c).filter(([, t]) => isObj(t) && isObj(t.items)).map(([id, t]) => ({
     id, done: t.done === true,
     items: Object.entries(t.items).filter(([, x]) => isObj(x) && typeof x.text === 'string')
-      .map(([iid, x]) => ({ id: iid, text: x.text, at: typeof x.at === 'string' ? x.at : '', ...(typeof x.edited === 'string' ? { edited: x.edited } : {}) }))
+      .map(([iid, x]) => ({ id: iid, text: x.text, at: typeof x.at === 'string' ? x.at : '', ...(typeof x.edited === 'string' ? { edited: x.edited } : {}), ...(typeof x.quote === 'string' ? { quote: x.quote } : {}) }))
       .sort((x, y) => cmpStr(x.at, y.at) || cmpStr(x.id, y.id)),
   })).filter((t) => t.items.length).sort((x, y) => cmpStr(x.items[0].at, y.items[0].at) || cmpStr(x.id, y.id));   // スレッドは最初の項目の時刻で並べる
 };
@@ -2139,10 +2139,10 @@ function cmtCounts(comments) {
 function cmtRow(db, a) {
   const d = mustDb(db, a.db);
   if (isMinutesDb(d)) throw refuse('bad-args');
-  liveCol(d, a.col);
+  const col = liveCol(d, a.col);
   const r = liveRow(db, d, a.id);
   if (r.raw.type !== 'row' || r.attrs.tpl === true) throw refuse('bad-args');
-  return { d, r };
+  return { d, r, col };
 }
 // スレッドと項目の ID（行の ID と同じ作り方: c＋時刻の36進＋5字。その行のコメントの中で重ならない）
 function cmtId(now, taken) {
@@ -2167,16 +2167,21 @@ function cmtDone(db, d, r, ops) {
   return { ops, pageIds: ops.length ? [d.id, r.id] : [], result: { row: rowView(now) } };
 }
 function cmtAdd(db, a, ctx) {
-  const { d, r } = cmtRow(db, a);
+  const { d, r, col } = cmtRow(db, a);
   const taken = cmtIdsIn(r.attrs.comments);
   let thread = a.thread;
+  let quote = null;
   if (thread !== undefined) {
     const t = cmtThreadRaw(r, a.col, thread);
     if (!t) throw refuse('bad-args');
     if (Object.keys(t.items).length >= CMT_ITEMS) throw refuse('too-big');
-  } else thread = cmtId(ctx.now, taken);
+  } else {
+    thread = cmtId(ctx.now, taken);
+    // 新しいスレッドの最初の項目に、書いた時のセルの見せる字を残す（窓の引用: C4・実機 OB17-10）
+    quote = DM.fmtCell(col, DM.cellValue(r, col), { rowsById: new Map(Object.entries(relTitlesOf(db, relIdsIn([col], r.cells)))) }).slice(0, 200);
+  }
   const item = cmtId(ctx.now, taken);
-  return cmtDone(db, d, r, [{ op: 'set', id: r.id, key: `cmt:${a.col}:${thread}:i:${item}`, value: { text: a.text, at: ctx.now().toISOString() }, old: undefined }]);
+  return cmtDone(db, d, r, [{ op: 'set', id: r.id, key: `cmt:${a.col}:${thread}:i:${item}`, value: { text: a.text, at: ctx.now().toISOString(), ...(quote === null ? {} : { quote }) }, old: undefined }]);
 }
 function cmtEdit(db, a, ctx) {
   const { d, r } = cmtRow(db, a);
@@ -3936,8 +3941,23 @@ function dbQueryRead(db, id, viewOf, nowMs, { offset = 0, limit = 50 } = {}) {
   return {
     id: d.id, title: d.title, total: all.length, hits: order.length,
     cols: cols.map((c) => ({ name: c.name, label: DM.COLS[c.type].label })),
-    rows: picked.map((r) => ({ id: r.id, title: DM.fmtCell(TITLE_COL, r.title, opts), vals: rowValsOf(cols, r, opts) })),
+    rows: picked.map((r) => ({ id: r.id, title: DM.fmtCell(TITLE_COL, r.title, opts), vals: rowValsOf(cols, r, opts), cmt: openCmtsOf(cols, r) })),
   };
+}
+// 0.22.3 C15 (d): 行の開いているコメントのスレッドの数（見せる列だけ。消した列は数えない: C13）
+const openCmtsOf = (cols, r) => cols.reduce((n, c) => n + (r.cmt && isObj(r.cmt[c.id]) ? Number(r.cmt[c.id].open) || 0 : 0), 0);
+// 0.22.3 C15 (a)・(b)（計画 docs/plans/2026-12-17-cellcopy.md。CQ-12）: AI の get_comments（MCP の読み手が読み取りだけの接続で呼ぶ）。行の ID →
+// { error: 'cmt-minutes' }（議事録のデータベースの行・議事録: C14）| { error: 'cmt-not-row' }（行でない・無い・ゴミ箱・テンプレート・ゴミ箱のデータベースの行）|
+// { id, title, cols: [{ name, threads }] }（見せる列の並び。スレッドは cmt.get と同じ形・同じ並び）
+function claudeCommentsOf(db, id) {
+  const raw = db.prepare(HOT_QUERIES.dbRow).get(id);
+  if (!raw || (raw.trashed_at !== null && raw.trashed_at !== undefined)) return { error: 'cmt-not-row' };
+  const d = raw.parent_id ? dbOf(db, raw.parent_id) : null;
+  if (raw.type === 'page' && isMeetingRaw(JSON.parse(raw.attrs || '{}'))) return { error: 'cmt-minutes' };
+  if (raw.type !== 'row' || !d || isTplRaw(raw)) return { error: 'cmt-not-row' };
+  if (isMinutesDb(d)) return { error: 'cmt-minutes' };
+  const comments = JSON.parse(raw.attrs || '{}').comments;
+  return { id: raw.id, title: DM.fmtCell(TITLE_COL, rowView(raw).title, { rowsById: new Map() }), cols: showCols(d).map((c) => ({ name: c.name, threads: cmtThreadsOf(comments, c.id) })) };
 }
 // get_meeting に行の ID（決めたこと 39）: データベースの生きている行（テンプレートの行・ゴミ箱の行・ゴミ箱のデータベースの行を除く）のページと、
 // データベース（ID・題名）と列の値 → { page, dbId, dbTitle, title, vals } | null。「議事録」の議事録は一覧に出るので、ここでは読まない
@@ -4626,4 +4646,4 @@ const lockGuard = (run) => (db, a, ctx) => { if (isLockedDb(db, lockTargetOf(a))
 const COMMANDS = Object.freeze(Object.assign(Object.create(null),
   Object.fromEntries(Object.entries(DEFS).map(([k, v]) => [k, Object.freeze(v.lockBlocked ? { ...v, run: lockGuard(v.run) } : v)]))));
 
-module.exports = { minutesState, newPageId, COMMANDS, HOT_QUERIES, withSnap, dbQueryRead, claudeRowOf, claudeTargetOf, liveTaskOf, putPageRows, readPage, readRawPage, readSegments, listPages, isPurged, listedRows, actionView, entryOf, setTypePage, keepStoredMemo, dbDump, dbRowCountOf };
+module.exports = { minutesState, newPageId, COMMANDS, HOT_QUERIES, withSnap, dbQueryRead, claudeRowOf, claudeTargetOf, claudeCommentsOf, liveTaskOf, putPageRows, readPage, readRawPage, readSegments, listPages, isPurged, listedRows, actionView, entryOf, setTypePage, keepStoredMemo, dbDump, dbRowCountOf };

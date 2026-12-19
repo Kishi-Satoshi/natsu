@@ -447,7 +447,7 @@
   .dbcell:hover .dbcmtbtn { visibility: visible; }
   .dbcmtbtn:hover { background: var(--hover); color: var(--text); }
   .dbcmtbtn:focus-visible { outline: 2px solid var(--accent); }
-  .dbcell.dbcmt { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+  .dbcell.dbcmt { text-decoration: underline; text-decoration-color: var(--mk-yellow); text-underline-offset: 3px; }
   .dbcmtwin { position: fixed; z-index: 30; width: 340px; max-width: calc(100vw - 8px); max-height: 60vh; overflow-y: auto; padding: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); font-size: 13px; }
   .dbcmtquote { color: var(--muted); border-left: 2px solid var(--line); padding-left: 6px; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dbcmtthread { border-bottom: 1px solid var(--line); padding: 4px 0; }
@@ -14050,7 +14050,7 @@
     return n === null ? { value: null, bad: true } : { value: n, bad: false };
   }
   // セルの中身（URL・メール・電話は値の文字を押すと開く・写す: 決めたこと 25・SEC2）
-  // 0.22.3 CC-2（計画 2026-12-17-cellcopy.md の決めたこと 2・3）: ホバーの［クリップボードにコピー］を出す列の種類（Notion の実機に合わせた。選んで入れる列・題名・チェックには出さない）
+  // 0.22.3 CC-2（計画 2026-12-17-cellcopy.md の決めたこと 2・3）: ホバーの［クリップボードにコピー］を出す列の種類（実機に合わせた。選んで入れる列・題名・チェックには出さない）
   const DB_COPY_TYPES = new Set(['text', 'number', 'date', 'url', 'email', 'phone', 'no', 'ctime', 'mtime', 'mdate', 'msum']);
   const DB_COPY = 'クリップボードにコピー';
   let dbCopySvg = null;
@@ -14201,14 +14201,16 @@
     const focusKey = keepFocus && keepFocus.tagName === 'TEXTAREA' ? keepFocus.getAttribute('aria-label') : null;
     w.box.textContent = '';
     const row = st.known.get(w.row); const col = st.info.cols.find((c) => c.id === w.col);
-    if (row && col) {
+    const quoteOf = (text) => {   // 列の名前と値の引用（C4・実機 OB17-10）
       const q = document.createElement('div');
-      q.className = 'dbcmtquote'; q.textContent = `${col.name}　${dbCopyText(st, row, col)}`;   // 列の名前と今の値の引用
-      w.box.appendChild(q);
-    }
+      q.className = 'dbcmtquote'; q.textContent = col ? `${col.name}　${text}` : text;
+      return q;
+    };
+    if (!open.length && row && col) w.box.appendChild(quoteOf(dbCopyText(st, row, col)));   // 新しいコメントを書く前は今の値
     const draw = (t) => {
       const th = document.createElement('div');
       th.className = 'dbcmtthread';
+      if (typeof t.items[0].quote === 'string') th.appendChild(quoteOf(t.items[0].quote));   // スレッドは書いた時の値
       t.items.forEach((x, i) => th.appendChild(dbCmtItem(st, w, t, x, i)));
       if (t.done) {
         const re = document.createElement('button');
@@ -14249,7 +14251,7 @@
       ok.setAttribute('aria-label', '解決'); ok.title = '解決';
       ok.onclick = async () => {
         if (!await dbWrite(() => window.koeApp.cmtResolve(st.id, w.row, w.col, t.id, true), null, st)) return;
-        dbCmtShut(st, w);   // 解決すると窓が閉じる（Notion と同じ: OB17-11）
+        dbCmtShut(st, w);   // 解決すると窓が閉じる（実機と同じ: OB17-11）
       };
       acts.appendChild(ok);
     }
