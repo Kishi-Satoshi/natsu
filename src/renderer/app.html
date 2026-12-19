@@ -437,12 +437,31 @@
   /* 0.22.3 CC-4（計画 2026-12-17-cellcopy.md の決めたこと 4・8）: セルにマウスを乗せると右端に［クリップボードにコピー］。セルに位置を持たせ、ボタンは地の色で塗って重ねる */
   .dbcell { position: relative; }
   .dbtools { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; }
-  .dbcopy { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); visibility: hidden; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); cursor: pointer; }
+  .dbcopy { visibility: hidden; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); cursor: pointer; }
   .dbcell:hover .dbcopy { visibility: visible; }
   .dbcopy:hover { background: var(--hover); color: var(--text); }
   .dbcopy:focus-visible { outline: 2px solid var(--accent); }
+  /* 0.22.3 セルのコメント（計画 2026-12-17-cellcopy.md の C2〜C4）: コピーの左のコメントのボタン（数は ::after の data-n）・開いているコメントのある値の下線・スレッドの窓 */
+  .dbcmtbtn { visibility: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 22px; height: 22px; padding: 0 3px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+  .dbcmtbtn::after { content: attr(data-n); }
+  .dbcell:hover .dbcmtbtn { visibility: visible; }
+  .dbcmtbtn:hover { background: var(--hover); color: var(--text); }
+  .dbcmtbtn:focus-visible { outline: 2px solid var(--accent); }
+  .dbcell.dbcmt { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+  .dbcmtwin { position: fixed; z-index: 30; width: 340px; max-width: calc(100vw - 8px); max-height: 60vh; overflow-y: auto; padding: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); font-size: 13px; }
+  .dbcmtquote { color: var(--muted); border-left: 2px solid var(--line); padding-left: 6px; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dbcmtthread { border-bottom: 1px solid var(--line); padding: 4px 0; }
+  .dbcmtitem { position: relative; padding: 4px 0; }
+  .dbcmtat { color: var(--muted); font-size: 12px; }
+  .dbcmttext { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .dbcmtacts { position: absolute; right: 0; top: 2px; display: flex; gap: 2px; visibility: hidden; }
+  .dbcmtitem:hover .dbcmtacts, .dbcmtitem:focus-within .dbcmtacts { visibility: visible; }
+  .dbcmtwin button { border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); font: inherit; font-size: 12px; padding: 0 6px; cursor: pointer; }
+  .dbcmtwin button:hover { background: var(--hover); color: var(--text); }
+  .dbcmtwin textarea { box-sizing: border-box; width: 100%; min-height: 32px; resize: vertical; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); }
+  .dbcmtresolved { margin-top: 6px; }
   .dblist .dbcell.dbtools1 { min-width: 34px; }
-  .dblist .dbcell.dbtools2 { min-width: 60px; }
+  .dblist .dbcell.dbtools2 { min-width: 64px; }
   .dbopen { position: absolute; right: 4px; top: 4px; visibility: hidden; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); font: inherit; font-size: 12px; line-height: 18px; padding: 0 6px; cursor: pointer; }
   .dbopen::before { content: attr(aria-label); }
   .dbrow:hover .dbopen, .dbcell[aria-selected="true"] .dbopen { visibility: visible; }
@@ -12422,7 +12441,7 @@
   const DB_READ_MAX = 200;    // db.view の1回の行（src/db/commands.js の DB_VIEW_MAX と同じ）
   const DB_SEL_MAX = 2000;    // 選んだ行の命令の上限（src/db/validate.js の LIMITS.blocks と同じ: R47）
   const DB_EDIT_TYPES = ['title', 'text', 'url', 'email', 'phone', 'number'];   // 1行の文字の欄で書く種類（0.16.0 DV-2: 数値も。選択肢・ユーザー・日付・チェックの書き手は下の DV-2 の節）
-  const DB_STEP_RE = /^(?:(?:rows?|col|rel|db|tpl)\.|page\.toDb$)/;   // データベースの歩みの命令（ビューの命令は歩みにしない: 決めたこと 47。0.17.0 PD-2: データベースにした歩みも。RT-2: テンプレートも）
+  const DB_STEP_RE = /^(?:(?:rows?|col|rel|db|tpl|cmt)\.|page\.toDb$)/;   // データベースの歩みの命令（ビューの命令は歩みにしない: 決めたこと 47。0.17.0 PD-2: データベースにした歩みも。RT-2: テンプレートも。0.22.3 CM-8: セルのコメントも）
   const DB_ROWS_FULL = '1つのデータベースの行は 10,000 までです。';
   const DB_AGG_LABEL = { count: '全件', values: '値のある件数', unique: '異なる値の数', empty: '空の数', filled: '空でない数', emptyPct: '空の割合', filledPct: '空でない割合',
     sum: '合計', avg: '平均', median: '中央値', min: '最小', max: '最大', range: '範囲', earliest: '最も早い', latest: '最も遅い',
@@ -12664,6 +12683,7 @@
       if (!restart && !(unknown && st.shown >= 0)) break;   // 初めて行の数を知ったら、その数の窓でもう一度
     }
     if (fresh || !st.painted) dbPaintRows(st);
+    if (fresh && st.cmtWin && st.cmtWin.box.parentNode) await dbCmtFill(st);   // 0.22.3 C3: 行が変わったら開いているコメントの窓を読み直す（Ctrl+Z・ほかの所の変更）
   }
   // 印が変わったときに列とビューを読み直す（ほかの所・ほかの窓で変わった）。変わっていれば骨組みを描き直して真
   const dbInfoKey = (info) => JSON.stringify(info ? [info.title, info.cols, info.views, info.sub || null, info.locked === true, info.tpls || null] : null);   // 0.17.0 LK-1: ロックも・RT-2: テンプレートも
@@ -14061,12 +14081,206 @@
     };
     return b;
   }
-  // セルの右端のボタン（値の字を描いた後に1か所で足す: 決めたこと 4）
+  // セルの右端のボタン（値の字を描いた後に1か所で足す: 決めたこと 4）。コメント（C2）はコピーの左
   function dbCellTools(st, cell, col, row) {
     cell.classList.remove('dbtools1', 'dbtools2');
+    const n = dbCmtCount(row, col.id);
+    const has = n.open + n.done > 0;
+    cell.classList.toggle('dbcmt', n.open > 0);   // 開いているコメントのある値に下線（C4）
     const copy = DB_COPY_TYPES.has(col.type);
-    if (copy) cell.classList.add('dbtools1');   // リストの最小の幅（出しうるボタンの数: 決めたこと 8）
-    if (copy && dbCopyText(st, row, col) !== '') cell.appendChild(dbCopyBtn(st, row.id, col.id));
+    const cmt = !(st.info && st.info.minutes) && (DB_CMT_TYPES.has(col.type) || has);   // 議事録の表には出さない（C14）
+    const most = (copy ? 1 : 0) + (cmt ? 1 : 0);
+    if (most) cell.classList.add(`dbtools${most}`);   // リストの最小の幅（出しうるボタンの数: 決めたこと 8）
+    const text = copy || cmt ? dbCopyText(st, row, col) : '';
+    const bar = document.createElement('span');
+    bar.className = 'dbtools';
+    if (cmt && (has || text !== '')) bar.appendChild(dbCmtBtn(st, row.id, col.id, n.open));   // コメントのあるセルには、値が空でも出す（C2）
+    if (copy && text !== '') bar.appendChild(dbCopyBtn(st, row.id, col.id));
+    if (bar.children.length) cell.appendChild(bar);
+  }
+  // ---- 0.22.3 セルのコメント（計画 docs/plans/2026-12-17-cellcopy.md の C1〜C4・C14）
+  const DB_CMT_TYPES = new Set(['text', 'number', 'date', 'url', 'email', 'phone', 'select', 'multi', 'status', 'person', 'rel']);
+  const DB_CMT = 'コメント';
+  const dbCmtDrafts = new Map();   // 書きかけ（データベース・行・列・スレッドごと。アプリを閉じるまで: CQ-17）
+  let dbCmtSvg = null;
+  function dbCmtCount(row, colId) {
+    const c = row && row.cmt && typeof row.cmt === 'object' ? row.cmt[colId] : null;
+    return { open: c && Number.isSafeInteger(c.open) ? c.open : 0, done: c && Number.isSafeInteger(c.done) ? c.done : 0 };
+  }
+  function dbCmtBtn(st, rowId, colId, open) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dbcmtbtn'; b.tabIndex = -1;
+    const name = open > 0 ? `${DB_CMT} ${open} 件` : DB_CMT;
+    b.setAttribute('aria-label', name); b.title = name;
+    if (open > 0) b.setAttribute('data-n', String(open));   // 数は CSS の ::after（セルの字に混ぜない）
+    if (!dbCmtSvg) {   // 吹き出し（1回だけ組んで、セルごとには写す）
+      dbCmtSvg = document.createElementNS(SVG_NS, 'svg');
+      for (const [k, v] of [['viewBox', '0 0 16 16'], ['width', '14'], ['height', '14'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.5'], ['focusable', 'false'], ['aria-hidden', 'true']]) dbCmtSvg.setAttribute(k, v);
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z');
+      path.setAttribute('stroke-linejoin', 'round');
+      dbCmtSvg.appendChild(path);
+    }
+    b.appendChild(dbCmtSvg.cloneNode(true));
+    b.onmousedown = (ev) => { if (ev && typeof ev.preventDefault === 'function') ev.preventDefault(); };
+    b.onclick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();   // セルを押した（書き手を開く）にしない
+      dbCmtOpen(st, rowId, colId);
+    };
+    return b;
+  }
+  const dbCmtKey = (st, w, thread) => `${st.id}|${w.row}|${w.col}|${thread || ''}`;
+  // Esc・解決で閉じる（帳面から外し、セルへフォーカスを戻す）
+  function dbCmtShut(st, w) {
+    if (st.cmtWin !== w) return;
+    popDrop(w.box); dbCmtClose(st);
+    const cell = dbCellEl(w.row, w.col);
+    if (cell && typeof cell.focus === 'function') cell.focus();
+  }
+  function dbCmtClose(st) {
+    const w = st.cmtWin;
+    if (!w) return;
+    st.cmtWin = null;
+    if (w.box.parentNode) w.box.parentNode.removeChild(w.box);
+  }
+  // 窓を開く（帳面の窓として body に置く: C3。的は st に持つ）
+  async function dbCmtOpen(st, rowId, colId) {
+    if (st.cmtWin && st.cmtWin.box.parentNode) dbCmtClose(st);
+    const box = document.createElement('div');
+    box.className = 'dbcmtwin'; box.setAttribute('role', 'dialog');
+    const col = st.info.cols.find((c) => c.id === colId);
+    box.setAttribute('aria-label', `${DB_CMT}（${col ? col.name : ''}）`);
+    const w = { box, row: rowId, col: colId, showDone: false };
+    st.cmtWin = w;
+    document.body.appendChild(box);
+    box.onkeydown = (ev) => {
+      if (imeEnter(ev)) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); dbCmtShut(st, w); }
+    };
+    popPush(box, { close: () => { if (st.cmtWin === w) dbCmtClose(st); }, anchors: () => [dbCellEl(rowId, colId)], name: 'dbcmt' });
+    const cell = dbCellEl(rowId, colId);
+    if (cell && typeof cell.getBoundingClientRect === 'function') {
+      const r = cell.getBoundingClientRect();
+      box.style.left = `${Math.max(4, Number(r.left) || 0)}px`; box.style.top = `${(Number(r.bottom) || 0) + 4}px`;
+    }
+    await dbCmtFill(st);
+  }
+  // 書く欄（新しいスレッドか返信）。Enter で送る・Shift+Enter で改行・変換中の Enter は送らない・空は送らない（C3）
+  function dbCmtField(st, w, thread, label) {
+    const f = document.createElement('textarea');
+    f.rows = 1; f.setAttribute('aria-label', label); f.placeholder = label;
+    const key = dbCmtKey(st, w, thread);
+    f.value = dbCmtDrafts.get(key) || '';
+    f.oninput = () => { if (f.value) dbCmtDrafts.set(key, f.value); else dbCmtDrafts.delete(key); };
+    f.onkeydown = async (ev) => {
+      if (imeEnter(ev)) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); dbCmtShut(st, w); return; }
+      if (ev.key !== 'Enter' || ev.shiftKey) return;
+      ev.preventDefault();
+      const text = f.value;
+      if (!text.trim()) return;
+      const r = await dbWrite(() => window.koeApp.cmtAdd(st.id, w.row, w.col, text, ...(thread ? [thread] : [])), null, st);
+      if (!r) return;
+      dbCmtDrafts.delete(key);
+      await dbCmtFill(st);
+    };
+    return f;
+  }
+  const dbCmtAt = (iso) => dbModelView.fmtCell({ type: 'ctime' }, iso, {});
+  // 窓の中身を読み直して描く（cmt.get。窓が開いている間に表を読み直したときも: C3）
+  async function dbCmtFill(st) {
+    const w = st.cmtWin;
+    if (!w) return;
+    let r = null;
+    try { r = await window.koeApp.cmtGet(st.id, w.row, w.col); } catch (_) { r = null; }
+    if (st.cmtWin !== w) return;
+    const threads = r && Array.isArray(r.threads) ? r.threads : [];
+    const open = threads.filter((t) => !t.done);
+    const done = threads.filter((t) => t.done);
+    const keepFocus = w.box.contains && w.box.contains(document.activeElement) ? document.activeElement : null;
+    const focusKey = keepFocus && keepFocus.tagName === 'TEXTAREA' ? keepFocus.getAttribute('aria-label') : null;
+    w.box.textContent = '';
+    const row = st.known.get(w.row); const col = st.info.cols.find((c) => c.id === w.col);
+    if (row && col) {
+      const q = document.createElement('div');
+      q.className = 'dbcmtquote'; q.textContent = `${col.name}　${dbCopyText(st, row, col)}`;   // 列の名前と今の値の引用
+      w.box.appendChild(q);
+    }
+    const draw = (t) => {
+      const th = document.createElement('div');
+      th.className = 'dbcmtthread';
+      t.items.forEach((x, i) => th.appendChild(dbCmtItem(st, w, t, x, i)));
+      if (t.done) {
+        const re = document.createElement('button');
+        re.type = 'button'; re.textContent = '開き直す';
+        re.onclick = async () => { if (await dbWrite(() => window.koeApp.cmtResolve(st.id, w.row, w.col, t.id, false), null, st)) await dbCmtFill(st); };
+        th.appendChild(re);
+      } else th.appendChild(dbCmtField(st, w, t.id, '返信…'));
+      return th;
+    };
+    for (const t of open) w.box.appendChild(draw(t));
+    if (!open.length) w.box.appendChild(dbCmtField(st, w, null, 'コメントを追加…'));
+    if (done.length) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'dbcmtresolved'; b.textContent = `解決済み ${done.length} 件`;
+      b.setAttribute('aria-expanded', w.showDone ? 'true' : 'false');
+      b.onclick = () => { w.showDone = !w.showDone; dbCmtFill(st); };
+      w.box.appendChild(b);
+      if (w.showDone) for (const t of done) w.box.appendChild(draw(t));
+    }
+    const fields = w.box.querySelectorAll('textarea');
+    const again = focusKey ? fields.find((f) => f.getAttribute('aria-label') === focusKey) : null;
+    const f = again || fields[fields.length - 1] || fields[0];
+    if (f) f.focus();
+  }
+  // 1つの項目（時刻・本文・［解決］（✓）と「…」（［編集］［削除］）: C4）
+  function dbCmtItem(st, w, t, x, i) {
+    const el = document.createElement('div');
+    el.className = 'dbcmtitem';
+    const at = document.createElement('div');
+    at.className = 'dbcmtat'; at.textContent = x.edited ? `${dbCmtAt(x.at)}（編集済み）` : dbCmtAt(x.at);
+    const body = document.createElement('div');
+    body.className = 'dbcmttext'; body.textContent = x.text;
+    const acts = document.createElement('span');
+    acts.className = 'dbcmtacts';
+    if (!t.done && i === 0) {
+      const ok = document.createElement('button');
+      ok.type = 'button'; ok.className = 'dbcmtdone'; ok.textContent = '✓';
+      ok.setAttribute('aria-label', '解決'); ok.title = '解決';
+      ok.onclick = async () => {
+        if (!await dbWrite(() => window.koeApp.cmtResolve(st.id, w.row, w.col, t.id, true), null, st)) return;
+        dbCmtShut(st, w);   // 解決すると窓が閉じる（Notion と同じ: OB17-11）
+      };
+      acts.appendChild(ok);
+    }
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'dbcmtmore'; more.textContent = '…';
+    more.setAttribute('aria-label', 'その他'); more.title = 'その他';
+    more.setAttribute('aria-expanded', 'false');
+    const edit = document.createElement('button'); edit.type = 'button'; edit.textContent = '編集'; edit.hidden = true;
+    const del = document.createElement('button'); del.type = 'button'; del.textContent = '削除'; del.hidden = true;
+    more.onclick = () => { const on = edit.hidden; edit.hidden = !on; del.hidden = !on; more.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+    edit.onclick = () => {
+      const f = document.createElement('textarea');
+      f.value = x.text; f.setAttribute('aria-label', '編集');
+      f.onkeydown = async (ev) => {
+        if (imeEnter(ev)) return;
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); dbCmtFill(st); return; }
+        if (ev.key !== 'Enter' || ev.shiftKey) return;
+        ev.preventDefault();
+        if (!f.value.trim()) return;
+        if (await dbWrite(() => window.koeApp.cmtEdit(st.id, w.row, w.col, t.id, x.id, f.value), null, st)) await dbCmtFill(st);
+      };
+      body.textContent = ''; body.appendChild(f);
+      f.focus();
+    };
+    del.onclick = async () => {
+      if (!await dbWrite(() => window.koeApp.cmtRemove(st.id, w.row, w.col, t.id, x.id), null, st)) return;
+      await dbCmtFill(st);
+    };
+    acts.append(more, edit, del);
+    el.append(at, body, acts);
+    return el;
   }
   function dbCellFill(st, cell, col, row) {
     dbCellPaint(st, cell, col, row);

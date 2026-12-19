@@ -325,7 +325,7 @@ test('CC-4・CC-8: CSS（セルに位置・普段は隠す・ホバーで見せ�
   assert.strictEqual(S.declsFor(R, '.dbcell', { at: '' }).position, 'relative', 'セルに位置が無い（ボタンが表の右上に重なる）');
   assert.strictEqual(S.declsFor(R, '.dbcopy', { at: '' }).visibility, 'hidden', 'ボタンが普段から見える');
   assert.strictEqual(S.declsFor(R, '.dbcell:hover .dbcopy', { at: '' }).visibility, 'visible', 'ホバーで見えない');
-  assert.strictEqual(S.declsFor(R, '.dbcopy', { at: '' }).position, 'absolute');
+  assert.strictEqual(S.declsFor(R, '.dbtools', { at: '' }).position, 'absolute', 'ボタンの入れ物が重ならずに字を押しのける');
   assert.strictEqual(S.declsFor(R, '.dbrow.dropbefore::before', { at: '' })['z-index'], '1', 'ドロップの線がセルの下に回る');
   assert.ok(S.declsFor(R, '.dblist .dbcell.dbtools1', { at: '' })['min-width'], 'リストのボタン1つのセルに最小の幅が無い');
 });
