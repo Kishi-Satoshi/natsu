@@ -156,4 +156,4 @@ const OPS_HELP = (() => {
   return [...groups].map(([ops, labels]) => `${labels.join('・')}: ${ops}`).join('\n');
 })();
 
-module.exports = { toView, cellsFromNames, OPS_HELP, WHO_NAMES };
+module.exports = { toView, cellsFromNames, OPS_HELP, WHO_NAMES, byName };
