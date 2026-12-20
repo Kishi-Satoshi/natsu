@@ -287,6 +287,43 @@ function setCellIn(attrs, colId, value) {
   attrs.cells = cells;
 }
 
+// 0.22.3 セルのコメント（計画 docs/plans/2026-12-17-cellcopy.md の C5）: 行の attrs.comments = { <列>: { <スレッド>: { done?, items: { <項目>: { text, at, edited? } } } } }。
+// 操作の鍵は項目ごとの cmt:<列>:<スレッド>:i:<項目>（値は項目）と cmt:<列>:<スレッド>:done（true のときだけ持つ）。ID に ':' は入らない（ID の形）
+const CMT_KEY = 'cmt:';
+function cmtKeyOf(key) {
+  if (typeof key !== 'string' || !key.startsWith(CMT_KEY)) return null;
+  const p = key.slice(CMT_KEY.length).split(':');
+  if (p.length === 4 && p[2] === 'i' && p.every(Boolean)) return { col: p[0], thread: p[1], item: p[3] };
+  if (p.length === 3 && p[2] === 'done' && p[0] && p[1]) return { col: p[0], thread: p[1], done: true };
+  return null;
+}
+// 今の値（項目の写し・done は true か undefined）
+function cmtValueIn(attrs, k) {
+  const t = isObj(attrs.comments) && isObj(attrs.comments[k.col]) && isObj(attrs.comments[k.col][k.thread]) ? attrs.comments[k.col][k.thread] : null;
+  if (!t) return undefined;
+  if (k.done) return t.done === true ? true : undefined;
+  return isObj(t.items) && isObj(t.items[k.item]) ? t.items[k.item] : undefined;
+}
+function setCmtIn(attrs, k, value) {
+  const all = isObj(attrs.comments) ? structuredClone(attrs.comments) : {};
+  const col = isObj(all[k.col]) ? all[k.col] : {};
+  const t = isObj(col[k.thread]) ? col[k.thread] : null;
+  if (k.done) {
+    if (t) { if (value === true) t.done = true; else delete t.done; }   // 無いスレッドへの :done は何も作らない
+  } else if (value === undefined || value === null) {
+    if (t && isObj(t.items)) delete t.items[k.item];
+  } else {
+    const th = t || { items: {} };
+    if (!isObj(th.items)) th.items = {};
+    th.items[k.item] = value;
+    col[k.thread] = th;
+  }
+  // 空の入れ物を残さない（項目の無いスレッド・スレッドの無い列・空の comments）
+  if (isObj(col[k.thread]) && (!isObj(col[k.thread].items) || !Object.keys(col[k.thread].items).length)) delete col[k.thread];
+  if (Object.keys(col).length) all[k.col] = col; else delete all[k.col];
+  if (Object.keys(all).length) attrs.comments = all; else delete attrs.comments;
+}
+
 function setField(db, row, key, value, st) {
   if (isDocType(row.type) && (key === 'createdAt' || key === 'updatedAt')) {
     const col = key === 'createdAt' ? 'created_at' : 'updated_at';
@@ -300,7 +337,10 @@ function setField(db, row, key, value, st) {
   const attrs = JSON.parse(row.attrs || '{}');
   const prevCols = attrs.cols;
   const cellKey = row.type === 'row' || row.type === 'page' ? cellColOf(key) : null;   // 0.17.0 MG-1: 「議事録」データベースの議事録のページのセルも（決めたこと 50）
-  if (cellKey !== null) setCellIn(attrs, cellKey, value);   // 0.16.0 DS-3（決めたこと 5）: セルは列ごとの set（cell:<列の ID>）。cells の中の1つだけを書く
+  const cmt = cmtKeyOf(key);
+  if (typeof key === 'string' && key.startsWith(CMT_KEY) && (!cmt || row.type !== 'row')) throw new Error('applyOps: コメントの鍵はデータベースの行だけ');   // 0.22.3 C5
+  if (cmt) setCmtIn(attrs, cmt, value);
+  else if (cellKey !== null) setCellIn(attrs, cellKey, value);   // 0.16.0 DS-3（決めたこと 5）: セルは列ごとの set（cell:<列の ID>）。cells の中の1つだけを書く
   else if (value === undefined) delete attrs[key]; else attrs[key] = value;
   db.prepare('update blocks set attrs = ? where id = ?').run(JSON.stringify(attrs), row.id);
   if (row.type === 'page' && key === 'memo') st.refold.add(row.id);
@@ -632,7 +672,7 @@ function dbOpsMatch(db, ops, dbId) {
         const r = o.row;
         const attrs = isObj(r.attrs) ? r.attrs : {};
         want.set(o.id, { gone: false, cols: { type: r.type, parent_id: r.parent_id, ord: r.ord, text: str(r.text), trashed_at: r.trashed_at ?? null },
-          cells: { ...(isObj(attrs.cells) ? attrs.cells : {}) }, cell: new Map(), sets: new Map([['no', attrs.no]]) });
+          cells: { ...(isObj(attrs.cells) ? attrs.cells : {}) }, cell: new Map(), sets: new Map([['no', attrs.no]]), cmts: attrs.comments });   // 0.22.3 C8: 足した行のコメント（無い）も
         break;
       }
       case 'trash':
@@ -649,6 +689,8 @@ function dbOpsMatch(db, ops, dbId) {
       case 'set': {
         if (DB_NO_REVERT.includes(o.key)) break;
         const w = at(o.id);
+        const k = cmtKeyOf(o.key);
+        if (k) { if (!w.cmt) w.cmt = new Map(); w.cmt.set(o.key, { k, v: o.value === null ? undefined : o.value }); break; }   // 0.22.3 C5: コメントは項目ごと
         const c = cellColOf(o.key);
         if (c !== null && w.cells) { if (o.value === undefined || o.value === null) delete w.cells[c]; else w.cells[c] = o.value; }
         else if (c !== null) w.cell.set(c, o.value ?? undefined);
@@ -671,8 +713,10 @@ function dbOpsMatch(db, ops, dbId) {
     if (w.cells && !isDeepStrictEqual(cells, w.cells)) return false;
     for (const [c, v] of w.cell) if (!isDeepStrictEqual(cells[c], v)) return false;
     for (const [k, v] of w.sets) if (!isDeepStrictEqual(attrs[k], v)) return false;
+    if (Object.hasOwn(w, 'cmts') && !isDeepStrictEqual(attrs.comments, w.cmts)) return false;   // 0.22.3 C8: 足した行に後からコメントがあれば stale
+    if (w.cmt) for (const { k, v } of w.cmt.values()) if (!isDeepStrictEqual(cmtValueIn(attrs, k), v)) return false;
   }
   return true;
 }
 
-module.exports = { diffPage, diffSegments, applyOps, invertOps, opsMatch, pageRow, blockRow, rowBlock, segRow, pageFold, textFold, foldOfRow, isDocType };
+module.exports = { cmtKeyOf, diffPage, diffSegments, applyOps, invertOps, opsMatch, pageRow, blockRow, rowBlock, segRow, pageFold, textFold, foldOfRow, isDocType };

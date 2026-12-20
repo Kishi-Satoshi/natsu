@@ -449,7 +449,8 @@ test('CW-1・XE-1・XN-1: preload の 76 の名前（page.claudeSnaps・page.cla
   const vm = require('node:vm');
   const PRE = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
   const names = [.../const APP_COMMANDS = new Set\(\[([^\]]*)\]\)/.exec(PRE)[1].matchAll(/'([\w.]+)'/g)].map((x) => x[1]);
-  assert.strictEqual(names.length, 76);
+  // 0.22.3 で意図して直した（計画 docs/plans/2026-12-17-cellcopy.md の C6。セルのコメントの命令 cmt.* 5つ）: 76 → 81（意図「役 app の命令と同じ集まり」は残す）
+  assert.strictEqual(names.length, 81);
   assert.deepStrictEqual(names.sort(), Object.keys(core.COMMANDS).filter((k) => core.COMMANDS[k].roles.includes('app')).sort());
   const reads = [.../const DB_READS = new Set\(\[([^\]]*)\]\)/.exec(PRE)[1].matchAll(/'([\w.]+)'/g)].map((x) => x[1]);
   assert.ok(reads.includes('page.claudeSnaps') && !reads.includes('page.claudeRevert'));

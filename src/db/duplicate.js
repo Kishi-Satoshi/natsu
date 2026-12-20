@@ -130,6 +130,7 @@ function planDuplicate(rows, rootId, idOf) {
       if (typeof a.tplDefault === 'string') { if (gone.has(a.tplDefault)) delete a.tplDefault; else a.tplDefault = ref(a.tplDefault); }
       if (isObj(a.tplViews)) a.tplViews = Object.fromEntries(Object.entries(a.tplViews).filter(([, v]) => !gone.has(v)).map(([k, v]) => [k, ref(v)]));
     } else if (r.type === 'row') {
+      delete a.comments;   // 0.22.3 セルのコメントは写さない（計画 docs/plans/2026-12-17-cellcopy.md の C13）
       if (isObj(a.cells)) {
         const rel = relCols(colsOfDb(r.parent_id));
         for (const k of Object.keys(a.cells)) {
