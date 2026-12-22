@@ -797,3 +797,8 @@ npm test
 オリジナル実装です。Notion・Typeless 等のコードやデザイン資産は含みません。
 文字起こしの whisper.cpp（MIT）をローカル実行しています（取り込むエンジンは、whisper.cpp を Vulkan 付きで NaTsu の CI が作った物。Vulkan の部品は GPU のドライバの物を使い、同梱しません。要約は各自の Claude Code）。
 追加のnpm依存はなく、electron と electron-builder のみで動作します。
+
+## ライセンス
+
+NaTsu の権利と使用の条件は `src/licenses/NaTsu.txt` に、ページのアイコンの出典は `src/licenses/page-icons.txt` にあります。
+文字起こしのエンジンとモデルのライセンスは、取り込んだ PC の `%LOCALAPPDATA%\natsu\engine\THIRD-PARTY-NOTICES.txt` に書きます。

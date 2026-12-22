@@ -818,14 +818,17 @@ test('src/licenses/Apache-2.0.txt は https://www.apache.org/licenses/LICENSE-2.
   assert.ok(t.endsWith(b.toString('utf8')), '全文をそのまま最後に足していない');
   assert.ok(t.includes('x-engine-2\\LICENSE-X'), 'zip の中のライセンスの全文の置き場所の行が無い');
   assert.deepStrictEqual(fs.readdirSync(home.root), ['THIRD-PARTY-NOTICES.txt'], '一時ファイルが残った');
-  const mit = { ...WITH_APACHE, items: WITH_APACHE.items.filter((i) => !/^Apache-2\.0/.test(i.license)) };
+  const mit = { ...WITH_APACHE, items: WITH_APACHE.items.filter((i) => !/^Apache-2\.0/.test(i.license)).map(({ parts, ...i }) => i) };   // 部品も外す（部品の Apache-2.0 は下）
   I.writeNotices(home, mit);
   const t2 = fs.readFileSync(f, 'utf8');
   assert.ok(!t2.includes('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION'), 'Apache-2.0 の項目が無いのに全文を足した');
   assert.ok(t2.includes('LICENSE-X'));
-  // 本物の表（0.10.0 から文字起こしの組だけ）には Apache-2.0 の項目が無い
+  // 0.22.3 売る前の直し（計画 docs/plans/2026-12-22-commercial.md の決めたこと 6・7）で意図して変えた: 本物の表の項目に Apache-2.0 は無いが、
+  // エンジンの中の部品（nlohmann/json の中の Abseil の部分）が Apache-2.0 なので、全文を最後に1回だけ足す
   I.writeNotices(home, MANIFEST);
-  assert.ok(!fs.readFileSync(f, 'utf8').includes('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION'));
+  const t3 = fs.readFileSync(f, 'utf8');
+  assert.strictEqual(t3.split('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION').length - 1, 1);
+  assert.ok(t3.endsWith(b.toString('utf8')));
   assert.strictEqual(I.writeNotices({ supported: false, root: null }, MANIFEST), null);
 });
 test('MIT の項目があれば、MIT License の許諾の文（src/licenses/MIT.txt）を1回だけ足す。著作権の行は項目ごと。Apache-2.0 の全文は最後のまま。MIT の項目が無ければ足さない', { timeout: 5000 }, () => {
@@ -840,7 +843,7 @@ test('MIT の項目があれば、MIT License の許諾の文（src/licenses/MIT
   const home = homeOf(); const f = path.join(home.root, 'THIRD-PARTY-NOTICES.txt');
   I.writeNotices(home, WITH_APACHE);
   const t = fs.readFileSync(f, 'utf8');
-  assert.strictEqual(t.split('Permission is hereby granted, free of charge').length - 1, 1, 'MIT License の許諾の文が1回でない');
+  assert.strictEqual(t.split(mitText).length - 1, 1, 'MIT License の許諾の文が1回でない');
   assert.ok(t.includes(mitText), 'MIT.txt をそのまま足していない');
   const apache = fs.readFileSync(path.join(__dirname, '..', 'src', 'licenses', 'Apache-2.0.txt'), 'utf8');
   assert.ok(t.endsWith(apache) && t.indexOf(mitText) < t.indexOf(apache), 'Apache License 2.0 の全文が最後でない');
@@ -853,6 +856,66 @@ test('MIT の項目があれば、MIT License の許諾の文（src/licenses/MIT
   const t2 = fs.readFileSync(f, 'utf8');
   assert.ok(!t2.includes('Permission is hereby granted'), 'MIT の項目が無いのに許諾の文を足した');
   assert.ok(t2.endsWith(apache));
+});
+// 0.22.3 売る前の直し（計画 docs/plans/2026-12-22-commercial.md の決めたこと 6〜8・R1・R3・R4）
+const PART_LINES = [
+  ['cpp-httplib 0.20.0', 'MIT', ['Copyright (c) 2025 Yuji Hirose. All rights reserved.']],
+  ['nlohmann/json 3.11.2', 'MIT', ['Copyright 2013-2022 Niels Lohmann', 'Copyright 2008-2009 Björn Hoehrmann', 'Copyright 2009 Florian Loitsch', 'Copyright 2016-2021 Evan Nemerson', 'Copyright 2018 The Abseil Authors']],
+  ['Abseil（nlohmann/json の中の部分）', 'Apache-2.0', ['Copyright 2018 The Abseil Authors']],
+  ['YaRN', 'MIT', ['Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng']],
+  ['stb_vorbis', 'MIT', ['Copyright (c) 2017 Sean Barrett']],
+  ['miniaudio', 'MIT-0', ['Copyright 2025 David Reid']],
+  ['Vulkan-Headers・Vulkan-Hpp', 'MIT', ['Copyright 2015-2026 The Khronos Group Inc.', 'Copyright 2014-2026 The Khronos Group Inc.（vk_platform.h）']],
+  ['SPIRV-Headers', 'MIT の形（Khronos の文）', ['Copyright (c) 2015-2024 The Khronos Group Inc.']],
+];
+const NOTICE = 'THIRD-PARTY-NOTICES.txt';
+test('エンジンの中の部品の著作権の行を、部品ごとに書く。許諾の文は要るものを1回ずつ。ピン（url・大きさ・SHA-256・files）は変えない', { timeout: 5000 }, () => {
+  const eng = MANIFEST.items.find((i) => i.id === 'whisper-engine');
+  assert.deepStrictEqual(eng.parts.map((p) => [p.name, p.license, [...p.copyrights]]), PART_LINES);
+  assert.strictEqual(eng.sha256, 'd3d6957113b179667eb770592a544ebc290518c30f29c7952b2b58e8f2614510');
+  assert.strictEqual(eng.size, 20440811);
+  assert.strictEqual(eng.files.length, 18);
+  const t = I.noticesText(MANIFEST);
+  let at = t.indexOf('  中の部品:');
+  assert.ok(at > t.indexOf(eng.license) && at < t.indexOf(MANIFEST.items[1].label), '部品がエンジンの項目の下に無い');
+  for (const [name, license, lines] of PART_LINES) {
+    at = t.indexOf(`    ${name}: ${license}\n`, at);
+    assert.ok(at > 0, name);
+    for (const c of lines) { at = t.indexOf(`      ${c}\n`, at); assert.ok(at > 0, c); }
+  }
+  const spirv = fs.readFileSync(path.join(__dirname, '..', 'src', 'licenses', 'SPIRV-Headers.txt'), 'utf8');
+  assert.match(spirv, /^Files: All files except for those called out below\.\nCopyright \(c\) 2015-2024 The Khronos Group Inc\.\n/);
+  assert.match(spirv, /MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS\.\n$/);
+  assert.ok(!spirv.includes('JsonCpp'), 'spirv.hpp に当たらない節まで写した');
+  assert.strictEqual(t.split(spirv).length - 1, 1);
+  assert.strictEqual(I.noticesText({ items: [APACHE_ITEM] }).includes(spirv), false);
+  // 部品だけに MIT がある（項目は MIT でない）ときも、許諾の文を足す
+  const only = I.noticesText({ items: [{ ...APACHE_ITEM, parts: [{ name: 'p', license: 'MIT', copyrights: ['Copyright p'], text: 'mit' }] }] });
+  assert.ok(only.includes('Permission is hereby granted'));
+});
+test('refreshNotices: 組がそろった PC の古い写し・無い写しだけを書き直す。同じなら触らない。そろっていない・記録が読めない PC では書かない', IO_WAIT, async () => {
+  const set = await smallSet();
+  try {
+    const home = homeOf(); const f = path.join(home.root, NOTICE); const want = `\ufeff${I.noticesText(set.manifest)}`;
+    fs.mkdirSync(home.root, { recursive: true });
+    assert.strictEqual(I.refreshNotices(home, set.manifest), 'none');
+    await putByHand(home.root, set, ['whisper-engine', 'whisper-vad']);
+    assert.strictEqual(I.refreshNotices(home, set.manifest), 'none', '一部だけの PC で書いた');
+    assert.ok(!fs.existsSync(f));
+    await putByHand(home.root, set);
+    assert.strictEqual(I.refreshNotices(home, set.manifest), 'written', '写しが無い PC で書かなかった');
+    assert.strictEqual(fs.readFileSync(f, 'utf8'), want);
+    fs.utimesSync(f, 1000, 1000);
+    assert.strictEqual(I.refreshNotices(home, set.manifest), 'same');
+    assert.strictEqual(fs.statSync(f).mtimeMs, 1000000, '同じ字なのに書いた');
+    fs.writeFileSync(f, '古い写し');
+    assert.strictEqual(I.refreshNotices(home, set.manifest), 'written');
+    assert.strictEqual(fs.readFileSync(f, 'utf8'), want);
+    fs.writeFileSync(f, '古い写し'); fs.writeFileSync(path.join(home.root, 'installed.json'), '{ 壊れた');
+    assert.strictEqual(I.refreshNotices(home, set.manifest), 'none');
+    assert.strictEqual(fs.readFileSync(f, 'utf8'), '古い写し');
+    assert.strictEqual(I.refreshNotices({ supported: false, root: null }, set.manifest), 'none');
+  } finally { await set.close(); }
 });
 test('RF8: 今のピン・残す記録・installed.json などと同じ置き場所か、その親を指す古い記録は消さない。canDelete は消す前に毎回見る', IO_WAIT, async () => {
   const s1 = await smallSet(); const s2 = await smallSet({ gen: 2 });

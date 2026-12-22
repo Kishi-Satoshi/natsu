@@ -1883,6 +1883,10 @@ function bigListEntry() {
 
 // ---------------------------------------------------------------- 判定（純粋）
 
+const HUNG = [];
+/** 返さない答え（__hang）。誰も持たない Promise は GC で片づき、Electron が画面へ失敗を返すので、終わるまで持っておく */
+function hangForever() { const p = new Promise(() => {}); HUNG.push(p); return p; }
+
 /** 同じ画面を2回撮った RGBA → { ok, note }。1画素でも違えば揺れ（'flaky'）。差を許さない */
 function judgePair(a, b, png) {
   const d = png.diffImages(a, b, { tolerance: 0 });
@@ -2335,5 +2339,5 @@ module.exports = {
   DISMISS_STEPS, DISMISS_PROBE, dismissOpen, judgeDismiss,   // 0.17.1 OD-3
   PANEL_PROBE, PANEL_PROBE_SCALES, PANEL_PROBE_STATES, judgePanel, panelWindowFor, shotSizeFor, watchdogMs,
   apiNamesOf, fixtures, liveAnswers, memoImageAnswers, bigPage, bigListEntry, judgePair, PAINT_PROBE, judgePaintWait, compareAll, cspViolation, median, judgePerf, judgeOverflow, judgeFocus, judgeZoom,
-  exitCodeOf, ensureContentSize,
+  exitCodeOf, ensureContentSize, hangForever,
 };

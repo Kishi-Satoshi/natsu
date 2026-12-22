@@ -55,6 +55,23 @@ const WHISPER_FILES = [
   { name: 'BUILD-INFO.txt', size: 588, sha256: '6f52d6867c04d1653af609e69613c3df6389478ebe392347af2e8dc1b3e94c35' },
 ];
 
+// 0.22.3（計画 docs/plans/2026-12-22-commercial.md の決めたこと 6・7）: エンジンの exe と DLL の中に入っている第三者の部品。著作権の行は、ピンの commit と
+// Vulkan SDK 1.4.357.0 の札のソースから写した。ライセンスの写し（engine-install.js の noticesText）だけが読み、取り込みの照らしには使わない。
+// text は後ろに足す許諾の文（'mit'・'spirv'・'apache'。'' は表示の条件が無い）。
+// ピンを上げるときは、新しいソースで見直し、.github/workflows/whisper-vulkan.yml の表記も同じにする
+const WHISPER_PARTS = [
+  { name: 'cpp-httplib 0.20.0', license: 'MIT', copyrights: ['Copyright (c) 2025 Yuji Hirose. All rights reserved.'], text: 'mit' },
+  { name: 'nlohmann/json 3.11.2', license: 'MIT', copyrights: ['Copyright 2013-2022 Niels Lohmann', 'Copyright 2008-2009 Björn Hoehrmann',
+    'Copyright 2009 Florian Loitsch', 'Copyright 2016-2021 Evan Nemerson', 'Copyright 2018 The Abseil Authors'], text: 'mit' },
+  { name: 'Abseil（nlohmann/json の中の部分）', license: 'Apache-2.0', copyrights: ['Copyright 2018 The Abseil Authors'], text: 'apache' },
+  { name: 'YaRN', license: 'MIT', copyrights: ['Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng'], text: 'mit' },
+  { name: 'stb_vorbis', license: 'MIT', copyrights: ['Copyright (c) 2017 Sean Barrett'], text: 'mit' },
+  { name: 'miniaudio', license: 'MIT-0', copyrights: ['Copyright 2025 David Reid'], text: '' },
+  { name: 'Vulkan-Headers・Vulkan-Hpp', license: 'MIT', copyrights: ['Copyright 2015-2026 The Khronos Group Inc.',
+    'Copyright 2014-2026 The Khronos Group Inc.（vk_platform.h）'], text: 'mit' },
+  { name: 'SPIRV-Headers', license: 'MIT の形（Khronos の文）', copyrights: ['Copyright (c) 2015-2024 The Khronos Group Inc.'], text: 'spirv' },
+];
+
 const MANIFEST = deepFreeze({
   schema: 1,
   items: [
@@ -70,6 +87,7 @@ const MANIFEST = deepFreeze({
       // vulkan: GPU で動かせる組の印（main が GPU の形を試す）。runtime: Visual C++ ランタイムを使わない組の印（照らさない）
       vulkan: true, runtime: 'bundled',
       license: 'MIT（Copyright (c) 2023-2026 The ggml authors）。同梱の vcomp140.dll は Microsoft Visual C++ の再頒布できる部品',
+      parts: WHISPER_PARTS,
     },
     {
       id: 'whisper-vad', group: 'whisper', kind: 'file', role: 'vad',
