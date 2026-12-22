@@ -2406,3 +2406,17 @@ test('IM-3: メモの画像の行の撮る画面（明暗と見る画面）は�
   const m = read('tools/shots/main.js');
   assert.ok(m.includes("bytes: Buffer.from(bytesB64, 'base64')"), '撮る道具の main が base64 の字をバイトに戻していない');
 });
+
+// 0.22.3 売る前の直し（計画 docs/plans/2026-12-22-commercial.md の「作りながら選んだこと」）: 返さない答えの Promise を誰も持たないと、GC で片づいたときに Electron が
+// 「答えが来ない」失敗を画面へ返し、「送っています…」の2枚目が「送れませんでした」に変わる（CI で2回続けて 9751 画素の違い）
+test('返さない答え（__hang）は、メモリの掃除（GC）の後も片づかない（撮る間に「送っています…」が変わらない）', async () => {
+  const v8 = require('node:v8');
+  const vm = require('node:vm');
+  v8.setFlagsFromString('--expose-gc');
+  const gc = vm.runInNewContext('gc');
+  const refs = { held: new WeakRef(SH.hangForever()), loose: new WeakRef(new Promise(() => {})) };
+  for (let i = 0; i < 20 && refs.loose.deref(); i++) { await new Promise((r) => setTimeout(r, 5)); gc(); }
+  assert.strictEqual(refs.loose.deref(), undefined, 'この確かめの GC が動いていない');
+  assert.ok(refs.held.deref() instanceof Promise, '返さない答えが GC で片づいた');
+  assert.ok(fs.readFileSync(path.join(ROOT, 'tools/shots/main.js'), 'utf8').includes('if (v && typeof v === \'object\' && v.__hang === true) return SH.hangForever();'), '撮る道具が SH.hangForever を使っていない');
+});
