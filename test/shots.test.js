@@ -1756,7 +1756,9 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 値を今の app.html に合わせた（前の値は 0001a035…）
   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 本文の列の上限（720px）と「···」の見た目の項目を消した。アプリの画面の全部を取り直し待ちにした（RETAKE_223FW）。値を今の app.html に合わせた（前の値は 24688d7e…）
   // 0.22.3 SU（計画 docs/plans/2026-12-22-startup-on.md）で意図して変えた: <script> の中の注（stayInTray の既定）だけ。見た目は変わらない。値を今の app.html に合わせた（前の値は 356a2151…）
-  assert.strictEqual(sha, 'cf9db3b4c0ad8617d8c4fe0c2e81c72e7865be9daa0974d267b022b4f145b01c',
+  // 0.22.3 会議の検出（計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 11）: 設定の「録音」の吹き出し2つ（#setPopDetect・#setPopLeave）の文だけを変えた。
+  // どちらも開いた画面は撮っていない（閉じている間は hidden）ので見た目は変わらない。値を今の app.html に合わせた（前の値は cf9db3b4…）
+  assert.strictEqual(sha, '68c115ac9a4e61fb6e1eba9756a1317093541c69f13ab200c3ef54fd1d0cdff1',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

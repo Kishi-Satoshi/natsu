@@ -51,6 +51,7 @@ test('持ち主の実機の記録: 一覧は新しい Teams のパッケージ M
 });
 
 test('M1・M5: micWatchScript は一覧の exe と pkg と proc だけを持ち、self をパスの比べに使い、行は mic と err の2つの形だけを書く', T, () => {
+  // 0.22.3（計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 1〜5）で意図して変えた: 録音のセッションを読む形が既定。err audio の1行が足された
   const s = lib.micWatchScript({ self: SELF, parent: 4321, everyMs: 2000 });
   for (const w of ['[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(', 'GetProcessesByName(', 'Start-Sleep -Milliseconds 2000', 'LastUsedTimeStart', 'LastUsedTimeStop',
     'RegistryValueKind]::QWord', "'NonPackaged'", "Say ('mic ' + ($items -join ','))", "Say 'mic -'", "Say 'err read'", "Say 'err proc'", 'GetProcessById(4321)']) {
@@ -78,7 +79,7 @@ test('M1・M5: micWatchScript は一覧の exe と pkg と proc だけを持ち�
   const writes = [...s.matchAll(/WriteLine\(([^)]*)\)/g)].map((m) => m[1]);
   assert.deepStrictEqual(writes, ['$t']);
   const says = [...s.matchAll(/\bSay (\(?'[^']*')/g)].map((m) => m[1]);
-  assert.deepStrictEqual(says.sort(), ["'err proc'", "'err read'", "'mic -'", "('mic '"].sort());
+  assert.deepStrictEqual(says.sort(), ["'err proc'", "'err read'", "'mic -'", "('mic '", "'err audio'", "'err read'"].sort());   // err read は録音のセッションと前からの記録の2か所
   assert.ok(s.includes('function Say($t) { [Console]::Out.WriteLine($t); [Console]::Out.Flush() }'), '読むたびに書く形でない');
   assert.ok(!/Write-(Host|Output)/.test(s));
   assert.ok(!s.includes("WriteLine('t '"), 'timing でないのに時間の行を書く');
@@ -102,6 +103,9 @@ test('M5: parseMicLine の表', T, () => {
     [`mic __proto__:${S1},constructor:${S1}`, { kind: 'mic', items: [] }],
     ['err read', { kind: 'err', code: 'read' }],
     ['err proc', { kind: 'err', code: 'proc' }],
+    ['err audio', { kind: 'err', code: 'audio' }],
+    ['err audiox', null],
+    ['err Audio', null],
     ['err C:\\Users\\x', null],
     ['mic C:#Users#x#Zoom.exe:1', { kind: 'mic', items: [] }],
     ['t 3', null],
@@ -129,6 +133,65 @@ function drive(steps, init = {}) {
 const sample = (now, ...items) => ({ type: 'sample', now, items: items.map(([id, start]) => ({ id, start })) });
 const shows = (r) => r.out.map((o) => o.show).filter(Boolean);
 
+// 0.22.3（計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 1〜5・13）: 録音のセッション（Core Audio）を読む形
+test('0.22.3: 見張りは録音のセッションの型を try の中で作り、作れなければ err audio を1回書いて古い記録を読む。作れたら古い記録を読まない。audio: false なら型を持たない', T, () => {
+  const s = lib.micWatchScript({ self: SELF, parent: 1 });
+  for (const w of ['IAudioSessionManager2', 'IAudioSessionEnumerator', 'IAudioSessionControl2', 'EnumAudioEndpoints(1, 1,', 'ReleaseComObject', 'GetProcessId(out pid) != 0']) assert.ok(s.includes(w), w);
+  assert.ok(/try \{ Add-Type -TypeDefinition \$cs; \$audio = \$true \} catch \{ Say 'err audio' \}/.test(s), '型を try の中で作っていない');
+  assert.strictEqual(s.split("Say 'err audio'").length - 1, 1);
+  assert.ok(s.includes("if ($p[1] -ne '1' -or $p[0] -eq '0') { continue }"), 'Active だけに絞っていない・PID 0 を捨てていない');
+  assert.ok(s.includes('  if (-not $audio) {\n  try {\n    $k = [Microsoft.Win32.Registry]'), '型が作れたのに古い記録も読む');
+  // start は Active の間同じ・Inactive で忘れ・読めない回では変えない（変異確認は Linux で回るので、micwatch.win のほかに字面でも見る）
+  assert.ok(s.includes('if (-not $act.ContainsKey($id)) { $starts.Remove($id); continue }'), 'Inactive で忘れない');
+  assert.ok(s.includes('if (-not $starts.ContainsKey($id)) { $starts[$id] = [DateTime]::UtcNow.ToFileTimeUtc() }'), 'Active の間も start が変わる');
+  assert.strictEqual(s.split("} catch { $bad = $true; Say 'err read' }").length - 1, 2, '列挙の例外で err read だけを書いていない');
+  const off = lib.micWatchScript({ self: SELF, parent: 1, audio: false });
+  for (const w of ['Add-Type', 'IAudioSession', 'err audio']) assert.ok(!off.includes(w), w);
+  // Windows の1つの命令の長さの限り（32,767 文字）に余裕を持って収まる（" は \" になる）
+  assert.ok(s.replace(/"/g, '\\"').length < 24000, String(s.length));
+  for (const a of lib.MEET_APPS) for (const p of a.proc) assert.ok(!/natsu|electron/.test(p), p);
+});
+
+// 0.22.3（決めたこと 9。持ち主の答え MQ-5「10 秒」）: 出ているパネルは、途切れてもすぐ消さない
+test('0.22.3: 出ているパネルは放して 8 秒で消える（sample でも tick でも・カーソルが乗っていても）。その前に戻ればそのまま、新しい start でも2つ目を出さない', T, () => {
+  const z1 = ['zoom', '100'], z2 = ['zoom', '200'], z3 = ['zoom', '300'], t1 = ['teams', '300'];
+  const up = [sample(0, z1), sample(2000, z1)];
+  const none = { show: null, hide: false }, gone = { show: null, hide: true };
+  let r = drive([...up, sample(4000), sample(11999), sample(12000)]);
+  assert.deepStrictEqual(r.out.slice(2), [none, none, gone]);
+  r = drive([...up, sample(4000), { type: 'tick', now: 11999 }, { type: 'tick', now: 12000 }]);
+  assert.deepStrictEqual(r.out.slice(2), [none, none, gone]);
+  r = drive([...up, { type: 'hover', on: true, now: 3000 }, sample(4000), { type: 'tick', now: 12000 }]);
+  assert.deepStrictEqual(r.out[4], gone, 'カーソルで残した');
+  // 戻った（7,999 ミリ秒）: パネルはそのまま。戻った使いは「出した」もの。途切れの数えは消える
+  r = drive([...up, sample(4000), sample(11999, z2), sample(14000, z2), { type: 'tick', now: 20000 }, { type: 'closed', now: 21000 }, sample(22000, z2), sample(24000, z2), sample(90000, z2)]);
+  assert.deepStrictEqual(r.out.slice(2), [none, none, none, none, gone, none, none, none]);
+  assert.ok(!(r.st.rejoin || []).length, 'つないだ使いにつなぎ直しの符号が付いた');
+  // また放せば、そこから 8 秒
+  r = drive([...up, sample(4000), sample(8000, z2), sample(10000), { type: 'tick', now: 17999 }, { type: 'tick', now: 18000 }]);
+  assert.deepStrictEqual(r.out.slice(2), [none, none, none, none, gone]);
+  // 同じ読みで start が替わった（見張りの起こし直し・機器の切り替え）: パネルはそのまま。その後に放せば 8 秒で消える
+  r = drive([...up, sample(4000, z2), sample(6000, z2), sample(8000), sample(16000)]);
+  assert.deepStrictEqual(r.out.slice(2), [none, none, none, gone]);
+  // 切れた後（8,000 ミリ秒ちょうど）に戻れば、2回の読みの後にまた出る（会議の間ずっと出ないことにしない）
+  r = drive([...up, sample(4000), sample(12000, z2), sample(14000, z2)]);
+  assert.deepStrictEqual(r.out.slice(2), [none, gone, { show: 'zoom', hide: false }]);
+  r = drive([...up, sample(4000), { type: 'tick', now: 12000 }, sample(12500, z3), sample(14500, z3)]);
+  assert.deepStrictEqual(shows(r), ['zoom', 'zoom']);
+  // 30 秒の決まりは初めに出した時から（途切れの間も）
+  r = drive([...up, sample(30000), sample(31000, z2), { type: 'tick', now: 31999 }, { type: 'tick', now: 32000 }]);
+  assert.deepStrictEqual(r.out.slice(2), [none, none, none, gone]);
+  // 別のアプリの使いでは続きにならない。消えた後の読みで、待っていた別のアプリを出す（tick では出さない）
+  r = drive([...up, sample(4000, t1), sample(6000, t1), { type: 'tick', now: 12000 }, sample(12500, t1)]);
+  assert.deepStrictEqual(r.out.slice(2), [none, none, gone, { show: 'teams', hide: false }]);
+  // 1回だけ見えた使いは、出さず、印も付けない
+  r = drive([sample(0, z1), sample(2000), sample(4000, z2), sample(6000, z2)]);
+  assert.deepStrictEqual(shows(r), ['zoom']);
+  // 放している間に録音が始まれば、すぐ引っ込める
+  r = drive([...up, sample(4000), { type: 'busy', busy: true, meeting: true, now: 5000 }]);
+  assert.deepStrictEqual(r.out[3], gone);
+});
+
 test('M2・M3: nudgeStep の表', T, () => {
   const z1 = ['zoom', '100'], z2 = ['zoom', '200'], t1 = ['teams', '300'];
   // 1回だけ見えた → 出さない／2回続けて → 出す
@@ -143,17 +206,17 @@ test('M2・M3: nudgeStep の表', T, () => {
   r = drive([sample(0, z1), sample(2000, z1), { type: 'closed', now: 3000 }, sample(4000, z1), sample(6000, z1), sample(8000, z1)]);
   assert.deepStrictEqual(shows(r), ['zoom']);
   assert.deepStrictEqual(r.out[2], { show: null, hide: true });
-  // マイクを離した → 引っ込める
-  r = drive([sample(0, z1), sample(2000, z1), sample(4000)]);
-  assert.deepStrictEqual(r.out[2], { show: null, hide: true });
-  // 60 秒以内に同じアプリが新しい start → 出さない（つなぎ直し・機器の切り替え）。続けて使っていても出さない
-  r = drive([sample(0, z1), sample(2000, z1), sample(4000), sample(30000, z2), sample(32000, z2), sample(90000, z2)]);
+  // マイクを離した → 8 秒たったら引っ込める（0.22.3 で意図して変えた: 前はすぐ。くわしくは下の「途切れ」のテスト）
+  r = drive([sample(0, z1), sample(2000, z1), sample(4000), sample(12000)]);
+  assert.deepStrictEqual(r.out.slice(2), [{ show: null, hide: false }, { show: null, hide: true }]);
+  // 閉じた後 10 秒以内に同じアプリが新しい start → 出さない（つなぎ直し）。続けて使っていても出さない（0.22.3 で意図して変えた: 前は 60 秒）
+  r = drive([sample(0, z1), sample(2000, z1), { type: 'closed', now: 3000 }, sample(4000), sample(13999, z2), sample(16000, z2), sample(90000, z2)]);
   assert.deepStrictEqual(shows(r), ['zoom']);
   // 使いが続いたまま start が替わった（機器の切り替え）→ 出さない
   r = drive([sample(0, z1), sample(2000, z1), sample(4000, z2), sample(6000, z2)]);
   assert.deepStrictEqual(shows(r), ['zoom']);
-  // 60 秒より後 → 出す
-  r = drive([sample(0, z1), sample(2000, z1), sample(4000), sample(64001, z2), sample(66001, z2)]);
+  // 10 秒たったら → 出す
+  r = drive([sample(0, z1), sample(2000, z1), { type: 'closed', now: 3000 }, sample(4000), sample(14000, z2), sample(16000, z2)]);
   assert.deepStrictEqual(shows(r), ['zoom', 'zoom']);
   // 録音中（議事録）に始まった → 出さない。idle に戻ってもその使いは出さない（議事録で録っていた会議）
   r = drive([{ type: 'busy', busy: true, meeting: true, now: 0 }, sample(1000, z1), sample(3000, z1), { type: 'busy', busy: false, now: 4000 }, sample(5000, z1), sample(7000, z1)]);
@@ -183,7 +246,8 @@ test('M2・M3: nudgeStep の表', T, () => {
   assert.deepStrictEqual(r.out.slice(2), [{ show: null, hide: false }, { show: null, hide: true }]);
   assert.strictEqual(lib.NUDGE_SHOW_MS, 30000);
   assert.strictEqual(lib.NUDGE_HOVER_GRACE_MS, 5000);
-  assert.strictEqual(lib.NUDGE_REJOIN_MS, 60000);
+  assert.strictEqual(lib.NUDGE_REJOIN_MS, 10000);
+  assert.strictEqual(lib.NUDGE_HOLD_MS, 8000);
   // カーソルが乗っている間は引っ込めない・離れて 5 秒で引っ込める（30 秒より前に離れたら 30 秒で）
   r = drive([sample(0, z1), sample(2000, z1), { type: 'hover', on: true, now: 10000 }, { type: 'tick', now: 60000 }, { type: 'hover', on: false, now: 70000 },
     { type: 'tick', now: 74999 }, { type: 'tick', now: 75000 }]);

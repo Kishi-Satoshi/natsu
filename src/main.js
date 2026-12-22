@@ -3647,7 +3647,7 @@ function clipDeps() {
 const copyPrivate = (text, o) => lib.copyPrivate(text, clipDeps(), o);   // 0.22.0 AUDIT AU-8: o.html（画面の Ctrl+C・Ctrl+X）
 
 // ---------------------------------------------------------------- 会議の検出の見張り（0.9.3 M-2。計画 docs/plans/2026-10-22-093.md の決めたこと 3・4・12・13）
-// Windows の「マイクを使っているアプリ」の記録を 2 秒ごとに読む常駐の PowerShell（mainlib.micWatchScript）。貼り付け係の PowerShell とは別のプロセス（K1）。
+// Windows の録音のセッション（0.22.3。読む型を作れない PC では「マイクを使っているアプリ」の記録）を 2 秒ごとに読む常駐の PowerShell（mainlib.micWatchScript）。貼り付け係の PowerShell とは別のプロセス（K1）。
 // 起こすのは Windows・設定「会議の検出の通知」がオン・録音していない（state が idle）ときだけ。録音が始まったら・設定を切ったら・終了で止める。
 // 落ちたら MIC_RETRY_MS の後に起こし直し、それでも落ちたら次の起動か設定のオンオフまで起こさない。記録（engine.log）にはアプリの名前も id も
 // 書かない（始めた・止めた・読めない符号・起こし直しだけ: K3）。NATSU_TEST_MIC_WATCH は試し用（テストの台が偽の見張りを返す。Windows の外でも起こす）
@@ -3726,7 +3726,20 @@ function restartMicWatch() {
 function onMicLine(line) {
   const r = lib.parseMicLine(line);
   if (!r) return;
-  if (r.kind === 'err') { engineLog(`会議の検出: マイクの記録を読めません（${r.code}）`); leaveEvent({ type: 'lost' }); return; }
+  // 0.22.3（計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 5・6）: 録音のセッションを読む型を作れない PC。読みは前からの記録で続くので lost は渡さない。
+  // 記録は NaTsu の起動ごとに1回
+  if (r.kind === 'err' && r.code === 'audio') {
+    if (!micAudioLogged) { micAudioLogged = true; engineLog('会議の検出: 録音のセッションを読めません（audio）'); }
+    return;
+  }
+  if (r.kind === 'err') {
+    // 読めない間は 2 秒ごとに来るので、記録は続きの初めと直ったときだけ（何日も続いても engine.log をあふれさせない）
+    if (r.code !== micErr) engineLog(`会議の検出: マイクの記録を読めません（${r.code}）`);
+    micErr = r.code;
+    leaveEvent({ type: 'lost' });
+    return;
+  }
+  if (micErr) { micErr = ''; engineLog('会議の検出: マイクの記録をまた読めた'); }
   micFails = 0;
   // 0.9.4 D-1（診断の記録）: 一覧のアプリでマイクを使っている数が変わったときだけ1行（名前は書かない: 0.9.3 の K3）
   if (r.items.length !== micCount) { micCount = r.items.length; engineLog(`会議の検出: マイクの記録 ${micCount} 件`); }
@@ -3736,6 +3749,8 @@ function onMicLine(line) {
 }
 // 会議の検出の判断（mainlib.nudgeStep）。答えのとおりにパネルの窓を出し入れするだけ（判断は純粋な関数）
 let nudgeSt = lib.nudgeInit({ on: true, mute: [] });
+let micErr = '';         // 0.22.3: 続いている「読めない」の符号（直ったら ''）
+let micAudioLogged = false;   // 0.22.3: 「録音のセッションを読めません」をこの起動で書いたか
 let micCount = null;     // 0.9.4 D-1: 最後に記録に書いたマイクの記録の数
 let nudgeWhyLast = '';   // 0.9.4 D-1: 最後に記録に書いた「出さない」の理由の符号（mainlib.nudgeWhy）
 function nudgeEvent(ev) {
@@ -3786,7 +3801,7 @@ function leaveEvent(ev) {
 let leaveForget = null;   // 会議を出て止めた会議の、放した読みで見えた別のアプリの使い（idle に戻ったらパネルの判断の印を外す: L18）
 // 0.12.1 点検の直し 1: 0.9.3 は録音中と作成中に見張りを止めていたので、作成中に始まった会議の使いは idle で初めて見えてパネルになった。見張りを動かしたままに
 // した 0.12.1 では、作成中の読みが「録った会議」の印を付けてしまうので、作成中に新しく見えた使い（finalNew）を覚えて idle で外す。作成中に入った時に使っていた
-// 使い（finalBase。録音中に始まった使い）は今どおり出さない。つなぎ直し（0.9.3 の 60 秒）の印が付いた使いは外さない（R3）
+// 使い（finalBase。録音中に始まった使い）は今どおり出さない。つなぎ直し（mainlib の NUDGE_REJOIN_MS）の印が付いた使いは外さない（R3）
 let finalBase = null;
 let finalNew = new Set();
 const activeUseKeys = () => Object.entries(nudgeSt.active || {}).map(([id, start]) => `${id}:${start}`);
@@ -3901,7 +3916,9 @@ function stopNudgeTicker() { if (nudgeTicker) { clearInterval(nudgeTicker); nudg
 async function startFromNudge(o) {
   if (!nudgeShown || state !== 'idle') return { ok: false };
   const pcOnly = Boolean(o && typeof o === 'object' && o.pcOnly === true);
-  const app = nudgeShown.id;   // 0.12.1 LV-2（決めたこと L3）: 引っ込める前に、出していたアプリを写す（画面から id を受けない）
+  // 0.12.1 LV-2（決めたこと L3）: 引っ込める前に、出していたアプリを写す（画面から id を受けない）。0.22.3: もうマイクを離しているアプリは渡さない
+  // （初めの的にすると、始めた録音が 6 秒ほどで止まる）
+  const app = nudgeSt.shown && Number.isFinite(nudgeSt.shown.goneAt) ? null : nudgeShown.id;
   nudgeEvent({ type: 'closed' });
   const r = await startMeetingBy(pcOnly ? 'panel-offline' : 'panel', { app });
   if (!r.ok) {

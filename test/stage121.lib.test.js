@@ -1,7 +1,8 @@
 /*
  * stage121.lib.test.js — 0.12.1 Task LV-1（計画 docs/plans/2026-10-24-121.md の決めたこと L1〜L9・L18 の純粋な部分）
- * 会議を出たかの判断（src/meetleave.js の leaveInit・leaveStep）: 見張る会議のアプリ（W）がマイクを放したのを、見張りの3回続けての読みで見たら止める。
- * 2回までの放し・データが無い・読みが途切れた・一時停止・設定がオフでは止めない。W に足すのは2回続けて使っているのを見たとき（パネルのアプリは初めから）。
+ * 会議を出たかの判断（src/meetleave.js の leaveInit・leaveStep）: 見張る会議のアプリ（W）がマイクを放したのを、見張りの4回続けての読みで見たら止める
+ * （0.22.3 で意図して変えた: 前は3回。計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 14・MQ-6）。
+ * 3回までの放し・データが無い・読みが途切れた・一時停止・設定がオフでは止めない。W に足すのは同じ使いを 30 秒より長く続けて見たとき（0.22.3 の MQ-4。前は2回。パネルのアプリは初めから）。
  * パネルの判断（mainlib.nudgeStep）の forget: 会議を出て止めた後に、放した読みで見えた別のアプリの使いの印を外す。
  * 時刻は出来事の now だけを使う（Date.now() を読まない）。
  */
@@ -42,8 +43,8 @@ const PANEL = { apps: A, first: 'teams' };
 const deepFreeze = (o) => { if (o && typeof o === 'object') { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
 
 test('LV-1: 数と LEAVE_IDS（Teams・Zoom・Chrome・Edge だけ。どれも MEET_APPS の id。凍っている）', T, () => {
-  assert.strictEqual(ML.LEAVE_SEEN, 2);
-  assert.strictEqual(ML.LEAVE_GONE, 3);
+  assert.strictEqual(ML.LEAVE_SEEN_MS, 30000);
+  assert.strictEqual(ML.LEAVE_GONE, 4);
   assert.strictEqual(ML.LEAVE_GAP_MS, 10000);
   assert.deepStrictEqual([...A], ['teams', 'zoom', 'chrome', 'edge']);
   assert.ok(Object.isFrozen(A));
@@ -67,15 +68,15 @@ test('LV-1: パネルのアプリは初めから W（Chrome・Edge のパネル�
   assert.deepStrictEqual(JSON.parse(JSON.stringify(st)), st);
 });
 
-test('LV-1（F60・問9）: 放した読み1回・2回では止めない。3回続けば stop で goneAt は1回目の時刻。条件が続く間は stop を返し続ける', T, () => {
-  const r = play(PANEL, ['teams:1', '-', '-', '-', '-']);
-  assert.deepStrictEqual(r.acts, ['', '', '', 'stop', 'stop']);
-  assert.strictEqual(r.outs[3].goneAt, T0 + 4000);
+test('LV-1（F60・問9）: 放した読み1回〜3回では止めない。4回続けば stop で goneAt は1回目の時刻。条件が続く間は stop を返し続ける', T, () => {
+  const r = play(PANEL, ['teams:1', '-', '-', '-', '-', '-']);
+  assert.deepStrictEqual(r.acts, ['', '', '', '', 'stop', 'stop']);
   assert.strictEqual(r.outs[4].goneAt, T0 + 4000);
+  assert.strictEqual(r.outs[5].goneAt, T0 + 4000);
   assert.deepStrictEqual([r.outs[1].st.gone, r.outs[2].st.gone], [1, 2]);
   assert.strictEqual(r.outs[1].st.goneAt, T0 + 4000);
-  // 放した読み2回では止めない（問9 の前の決まりの2回ではない）
-  assert.ok(!play(PANEL, ['-', '-']).acts.includes('stop'));
+  // 放した読み3回（会議中の再読み込みの 4〜6 秒の途切れ）では止めない
+  assert.ok(!play(PANEL, ['-', '-', '-']).acts.includes('stop'));
 });
 
 test('LV-1（F60）: 放した → 使っている → 放した では止めない（blip）。放した ×2 → 使っている → 放した ×2 でも止めない（blip の後は1回目から数え直す）', T, () => {
@@ -86,14 +87,14 @@ test('LV-1（F60）: 放した → 使っている → 放した では止めな
   assert.deepStrictEqual(b.acts, ['', '', 'blip', '', '']);
   assert.strictEqual(b.st.gone, 2);
   assert.strictEqual(b.st.goneAt, T0 + 8000, 'blip の後の goneAt は数え直した1回目');
-  const c = play(PANEL, ['-', '-', 'teams:1', '-', '-', '-']);
-  assert.strictEqual(c.acts[5], 'stop');
-  assert.strictEqual(c.outs[5].goneAt, T0 + 8000);
+  const c = play(PANEL, ['-', '-', 'teams:1', '-', '-', '-', '-']);
+  assert.strictEqual(c.acts[6], 'stop');
+  assert.strictEqual(c.outs[6].goneAt, T0 + 8000);
 });
 
 test('LV-1（F71・問9）: W ができてから 5 分「使っている」読みが続いた後でも、放した ×2 → 使っている では止めない（時間の窓に頼らない）。その後に出れば止まる', T, () => {
-  const r = play(PANEL, [...rep('teams:1', 150), '-', '-', 'teams:2', 'teams:2', 'teams:2', '-', '-', '-']);
-  assert.deepStrictEqual(r.acts.slice(150), ['', '', 'blip', '', '', '', '', 'stop']);
+  const r = play(PANEL, [...rep('teams:1', 150), '-', '-', 'teams:2', 'teams:2', 'teams:2', '-', '-', '-', '-']);
+  assert.deepStrictEqual(r.acts.slice(150), ['', '', 'blip', '', '', '', '', '', 'stop']);
 });
 
 test('LV-1: 使っているアプリの Start が変わっても「使っている」（機器の素早い切り替え・同じブラウザの別のタブ）', T, () => {
@@ -104,29 +105,39 @@ test('LV-1: 使っているアプリの Start が変わっても「使ってい�
 });
 
 test('LV-1（L5・L18）: W に無いアプリ（Firefox・W に入っていない Zoom）が使っていても止める。放した読みで見えた W に無い使いが others に id:start で入る', T, () => {
-  const r = play(PANEL, ['teams:1', 'zoom:5', 'zoom:5,firefox:3', 'zoom:5']);
-  assert.deepStrictEqual(r.acts, ['', '', '', 'stop']);
-  assert.deepStrictEqual([...r.outs[3].others].sort(), ['firefox:3', 'zoom:5']);
+  const r = play(PANEL, ['teams:1', 'zoom:5', 'zoom:5,firefox:3', 'zoom:5', 'zoom:5']);
+  assert.deepStrictEqual(r.acts, ['', '', '', '', 'stop']);
+  assert.deepStrictEqual([...r.outs[4].others].sort(), ['firefox:3', 'zoom:5']);
   // 使っている読みが来たら others は空に戻る
   const b = play(PANEL, ['zoom:5', 'teams:1']);
   assert.deepStrictEqual(b.st.others, []);
   // W に無い使いが無ければ others は空
-  assert.deepStrictEqual(play(PANEL, ['-', '-', '-']).outs[2].others, []);
+  assert.deepStrictEqual(play(PANEL, ['-', '-', '-', '-']).outs[3].others, []);
 });
 
-test('LV-1（L3）: パネルでない録音は、W にしてよいアプリが2回続けて見えたら W に足す（found）。1回だけでは足さない。Chrome と Edge も W にする', T, () => {
+test('LV-1（L3）: パネルでない録音は、W にしてよいアプリの同じ使いが 30 秒より長く続けて見えたら W に足す（found）。30 秒ちょうどまで（参加の前の画面を開いて閉じただけ）では足さない（0.22.3 の MQ-4 で意図して変えた: 前は2回）。Chrome と Edge も W にする', T, () => {
   for (const id of ['teams', 'zoom', 'chrome', 'edge']) {
-    const r = play({ apps: A }, [`${id}:7`, `${id}:7`]);
-    assert.deepStrictEqual(r.acts, ['', 'found'], id);
+    const r = play({ apps: A }, rep(`${id}:7`, 17));   // 2 秒ごとの 17 回 = 初めの読みから 32 秒
+    assert.deepStrictEqual(r.acts, [...rep('', 16), 'found'], id);
     assert.deepStrictEqual([r.st.phase, r.st.w], ['in', [id]], id);
   }
   // 1回だけ見えたアプリは W に入れない（続けてでなければ数え直す）
   const once = play({ apps: A }, ['teams:1', '-', 'teams:1', '-', 'zoom:2']);
   assert.deepStrictEqual(once.acts, ['', '', '', '', '']);
   assert.strictEqual(once.st.phase, 'wait');
-  // W ができた後に、ほかの W にしてよいアプリが W のアプリと一緒に2回見えたら W に足す（found は初めの1回だけ）
-  const more = play({ apps: A }, ['teams:1', 'teams:1', 'teams:1,zoom:2', 'teams:1,zoom:2', 'zoom:2', 'zoom:2', 'zoom:2']);
-  assert.deepStrictEqual(more.acts, ['', 'found', '', '', '', '', '']);
+  // 30 秒だけ見えて消えた使いでは、何回放しても止めない。31 秒見えた後に放せば止める
+  const at = (sec, s) => ({ at: T0 + sec * 1000, ev: { type: 'sample', items: itemsOf(s) } });
+  const till = (sec) => [...Array.from({ length: Math.ceil(sec / 5) }, (_, i) => at(i * 5, 'teams:1')), at(sec, 'teams:1')];
+  const pre = play({ apps: A }, [...till(30), ...rep('-', 6)]);
+  assert.ok(!pre.acts.includes('found') && !pre.acts.includes('stop'), JSON.stringify(pre.acts));
+  assert.strictEqual(play({ apps: A }, [...till(31), ...rep('-', 4)]).acts.pop(), 'stop');
+  // 使いが替わった（start が違う）・見張りが読めなかった・読みが 10 秒より空いたら数え直す（2回の読みの間が 31 秒でも足さない）
+  assert.ok(!play({ apps: A }, [...rep('teams:1', 10), ...rep('teams:2', 16)]).acts.includes('found'));
+  assert.ok(!play({ apps: A }, [...rep('teams:1', 10), { ev: { type: 'lost' } }, ...rep('teams:1', 16)]).acts.includes('found'));
+  assert.ok(!play({ apps: A }, [at(0, 'teams:1'), at(31, 'teams:1')]).acts.includes('found'));
+  // W ができた後に、ほかの W にしてよいアプリが W のアプリと一緒に 30 秒より長く見えたら W に足す（found は初めの1回だけ）
+  const more = play({ apps: A }, [...rep('teams:1', 17), ...rep('teams:1,zoom:2', 17), ...rep('zoom:2', 5)]);
+  assert.deepStrictEqual(more.acts, [...rep('', 16), 'found', ...rep('', 22)]);
   assert.deepStrictEqual(more.st.w, ['teams', 'zoom']);
 });
 
@@ -137,7 +148,7 @@ test('LV-1（LQ5・LQ7）: Firefox・Webex・Slack は W にしない（何回�
     assert.strictEqual(r.st.phase, 'wait', id);
   }
   // W のある録音で、一覧に無い id の使いは「放した読み」に数える
-  assert.strictEqual(play(PANEL, ['notion:1', 'notion:1', 'notion:1']).acts[2], 'stop');
+  assert.strictEqual(play(PANEL, rep('notion:1', 4)).acts[3], 'stop');
 });
 
 test('LV-1（L3・L7）: 会議のアプリを一度も見ていない録音は、mic - が何回続いても wait のまま（止めない）', T, () => {
@@ -150,8 +161,8 @@ test('LV-1（L9）: 設定がオフなら何もしない（off で始めた・�
   const off = play({ ...PANEL, off: true }, rep('-', 5));
   assert.deepStrictEqual(off.acts, rep('', 5));
   assert.strictEqual(off.st.gone, 0);
-  const mid = play(PANEL, ['-', '-', { ev: { type: 'setting', on: false } }, ...rep('-', 5), { ev: { type: 'setting', on: true } }, '-', '-', '-']);
-  assert.deepStrictEqual(mid.acts, ['', '', 'reset', '', '', '', '', '', '', '', '', 'stop']);
+  const mid = play(PANEL, ['-', '-', { ev: { type: 'setting', on: false } }, ...rep('-', 5), { ev: { type: 'setting', on: true } }, '-', '-', '-', '-']);
+  assert.deepStrictEqual(mid.acts, ['', '', 'reset', '', '', '', '', '', '', '', '', '', 'stop']);
   assert.deepStrictEqual(mid.st.w, ['teams']);
   // gone が 0 のときの設定は '' で、on を覚える
   const z = play(PANEL, [{ ev: { type: 'setting', on: false } }]);
@@ -159,9 +170,9 @@ test('LV-1（L9）: 設定がオフなら何もしない（off で始めた・�
 });
 
 test('LV-1（L7・F62）: lost で gone が 0 に戻る（gone が 1・2 なら reset）。次に読めた放した読みは1回目。gone が 0 の lost は ""', T, () => {
-  const r = play(PANEL, ['-', '-', { ev: { type: 'lost' } }, '-', '-', '-']);
-  assert.deepStrictEqual(r.acts, ['', '', 'reset', '', '', 'stop']);
-  assert.strictEqual(r.outs[5].goneAt, T0 + 6000);
+  const r = play(PANEL, ['-', '-', { ev: { type: 'lost' } }, '-', '-', '-', '-']);
+  assert.deepStrictEqual(r.acts, ['', '', 'reset', '', '', '', 'stop']);
+  assert.strictEqual(r.outs[6].goneAt, T0 + 6000);
   assert.strictEqual(r.outs[2].st.gone, 0);
   assert.deepStrictEqual(play(PANEL, [{ ev: { type: 'lost' } }]).acts, ['']);
   const one = play(PANEL, ['-', { ev: { type: 'lost' } }]);
@@ -182,33 +193,33 @@ test('LV-1（L7・F62）: 形の悪い読み（items が配列でない・now �
   assert.strictEqual(ML.leaveStep(ML.leaveInit(PANEL), null).act, '');
 });
 
-test('LV-1（L8）: 一時停止の間の放した読みは数えない（pause on で gone が 0 に戻る）。再開の後の放した読み3回で止める', T, () => {
-  const r = play(PANEL, ['-', { ev: { type: 'pause', on: true } }, ...rep('-', 5), { ev: { type: 'pause', on: false } }, '-', '-', '-']);
-  assert.deepStrictEqual(r.acts, ['', 'reset', '', '', '', '', '', '', '', '', 'stop']);
-  assert.strictEqual(r.outs[10].goneAt, T0 + 14000);
+test('LV-1（L8）: 一時停止の間の放した読みは数えない（pause on で gone が 0 に戻る）。再開の後の放した読み4回で止める', T, () => {
+  const r = play(PANEL, ['-', { ev: { type: 'pause', on: true } }, ...rep('-', 5), { ev: { type: 'pause', on: false } }, '-', '-', '-', '-']);
+  assert.deepStrictEqual(r.acts, ['', 'reset', '', '', '', '', '', '', '', '', '', 'stop']);
+  assert.strictEqual(r.outs[11].goneAt, T0 + 14000);
   const z = play(PANEL, [{ ev: { type: 'pause', on: true } }, ...rep('-', 3)]);
   assert.deepStrictEqual(z.acts, ['', '', '', '']);
   assert.strictEqual(z.st.paused, true);
 });
 
-test('LV-1（L6・F62）: 放した読みの間が 10 001 ms なら reset（止めず、その読みが1回目）。そこから放した読みが3回続けば止める。10 000 ms ちょうどなら数え続ける', T, () => {
+test('LV-1（L6・F62）: 放した読みの間が 10 001 ms なら reset（止めず、その読みが1回目）。そこから放した読みが4回続けば止める。10 000 ms ちょうどなら数え続ける', T, () => {
   // 1回目と2回目の間
-  const a = play(PANEL, ['-', { dt: 10001, ev: { type: 'sample', items: [] } }, '-', '-']);
-  assert.deepStrictEqual(a.acts, ['', 'reset', '', 'stop']);
+  const a = play(PANEL, ['-', { dt: 10001, ev: { type: 'sample', items: [] } }, '-', '-', '-']);
+  assert.deepStrictEqual(a.acts, ['', 'reset', '', '', 'stop']);
   assert.strictEqual(a.outs[1].st.gone, 1);
-  assert.strictEqual(a.outs[3].goneAt, T0 + 2000 + 10001);
+  assert.strictEqual(a.outs[4].goneAt, T0 + 2000 + 10001);
   // 2回目と3回目の間
-  const b = play(PANEL, ['-', '-', { dt: 10001, ev: { type: 'sample', items: [] } }, '-', '-']);
-  assert.deepStrictEqual(b.acts, ['', '', 'reset', '', 'stop']);
+  const b = play(PANEL, ['-', '-', { dt: 10001, ev: { type: 'sample', items: [] } }, '-', '-', '-']);
+  assert.deepStrictEqual(b.acts, ['', '', 'reset', '', '', 'stop']);
   // ちょうど 10 000 ms
-  const c = play(PANEL, ['-', { dt: 10000, ev: { type: 'sample', items: [] } }, { dt: 10000, ev: { type: 'sample', items: [] } }]);
-  assert.deepStrictEqual(c.acts, ['', '', 'stop']);
-  assert.strictEqual(c.outs[2].goneAt, T0 + 2000);
+  const c = play(PANEL, ['-', ...rep({ dt: 10000, ev: { type: 'sample', items: [] } }, 3)]);
+  assert.deepStrictEqual(c.acts, ['', '', '', 'stop']);
+  assert.strictEqual(c.outs[3].goneAt, T0 + 2000);
 });
 
 test('LV-1（L6）: 時計が戻った（now が前の読みより前）ら、その読みを1回目として数え直す', T, () => {
-  const r = play(PANEL, ['-', '-', { dt: -60000, ev: { type: 'sample', items: [] } }, '-', '-']);
-  assert.deepStrictEqual(r.acts, ['', '', 'reset', '', 'stop']);
+  const r = play(PANEL, ['-', '-', { dt: -60000, ev: { type: 'sample', items: [] } }, '-', '-', '-']);
+  assert.deepStrictEqual(r.acts, ['', '', 'reset', '', '', 'stop']);
   assert.strictEqual(r.outs[2].st.goneAt, T0 + 4000 - 60000);
 });
 

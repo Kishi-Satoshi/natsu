@@ -460,6 +460,15 @@ test('G3・BR-1: バグの報告の中継の変異（br-）が一覧にそろい
     assert.deepStrictEqual(rows, IDS_BR_RELAY, 'IDS_BR_RELAY が計画の「変異の表」の中継の br- の行とちょうど同じでない');
   }
 });
+// 0.22.3 会議の検出（計画 docs/plans/2026-12-21-meetdetect.md の「変異の表」）
+test('G3・0.22.3: 会議の検出の変異（md-）は計画の「変異の表」の行とちょうど同じ', { timeout: 5000 }, () => {
+  const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-12-21-meetdetect.md'), 'utf8');
+  const at = plan.search(/^## 変異の表/m);
+  const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
+  const rows = [...table.matchAll(/^\| `(md-[a-z0-9-]+)` \|.*\| `([^`]+)` \|$/gm)].map((x) => [x[1], x[2]]);
+  assert.ok(rows.length > 20);
+  assert.deepStrictEqual(MUTANTS.filter((m) => /^md-/.test(m.id)).map((m) => [m.id, m.tests[0]]), rows);
+});
 // 0.22.3 Task BR-2〜BR-4（計画 docs/plans/2026-12-14-private-report.md の「変異の表」の br-app-*・br-toast-*）: 上の照らしを計画の表の全部に広げた（アプリの側の行も
 // 一覧にそろい、src/ に当たり、アプリの報告のテストで殺す。表に無い足しの br-app-resume-10m は表にも足した: 裁定 BR-R）
 const IDS_BR_APP = [

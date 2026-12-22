@@ -44,7 +44,7 @@ test('LN-1・LR14: 偽の DB の締めの答えを 300 ミリ秒遅らせた場�
 });
 
 test('LN-1・LR14: 締めの答えを遅らせても、finish の後に読んだページは締めの後の形（LV-3 の会議を出て止めた形）', S, async () => {
-  const o = await run([...PANEL('teams'), ...Ls('mic -', 3), ['finish']], DELAY);
+  const o = await run([...PANEL('teams'), ...Ls('mic -', 4), ['finish']], DELAY);
   finalized(o);
   assert.strictEqual(states(o).slice(-1)[0], 'auto-stop/leave', JSON.stringify(o.pageStateLogs));
 });

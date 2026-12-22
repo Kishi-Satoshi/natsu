@@ -2036,8 +2036,8 @@ function helpPath(article) {
 }
 
 // ---------------------------------------------------------------- 会議の検出（0.9.3 M-1。計画 docs/plans/2026-10-22-093.md の決めたこと 1〜6・8）
-// 見るのは Windows の「マイクを使っているアプリ」の記録（Capability Access Manager。［設定］→［プライバシーとセキュリティ］→［マイク］の
-// 「最近のアクティビティ」と同じ記録）だけ。音は聞かない・窓の題名を読まない・何も外へ送らない。
+// 見るのは Windows の「録音のセッション」（どのプロセスがマイクで録っているか。Core Audio。0.22.3）だけ。それを読む型を作れない PC では、前からの
+// 「マイクを使っているアプリ」の記録（Capability Access Manager。［設定］→［プライバシーとセキュリティ］→［マイク］の「最近のアクティビティ」と同じ記録）。音は聞かない・窓の題名を読まない・何も外へ送らない。
 // 会議のアプリの一覧（凍らせる）。exe は実行ファイルの名前（パスの最後）の小文字、pkg はストアのアプリのパッケージファミリー名、
 // proc は古い値を除くときに見るプロセスの名前（.exe を外した形）。持ち主の実機の記録（2026-10-22。新しい Teams はパッケージ・Zoom は
 // 「Zoom Meetings」と出るが記録のキーはパスの最後が Zoom.exe）に合わせた。会議のアプリでないもの（ほかのメモ取りの道具）と NaTsu 自身は入れない
@@ -2053,14 +2053,78 @@ const MEET_APPS = Object.freeze([
 const MEET_BY_ID = new Map(MEET_APPS.map((a) => [a.id, a]));
 const MIC_ROOT = 'Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone';
 const psq = (v) => `'${String(v).replace(/'/g, "''")}'`;
+// 0.22.3（計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 1）: 録音のセッション（Core Audio）を読む小さな C# の型。有効な録音の機器ごとにセッションを
+// 列挙し、「<プロセス ID> <状態>」（状態は 1 が Active）を返すだけ（音は聞かない。Active に絞る・アプリに当てるのは PowerShell）。PowerShell 5.1 の
+// Add-Type で作るので C# 5 までの書き方にし、警告も出さない（警告は誤りとして扱われる）。COM の口は使う所までを並びの順に書く（順が番号になる）
+const MIC_AUDIO_CS = [
+  'using System;',
+  'using System.Collections.Generic;',
+  'using System.Runtime.InteropServices;',
+  '[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] public class NtMicDevs { }',
+  '[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IMMDeviceEnumerator { [PreserveSig] int EnumAudioEndpoints(int flow, int mask, out IMMDeviceCollection list); }',
+  '[ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IMMDeviceCollection { [PreserveSig] int GetCount(out int n); [PreserveSig] int Item(int i, out IMMDevice dev); }',
+  '[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IMMDevice { [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }',
+  '[ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IAudioSessionManager2 { [PreserveSig] int NoControl(); [PreserveSig] int NoVolume(); [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator list); }',
+  '[ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IAudioSessionEnumerator { [PreserveSig] int GetCount(out int n); [PreserveSig] int GetSession(int i, [MarshalAs(UnmanagedType.IUnknown)] out object s); }',
+  '[ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IAudioSessionControl2 {',
+  '  [PreserveSig] int GetState(out int state);',
+  '  [PreserveSig] int No1(); [PreserveSig] int No2(); [PreserveSig] int No3(); [PreserveSig] int No4(); [PreserveSig] int No5();',
+  '  [PreserveSig] int No6(); [PreserveSig] int No7(); [PreserveSig] int No8(); [PreserveSig] int No9(); [PreserveSig] int No10();',
+  '  [PreserveSig] int GetProcessId(out uint pid);',
+  '}',
+  'public static class NtMicUse {',
+  '  static void Ok(int hr) { if (hr < 0) Marshal.ThrowExceptionForHR(hr); }',
+  '  static void Free(object o) { if (o != null) Marshal.ReleaseComObject(o); }',
+  '  public static string[] Read() {',
+  '    List<string> found = new List<string>();',
+  '    object devs = new NtMicDevs(); IMMDeviceCollection list = null;',
+  '    try {',
+  '      Ok(((IMMDeviceEnumerator)devs).EnumAudioEndpoints(1, 1, out list));',   // eCapture・DEVICE_STATE_ACTIVE
+  '      int n; Ok(list.GetCount(out n));',
+  '      for (int i = 0; i < n; i++) {',
+  '        IMMDevice dev = null; object man = null; IAudioSessionEnumerator ses = null;',
+  '        try {',
+  '          Ok(list.Item(i, out dev));',
+  '          Guid iid = typeof(IAudioSessionManager2).GUID;',
+  '          Ok(dev.Activate(ref iid, 23, IntPtr.Zero, out man));',
+  '          Ok(((IAudioSessionManager2)man).GetSessionEnumerator(out ses));',
+  '          int m; Ok(ses.GetCount(out m));',
+  '          for (int j = 0; j < m; j++) {',
+  '            object s = null;',
+  '            try {',
+  '              Ok(ses.GetSession(j, out s));',
+  '              IAudioSessionControl2 c = (IAudioSessionControl2)s;',
+  '              int state; uint pid;',
+  '              Ok(c.GetState(out state));',
+  '              if (c.GetProcessId(out pid) != 0) continue;',
+  '              found.Add(pid + " " + state);',
+  '            } finally { Free(s); }',
+  '          }',
+  '        } finally { Free(ses); Free(man); Free(dev); }',
+  '      }',
+  '    } finally { Free(list); Free(devs); }',
+  '    return found.ToArray();',
+  '  }',
+  '}',
+].join('\n');
 /**
- * 見張りの常駐の PowerShell（-NoProfile -NonInteractive で起こす）の中身。everyMs ごとに HKCU の root の下（パッケージのキーと NonPackaged の下の
- * キー）を .NET の Registry で読み、LastUsedTimeStop が 0 で LastUsedTimeStart が 0 でない（どちらも QWORD）ものを「今使っている」とする。
- * 一覧に当たるものだけを、self（NaTsu の実行ファイルのパス。キーの名前の形 \ → # にして小文字で比べる）を除き、proc のプロセスが今あるものだけ残す。
- * 前と変わったときだけ「mic <id>:<start>,…」（無ければ「mic -」）を1行書く。読めない・例外は「err read」「err proc」。パス・一覧に無い名前・
- * 題名は書かない。parent（NaTsu の main の pid）が居なくなったら自分で終わる。timing なら読みごとに「t <ミリ秒>」（Windows の CI のテストだけ）
+ * 見張りの常駐の PowerShell（-NoProfile -NonInteractive で起こす）の中身。everyMs ごとに「今マイクを使っている会議のアプリ」を1行書く。
+ * 読むもの（0.22.3。計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 1〜5）: 録音のセッション（MIC_AUDIO_CS）。Active のセッションのプロセスの名前を
+ * proc に当て、どれか1つでも Active なら使っている。start は Active になった最初の読みの時刻（見張りのメモリだけに覚え、Inactive の読みで忘れる）。
+ * 型を作れない PC だけ「err audio」を1回書いて、前からの記録（下）を読む。型が作れたら前からの記録は読まない（Windows の更新で書かれなくなり、凍った値が残る）。
+ * 前からの記録: HKCU の root の下（パッケージのキーと NonPackaged の下のキー）で、LastUsedTimeStop が 0 で LastUsedTimeStart が 0 でない（どちらも QWORD）
+ * もの。self（NaTsu の実行ファイルのパス。キーの名前の形 \ → # にして小文字で比べる）を除き、proc のプロセスが今あるものだけ残す。
+ * 読むたびに「mic <id>:<start>,…」（無ければ「mic -」）を1行書く（0.9.4 D-1）。読めない・例外は「err read」「err proc」。パス・一覧に無い名前・
+ * 題名は書かない。parent（NaTsu の main の pid）が居なくなったら自分で終わる。timing なら読みごとに「t <ミリ秒>」（Windows の CI のテストだけ）。
+ * audio: false は前からの記録だけ。fakeAudio はテストだけの口: ファイルのパス（行は「<pid> <状態>」。「throw」の行は列挙の例外）か 'fail'（型を作れない）
  */
-function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs = 2000, parent = 0, timing = false } = {}) {
+function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs = 2000, parent = 0, timing = false, audio = true, fakeAudio = null } = {}) {
   const selfKey = String(self || '').replace(/\\/g, '#').toLowerCase();
   const exeMap = apps.flatMap((a) => a.exe.map((e) => `${psq(e)} = ${psq(a.id)}`)).join('; ');
   const pkgMap = apps.flatMap((a) => a.pkg.map((k) => `${psq(k.toLowerCase())} = ${psq(a.id)}`)).join('; ');
@@ -2068,6 +2132,7 @@ function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs 
   const order = apps.map((a) => psq(a.id)).join(', ');
   const every = Math.max(200, Math.floor(Number(everyMs)) || 2000);
   const ppid = Math.max(0, Math.floor(Number(parent)) || 0);
+  const real = audio && !fakeAudio;
   return [
     "$ErrorActionPreference = 'Stop'",
     `$root = ${psq(root)}`,
@@ -2079,6 +2144,15 @@ function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs 
     // 0.9.4 D-1: 読むたびに書く（前と同じ行も書く）。判断（nudgeStep）は同じ使いを2回読んでから出すので、変わったときだけ書くと会議のアプリだけが
     // マイクを使い続けるときに2回目が来ず、パネルが出なかった（持ち主の engine.log で確かめた）
     'function Say($t) { [Console]::Out.WriteLine($t); [Console]::Out.Flush() }',
+    ...(audio ? [
+      '$audio = $false',
+      '$starts = @{}',
+      '$nameMap = @{}',
+      'foreach ($id in $order) { foreach ($n in $procMap[$id]) { $nameMap[$n] = $id } }',
+      ...(real ? [`$cs = ${psq(MIC_AUDIO_CS)}`, 'function Get-Audio { [NtMicUse]::Read() }'] : []),
+      ...(!real && fakeAudio !== 'fail' ? [`function Get-Audio { foreach ($l in [System.IO.File]::ReadAllLines(${psq(fakeAudio)})) { if ($l -eq 'throw') { throw 'fake' } elseif ($l) { $l } } }`] : []),
+      `try { ${real ? 'Add-Type -TypeDefinition $cs' : fakeAudio === 'fail' ? "throw 'fake'" : '$null = 0'}; $audio = $true } catch { Say 'err audio' }`,
+    ] : []),
     'function Get-Use($k) {',
     '  try {',
     "    if ($k.GetValueKind('LastUsedTimeStart') -ne [Microsoft.Win32.RegistryValueKind]::QWord) { return $null }",
@@ -2094,6 +2168,26 @@ function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs 
     ...(timing ? ['  $sw = [System.Diagnostics.Stopwatch]::StartNew()'] : []),
     '  $found = @{}',
     '  $bad = $false',
+    ...(audio ? [
+      '  if ($audio) {',
+      '    try {',
+      '      $act = @{}',
+      '      foreach ($line in @(Get-Audio)) {',
+      "        $p = $line.Split(' ')",
+      "        if ($p[1] -ne '1' -or $p[0] -eq '0') { continue }",
+      // 名前を引く間に終わっていたプロセスは、そのセッションだけ飛ばす（err read にしない）
+      '        try { $pr = [System.Diagnostics.Process]::GetProcessById([int]$p[0]); $n = $pr.ProcessName.ToLowerInvariant(); $pr.Dispose() } catch { continue }',
+      '        if ($nameMap.ContainsKey($n)) { $act[$nameMap[$n]] = $true }',
+      '      }',
+      '      foreach ($id in $order) {',
+      '        if (-not $act.ContainsKey($id)) { $starts.Remove($id); continue }',
+      '        if (-not $starts.ContainsKey($id)) { $starts[$id] = [DateTime]::UtcNow.ToFileTimeUtc() }',
+      '        $found[$id] = $starts[$id]',
+      '      }',
+      "    } catch { $bad = $true; Say 'err read' }",
+      '  }',
+      '  if (-not $audio) {',
+    ] : []),
     '  try {',
     '    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($root)',
     '    if ($k -ne $null) {',
@@ -2124,13 +2218,14 @@ function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs 
     '      $k.Close()',
     '    }',
     "  } catch { $bad = $true; Say 'err read' }",
+    ...(audio ? ['  }'] : []),
     '  if (-not $bad) {',
     '    try {',
     '      $items = @()',
     '      foreach ($id in $order) {',
     '        if (-not $found.ContainsKey($id)) { continue }',
-    '        $alive = $false',
-    '        foreach ($p in $procMap[$id]) { if ([System.Diagnostics.Process]::GetProcessesByName($p).Length -gt 0) { $alive = $true; break } }',
+    `        $alive = ${audio ? '$audio' : '$false'}`,
+    '        if (-not $alive) { foreach ($p in $procMap[$id]) { if ([System.Diagnostics.Process]::GetProcessesByName($p).Length -gt 0) { $alive = $true; break } } }',
     "        if ($alive) { $items += ($id + ':' + $found[$id]) }",
     '      }',
     "      if ($items.Count -gt 0) { Say ('mic ' + ($items -join ',')) } else { Say 'mic -' }",
@@ -2147,7 +2242,7 @@ const MIC_LINE_MAX = 4096;
 function parseMicLine(line) {
   if (typeof line !== 'string' || line.length > MIC_LINE_MAX) return null;
   const t = line.trim();
-  const e = /^err (read|proc)$/.exec(t);
+  const e = /^err (read|proc|audio)$/.exec(t);
   if (e) return { kind: 'err', code: e[1] };
   if (t === 'mic -') return { kind: 'mic', items: [] };
   const m = /^mic (\S+)$/.exec(t);
@@ -2168,11 +2263,13 @@ function parseMicLine(line) {
 //    同じアプリの前の使い（出した・閉じたもの）が終わってから NUDGE_REJOIN_MS たった・今パネルが出ていない。同時なら一覧の順の先
 //  - 議事録の録音中（busy の meeting）に見えた使いは「録った会議」として、もう出さない。音声入力・作成中（busy の meeting でない）に始まった使いは
 //    覚えておき、idle に戻ったときにまだ使っていれば1回だけ出す
-//  - 引っ込めるのは: そのアプリがマイクを離した・出してから NUDGE_SHOW_MS（カーソルが乗っている間は数えず、離れてから NUDGE_HOVER_GRACE_MS）・
+//  - 引っ込めるのは: そのアプリがマイクを離して NUDGE_HOLD_MS の間戻らない（0.22.3。参加の前の画面の再読み込みなどの短い途切れでは残す。
+//    その間に新しい start で戻ったら、出しているパネルの使いをそれに替える。カーソルが乗っていても消す）・出してから NUDGE_SHOW_MS（カーソルが乗っている間は数えず、離れてから NUDGE_HOVER_GRACE_MS）・
 //    閉じた・録音が始まった・設定を切った／そのアプリを出さないにした
 const NUDGE_SHOW_MS = 30000;
 const NUDGE_HOVER_GRACE_MS = 5000;
-const NUDGE_REJOIN_MS = 60000;
+const NUDGE_REJOIN_MS = 10000;   // 0.22.3 の MQ-5（前は 60 秒。続けて入った次の会議で出なかった）
+const NUDGE_HOLD_MS = 8000;
 function nudgeInit({ on = true, mute = [] } = {}) {
   return { on: on !== false, mute: Array.isArray(mute) ? [...mute] : [], idle: true, meeting: false, active: {}, seen: {}, done: [], lastEnd: {}, shown: null };
 }
@@ -2185,8 +2282,14 @@ function nudgeStep(st0, ev) {
   const done = (k) => st.done.includes(k);
   const markDone = (k) => { if (!done(k)) st.done.push(k); };
   const hideNow = () => { if (st.shown) { st.shown = null; out.hide = true; } };
-  // 0.9.4 D-1: つなぎ直し（60 秒の間の新しい使い）で出さなかった使い（診断の符号 rejoin。前の版の st には無い）
+  // 0.9.4 D-1: つなぎ直し（NUDGE_REJOIN_MS の間の新しい使い）で出さなかった使い（診断の符号 rejoin。前の版の st には無い）
   const markRejoin = (k) => { if (!Array.isArray(st.rejoin)) st.rejoin = []; if (!st.rejoin.includes(k)) st.rejoin.push(k); if (st.rejoin.length > 50) st.rejoin.shift(); };
+  // 0.22.3（決めたこと 9）: 出ているパネルのアプリがマイクを離して 8 秒たった。つなぎ直しの数えも消す（残すと、すぐ後に戻った使いがその会議の間ずっと出ない）
+  const expireGone = () => {
+    if (!st.shown || !Number.isFinite(st.shown.goneAt) || now - st.shown.goneAt < NUDGE_HOLD_MS) return;
+    delete st.lastEnd[st.shown.id];
+    hideNow();
+  };
   const pick = () => {
     if (!st.idle || !st.on || st.shown) return;
     for (const a of MEET_APPS) {
@@ -2195,7 +2298,7 @@ function nudgeStep(st0, ev) {
       const k = key(a.id, start);
       if ((st.seen[k] || 0) < 2 || done(k)) continue;
       markDone(k);
-      st.shown = { id: a.id, start, at: now, hover: false, leftAt: null };
+      st.shown = { id: a.id, start, at: now, hover: false, leftAt: null, goneAt: null };
       out.show = { id: a.id, label: a.label };
       return;
     }
@@ -2209,8 +2312,17 @@ function nudgeStep(st0, ev) {
       const k = key(id, start);
       if (done(k)) st.lastEnd[id] = now;   // 出した・閉じた使いが終わった（つなぎ直しを数える始まり）
       delete st.seen[k];
-      if (st.shown && st.shown.id === id && st.shown.start === start) hideNow();
+      if (st.shown && st.shown.id === id && st.shown.start === start) st.shown.goneAt = now;
     }
+    // 出ているパネルの使いが戻った（同じ読みで start だけが替わったときも）: パネルはそのまま、新しい使いを「出した」ものにする
+    const sh = st.shown;
+    if (sh && Number.isFinite(sh.goneAt) && next[sh.id] !== undefined && now - sh.goneAt < NUDGE_HOLD_MS) {
+      sh.start = next[sh.id];
+      sh.goneAt = null;
+      delete st.lastEnd[sh.id];
+      markDone(key(sh.id, sh.start));
+    }
+    expireGone();
     for (const [id, start] of Object.entries(next)) {
       const k = key(id, start);
       const fresh = st.active[id] !== start;
@@ -2244,6 +2356,7 @@ function nudgeStep(st0, ev) {
       if (ev.on) { st.shown.hover = true; st.shown.leftAt = null; } else if (st.shown.hover) { st.shown.hover = false; st.shown.leftAt = now; }
     }
   } else if (ev.type === 'tick') {
+    expireGone();
     if (st.shown && !st.shown.hover) {
       const until = Math.max(st.shown.at + NUDGE_SHOW_MS, st.shown.leftAt === null ? 0 : st.shown.leftAt + NUDGE_HOVER_GRACE_MS);
       if (now >= until) hideNow();
@@ -2253,7 +2366,7 @@ function nudgeStep(st0, ev) {
   return out;
 }
 // 0.9.4 D-1（診断の記録）: マイクを使っている一覧のアプリがあるのにパネルを出していない理由の符号。出している・使っているアプリが無いときは ''。
-// off（設定が切れている）・busy（録音中）・mute（通知を出さないアプリ）・rejoin（60 秒のつなぎ直し）・done（出した・閉じた使い）・wait（まだ1回しか読んでいない）
+// off（設定が切れている）・busy（録音中）・mute（通知を出さないアプリ）・rejoin（NUDGE_REJOIN_MS の間のつなぎ直し）・done（出した・閉じた使い）・wait（まだ1回しか読んでいない）
 function nudgeWhy(st) {
   const ids = MEET_APPS.map((a) => a.id).filter((id) => st.active && st.active[id] !== undefined);
   if (!ids.length || st.shown) return '';
@@ -3707,7 +3820,7 @@ module.exports = {
   // 0.9.2 I-1（ヘルプセンターの記事）
   HELP_ARTICLES, helpPath,
   // 0.9.3 M-1（会議の検出と音の波）
-  MEET_APPS, MIC_ROOT, micWatchScript, parseMicLine, NUDGE_SHOW_MS, NUDGE_HOVER_GRACE_MS, NUDGE_REJOIN_MS, nudgeInit, nudgeStep,
+  MEET_APPS, MIC_ROOT, micWatchScript, parseMicLine, NUDGE_SHOW_MS, NUDGE_HOVER_GRACE_MS, NUDGE_REJOIN_MS, NUDGE_HOLD_MS, nudgeInit, nudgeStep,
   NUDGE_EDGE, NUDGE_PAD, NUDGE_FIRST, nudgeBounds, LEVEL_ASK_MS, LEVEL_WARNS, levelMsg,
   LEVEL_BAR_W, LEVEL_BAR_SPEED, LEVEL_BAR_PHASE, levelBars,
   // 0.9.4 S-1（文字起こしの安定化）
