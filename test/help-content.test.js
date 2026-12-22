@@ -223,9 +223,9 @@ test('0.9.4 S-8: record/status-line・trouble/banners に遅い PC の帯（kept
   const r = sectionOf('admin/relay-limits', 'workers-paid');
   for (const w of ['Workers Paid', 'Free', '10 ms', 'Exceeded CPU Time Limits', '8 ms', '3 日', '10 人', 'Observability']) assert.ok(r.includes(w), `relay-limits に「${w}」が無い`);
 });
-test('0.9.4 S-8: record/meeting-detect に参加の前の画面・マイクを使い始めた時点・記録に残す符号（名前は残さない）がある', { timeout: 5000 }, () => {
+test('0.9.4 S-8: record/meeting-detect に参加の前の画面・音声をつないだ時点・記録に残す符号（名前は残さない）がある', { timeout: 5000 }, () => {
   const t = read(fileOf('record/meeting-detect'));
-  for (const w of ['参加の前の画面', 'マイクを使い始めた時点', 'どのアプリを使ったかは', '始めたか']) assert.ok(t.includes(w), `「${w}」が無い`);
+  for (const w of ['参加の前の画面', 'マイクを切っていても出ます', '音声をつないだ時点', '10 秒ほどで消えます', 'csc.exe', 'どのアプリを使ったかは', '始めたか']) assert.ok(t.includes(w), `「${w}」が無い`);
 });
 
 // help-dads HD-8（持ち主の答え Q8「最初に出た所に一言足す」。計画 docs/plans/2026-10-23-help-dads.md の決めたこと I-34）:
@@ -293,11 +293,11 @@ test('0.12.0 SP-4: record/start-stop の節「文字起こしの「自分」「�
 });
 
 // 0.12.1 LV-5（計画 docs/plans/2026-10-24-121.md の「画面と知らせの文」の下の案。LN4・LN6・決めたこと L22）: 会議を出たら止めることと、誤って止まったときの手順
-test('0.12.1 LV-5: record/meeting-detect に「会議を出たとき」（6 秒・聞かずに・Chrome・Edge・一時停止・ミュート・LN4・両方を切っている間）と「誤って止まったとき」の手順（新しい議事録 → ［文字起こし］ → ··· → ［コピー］ → ［メモ］ → ［要約を再生成］の順）がある。前の版の案の字は無い', { timeout: 5000 }, () => {
+test('0.12.1 LV-5: record/meeting-detect に「会議を出たとき」（止まるまで 10 秒・6 秒より長い放し・再開の後 8 秒・30 秒より長く使った（0.22.3 で意図して変えた）・聞かずに・Chrome・Edge・一時停止・ミュート・LN4・両方を切っている間）と「誤って止まったとき」の手順（新しい議事録 → ［文字起こし］ → ··· → ［コピー］ → ［メモ］ → ［要約を再生成］の順）がある。前の版の案の字は無い', { timeout: 5000 }, () => {
   const t = read(fileOf('record/meeting-detect'));
   const leave = sectionOf('record/meeting-detect', 'leave');
-  for (const w of ['6 秒', '聞かずに', 'Chrome', 'Edge', '一時停止', 'ミュート', '会議を出たので録音を止めました。議事録を作っています。', '通知を出さないアプリ', '所要時間']) assert.ok(leave.includes(w), `「会議を出たとき」に「${w}」が無い`);
-  assert.ok(t.includes('「会議の検出の通知」と「会議を出たら自動で止める」の両方を切っている間は、Windows の記録を読みません。「会議を出たら自動で止める」だけがオンなら、録音している間だけ読みます。'), '切っている間の文が新しくない');
+  for (const w of ['出てから 10 秒ほど後', '6 秒ほどより長く放すと', '8 秒ほどで止まります', '30 秒より長く', '聞かずに', 'Chrome', 'Edge', '一時停止', 'ミュート', '会議を出たので録音を止めました。議事録を作っています。', '通知を出さないアプリ', '所要時間']) assert.ok(leave.includes(w), `「会議を出たとき」に「${w}」が無い`);
+  assert.ok(t.includes('「会議の検出の通知」と「会議を出たら自動で止める」の両方を切っている間は、Windows の、マイクで録音しているアプリの情報を読みません。「会議を出たら自動で止める」だけがオンなら、録音している間だけ読みます。'), '切っている間の文が新しくない');
   assert.ok(!t.includes('切っている間は、Windows の記録も読みません。'), '前の「切っている間は」の文が残っている');
   const at = t.indexOf('{#leave-split}');
   assert.ok(at > t.indexOf('{#leave}'), '「誤って止まったとき」の小見出しが無い（「会議を出たとき」の中に）');
@@ -316,7 +316,7 @@ test('0.12.1 LV-5: record/meeting-detect に「会議を出たとき」（6 秒�
 });
 test('0.12.1 LV-5: record/start-stop の自動で止める節から record/meeting-detect.md#leave への道、README に「会議を出たとき（0.12.1 から）」', { timeout: 5000 }, () => {
   const s = sectionOf('record/start-stop', 'auto-stop');
-  assert.ok(s.includes('Teams・Zoom・Chrome・Edge の会議を出ると、6 秒ほどで録音を止めて議事録を作ります'), s);
+  assert.ok(s.includes('Teams・Zoom・Chrome・Edge の会議を出ると、10 秒ほどで録音を止めて議事録を作ります'), s);
   assert.ok(s.includes('](record/meeting-detect.md#leave)'), 'record/meeting-detect.md#leave への道が無い');
   const readme = read('README.md');
   assert.ok(readme.includes('**会議を出たとき（0.12.1 から）:**'), 'README に項目が無い');

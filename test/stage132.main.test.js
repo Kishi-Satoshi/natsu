@@ -321,7 +321,7 @@ test('LN-5: 録音中（会議）の page:retranscribe は { ok: false, code: \'
 });
 
 test('LN-5・LR13: 会議を出て止めた後、保存の返事の前に知らせを押すと、保存の後に page:open が ID の文字で1回。保存に失敗したら開かない', T, async () => {
-  const LEAVE = [...PANEL_LN('teams'), ...MLs('mic -', 3)];
+  const LEAVE = [...PANEL_LN('teams'), ...MLs('mic -', 4)];
   const o = await mic([...LEAVE, ['final-only'], ['click-notice', 0], ['snap', 'c'], ['wait-finalized'], ['sleep', 100]], '--finalize-delay=400');
   const opens = o.mainSentAll.filter(([ch]) => ch === 'page:open').map(([, p]) => p);
   const pid = o.pageMemos[0].id;

@@ -50,15 +50,17 @@ test('D-1: 参加の前の画面（マイクを開いた）→ 2 回目の読み
   assert.strictEqual(r.out.findIndex((o) => o.show), 1, '2 回目の読みで出していない');
 });
 
-test('D-1: 参加のときにマイクを開き直しても（開始の時刻が変わる）60 秒の間は2つ目を出さない（理由 rejoin）。61 秒後なら出す・59 秒後なら出さない', T, () => {
+test('D-1: 参加のときにマイクを開き直しても（開始の時刻が変わる）2つ目を出さない。閉じた後のつなぎ直しは 10 秒の間は出さない（理由 rejoin）・11 秒後なら出す・9 秒後なら出さない（0.22.3 で意図して変えた: 前は 60 秒）', T, () => {
   const S1 = 'mic zoom:100', S2 = 'mic zoom:200', S3 = 'mic zoom:300';
   let r = feed([...every2s(0, 4000, S1), ...every2s(6000, 12000, S2)]);
   assert.deepStrictEqual(r.out.map((o) => o.show).filter(Boolean), ['zoom']);
-  assert.strictEqual(r.out[r.out.length - 1].why, 'rejoin');
-  r = feed([...every2s(0, 4000, S1), [6000, 'mic -'], ...every2s(6000 + 61000, 6000 + 65000, S3)]);
-  assert.deepStrictEqual(r.out.map((o) => o.show).filter(Boolean), ['zoom', 'zoom']);
-  r = feed([...every2s(0, 4000, S1), [6000, 'mic -'], ...every2s(6000 + 59000, 6000 + 59000 + 4000, S3)]);
+  assert.ok(r.out.every((o) => !o.hide), '出ているパネルを消した');
+  // 出して閉じた後
+  const shut = lib.nudgeStep(feed(every2s(0, 4000, S1)).st, { type: 'closed', now: 5000 }).st;
+  r = feed([[6000, 'mic -'], ...every2s(6000 + 11000, 6000 + 15000, S3)], shut);
   assert.deepStrictEqual(r.out.map((o) => o.show).filter(Boolean), ['zoom']);
+  r = feed([[6000, 'mic -'], ...every2s(6000 + 9000, 6000 + 9000 + 4000, S3)], shut);
+  assert.deepStrictEqual(r.out.map((o) => o.show).filter(Boolean), []);
   assert.strictEqual(r.out[r.out.length - 1].why, 'rejoin');
 });
 
