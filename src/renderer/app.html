@@ -19373,7 +19373,7 @@
     $('autoLaunch').checked = Boolean(s.autoLaunch);
     $('dictionary').value = (s.dictionary || []).join('\n');
     $('useBuiltinTerms').checked = s.useBuiltinTerms !== false;   // 既定 true
-    $('stayInTray').checked = Boolean(s.stayInTray);              // 既定 false
+    $('stayInTray').checked = Boolean(s.stayInTray);              // 既定 true（0.22.3 SU-A）
     $('themeSel').value = ['light', 'dark'].includes(s.theme) ? s.theme : 'system';
     $('useSystemAudio').checked = Boolean(s.useSystemAudio);      // 既定 false
     // 0.9.1 Q-3: 話し声が無いときに自動で止める（既定オン・10 分。選ぶ欄に無い値は 10 分を出す）

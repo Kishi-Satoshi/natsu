@@ -303,6 +303,8 @@ const NOTICE = {
   // 0.10.1 CD-4（D86・RN4）: 起動のときの書き直しが、Claude デスクトップが動いている（か分からない）ためにできなかった
   // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 7・8）: カードの見出しが「AI との連携（MCP）」になったので、頭を「Claude デスクトップへの登録」に
   mcpFix: 'Claude デスクトップへの登録を直します。Claude デスクトップを終了してから［登録し直す］を押してください（タスクトレイのアイコンからも終了してください）。',
+  // 0.22.3 SU-A（計画 docs/plans/2026-12-22-startup-on.md の「新しく出す字」）
+  startupOn: 'この版から、［設定］→［一般］の「起動と終了」の3つをオンにしました。サインインすると自動で起動し、ウィンドウを閉じてもタスクトレイに残ります。終了は、タスクトレイのアイコンを右クリック →［終了］。設定でオフに戻せます。',
 };
 // 起動の途中（本体の窓がまだ無い）なら startupNotices に貯め、窓ができた後なら画面へ（読み込み中なら読み終えてから）
 function laterNotice(msg) {
@@ -596,9 +598,10 @@ function loadWinState() {
   winTabsDropped = Math.max(0, rawOpen - winState.tabs.open.length);
   if (r.state === 'ok') winStateLastSet = JSON.stringify(winState);
 }
-// 窓の resize・move・maximize・unmaximize。覚えるのは getNormalBounds（最小化・最大化の間も元の位置と大きさ: F2）
+// 窓の resize・move・maximize・unmaximize。覚えるのは getNormalBounds（最小化・最大化の間も元の位置と大きさ: F2）。
+// 0.22.3 SU-C: まだ出していない窓（winHeld）は最大化を当てていないので、覚えない
 function rememberWinBounds() {
-  if (!mainWin || mainWin.isDestroyed()) return;
+  if (!mainWin || mainWin.isDestroyed() || winHeld) return;
   const b = W.boundsOf(mainWin);
   if (b) winState.bounds = b;
   winState.maximized = Boolean(mainWin.isMaximized());
@@ -617,7 +620,8 @@ function stepWinZoom(dir) {
 // 取り消しの控えを前に書けなかったら（purgeUnsaved）ここでも書き直す（第2a1回 M-3 の点検。1行のまま: 変異 mn-recovery-rewrite が字面で当てる）
 function flushAllWriters() { try { retryUnsavedRecovery(); } catch (_) { /* 書き直せなくても設定などの書き出しは続ける */ } try { if (purgeUnsaved) savePurgePending(); } catch (_) { /* 同上 */ } return J.flushAll(); }
 // 自動更新と再起動。app.exit は before-quit・will-quit を出さないので、その前に書き出す。app.exit( はここだけ
-function relaunchAndExit() { flushAllWriters(); app.relaunch(); app.exit(0); }
+// 0.22.3 SU-C: サインインの起動の印（--autostart）は外す（起動し直した後は窓を出す）
+function relaunchAndExit() { flushAllWriters(); app.relaunch({ args: lib.relaunchArgs(process.argv) }); app.exit(0); }
 // 起動のときに、強制終了で残った JSON の一時ファイルを消す（第1a回 JS4。WAV などほかの .tmp は残す）。
 // 単一起動の鍵を取った後（ほかの NaTsu が書いている途中の一時ファイルを消さない）、whenReady の最初に呼ぶ。投げない
 function cleanStartupTemps() {
@@ -708,13 +712,16 @@ function retrySettingsRead() {
   if (r.state === 'ok') {
     settings = r.settings;
     migrateOldThreads(r.state);   // 0.18.1 AQ181-14: 起動のときに読めなかった設定は、ここで1回だけ移して書く（録音・議事録の最中はここに来ない）
-    applyReloadedSettings(prev, settings);
+    const on = migrateStartupOn(r.state, notes);   // 0.22.3 SU-A
+    applyReloadedSettings(prev, settings, { loginChanged: on.autoLaunch === true });
     engineLog('設定: 読めたので、保存してある設定に切り替えました');
     notes.push(NOTICE.settingsReloaded);
   } else {
     // 無くなっていた・壊れていた（退けた）: 読めた値が無いので、今の設定のまま書けるようにする（待っていた変更は次の合図で書く）
     engineLog(`設定: 読み直したら${r.state === 'missing' ? '無くなっていた' : '壊れていた'}ので、今の設定のまま保存します`);
     migrateOldThreads(r.state);   // 0.18.1 AQ181-14: 印だけ付ける（読めない間に画面で選んだ数を移さない。待っていた変更と一緒に書く）
+    migrateStartupOn(r.state, notes);   // 0.22.3 SU-A: 印だけ
+    syncLoginItem();
   }
   if (notes.length) noticeMainWin(notes.join('　'));
 }
@@ -736,6 +743,47 @@ function migrateOldThreads(fileState) {
   if (!w.ok) engineLog(`設定: 前の版の既定を移した設定を書けませんでした（${errCode(w.error)}）。次の起動でもう一度移します`);
 }
 
+// 0.22.3 SU-A（計画 docs/plans/2026-12-22-startup-on.md の決めたこと 2・3・6・D237）: 「起動と終了」の3つを、印の無い設定で1回だけオンにする
+// （判断は mainlib.startupOnOnce）。書けたときだけ使う: 書けなければ前の値のまま動き（知らせも登録もしない）、待ちも捨てて、次の起動でもう一度移す
+// （捨てないと、終了のときに黙って書かれる）。オフからオンに変えたものがあれば notices に知らせを1つ足す。→ オンに変えたキー
+function migrateStartupOn(fileState, notices) {
+  const m = lib.startupOnOnce(settings, fileState);
+  if (!m.mark) return {};
+  const mark = { [lib.STARTUP_ON_KEY]: lib.STARTUP_ON_VER };
+  if (!m.write) { Object.assign(settings, mark); if (settingsWriter.pending()) settingsWriter.set(settings); return {}; }
+  const waiting = settingsWriter.pending();
+  const next = { ...settings, ...m.patch, ...mark };
+  const w = settingsWriter.now(next);
+  if (!w.ok) {
+    if (waiting) settingsWriter.set(settings); else settingsWriter.discard();
+    engineLog(`設定: 「起動と終了」をオンに移した設定を書けませんでした（${errCode(w.error)}）。次の起動でもう一度移します`);
+    return {};
+  }
+  settings = next;
+  const keys = Object.keys(m.patch);
+  if (keys.length) {
+    engineLog(`設定: 「起動と終了」をオンに移しました（${keys.join('・')}）`);
+    notices.push(NOTICE.startupOn);
+  }
+  return m.patch;
+}
+
+// 0.22.3 SU-B（同じ計画の決めたこと 4）: Windows への自動起動の登録を設定に合わせる（判断は mainlib.loginItemPlan）。setLoginItemSettings を呼ぶのは
+// ここだけ。changed は今オン／オフに変えたとき（保存・移し）。書いても失敗を知らせてくれないので、読み直して1行書く（場所は書かない）。投げない
+let startupLoginChanged = false;   // 起動の移しで自動起動をオンに変えた
+function syncLoginItem({ changed = false } = {}) {
+  try {
+    const item = { path: process.execPath, args: [lib.AUTOSTART_ARG] };
+    const now = app.isPackaged ? app.getLoginItemSettings(item) : {};
+    const plan = lib.loginItemPlan({ packaged: app.isPackaged, readable: settingsState !== 'unreadable', want: settings.autoLaunch, changed,
+      current: now.openAtLogin, items: now.launchItems, appId: APP_ID });
+    if (!plan) return;
+    app.setLoginItemSettings({ ...item, ...plan });
+    const ok = app.getLoginItemSettings(item).openAtLogin === plan.openAtLogin;
+    engineLog(`自動起動の登録: ${plan.openAtLogin ? (ok ? '登録した' : '登録できなかった') : (ok ? '消した' : '消せなかった')}`);
+  } catch (e) { engineLog(`自動起動の登録: 確かめられなかった（${errCode(e)}）`); }
+}
+
 function loadStores() {
   // 保存時と同じ決まり（settings.js の readSettings）を通す。手で編集された settings.json のポートが文字列や
   // 範囲外だと、起動直後だけ正規化をすり抜けてエンジンの起動待ちが静かに失敗する。
@@ -749,6 +797,7 @@ function loadStores() {
     settingsRetryIdx = 1;
   }
   migrateOldThreads(ls.state);   // 0.18.1 AQ181-14: 読めた設定に印が無ければ1回だけ移して書く（読めないときは読み直しで）
+  startupLoginChanged = migrateStartupOn(ls.state, startupNotices).autoLaunch === true;   // 0.22.3 SU-A
   // 0.15.1 ND-2（D114・計画の決めたこと 3）: 前の音声入力の履歴（history.json）は読まない・書かない・消さない・退けない（ファイルはそのまま残す）
   // 保存先は <userData>/data だけ。開けない（容量・権限など）と store.initDrafts は投げる。ここは
   // app.whenReady の中なので、投げると単一起動の鍵を持ったまま窓が出ず、次に起動しても何も
@@ -2305,6 +2354,7 @@ let loginSnoozed = false;
 // 録音は待たせない: 呼ぶのは始めた後）。開くかは mainlib.loginAskPlan（オフライン・オフラインモードの会議・× の後・もう開いているときは開かない。
 // 準備を選んでいない PC の起動は今どおり設定の「アカウント」: LR3）
 function askLogin(moment, { localOnly = false } = {}) {
+  if (moment === 'boot' && winHeld) { bootAskHeld = true; return; }   // 0.22.3 SU-C: サインインの起動では、窓を初めて出したときに
   try {
     const plan = lib.loginAskPlan({ moment, online: netOnline(), signedIn: hasRelayLogin(), why: cloudNow().why, snoozed: loginSnoozed, localOnly: Boolean(localOnly),
       recording: recordingNow() || meetingStarting > 0,   // 0.13.2 点検の直し 2（LR37）
@@ -3985,8 +4035,28 @@ function onOverlayLevel(p) {
 }
 
 // ---------------------------------------------------------------- ウィンドウ
+// 0.22.3 SU-C（計画 docs/plans/2026-12-22-startup-on.md の決めたこと 5）: サインインで起きて「タスクトレイに残す」がオンのとき、本体の窓を隠したまま作り、
+// 初めて出すまで（winHeld）は、左下の知らせとログインの窓を取っておく（見えない窓に出すと消えてしまう）。どれもメモリだけ
+let winHeld = false;
+let heldNotices = [];
+let bootAskHeld = false;
+const HELD_NOTICES_MAX = 10;
+function holdNotice(p) {
+  heldNotices.push(p);
+  if (heldNotices.length > HELD_NOTICES_MAX) heldNotices.shift();
+}
+// 隠していた窓を初めて出す。最大化は窓も出す（Electron の決まり）ので、作るときではなくここで当てる
+function showHeldWin() {
+  winHeld = false;
+  if (winState.maximized) mainWin.maximize(); else mainWin.show();
+  mainWin.focus();
+  const n = lib.mergeNotices(heldNotices.splice(0));
+  if (n) noticeMainWin(n);
+  if (bootAskHeld) { bootAskHeld = false; askLogin('boot'); }
+}
 function sendToMainWin(ch, p) {
   if (!mainWin || mainWin.isDestroyed()) return;
+  if (winHeld && ch === 'app:notice') { holdNotice(p); return; }
   // 開いているページを描き直す知らせにも経路の行を添える（要約の後に描き直しても、プロパティの行から消えない。第1c回 OL6）
   mainWin.webContents.send(ch, ch === 'page:updated' && p && p.page ? { ...p, page: pageForView(p.page) } : p);
 }
@@ -4221,8 +4291,13 @@ function onPanelSize(p) {
 // 入れ替えるので、src の外に置くと、描き直したアイコンがインストーラーを入れ直すまで届かない
 const WINDOW_ICON = path.join(__dirname, 'assets', process.platform === 'win32' ? 'window.ico' : 'window.png');
 
-function createMainWindow() {
-  if (mainWin && !mainWin.isDestroyed()) { mainWin.show(); mainWin.focus(); return; }
+// 窓を出す道は全部ここを通る。o.quiet（起動のときだけ）: 隠したまま作る。トレイや activate の受け口にもなるので、o はイベントのこともある
+function createMainWindow(o) {
+  if (mainWin && !mainWin.isDestroyed()) {
+    if (winHeld) { showHeldWin(); return; }
+    mainWin.show(); mainWin.focus(); return;
+  }
+  winHeld = Boolean(o) && o.quiet === true;
   // 覚えた大きさ（照らし済み）。位置は覚えていて今の画面に見えるときだけ渡す（無ければ真ん中: N6・F1）
   const wb = winState.bounds;
   mainWin = new BrowserWindow({
@@ -4230,13 +4305,14 @@ function createMainWindow() {
     width: wb.width, height: wb.height, minWidth: W.MIN_SIZE.width, minHeight: W.MIN_SIZE.height,
     title: 'NaTsu',
     icon: WINDOW_ICON,
+    ...(winHeld ? { show: false } : {}),
     // 地色は CSS が効く前の一瞬に見える色。ライト固定だとダークで
     // 開くたび・リサイズのたびに白くまたたく。画面の地（N1 の #191919・#ffffff）と同じにする（第1b回）
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#191919' : '#ffffff',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   mainWin.setMenuBarVisibility(false);
-  if (winState.maximized) mainWin.maximize();
+  if (winState.maximized && !winHeld) mainWin.maximize();
   mainWin.loadFile(path.join(__dirname, 'renderer', 'app.html'));
   if (recoveredPageId) {
     const id = recoveredPageId;
@@ -4272,7 +4348,7 @@ function createMainWindow() {
   mainWin.webContents.on('did-start-loading', () => { liveShownByUi = false; });
   // 隠す・閉じるの前に、まとめ書きの残りを書き出す（第1a回 JS8。トレイ常駐で隠したまま電源を切られることがある）
   mainWin.on('hide', flushAllWriters);
-  // 閉じるボタンの挙動。既定はそのまま終了。設定でトレイ常駐に切り替えられる。
+  // 閉じるボタンの挙動。0.22.3 SU-A から既定はトレイに残す。設定でそのまま終了に切り替えられる。
   mainWin.on('close', (e) => {
     flushAllWriters();
     if (quitting) return;
@@ -6828,6 +6904,21 @@ async function checkUpdateNow() {
   if (r && r.ok) updateOffer = lib.updateOfferOf(r);
   return r;
 }
+// 0.22.3 SU-F（計画 docs/plans/2026-12-22-startup-on.md の決めたこと 8）: 画面に新しい版を知らせる。同じ版は起動ごとに1回だけ
+let updateTold = '';
+function tellUpdate(r) {
+  if (!r || !r.ok || !r.update || r.version === updateTold) return;
+  updateTold = r.version;
+  sendToMainWin('update:available', withNotice(r));
+}
+// タスクトレイに残したまま使う人にも新しい版が届くように、1時間ごとに見て、前の確かめから1日（失敗なら1時間）たっていたら確かめる
+// （mainlib.updateCheckDue。スリープの間は時計が止まるので、24 時間の時計1つにしない）。録音中・要約中と、当て終えた後は飛ばす。名前はこのまま（mainrun が時計を捕まえる）
+const UPDATE_TICK_MS = 3600 * 1000;
+async function updateTick() {
+  if (quitting || updateApplied || !lib.updateCheckDue(updateSeen, Date.now())) return;
+  if (restartBlock({ state, finalizing: finalizingPageIds.size, pendingSegs, summarizing: isSummarizing() })) return;
+  try { tellUpdate(await checkUpdateNow()); } catch (e) { engineLog(`更新の確かめ: 失敗（${errCode(e)}）`); }
+}
 // 0.22.0 AUDIT A3-4・A3-9: 当て終えた版（再起動まで）。同じ版をもう一度当てない（2回目の当ては前の版の控えを消す）。当て終えた後に再起動を断るときは
 // 「次の起動で使われます」の字（restartRefusal）
 let updateApplied = '';
@@ -7232,9 +7323,7 @@ function setupIpc() {
     // 保留していた復旧（エンジン未設定で止めていた分）を、設定が直った機会にもう一度試す
     recoveryTriggerAsk = 'settings';   // 0.13.2 LN-2（LR11）
     if (recoveryQueue) transcribeRecovered().catch((e) => engineLog(`復旧の文字起こしに失敗: ${logReason(e)}`));
-    if (settings.autoLaunch !== prevAutoLaunch) {
-      try { app.setLoginItemSettings({ openAtLogin: settings.autoLaunch }); } catch (_) { /* noop */ }
-    }
+    if (settings.autoLaunch !== prevAutoLaunch) syncLoginItem({ changed: true });
     updateTray();
     if (codexNotice) noticeMainWin(CODEX_NOTICE);
     const applied = { meetingHotkey: settings.meetingHotkey };   // 0.15.1 ND-2: 音声入力のキーは画面へ戻さない（画面に欄が無い）
@@ -7924,7 +8013,7 @@ function setupIpc() {
 
 // ---------------------------------------------------------------- 起動
 // 0.22.2 Task L（決めたこと 14）: 起動の1行の形の字（mainlib.launchShape の答えごと）
-const LAUNCH_SHAPE_TEXT = Object.freeze({ none: '引数なし', link: 'リンク', other: 'そのほか' });
+const LAUNCH_SHAPE_TEXT = Object.freeze({ none: '引数なし', link: 'リンク', login: 'サインイン', other: 'そのほか' });
 // タスクバーのまとまりと通知の名前を、ショートカットと同じ APP_ID にする。呼ばないと app.name
 // （小文字の natsu）から作られる。窓とトレイより先に呼ぶ。Windows だけの関数なので win32 のときだけ
 if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
@@ -7971,7 +8060,7 @@ if (!gotLock) {
     powerMonitor.on('speed-limit-change', (d) => { speedLimitNow = d && Number.isFinite(d.limit) ? d.limit : null; notePlace('change'); });
     loadStores();
     // 0.22.2 Task L（決めたこと 14。AQ2212-9 の目的からの広げ）: 鍵を取った窓のあるアプリの起動ごとに1回、起動の形だけの1行（引数の値・場所・名前を書かない。
-    // 更新の後の起動し直しは今の起動と同じ引数なので見分けない・ログインの起動は引数が無いので設定の入と切だけ）
+    // 更新の後の起動し直しは今の起動と同じ引数なので見分けない。0.22.3 SU-C: サインインの起動は引数 --autostart で「サインイン」）
     engineLog(`起動: NaTsu ${app.getVersion()}・${LAUNCH_SHAPE_TEXT[lib.launchShape({ argv: process.argv, defaultApp: process.defaultApp === true })]}（サインイン時の自動起動: ${settings.autoLaunch ? '入' : '切'}）`);
     // 録音バーの前の位置を、置き場所の名前に1回だけ直す（0.9.0 O-1・RP2。screen は ready の後でしか使えない。窓と IPC の前に直さないと、
     // 画面の最初の settings:get が既定の置き場所を出し、ほかの欄の自動保存がそれを書いて直しを潰す: 計画の調べた結果の 41）
@@ -8071,7 +8160,8 @@ if (!gotLock) {
     // 0.13.2 LN-4（LA1）: 起動の仕事が済んだら、ログインしていなければログインの窓を自動で開く（準備を選んでいない PC は今どおり画面が「アカウント」を開く: LR3）
     startupWork.then(() => askLogin('boot')).catch(() => {});
     ensurePaster();
-    createMainWindow();
+    createMainWindow({ quiet: lib.isAutostart(process.argv) && settings.stayInTray });   // 0.22.3 SU-C: サインインで起きたときは、出さずにタスクトレイで待つ
+    syncLoginItem({ changed: startupLoginChanged });   // 0.22.3 SU-B
     // 0.10.0 C-2: Claude デスクトップへの登録を1回だけ確かめる（読むだけ。場所が古い・消えたときだけ知らせる）
     checkMcpRegistration().catch(() => {});   // 0.10.1 CD-4: 起動のときの書き直し（投げない）
     // 0.10.0 LS-4: 0.9.x で取り込んだ要約のエンジンとモデルを消す（全部消せるまで起動ごとに1回。知らせは1回）
@@ -8103,10 +8193,8 @@ if (!gotLock) {
     }, ENGINE_FETCH_AUTO_MS);
 
     // 起動から少し置いて更新確認。オフラインなら黙って諦める
-    setTimeout(async () => {
-      const r = await checkUpdateNow();
-      if (r.ok && r.update) sendToMainWin('update:available', withNotice(r));
-    }, 8000);
+    setTimeout(async () => { tellUpdate(await checkUpdateNow()); }, 8000);
+    setInterval(updateTick, UPDATE_TICK_MS);   // 0.22.3 SU-F
   });
   app.on('window-all-closed', () => { /* トレイ常駐 */ });
   app.on('before-quit', (e) => {
@@ -8140,7 +8228,7 @@ if (!gotLock) {
 // 読み直し（retrySettingsRead）で本当の値に切り替えたときに当てる（第1a回 Task 2-3）。settings:save の当てる行と同じもの
 // （あちらはそのまま残す）。ファイルの最後に置くのは、repo.test.js の起動のホットキーの確かめが、最初の
 // resolveStartupHotkeys( の呼び出し（起動の所）から読むため（ここが先にあると、その確かめが起動の所を見なくなる）
-function applyReloadedSettings(prev, next) {
+function applyReloadedSettings(prev, next, { loginChanged = false } = {}) {
   db.setQualityScore(next.qualityScore);   // 0.18.0 AQ41: 読み直した本当の設定を DB のプロセスにも
   if (prev.meetingDetect !== next.meetingDetect || JSON.stringify(prev.meetingDetectMute) !== JSON.stringify(next.meetingDetectMute)) applyDetectSettings(prev);   // 0.9.3 M-2
   if ((prev.autoStopLeave !== false) !== (next.autoStopLeave !== false)) applyLeaveSetting();   // 0.12.1 LV-2
@@ -8157,8 +8245,7 @@ function applyReloadedSettings(prev, next) {
   // 保留していた復旧（起動のときは既定の設定でエンジンが無く止めていた分）を、本当の設定になった機会にもう一度試す
   recoveryTriggerAsk = 'settings';   // 0.13.2 LN-2（LR11）
   if (recoveryQueue) transcribeRecovered().catch((e) => engineLog(`復旧の文字起こしに失敗: ${logReason(e)}`));
-  if (next.autoLaunch !== prev.autoLaunch) {
-    try { app.setLoginItemSettings({ openAtLogin: next.autoLaunch }); } catch (_) { /* noop */ }
-  }
+  syncLoginItem({ changed: loginChanged });   // 0.22.3 SU-B: 前の値（prev）は読めない間の既定なので、違っても「変えた」と見ない
+  if (winHeld && !next.stayInTray) createMainWindow();   // 0.22.3 SU-C: 残さない人の窓を隠していた
   updateTray();
 }

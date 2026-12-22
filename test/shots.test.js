@@ -1755,7 +1755,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // ドロップの線の z-index と <script>。撮る画面にはホバーもコメントも無いので見た目は変わらない見込み（RETAKE に足さない。Windows の CI の画面の比べで確かめる）。
   // 値を今の app.html に合わせた（前の値は 0001a035…）
   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 本文の列の上限（720px）と「···」の見た目の項目を消した。アプリの画面の全部を取り直し待ちにした（RETAKE_223FW）。値を今の app.html に合わせた（前の値は 24688d7e…）
-  assert.strictEqual(sha, '356a21517870bd69f482bc85bce38b212caf3352594be39d53275169e2554027',
+  // 0.22.3 SU（計画 docs/plans/2026-12-22-startup-on.md）で意図して変えた: <script> の中の注（stayInTray の既定）だけ。見た目は変わらない。値を今の app.html に合わせた（前の値は 356a2151…）
+  assert.strictEqual(sha, 'cf9db3b4c0ad8617d8c4fe0c2e81c72e7865be9daa0974d267b022b4f145b01c',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

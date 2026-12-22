@@ -217,9 +217,9 @@ test('Task G（0.22.2）: INSTALL に ChatGPT の任意の節・入れ直しと�
   const st = sectionOf(r, '### NaTsu が勝手に立ち上がるとき');
   for (const w of ['`ELECTRON_RUN_AS_NODE=1` の無い登録', '`%APPDATA%\\natsu\\engine.log`', '「起動: MCP の登録から窓のある形で起こされたので、何もせずに終わりました（mcp-stray・印 あり）」',
     '「起動: NaTsu <版>・引数なし（サインイン時の自動起動: 入）」', '「2つ目の起動: リンクあり」か「2つ目の起動: リンクなし」', '［登録し直す］', '［ChatGPT に登録し直す］']) assert.ok(st.includes(w), `README の「NaTsu が勝手に立ち上がるとき」に「${w}」が無い`);
-  // 引いた記録の字は main.js の字（起動の1行の形と、その字の表）
+  // 引いた記録の字は main.js の字（起動の1行の形と、その字の表。0.22.3 SU-C で意図して「サインイン」を足した）
   const main = read('src/main.js');
-  assert.ok(main.includes("const LAUNCH_SHAPE_TEXT = Object.freeze({ none: '引数なし', link: 'リンク', other: 'そのほか' });") && main.includes("（サインイン時の自動起動: ${settings.autoLaunch ? '入' : '切'}）"), 'main.js の起動の1行が変わった（README も直す）');
+  assert.ok(main.includes("const LAUNCH_SHAPE_TEXT = Object.freeze({ none: '引数なし', link: 'リンク', login: 'サインイン', other: 'そのほか' });") && main.includes("（サインイン時の自動起動: ${settings.autoLaunch ? '入' : '切'}）"), 'main.js の起動の1行が変わった（README も直す）');
   // README の Claude の節の入れ直しの1文（0.10.0 G-1 の字）と、アンインストールの前の［登録を外す］
   assert.ok(sectionOf(r, '### Claude から議事録を読む（MCP）').includes('アンインストールの前は、「AI との連携（MCP）」の行ごとに［登録を外す］を押してください'), 'README にアンインストールの前の［登録を外す］が無い');
 });

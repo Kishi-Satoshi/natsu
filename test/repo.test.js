@@ -465,10 +465,11 @@ test('Markdown保存は IPC ごと撤去済み', () => {
   assert.ok(!preload.includes('pageExport'));
 });
 
-test('閉じるボタンは既定でアプリを終了する（設定でトレイ常駐に戻せる）', () => {
-  // 既定は settings.js の defaultSettings（第1a回 Task 2-2 で main の DEFAULT_SETTINGS から移した。意図は同じ: 既定はトレイに残さない）
+test('閉じるボタンは既定でトレイに残す（設定でそのまま終了に戻せる）', () => {
+  // 既定は settings.js の defaultSettings（第1a回 Task 2-2 で main の DEFAULT_SETTINGS から移した。前の既定はトレイに残さない）。
+  // 0.22.3 SU-A（計画 docs/plans/2026-12-22-startup-on.md・D237）で意図して変えた: 既定はトレイに残す
   assert.match(main, /const DEFAULT_SETTINGS = defaultSettings\(os\.cpus\(\)\.length\);/);
-  assert.strictEqual(require('../src/settings').defaultSettings(8).stayInTray, false);
+  assert.strictEqual(require('../src/settings').defaultSettings(8).stayInTray, true);
   assert.match(main, /if \(settings\.stayInTray\) \{ e\.preventDefault\(\); mainWin\.hide\(\); return; \}/);
   assert.ok(appHtml.includes("stayInTray: $('stayInTray').checked"));
 });
