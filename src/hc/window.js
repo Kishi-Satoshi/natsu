@@ -1,0 +1,51 @@
+/*
+ * window.js — 候補の前後 5 分と、消してよい区間の計算（計画のタスク 1）
+ *
+ * 時刻はどれも会議の時計（atMs。一時停止の間は数えない）。純粋な計算だけ。
+ * 迷ったら残す: 時刻や長さの分からない区間と、知らない残し方の会議では、消す番号を返さない。
+ */
+'use strict';
+
+const { WINDOW_MS } = require('./policy');
+
+const fin = Number.isFinite;
+
+/** 候補 [{ atMs }] → 前後 5 分の範囲 [{ from, to }]。重なる・触れる物は1つに。endMs が無ければ（録音中）終わりで切らない */
+function windowsOf(marks, endMs = Infinity) {
+  const at = (marks || []).map((m) => (m ? m.atMs : NaN)).filter(fin).sort((a, b) => a - b);
+  const out = [];
+  for (const t of at) {
+    const from = Math.max(0, t - WINDOW_MS);
+    const to = Math.min(endMs, t + WINDOW_MS);
+    const last = out[out.length - 1];
+    if (last && from <= last.to) last.to = Math.max(last.to, to);
+    else out.push({ from, to });
+  }
+  return out;
+}
+
+const known = (seg) => fin(seg.atMs) && fin(seg.durationMs);
+
+/** 区間が範囲のどれかに少しでも重なるか（端がちょうど触れるだけは、重なる音が無い） */
+function keepSeg(seg, windows) {
+  if (!known(seg)) return true;
+  const end = seg.atMs + seg.durationMs;
+  return windows.some((w) => seg.atMs < w.to && end > w.from);
+}
+
+/**
+ * 消してよい区間の番号。
+ *  done   会議の全部を読めた → 残し方に関わらず、範囲の外を消す
+ *  fullTo 途中で rolling に替わった時の境目。この番号までは、読めるまで消さない
+ *  ended  会議が終わった → rolling の直近 5 分も消す
+ */
+function dropsOf({ segs, windows, nowMs, mode, fullTo = 0, ended = false, done = false }) {
+  const outside = segs.filter((s) => !keepSeg(s, windows));
+  if (done) return outside.map((s) => s.n);
+  if (mode !== 'rolling') return [];
+  return outside
+    .filter((s) => s.n > fullTo && (ended || s.atMs + s.durationMs <= nowMs - WINDOW_MS))
+    .map((s) => s.n);
+}
+
+module.exports = { windowsOf, keepSeg, dropsOf };

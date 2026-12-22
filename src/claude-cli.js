@@ -444,7 +444,7 @@ function claudeMessage(r) {
 module.exports = {
   STRIP_EXACT, STRIP_PREFIXES, STDIN_MAX, STDIN_ROOM, IMAGE_LEAD, RETRY_PLAIN, imageSummaryArgs, imageInputLine, fitImages, resultLineOf, RUN_TIMEOUT_MS, AUTH_TIMEOUT_MS, CLAUDE_MODEL, ASK, INSTALL_CMD, PING_ASK, PING_TIMEOUT_MS,
   LOGIN_ARGS, LOGIN_PS, INSTALL_PS,
-  findClaude, childEnv, summaryArgs, pingArgs, authArgs, windowLaunch, parseAuthStatus, classifyRun, claudeMessage, runWhy,
+  findClaude, childEnv, summaryArgs, pingArgs, authArgs, windowLaunch, parseAuthStatus, classifyRun, claudeMessage, runWhy, CODES,
   claudeAuthStatus, claudeSummarize, claudePing, claudeOpenWindow,
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4・タスク 4）: 子のプロセスの共通の部分を src/codex-cli.js と分けて使う
   // （子を起こすのは runChild の1か所のまま。shell なし・時間切れ・stdout の上限・stderr を記録に写さない、は同じ決まり）
