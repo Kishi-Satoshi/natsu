@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const J = require('../src/jsonfile');
 const { makeHcStore } = require('../src/hc/store');
+const { faultyFs } = require('./helpers/faulty-fs');
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-hc-日本語𠮷-'));
 // pc が違えば復号できない（別の PC・Windows の初期化の代わり）。down の間は一時的に使えない
@@ -243,4 +244,17 @@ test('HC-T2: 鍵の包み直しを求められたら包み直す。書けなく�
   assert.strictEqual(safe.encs, 1);
   assert.strictEqual(t.readSeg(id, 1).ok, true);
   const u = make(root); await u.ready(); assert.strictEqual(u.readSeg(id, 1).ok, true);
+});
+
+test('HC-T2: 名前の変更をウイルス対策に掴まれたら待ってやり直す。だめなら、書きかけを残さず符号を返す', async (t) => {
+  t.mock.method(J, 'sleepSync', () => {});
+  const root = path.join(dir(), 'hc'); const { id } = await one(root);
+  const busy = (times) => make(root, fakeSafe(), { fs: faultyFs([{ op: 'rename', match: /\d\.hc$/, code: 'EBUSY', times }]) });
+  const a = busy(2); await a.ready();
+  assert.deepStrictEqual(a.putSeg(id, seg(1), WAV), { ok: true });
+  assert.strictEqual(a.readSeg(id, 1).ok, true);
+  const b = busy(Infinity); await b.ready();
+  assert.deepStrictEqual(b.putSeg(id, seg(2), WAV), { ok: false, code: 'EBUSY' });
+  assert.ok(!files(root).some((f) => f.endsWith('.tmp')), files(root).join());
+  assert.deepStrictEqual(b.numbers(id), [1]);
 });

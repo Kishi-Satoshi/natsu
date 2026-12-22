@@ -110,6 +110,16 @@ function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform =
   const dirOf = (id) => path.join(root, id);
   const aad = (head, id, name) => Buffer.concat([head, Buffer.from(`${id}/${name}`)]);
 
+  // ウイルス対策などに掴まれている間は、設定の保存（jsonfile.js）と同じだけ待ってやり直す
+  function rename(from, to) {
+    for (let i = 0; ; i++) {
+      try { fs.renameSync(from, to); return; } catch (e) {
+        if (!J.BUSY.has(codeOf(e)) || i >= J.RENAME_WAITS.length) throw e;
+        J.sleepSync(J.RENAME_WAITS[i]);
+      }
+    }
+  }
+
   function writeSealed(id, name, plain) {
     if (!cur) return no('no-key');
     const file = path.join(dirOf(id), name);
@@ -120,8 +130,8 @@ function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform =
       const c = crypto.createCipheriv('aes-256-gcm', keys.get(cur), nonce);
       c.setAAD(aad(head, id, name));
       const body = Buffer.concat([c.update(plain), c.final()]);
-      fs.writeFileSync(tmp, Buffer.concat([head, nonce, c.getAuthTag(), body]));
-      fs.renameSync(tmp, file);
+      fs.writeFileSync(tmp, Buffer.concat([head, nonce, c.getAuthTag(), body]), { flush: true });   // 電源が落ちても、名前だけの空のファイルにしない
+      rename(tmp, file);
       return { ok: true };
     } catch (e) {
       try { fs.unlinkSync(tmp); } catch (_) { /* 作る前に失敗した */ }

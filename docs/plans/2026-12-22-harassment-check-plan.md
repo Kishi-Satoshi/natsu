@@ -137,9 +137,9 @@
 | --- | --- | --- |
 | `src/hc/policy.js`（新） | `JUDGE_AIS`・`WINDOW_MS`（5 分）・`STOP_MS`（24 時間）・`PARTIAL_MS`（20 時間）・`RETRY_MS`（15 分）・`modeOf({ on, allowed, localOnly, ai, lowSpace, optOut })` → `'off' \| 'rolling' \| 'full'`・`afterFail(code, tries)` → `'wait' \| 'split' \| 'stop'` | 1 |
 | `src/hc/window.js`（新） | `windowsOf(marks, endMs)`・`keepSeg(seg, windows)`・`dropsOf({ segs, windows, nowMs, mode, fullTo, ended, done })` → 消す番号 | 1 |
-| `src/hc/store.js`（新） | `makeHcStore({ root, safeStorage, J, fs, platform, log })` → `ready()`・`create(meta)`・`putSeg(id, seg, wav)`・`readSeg`・`segs(id)`・`readMeta`・`writeMeta`・`hold(id)`・`dropSegs`・`drop(id)`・`list()`・`usage()`・`newKey()` | 2 |
-| `src/hc/judge.js`（新） | `SYSTEM`・`ASK`・`CODES`・`partsOf(segments)` → `[{ text, ids }]`・`parseReply(text, ids)` → `{ ok, items: [{ segId, code }], more } \| { ok: false }`・`mergeItems(parts)` → 重なりを除き、40 件で切った一覧 | 3 |
-| `src/hc/ask.js`（新）・`src/claude-cli.js`（頼みの文を引数に） | `makeAsk({ findClaude, claudeAuthStatus, claudeSummarize, spawn, cwd })` → `ask({ system, ask, input })` → `{ ok, text } \| { ok: false, code }` | 3 |
+| `src/hc/store.js`（新） | `makeHcStore({ root, safeStorage, J, fs, platform, log })` → `ready()`・`newKey()`・`create(meta, hold)`・`putSeg(id, seg, wav)`・`readSeg(id, n)`・`segs(id)`・`numbers(id)`・`readMeta`・`writeMeta`・`hold(id)`・`writeHold(id, hold)`・`sweepHeld(id)`・`dropSegs(id, ns)`・`drop(id)`・`list()`・`usage()`・`cleanTemps()` | 2 |
+| `src/hc/judge.js`（新） | `SYSTEM`・`ASK`・`CODES`・`partsOf(segments, { max })` → `[{ text, ids }]`・`parseReply(text, ids)` → `{ ok, items: [{ segId, code }] } \| { ok: false }`・`mergeItems(lists)` → `{ items, more }`（重なりを除き、40 件で切る。`more` は切った印） | 3 |
+| `src/hc/ask.js`（新）・`src/claude-cli.js`（頼みの文を引数に） | `makeAsk({ findClaude, claudeAuthStatus, claudeSummarize, spawn, cwd, configured, online })` → `ask({ system, ask, input })` → `{ ok, text } \| { ok: false, code }` | 3 |
 | `tools/hc-measure.js`（新） | 台本を読ませて数える | 4 |
 | `src/hc/flow.js`（新） | `makeHcFlow({ store, ask, now, freeBytes, linesFor, log })` → `start(m)`・`setMode(id, …)`・`segment(id, seg, wav)`・`mark(id, atMs)`・`end(id)`・`textReady(pageId)`・`sweep()`・`retry(id)`・`discard(id, keepMarks)`・`results()`・`busy()` | 5・6 |
 | `src/hc/audio.js`（新） | `stitch({ segs, from, to })` → 左右に分けた1本の WAV。無い所は無音 | 11 |
@@ -261,6 +261,23 @@ Notion に寄せる機能ではない。`notion-behavior.md` と実機の結果�
 
 どれかが欠けている間は `hcAllowed()` を開けない。
 
+## 前半を作りながら決めたこと（持ち主に問わずに、おすすめの形を選んだ物）
+
+| 決めたこと | 理由 | 失うもの |
+| --- | --- | --- |
+| 流れの分からない発言（1本で録った会議）は「不明」と書いて渡す | 「マイク」と書くと、相手の発言を本人の物にしてしまう | この字を使った会議は、まだ測っていない。測る台本は全部「マイク」か「PC」 |
+| 1つの区間に文が2つ以上ある時は、文ごとの行に分けて渡す | 前の測りが文ごとの行だったため。候補の印は区間に付くので、前後 5 分の取り方は変わらない | 行が増え、使う字が少し増える |
+| 候補を挙げたのに番号も符号も1件も使えない答えは、「候補なし」にせず読めない答えにする | 見落としを「候補なし」に見せないため | 3 回までの頼み直しで、Claude の上限を少し多く使う |
+| 同じ所に2つの分類が付いたら、初めの1つだけを出す | 1つの発言が2件に見えるのを防ぐ | 2つ目の分類は見えない |
+| 鍵のファイルだけが無くなり、音声が残っている時も、新しい鍵を作らずに断る（`key-lost`） | 黙って作ると、前の音声が開けない理由が分からなくなる | 本人が［新しく始める］を押すまで、残せない |
+| 区間を書く時、ディスクまで書けたのを待ち（flush）、ウイルス対策に掴まれたら合わせて 0.5 秒まで待つ | 録音が最後の砦なので、電源が落ちた時に空のファイルにしない | 書くたびに少し待つ。待ちの長さは後半に本物の会議で見る |
+| 時刻の分からない区間は、いつも残す。前後 5 分の端にちょうど触れるだけの区間は残さない | 迷ったら消さない。触れるだけの区間には、範囲の中の音が無い | 時刻の壊れた区間は、会議ごと消すまで残る |
+| 測る道具は、台本と印（`hc-script.json`。作り話だと書く欄がある）だけのフォルダしか読まない。ほかのファイルが1つでもあれば断る | 本物の議事録を間違って渡さないため | 前の台本は、印を付けたフォルダに写してから使う |
+| 測る道具は `--yes` が無ければ、頼む回数を出すだけ | 本人のプランの上限を、確かめずに使わないため | 命令を2回打つ |
+| 読めなかった会議は、見つけた数にも余計の数にも入れず、別に並べる | 入れると、見落としや「余計 0」に化ける | 全部を読めるまで、1 時間あたりの数は出ない |
+
+**道具の確かめ:** 前の測り（2026-12-22）の AI の答えをこの道具に数えさせ、前と同じ数になった（90/90・47/48・47/48、余計は 0・1・2 場面）。Claude は動かしていない。
+
 ## 変異の表（直しを1つ戻すと、テストが赤になること）
 
 | 戻す所 | 赤になるはずのテスト |
@@ -283,6 +300,8 @@ Notion に寄せる機能ではない。`notion-behavior.md` と実機の結果�
 | 読めなかった時を「候補なし」にする | 6・11 |
 | 控えの失敗を外へ投げる | 7 |
 | 片付けを、見回りが早く返る所の後ろへ移す | 8 |
+
+前半の分は `tools/mutants.js` の頭 `hc-` に入れた（23 個。全部が赤になった）。
 | HTML の文を逃がさずに入れる | 13 |
 
 ## 意図して変えるテスト
