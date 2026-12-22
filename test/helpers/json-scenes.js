@@ -49,10 +49,13 @@ const TYPICAL = {
   autoPaste: true, removeFillers: true, soundFeedback: true, autoLaunch: false, theme: 'dark', stayInTray: false,
   dictionary: ['見積', '検収'], useBuiltinTerms: true, useSystemAudio: false, maxHistory: 300, segmentSec: 60, sumCtx: 32768, engineIdleMin: 10,
   defaultsMigrated: 1,
+  startupOnMigrated: 1,   // 0.22.3 SU-A で意図して足した: 「起動と終了」の1回だけの移しを済ませた人の形（印の無い形は OLD223）
 };
 // 0.18.1 AQ181-14（計画 docs/plans/2026-11-25-181.md の CR25）: 前の版の既定の移しを済ませた印のない、0.18.0 までの設定（segmentSec は前の版の既定の 75）。
 // 0.18.1 の初めの起動で1回だけ移して印と一緒に書く場面（old181-*）が使う
 const OLD181 = (() => { const o = { ...TYPICAL, segmentSec: 75 }; delete o.defaultsMigrated; return o; })();
+// 0.22.3 SU-A: 「起動と終了」の移しの前（0.22.2 まで）の設定。3つともオフにしていた人
+const OLD223 = (() => { const o = { ...TYPICAL, soundFeedback: false }; delete o.startupOnMigrated; return o; })();
 const HISTORY = [{ id: 'h1', text: '前の口述', raw: '前の口述', createdAt: '2026-10-01T00:00:00.000Z', durationSec: 3, procMs: 900, chars: 4 }];
 // 画面（app.html の save）が送る 29 のキー
 const UI = (o = {}) => { const u = { ...TYPICAL, ...o }; delete u.pillCustom; delete u.maxHistory; return u; };
@@ -145,7 +148,7 @@ const PILL_SETTINGS = {
 };
 
 module.exports = {
-  TYPICAL, HISTORY, UI, OLD_DRAFT, WS, OLD_KEY_TEXT, PILL_SETTINGS, OLD181,
+  TYPICAL, HISTORY, UI, OLD_DRAFT, WS, OLD_KEY_TEXT, PILL_SETTINGS, OLD181, OLD223,
   // 0.18.1 AQ181-14（計画 docs/plans/2026-11-25-181.md の CR25〜CR27）: 前の版の既定の一度だけの移し
   // old181-unreadable: 起動のときは読めず（移さない・書かない）、読み直しで読めたときに移して印と一緒に書く
   'old181-unreadable': { files: { 'settings.json': pretty(OLD181) },
@@ -157,6 +160,43 @@ module.exports = {
       c.out.textAfterReload = c.read('settings.json').toString('utf8');
     } },
   // old181-write-fail: 移した設定を書けない（名前の変更が 7 回とも EBUSY）。落ちずに engine.log に1行、ファイルは元のまま（次の起動でもう一度移す）
+  // 0.22.3 SU-A（計画 docs/plans/2026-12-22-startup-on.md）: 「起動と終了」の1回だけの移し。startup-write-fail は書けない（その後の書き出しの合図でも書かない）、
+  // startup-unreadable は起動で読めず読み直しで移す、startup-quiet-late は静かな起動の後の読み直しで「タスクトレイに残す」がオフと分かる
+  'startup-write-fail': { files: { 'settings.json': pretty(OLD223) },
+    faults: [{ op: 'rename', match: /settings\.json$/, code: 'EBUSY', times: 7 }],
+    act: async (c) => {
+      c.out.got = { ...(await c.handlers['settings:get']()) };
+      c.power.emit('suspend');
+      c.jsonfile.flushAll();
+      c.out.textAfterFlush = c.read('settings.json').toString('utf8');
+    } },
+  'startup-unreadable': { files: { 'settings.json': pretty(OLD223) },
+    faults: [{ op: 'read', match: /settings\.json$/, code: 'EBUSY', times: 7 }],
+    act: async (c) => {
+      c.out.loginWhileUnreadable = c.loginCalls().length;
+      c.out.textWhileUnreadable = c.read('settings.json').toString('utf8');
+      c.timers.retrySettingsRead[0]();
+      c.out.after = { ...(await c.handlers['settings:get']()) };
+      c.out.textAfterReload = c.read('settings.json').toString('utf8');
+      c.out.login = c.loginCalls();
+    } },
+  'startup-quiet-max': { files: { 'settings.json': pretty({ ...TYPICAL, autoLaunch: true, stayInTray: true }) }, local: { [WS_FILE]: WS({ maximized: true }) },
+    act: async (c) => {
+      await c.sleep(100);
+      const calls = [];
+      for (const k of ['maximize', 'show', 'focus']) { const f = c.mainWin[k]; c.mainWin[k] = function (...a) { calls.push(k); return f.apply(this, a); }; }
+      c.out.before = { visible: c.mainWin.isVisible(), maximizeCalls: c.mainWin.maximized ? ['maximize'] : [], wins: c.wins.length };
+      c.app.emit('second-instance', {}, ['NaTsu.exe'], '');
+      c.out.after = { visible: c.mainWin.isVisible(), calls: calls.slice() };
+    } },
+  'startup-quiet-late': { files: { 'settings.json': pretty({ ...TYPICAL, stayInTray: false }) },
+    faults: [{ op: 'read', match: /settings\.json$/, code: 'EBUSY', times: 7 }],
+    act: async (c) => {
+      c.out.visibleBefore = c.mainWin.isVisible();
+      c.timers.retrySettingsRead[0]();
+      c.out.visibleAfter = c.mainWin.isVisible();
+      c.out.login = c.loginCalls();
+    } },
   'old181-write-fail': { files: { 'settings.json': pretty(OLD181) },
     faults: [{ op: 'rename', match: /settings\.json$/, code: 'EBUSY', times: 7 }],   // 起動の1回の書き込みの試し（1 + RENAME_WAITS の 6）を全部失敗させる
     act: async (c) => { c.out.got = await c.handlers['settings:get'](); } },
