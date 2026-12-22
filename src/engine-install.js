@@ -34,6 +34,7 @@
  *                       今のピン・残す記録・installed.json などと重なる置き場所は消さない。記録に無いものには触らない（RF8）
  *  - writeNotices       THIRD-PARTY-NOTICES.txt に、各項目の名前・版・URL・ライセンスと著作権の行。Apache-2.0 の項目があれば
  *                       最後に src/licenses/Apache-2.0.txt の全文を1回だけ。Qwen2.5-3B のときだけ Qwen の一文
+ *  - refreshNotices     もう取り込んだ PC の写しを、起動の後に今の字へそろえる（0.22.3。字は noticesText）
  *
  * installed.json の形:
  *   { schema: 1, consent, userPaused,
@@ -1284,6 +1285,10 @@ async function cleanupOld(home, manifest, installed, { inUse = () => false, canD
 const APACHE_TEXT_FILE = path.join(__dirname, 'licenses', 'Apache-2.0.txt');
 // 標準の MIT License の許諾の文（著作権の行は入れない。著作権の行は項目ごとの「ライセンス」の行にある）
 const MIT_TEXT_FILE = path.join(__dirname, 'licenses', 'MIT.txt');
+// SPIRV-Headers の LICENSE の最初の節（spirv.hpp に当たる分。標準の MIT と文が少し違う。著作権の行も入っている）
+const SPIRV_TEXT_FILE = path.join(__dirname, 'licenses', 'SPIRV-Headers.txt');
+const NOTICES_NAME = 'THIRD-PARTY-NOTICES.txt';
+const PART_TEXT_AT = { mit: 'このファイルの後ろの MIT License', spirv: 'このファイルの後ろの SPIRV-Headers の許諾の文', apache: 'このファイルの最後の Apache License 2.0' };
 // Qwen2.5-3B の LICENSE（Qwen RESEARCH LICENSE AGREEMENT）の 4.c が、配る写しの Notice のファイルに求める一文
 const QWEN_RESEARCH_NOTICE = 'Qwen is licensed under the Qwen RESEARCH LICENSE AGREEMENT, Copyright (c) Alibaba Cloud. All Rights Reserved.';
 const isApache = (it) => /^Apache-2\.0/.test(String(it.license || ''));
@@ -1299,18 +1304,29 @@ const isQwenResearch = (it) => /qwen2\.5-3b/i.test([it.id, it.label, it.version,
  *  （MIT の「この許諾の文を含めること」。著作権の行は項目ごと）。
  *  ライセンスが Apache-2.0 で始まる項目があれば、最後に src/licenses/Apache-2.0.txt の全文を1回だけ、書き換えずに足す
  *  （Apache-2.0 の §4(a)。Gemma 3 までの独自の条件の文は書かない）。
+ *  項目の中の部品（parts。0.22.3）は、項目の下に名前・ライセンス・著作権の行を並べ、要る許諾の文を後ろに足す。
  *  BOM 付きの UTF-8（古いメモ帳でも日本語が読める）。一時ファイルに書いてから名前を変える。
  */
 function writeNotices(home, manifest) {
   const root = home && home.root;
   if (!root) return null;
+  const file = path.join(root, NOTICES_NAME);
+  writeFileAtomicSync(file, `\ufeff${noticesText(manifest)}`);
+  return file;
+}
+
+/** THIRD-PARTY-NOTICES.txt の字（BOM は入れない）。形は writeNotices の説明のとおり。 */
+function noticesText(manifest) {
   const its = manifest.items;
-  const mit = its.some(isMit) ? fs.readFileSync(MIT_TEXT_FILE, 'utf8') : '';
-  const apache = its.some(isApache) ? fs.readFileSync(APACHE_TEXT_FILE, 'utf8') : '';
+  // 項目の中の部品（parts。0.22.3）は、足す許諾の文を text で決める（license の字からは決めない）
+  const partNeeds = (kind) => its.some((it) => (it.parts || []).some((p) => p.text === kind));
+  const mit = its.some(isMit) || partNeeds('mit') ? fs.readFileSync(MIT_TEXT_FILE, 'utf8') : '';
+  const spirv = partNeeds('spirv') ? fs.readFileSync(SPIRV_TEXT_FILE, 'utf8') : '';
+  const apache = its.some(isApache) || partNeeds('apache') ? fs.readFileSync(APACHE_TEXT_FILE, 'utf8') : '';
   const lines = [
     'NaTsu が取り込んだエンジンとモデルのライセンス（第三者のソフトウェアとモデル）',
     `置き場所: ${SHOWN_ROOT}`,
-    'このファイルは、NaTsu が取り込みのたびに書き直します。',
+    'このファイルは、NaTsu が取り込みのたびと、NaTsu の更新の後に書き直します。',
     '',
   ];
   for (const it of its) {
@@ -1326,6 +1342,13 @@ function writeNotices(home, manifest) {
     if (isMit(it)) lines.push('  ライセンスの全文: このファイルの後ろの MIT License（著作権の行は上のとおり）');
     if (isApache(it)) lines.push('  ライセンスの全文: このファイルの最後の Apache License 2.0');
     if (isQwenResearch(it)) lines.push(`  ${QWEN_RESEARCH_NOTICE}`);
+    if (it.parts) {
+      lines.push('  中の部品:');
+      for (const p of it.parts) {
+        lines.push(`    ${p.name}: ${p.license}`, ...p.copyrights.map((c) => `      ${c}`));
+        if (PART_TEXT_AT[p.text]) lines.push(`      全文: ${PART_TEXT_AT[p.text]}`);
+      }
+    }
     lines.push('');
   }
   let text = lines.join('\n');
@@ -1333,13 +1356,31 @@ function writeNotices(home, manifest) {
   if (mit) {
     text += `${bar}\nMIT License の許諾の文（上の MIT の項目に共通。著作権の行は項目ごと）\n${bar}\n${mit}\n`;
   }
+  if (spirv) {
+    text += `${bar}\nSPIRV-Headers の許諾の文\n${bar}\n${spirv}\n`;
+  }
   if (apache) {
     text += `${'='.repeat(78)}\nApache License 2.0 の全文（https://www.apache.org/licenses/LICENSE-2.0.txt の写し）\n${'='.repeat(78)}\n${apache}`;
   }
-  const file = path.join(root, 'THIRD-PARTY-NOTICES.txt');
-  writeFileAtomicSync(file, `﻿${text}`);
-  return file;
+  return text;
+}
+
+/**
+ * もう取り込んだ PC の写しを、今の字にそろえる（0.22.3。計画 docs/plans/2026-12-22-commercial.md の決めたこと 8）。
+ *  書くのは、項目が全部そろっていて（取り込みの係が書く条件と同じ）、写しが無いか字が違うときだけ。
+ *  → 'written'（書いた）| 'same'（同じ）| 'none'（そろっていない・記録が読めない・取り込めない PC）。書けなければ投げる。
+ */
+function refreshNotices(home, manifest, statFn = fs.statSync) {
+  const root = home && home.supported && home.root;
+  if (!root) return 'none';
+  const plan = planInstall(manifest, readInstalled(layout(root, manifest).installed), statFn, root);
+  if (!plan.every((x) => x.state === 'ready')) return 'none';
+  let now = null;
+  try { now = fs.readFileSync(path.join(root, NOTICES_NAME), 'utf8'); } catch (_) { /* 無い・読めないなら書いてみる */ }
+  if (now === `\ufeff${noticesText(manifest)}`) return 'same';
+  writeNotices(home, manifest);
+  return 'written';
 }
 
 module.exports = { engineRoot, layout, readInstalled, writeInstalled, planInstall, managedCandidates, freeBytesOf, statusOf,
-  sha256File, installZip, recordInstalled, verifyCandidates, makeRunner, setActive, cleanupOld, writeNotices, RETIRED, retireSum, spaceNeedBytes };
+  sha256File, installZip, recordInstalled, verifyCandidates, makeRunner, setActive, cleanupOld, writeNotices, noticesText, refreshNotices, RETIRED, retireSum, spaceNeedBytes };

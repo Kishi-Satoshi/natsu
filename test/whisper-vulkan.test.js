@@ -127,6 +127,17 @@ test('whisper-vulkan.yml: GGML_VULKAN と静的な実行の部品で whisper-cli
   const zip = runOf(stepNamed(st, /zip にして SHA-256/));
   for (const f of ["Copy-Item 'src\\LICENSE' (Join-Path $env:PKG 'LICENSE-whisper.cpp.txt')", 'THIRD-PARTY-NOTICES.txt', 'Get-FileHash -Algorithm SHA256 $zip',
     '[IO.File]::WriteAllText("$zip.sha256"', '$env:GITHUB_STEP_SUMMARY']) assert.ok(zip.includes(f), f);
+  // 0.22.3 売る前の直し（計画 docs/plans/2026-12-22-commercial.md の決めたこと 9・R6）: zip の中の表記の部品と著作権の行は、engine-manifest.js の parts と1字ずつ同じ
+  const { MANIFEST } = require('../src/engine-manifest');
+  for (const p of MANIFEST.items.find((i) => i.id === 'whisper-engine').parts) {
+    assert.ok(zip.includes(`'${p.name}: ${p.license}',\n`), p.name);
+    for (const c of p.copyrights) assert.ok(zip.includes(`'  ${c}',\n`), c);
+  }
+  // 許諾の文: MIT は LICENSE-whisper.cpp.txt、SPIRV-Headers は表記の後ろ、Apache-2.0 は SHA-256 を照らした全文
+  for (const l of read('src/licenses/SPIRV-Headers.txt').trimEnd().split('\n')) assert.ok(zip.includes(`            '${l}'`), l);
+  const iGet = zip.indexOf("$apache = Join-Path $env:PKG 'LICENSE-Apache-2.0.txt'");
+  const iHash = zip.indexOf("-cne 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30') { throw");
+  assert.ok(iGet > 0 && iHash > iGet && zip.indexOf('Compress-Archive') > iHash, 'Apache License 2.0 の全文を照らしてから詰めていない');
   const order = [/^入力を確かめる$/, /^whisper\.cpp/, /^Vulkan SDK/, /^作る/, /読む DLL/, /^煙テスト/, /zip にして/, /^作ったものを次の仕事へ渡す$/]
     .map((re) => names.findIndex((n) => re.test(n)));
   assert.ok(order.every((v, k) => v >= 0 && (k === 0 || v > order[k - 1])), names.join(' / '));
