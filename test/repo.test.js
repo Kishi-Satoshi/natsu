@@ -406,6 +406,20 @@ test('配布物に必要なファイルが build.files に含まれている', (
   assert.ok(files.includes('package.json'), 'package.json が配布対象に無い');
 });
 
+// 0.22.3 売る前の直し（計画 docs/plans/2026-12-22-commercial.md の決めたこと 1〜4・R5）: 更新の zip は src と package.json だけなので、文は src/ の下に置く
+test('NaTsu のライセンスの名乗りは MIT でなく、配る物に入る src/licenses/NaTsu.txt を指す。README からも同じ文へ行ける', () => {
+  const pkg = JSON.parse(read('package.json'));
+  const m = /^SEE LICENSE IN (src\/licenses\/[A-Za-z0-9._-]+)$/.exec(pkg.license);
+  assert.ok(m, `license: ${pkg.license}`);
+  const text = read(m[1]);
+  assert.match(text, /^NaTsu の使用について\n/);
+  assert.match(text, /第三者のソフトウェア・モデル・素材には、それぞれのライセンスが当てはまります/);
+  assert.match(text, /これより前に別の条件で受け取った版に認められた権利を取り消すものではありません/);
+  const sec = read('README.md').split(/^## /m).find((x) => x.startsWith('ライセンス\n'));
+  assert.ok(sec, 'README に「ライセンス」の節が無い');
+  for (const f of [m[1], 'src/licenses/page-icons.txt', 'THIRD-PARTY-NOTICES.txt']) assert.ok(sec.includes(f), f);
+});
+
 test('main.js が require するローカルモジュールが実在する', () => {
   for (const f of ['src/main.js', 'src/minutes.js', 'src/store.js', 'src/cite.js',
     'src/actions.js', 'src/meetingType.js', 'src/updater.js', 'src/preload.js']) {
