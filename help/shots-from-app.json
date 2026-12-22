@@ -3,26 +3,26 @@
     {
       "name": "notes-tabs",
       "from": "test/shots/win32/notes-tabs-light.png",
-      "fromSha256": "Pnj5ATUA7hVbnX36hrxVepSHbKbhLpUoTdzyanXrlQc",
+      "fromSha256": "6ZCk1VS8c3wkGb88lAVyisOMGU8gAut3OQz3wuoQhl0",
       "crop": null
     },
     {
       "name": "minutes",
       "from": "test/shots/win32/notes-page-light.png",
-      "fromSha256": "b3lU8twH5NLfiocLuLQjTvaAv5qHsB_HH86QT2G--0w",
-      "crop": [300, 320, 760, 460]
+      "fromSha256": "g2i0UHW4qusxVA4zrEFUWx0Xk8b92K1GfcG2RRE0JLM",
+      "crop": [285, 320, 790, 460]
     },
     {
       "name": "ready",
       "from": "test/shots/win32/live-ready-light.png",
-      "fromSha256": "dgYKQ2ynP-V-ZmYB6Y2103O87SDu2O4z2qWQP_PwudE",
-      "crop": [300, 250, 780, 320]
+      "fromSha256": "fUicYMwvEwmfJmGEwkRH1xIBWcu6DSOreHcT_H048Sw",
+      "crop": [278, 250, 824, 320]
     },
     {
       "name": "live",
       "from": "test/shots/win32/live-light.png",
-      "fromSha256": "3iHtZOYfJRjVQm0oV-0ejP4RQw9FTG55xjcFKfJMYXc",
-      "crop": [0, 0, 1060, 700]
+      "fromSha256": "lNuuYO5Sr6EinUzxh8-UeTes0Ck6Uaj2SHa5GtGlD_o",
+      "crop": [0, 0, 1084, 700]
     },
     {
       "name": "bar-rec",
@@ -39,14 +39,14 @@
     {
       "name": "status",
       "from": "test/shots/win32/live-banner-light.png",
-      "fromSha256": "T7hwED8tsQGHvD2yie4t7M5hrGtwjnfzr_Ig43OCdRY",
-      "crop": [320, 388, 760, 115]
+      "fromSha256": "LrX3k0VUl1tqiNRvMTolwM-fh9fxRx6IR8kjElDW4Gs",
+      "crop": [298, 388, 804, 115]
     },
     {
       "name": "offline",
       "from": "test/shots/win32/live-offline-light.png",
-      "fromSha256": "y0o-mxODfo0thy4V28sNrTPB7kZ6lxr72l7VdVccp1I",
-      "crop": [310, 388, 515, 125]
+      "fromSha256": "b02VJg-5t8N_T_8xskD3rKuSK70Ukux02Oq1g38N1Kc",
+      "crop": [288, 388, 800, 90]
     },
     {
       "name": "login",
@@ -75,8 +75,8 @@
     {
       "name": "ready-page",
       "from": "test/shots/win32/live-ready-light.png",
-      "fromSha256": "dgYKQ2ynP-V-ZmYB6Y2103O87SDu2O4z2qWQP_PwudE",
-      "crop": [0, 0, 1060, 480]
+      "fromSha256": "fUicYMwvEwmfJmGEwkRH1xIBWcu6DSOreHcT_H048Sw",
+      "crop": [0, 0, 1084, 480]
     }
   ],
   "figures": [
@@ -94,12 +94,12 @@
           "box": [266, 4, 520, 34]
         },
         {
-          "at": [1036, 196],
-          "box": [318, 170, 740, 408]
+          "at": [1050, 196],
+          "box": [303, 170, 769, 408]
         },
         {
-          "at": [560, 626],
-          "box": [336, 606, 198, 40]
+          "at": [545, 626],
+          "box": [321, 606, 198, 40]
         }
       ]
     },
@@ -150,12 +150,12 @@
       "shot": "ready",
       "marks": [
         {
-          "at": [668, 140],
-          "box": [606, 164, 124, 36]
+          "at": [712, 140],
+          "box": [650, 164, 124, 36]
         },
         {
-          "at": [533, 140],
-          "box": [463, 164, 141, 36]
+          "at": [577, 140],
+          "box": [507, 164, 141, 36]
         },
         {
           "at": [440, 56],
@@ -170,24 +170,24 @@
       "r": 18,
       "marks": [
         {
-          "at": [314, 416],
-          "box": [338, 403, 164, 26]
+          "at": [292, 416],
+          "box": [316, 403, 164, 26]
         },
         {
-          "at": [595, 378],
-          "box": [504, 400, 182, 32]
+          "at": [573, 378],
+          "box": [482, 400, 182, 32]
         },
         {
-          "at": [745, 378],
-          "box": [692, 400, 106, 32]
+          "at": [723, 378],
+          "box": [670, 400, 106, 32]
         },
         {
-          "at": [851, 378],
-          "box": [803, 400, 96, 32]
+          "at": [829, 378],
+          "box": [781, 400, 96, 32]
         },
         {
-          "at": [1012, 590],
-          "box": [346, 505, 640, 170]
+          "at": [990, 590],
+          "box": [324, 505, 640, 170]
         },
         {
           "at": [178, 107],
@@ -206,8 +206,8 @@
           "to": [34, 304]
         },
         {
-          "at": [728, 380],
-          "box": [660, 368, 40, 24]
+          "at": [757, 380],
+          "box": [689, 368, 40, 24]
         },
         {
           "at": [-22, 140],
@@ -224,7 +224,7 @@
       "marks": [
         {
           "at": [-22, 30],
-          "box": [24, 12, 692, 36],
+          "box": [24, 12, 736, 36],
           "to": [24, 30]
         },
         {
@@ -242,23 +242,23 @@
     {
       "name": "offline",
       "shot": "offline",
-      "pad": [0, 0, 0, 44],
+      "pad": [0, 44, 0, 44],
       "r": 12,
       "marks": [
         {
-          "at": [-22, 29],
-          "box": [25, 15, 299, 28],
-          "to": [25, 29]
+          "at": [-22, 28],
+          "box": [32, 14, 300, 28],
+          "to": [32, 28]
         },
         {
-          "at": [-22, 61],
-          "box": [28, 46, 124, 30],
-          "to": [28, 61]
+          "at": [822, 28],
+          "box": [641, 12, 126, 32],
+          "to": [767, 28]
         },
         {
-          "at": [-22, 97],
-          "box": [28, 77, 480, 40],
-          "to": [28, 97]
+          "at": [-22, 66],
+          "box": [32, 46, 405, 40],
+          "to": [32, 66]
         }
       ]
     },
@@ -355,12 +355,12 @@
           "box": [6, 76, 248, 32]
         },
         {
-          "at": [968, 380],
-          "box": [907, 415, 122, 34]
+          "at": [990, 380],
+          "box": [929, 415, 122, 34]
         },
         {
-          "at": [300, 462],
-          "box": [336, 452, 534, 20]
+          "at": [284, 462],
+          "box": [314, 452, 534, 20]
         }
       ]
     }
