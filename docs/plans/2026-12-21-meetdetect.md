@@ -205,7 +205,7 @@ Notion がトレイに居ないときに検出しないこと（持ち主の言�
 - 「意図して変えるテスト」に無かったが、放した読み3回で止まる・2回で的に入る場面が `test/stage130.edit.main.test.js`・`test/stage130.ready.main.test.js`・`test/stage132.harness.test.js`・`test/stage132.main.test.js` にもあった。CHANGELOG と版の表の字を照らす `test/stage223.taskg.test.js`・`stage223.taskg2.test.js`（と、その字の一覧がある `2026-12-14-private-report.md`）も直した。
 - `micWatchScript` の注の「前と変わったときだけ書く」は 0.9.4 から合っていなかったので直した（計画のとおり）。
 - 変異 `lv-gap`・`rv-help-panel` も当て直した（計画の一覧に無かった）。
-- 設計書の番号は D237 にした（D236 は同じ版の `2026-12-22-fullwidth.md` が先に使っている）。
+- 設計書の番号は D238 にした（D236 は同じ版の `2026-12-22-fullwidth.md`、D237 は `2026-12-22-startup-on.md` が先に使っている。2026-12-23 に `lane/220` の `31b2019b` を取り込んだときに D237 から直した）。
 
 確かめたこと: Windows の CI で、本物の型を作って録音のセッションを読めた（録音の機器が無くても `err` を出さない。前からの記録の値も出さない）。`fakeAudio` の4本と前からの記録の道も通った。
 

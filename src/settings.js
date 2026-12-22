@@ -118,11 +118,11 @@ function defaultSettings(cpuCount) {
     pillSlot: 'bottom-center',
     removeFillers: true,
     soundFeedback: true,
-    autoLaunch: false,
+    autoLaunch: true,   // 0.22.3 SU-A（D237）: 既定でオン（前の版から使っている人は mainlib.startupOnOnce が1回だけオンへ移す）
     // 外観（画面の配色。0.7.0 U-2 で設定のいちばん上の「外観」へ）。system は Windows の設定に追従する
     theme: 'system',
-    // ウィンドウを閉じたときにタスクトレイへ残すか。既定は残さない＝そのまま終了。
-    stayInTray: false,
+    // ウィンドウを閉じたときにタスクトレイへ残すか。0.22.3 SU-A（D237）から既定は残す（前の既定は、そのまま終了）。
+    stayInTray: true,
     dictionary: [],
     // 業務日本語の既定語彙をエンジンへ渡すか。dictionary の既定を非空にすると、
     // 既に [] を保存済みの環境には既定値が届かないので、別のキーで持つ。

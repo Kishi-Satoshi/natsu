@@ -291,7 +291,7 @@ test('公開したのに画面から呼ばれない API がない', () => {
   // サイドバーの木（PH-3）・白紙のページ（PH-4）・ゴミ箱（PH-6）が呼び始めたら外す
   // 0.15.0 PH-3（計画 docs/plans/2026-11-03-150.md の R7・R23）で意図して変えた: サイドバーの木が pageCreate・pageMove を呼び始めたので外した（残りは PH-6 で外す）
   // 0.15.0 PH-6 で意図して変えた: ゴミ箱の窓が pageRestore・pagesTrash を呼び始めたので外して空に戻した
-  // 0.15.0 PL-3 で画面がアイコンと見た目の口（pageSetIcon・pageSetLook）を呼び始めたので外した
+  // 0.15.0 PL-3 で画面がアイコンと見た目の口（pageSetIcon・pageSetLook）を呼び始めたので外した（pageSetLook は 0.22.3 で口ごと消した: docs/plans/2026-12-22-fullwidth.md）
   // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の R7）で意図して変えた: 画面は音声入力の知らせを受けなくなったが、main が送るのをやめる ND-2 まで
   // 受け口（onDictationWhere・onDictationText・onDictationEnd・onHistoryUpdated）を preload に残す（上の「main.js から送るイベントを preload が購読できる」）。ND-2 で消して空に戻す
   // 0.16.0 DS-3（計画 docs/plans/2026-11-04-160.md の「意図して変えるテスト」）: データベースの呼び口は、画面が呼び始める DV-1〜DV-3 まで待つ
@@ -451,10 +451,11 @@ test('Markdown保存は IPC ごと撤去済み', () => {
   assert.ok(!preload.includes('pageExport'));
 });
 
-test('閉じるボタンは既定でアプリを終了する（設定でトレイ常駐に戻せる）', () => {
-  // 既定は settings.js の defaultSettings（第1a回 Task 2-2 で main の DEFAULT_SETTINGS から移した。意図は同じ: 既定はトレイに残さない）
+test('閉じるボタンは既定でトレイに残す（設定でそのまま終了に戻せる）', () => {
+  // 既定は settings.js の defaultSettings（第1a回 Task 2-2 で main の DEFAULT_SETTINGS から移した。前の既定はトレイに残さない）。
+  // 0.22.3 SU-A（計画 docs/plans/2026-12-22-startup-on.md・D237）で意図して変えた: 既定はトレイに残す
   assert.match(main, /const DEFAULT_SETTINGS = defaultSettings\(os\.cpus\(\)\.length\);/);
-  assert.strictEqual(require('../src/settings').defaultSettings(8).stayInTray, false);
+  assert.strictEqual(require('../src/settings').defaultSettings(8).stayInTray, true);
   assert.match(main, /if \(settings\.stayInTray\) \{ e\.preventDefault\(\); mainWin\.hide\(\); return; \}/);
   assert.ok(appHtml.includes("stayInTray: $('stayInTray').checked"));
 });

@@ -182,7 +182,8 @@ test('PD-1・F187: isEmptyBlank の表（行なし・空のテキストの行だ
 function blankWith(db, { title = '下書きの表', icon = 'ic:star', parentId } = {}) {
   const P = create(db, parentId);
   ok(call(db, 'page.setTitle', { id: P, title }), 'page.setTitle');   // 白紙のページの題名（D77 の外）
-  ok(call(db, 'page.setLook', { id: P, look: { wide: true } }), 'page.setLook');
+  // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目を選ぶ命令は消したので、前の版で選んだ形を DB に直に置く
+  db.prepare('update blocks set attrs = ? where id = ?').run(JSON.stringify({ ...attrsOf(db, P), look: { wide: true } }), P);
   if (icon) ok(call(db, 'page.setIcon', { id: P, icon }), 'page.setIcon');
   ok(call(db, 'block.insert', { pageId: P, afterBlockId: '', type: 'paragraph' }), 'block.insert');   // 手引きを押してできる空のテキストの行
   return P;
