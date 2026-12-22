@@ -26,9 +26,10 @@ const sectionOf = (t, head) => {
 
 const FLOW = '**･･･** → **保存** → **削除** の横の **∨** → **保持する**';
 
-test('HE-3: ヘルプ「インストールと更新」の #install の手順 2 に、Edge で止められたときの1行と #edge へのリンクがあり、SmartScreen の 詳細情報 → 実行 の行は今のまま。updated は 2026-12-14', { timeout: 5000 }, () => {
+test('HE-3: ヘルプ「インストールと更新」の #install の手順 2 に、Edge で止められたときの1行と #edge へのリンクがあり、SmartScreen の 詳細情報 → 実行 の行は今のまま。updated は 2026-12-14 か後', { timeout: 5000 }, () => {
   const t = read('help/articles/start/install-update.md');
-  assert.match(t, /^updated: 2026-12-14$/m);
+  // 0.22.3 SU-D で意図して変えた: 「1日1回、新しい版を確かめる」を足して updated が進んだ（同じ日か後）
+  assert.ok(((t.match(/^updated: (\d{4}-\d\d-\d\d)$/m) || [])[1] || '') >= '2026-12-14');
   const install = sectionOf(t, '## インストールする {#install}');
   assert.ok(install, '#install の節が無い');
   const step2 = install.slice(install.indexOf('\n2. '), install.indexOf('\n3. '));

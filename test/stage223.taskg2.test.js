@@ -184,7 +184,7 @@ test('Task G2: はじめかた・外観・slow-pc・offline は［バグを報�
     ['settings/offline', '（［バグを報告する］ で送る今の状態にも「省エネの絞り 外した」と入ります）']]) {
     const t = art(ref);
     assert.ok(t.includes(w), `${ref} に「${w}」が無い`);
-    assert.match(t, /^updated: 2026-12-15$/m, `${ref} の updated を直していない`);
+    assert.match(t, ref === 'settings/appearance' ? /^updated: 2026-12-(?:1[5-9]|2\d|3[01])$/m : /^updated: 2026-12-15$/m, `${ref} の updated を直していない`);   // 0.22.3 SU で意図して変えた: 外観は「起動と終了」の節で進んだ
   }
   assert.ok(art('settings/appearance').includes('設定の画面の使い方（ⓘ の説明・検索・［バグを報告する］）'), '外観の description');
   const cl = read('CHANGELOG.md').replace(/\r\n?/g, '\n');

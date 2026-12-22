@@ -525,6 +525,8 @@ const { titleAt } = require('./titles');
 //     --tasklist=<running|stopped|fail> … 偽の execFile が tasklist.exe に答える（動いている・動いていない・失敗）。呼んだ引数を out.tasklistCalls に
 //                        （0.10.1 CD-3: 「fail,running,fail」のように並べると呼ばれるたびに順に答える。MCP の場面で旗が無ければ stopped）
 //     --packaged・--protocol-default … app.isPackaged を真に・isDefaultProtocolClient を真に（LN-3。呼んだ口は out.protocolCalls）
+//     --login-item=<JSON> … 0.22.3 SU-B: Windows の自動起動の登録の偽物に、起動の前から { args, enabled } の登録を置く（refuse は書けない形）。
+//                        呼んだ setLoginItemSettings の引数は out.loginCalls、今の登録は out.loginItem（計画 docs/plans/2026-12-22-startup-on.md）
 //     --argv=<JSON> … main を読む前の process.argv（[execPath, ...JSON]。LN-4 のリンクで起こされた形）
 //   0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・14・15）:
 //     --default-app … main を読む前に process.defaultApp を真にする（開発の起動 electron . の形。--argv=["."] と組む）
@@ -748,6 +750,10 @@ const tasklistPlan = String(tasklistFlag || (mcpScene ? 'stopped' : '')).split('
 const packagedFlag = flags.includes('--packaged');
 const protocolDefaultFlag = flags.includes('--protocol-default');
 const protocolCalls = [];
+// 0.22.3 SU-B（計画 docs/plans/2026-12-22-startup-on.md）: 偽の自動起動の登録（利用者の側の Run の値1つ。名前はアプリの ID）
+const loginItemFlag = flagVal('--login-item');
+const loginCalls = [];
+let loginItem = loginItemFlag && loginItemFlag !== 'refuse' ? { name: 'local.natsu.app', scope: 'user', path: process.execPath, enabled: true, args: [], ...JSON.parse(loginItemFlag) } : null;
 // 0.10.0 LN-4: --argv=<JSON>（main を読む前の process.argv の後ろ。起動の引数にリンクを渡す形）
 const argvFlag = flagVal('--argv') ? JSON.parse(flagVal('--argv')) : null;
 // 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・14・15。頭の注釈）
@@ -1640,6 +1646,7 @@ process.on('exit', () => {
   } else if (!freshFlag && !((pillSettings || retiredSum || claudeScenePlaced) && keepUserData && fs.existsSync(path.join(userData, 'settings.json')))) {
     fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({
       ...(managedMode || noEngine || fetchMode ? {} : { localServerExe: exe, localModelPath: model }), localPort, sumPort, autoLaunch: false,
+      stayInTray: false, startupOnMigrated: 1,   // 0.22.3 SU-A で意図して足した: 「起動と終了」の1回だけの移しを済ませ、✕ で終わる形（移しは stage223.startup の場面だけ）
       ...(withSum ? { sumServerExe: FAKE_SUM, sumModelPath: sumModel } : {}),
       ...((fakeStt || relayLocal) && consentFlag ? { cloudTranscribe: consentFlag } : {}),
       ...((fakeStt || relayLocal) && legacyProvider ? { sttProvider: 'custom', sttBaseUrl: (fakeStt || relayLocal.stt).base, sttModel: 'whisper-large-v3' } : {}),
@@ -1966,7 +1973,7 @@ process.on('exit', () => {
     }
     isDestroyed() { return false; }
     // 第1d回 A-8: 本体の窓（wins[1]）だけ --main-hidden で隠れ、--main-minimized で最小化した形で始まる。show・focus・restore は順に覚える
-    isVisible() { return !(this.isMain() && mainHidden && !this.shown); }
+    isVisible() { return !(this.isMain() && (mainHidden || this.opts.show === false) && !this.shown); }   // 0.22.3 SU-C: 隠して作った窓は出すまで見えない
     isFocused() { return !(this.isMain() && mainUnfocused && !this.focused); }
     isMinimized() { return this.minimized || (this.isMain() && mainMinimized && !this.restored); }
     isMain() { return wins.indexOf(this) === 1; }
@@ -1982,7 +1989,7 @@ process.on('exit', () => {
     isVisibleNudge() { return Boolean(this.nudgeVisible); }
     restore() { if (this.isMain()) { this.restored = true; mainWinCalls.push('restore'); } }
     isMaximized() { return this.maximized; }
-    maximize() { maximizeCalls += 1; this.maximized = true; }
+    maximize() { maximizeCalls += 1; this.maximized = true; if (this.isMain()) { this.shown = true; mainWinCalls.push('maximize'); } }   // 0.22.3 SU-C: 本物も隠れた窓を出す
     // 0.9.0 O-2: 録音バーの窓（wins[0]）だけ、作ったときの大きさと setBounds の大きさを返す（本体の窓は今までどおり）
     getSize() { return this.isOverlay() ? this.panelSize() : [316, 72]; }
     setPosition(x, y) { this.pos = [x, y]; }
@@ -2143,11 +2150,14 @@ process.on('exit', () => {
   // 第1d回 A-9: 再起動（relaunch）の回数と、そのときの DB の客の状態（閉じてから再起動したか）。取り込み（updater.apply）の回数
   let relaunches = 0;
   const relaunchDb = [];
+  let updateChecks = 0;   // 0.22.3 SU-F: 偽の更新の確かめの回数
+  let updateNext = '';     // 0.22.3 SU-F: 次からの確かめの版（fail は失敗）
+  const relaunchOpts = [];   // 0.22.3 SU-C: app.relaunch に渡したもの
   let applyCalls = 0;
   const applyArgs = [];   // 0.22.0 AUDIT A2-3: 偽の取り込みが受けた { url, sha256 }
   let releaseClose = null;   // --restart-during=closing: 止めている main の db.close を始める
   const restartApp = (restartDuring || updateScene) ? {
-    relaunch() { relaunches += 1; relaunchDb.push(dbClient ? dbClient.state() : 'none'); },
+    relaunch(o) { relaunches += 1; relaunchOpts.push(o === undefined ? null : o); relaunchDb.push(dbClient ? dbClient.state() : 'none'); },
     getAppPath() { const d = path.join(tmp, 'アプリ𠮷'); fs.mkdirSync(d, { recursive: true }); return d; },
   } : {};
   // 0.9.3 M-3: 偽の nativeTheme（--dark で暗い。場面の ["theme", dark] で変えて updated を出す）
@@ -2180,7 +2190,13 @@ process.on('exit', () => {
       isDefaultProtocolClient: (...a) => { protocolCalls.push(['isDefaultProtocolClient', ...a]); return protocolDefaultFlag; },
       setAsDefaultProtocolClient: (...a) => { protocolCalls.push(['setAsDefaultProtocolClient', ...a]); return true; },
       quit() { quitCalls += 1; if (scene && scene.quitEmits) appEvents.emit('before-quit', { preventDefault() {} }); },
-      setLoginItemSettings() {}, getLoginItemSettings: () => ({}), setAppUserModelId() {}, getName: () => 'natsu',
+      setLoginItemSettings(o) {
+        loginCalls.push(JSON.parse(JSON.stringify(o)));
+        if (loginItemFlag === 'refuse') return;
+        loginItem = o.openAtLogin ? { name: 'local.natsu.app', scope: 'user', path: o.path || process.execPath, args: o.args || [], enabled: o.enabled !== false } : null;
+      },
+      getLoginItemSettings: (o = {}) => ({ openAtLogin: Boolean(loginItem && JSON.stringify(loginItem.args) === JSON.stringify(o.args || [])), launchItems: loginItem ? [{ ...loginItem }] : [] }),
+      setAppUserModelId() {}, getName: () => 'natsu',
       ...(mcpScene ? { getAppPath: () => ROOT } : {}),   // 0.10.0 C-2: MCP の場面だけ（src/mcp/server.js の場所）
       ...restartApp,
     })),
@@ -2620,7 +2636,7 @@ process.on('exit', () => {
       const mod = orig.call(this, req, ...rest);
       // 0.22.0 AUDIT A2-3: 確かめは決まった更新（https の住所と SHA-256）を返し（--update-check の値を足す）、取り込みは受けた住所と SHA-256 を覚える
       return { ...mod,
-        check: async () => ({ ok: true, update: true, version: '0.8.1', notes: '', url: UPDATE_URL, size: 2000, publishedAt: '', reinstall: false, requires: '', sha256: UPDATE_SHA, test: false, ...updateCheckFlag }),
+        check: async () => { updateChecks += 1; if (updateNext === 'fail') return { ok: false, error: '確かめられません（試験）' }; return ({ ok: true, update: true, version: '0.8.1', notes: '', url: UPDATE_URL, size: 2000, publishedAt: '', reinstall: false, requires: '', sha256: UPDATE_SHA, test: false, ...updateCheckFlag, ...(updateNext ? { version: updateNext } : {}) }); },   // 0.22.3 SU-F: 手順 update-next
         apply: async (url, _root, _ud, _p, o) => { applyCalls += 1; applyArgs.push({ url, sha256: (o && o.sha256) || '' }); return { ok: true }; } };
     }
     if (managedMods && rest[0] && rest[0].filename === MAIN) {
@@ -2636,6 +2652,8 @@ process.on('exit', () => {
   process.env.LOCALAPPDATA = localAppData;
   // 60 秒ごとの見回り（releaseIdleEngines）を拾い、待たずに呼べるようにする（本物の setInterval にも渡す）
   const ticks = [];
+  const winStateText = () => { try { return fs.readFileSync(path.join(localAppData, 'natsu', 'window-state.json'), 'utf8'); } catch (_) { return null; } };   // 0.22.3 SU-C
+  const updateTicks = [];   // 0.22.3 SU-F: 更新の確かめの見回り（updateTick）
   // 0.9.0 O-4: 録音バーのカーソルの見張り（watchPanelHover）を始めた数と、それを止めた（clearInterval）か。場面は関数を偽のカーソルで直に呼ぶ
   const hoverIntervals = [];
   const hoverHandles = new Set();
@@ -2661,6 +2679,7 @@ process.on('exit', () => {
       offHandles.add(h);
       return h;
     }
+    if (fn && fn.name === 'updateTick') updateTicks.push(fn);   // 0.22.3 SU-F
     if (fn && fn.name === 'releaseIdleEngines') ticks.push(fn);
     if (fn && fn.name === 'retryKeptWhenBack') keptTicks.push(fn);
     const h = realSetInterval.call(this, fn, ms, ...a);
@@ -2943,6 +2962,7 @@ process.on('exit', () => {
     if (typeof scene.act === 'function') {
       await scene.act({ handlers, listeners, app: electron.app, wins, mainWin: wins[1], power: powerMonitor, timers, clearedTimers, shortcuts, store, jsonfile, electron, userData,
         localAppData, read: readUser, readLocal, waitFor, sleep, toneWav, releasePause, out: actOut, launches, launchPlan, closeLaunch, fakeKids, dbMeta, dbState,
+        loginCalls: () => loginCalls.slice(),   // 0.22.3 SU-B
         pasterLines: () => pasterLines.slice(), wevtutilCalls: () => wevtutilCalls.slice(), spawnsNow: () => spawns.slice(),   // 0.22.3 Task D2・D3
         overlaySentNow: () => overlaySent.slice(), sttSeenNow: () => sttSeen.slice(),   // 0.22.3 最初の数秒（Task FT-2）: 録音バーへ送った始めの合図と、本体の窓へ送った stt の並び
         // 0.22.3 Task Q: 常駐の PowerShell の偽物（起こした台本・持った qos の答えを返す・今の物を終わらせる）とトレイの［エンジンを停止］
@@ -3608,6 +3628,15 @@ process.on('exit', () => {
       else if (k === 'claude-show') fs.renameSync(`${claudeDirs[a[0]]}.hidden`, claudeDirs[a[0]]);
       else if (k === 'save') { const st = await handlers['settings:get'](); out.ipc.push(['settings:save', await handlers['settings:save']({}, { ...st, ...a[0] })]); await sleep(WRITE_SETTLE_MS); }
       else if (k === 'sleep') await sleep(a[0]);
+      // 0.22.3 SU-C・SU-F: トレイの項目を押す・本体の窓の様子を snaps に・✕・時計を進める・更新の見回りを呼ぶ
+      else if (k === 'tray') { const it = trayItems.find((x) => x && x.label === a[0]); if (!it) throw new Error(`トレイに ${a[0]} が無い`); it.click(); await sleep(50); }
+      else if (k === 'win') out.snaps[a[0]] = { show: wins[1].opts.show, visible: wins[1].isVisible(), maximizeCalls, calls: mainWinCalls.slice(), wins: wins.length, notices: sent.filter(([ch]) => ch === 'app:notice').map(([, p]) => p), winState: winStateText() };
+      else if (k === 'load') { finishLoad(); await sleep(30); }   // --slow-load と一緒に。読み終えてから送る知らせのため
+      else if (k === 'resize-main') { wins[1].emit('resize', {}); await sleep(WRITE_SETTLE_MS); }
+      else if (k === 'close-main') { out.closes = [...(out.closes || []), pressClose()]; await sleep(30); }
+      else if (k === 'clock') advanceClock(a[0]);
+      else if (k === 'update-next') updateNext = a[0];
+      else if (k === 'update-tick') { for (const t of updateTicks) await t(); await sleep(30); }
       // 0.10.0 LN-4: 2つ目の起動（Windows がリンクで NaTsu を起こした）と、引数の付いた IPC
       else if (k === 'second-instance') { appEvents.emit('second-instance', {}, a[0], ''); await sleep(20); }
       else if (k === 'ipc-raw') out.ipc.push([a[0], handlers[a[0]] ? await handlers[a[0]]({}, a[1]) : 'no-such-channel']);
@@ -3633,6 +3662,7 @@ process.on('exit', () => {
       mainSent: sent.filter(([ch]) => ch === 'page:open-link'), mainWinCalls: mainWinCalls.slice(),
       qualityTrace: trace.filter((t) => t.kind === 'quality'),   // 0.18.0 AQ41
       winGuards: wins.map((w) => w.guarded === true),   // 0.22.0 AUDIT A2-2
+      loginCalls, loginItem, relaunchOpts, updateTickN: updateTicks.length, updateSent: sent.filter(([ch]) => ch === 'update:available').map(([, p]) => p.version), updateChecks,   // 0.22.3 SU
       ...launchOut(),   // 0.22.2 Task L（engineLog は上と同じ行）
       ...(codexMcpFlag ? { codexConfig: codexConfigNow(), codexCalls: codexLines() } : {}),   // 0.22.2 Task C
     });
@@ -3838,7 +3868,7 @@ process.on('exit', () => {
     out.check = await handlers['update:check']();   // 0.22.0 AUDIT A2-3: 当てるのは確かめた更新だけ
     out.apply = await handlers['update:apply'](mainEv(), UPDATE_URL);
     out.restart = await handlers['app:restart']();
-    Object.assign(out, { relaunches, relaunchDb, applyCalls, applyArgs, engineLog: elogLines() });
+    Object.assign(out, { relaunches, relaunchDb, relaunchOpts, applyCalls, applyArgs, engineLog: elogLines() });
     process.stdout.write(`\n${JSON.stringify(out)}\n`);
     await exitClean(0);
   }

@@ -2369,6 +2369,56 @@ function oldDefaultsOnce(s, n, state) {
   return { patch: oldDefaultsPatch(s, n), mark: true, write: true };
 }
 
+// 0.22.3 SU-A（計画 docs/plans/2026-12-22-startup-on.md の決めたこと 2・D237）: 「起動と終了」の3つを既定でオンにした。前の版から使っている人も
+// 1回だけオンへ移す（オフにしていた人も）。印は DEFAULTS_MOVED_KEY と同じ形（決まりの表に無い知らないキー）。印の後にオフにしたものは残る
+const STARTUP_ON_KEY = 'startupOnMigrated';
+const STARTUP_ON_VER = 1;
+const STARTUP_ON_KEYS = Object.freeze(['autoLaunch', 'stayInTray', 'soundFeedback']);
+/** 純粋。s・state は oldDefaultsOnce と同じ → { patch: オンにするキー, mark: 印を付けるか, write: 今すぐ書くか } */
+function startupOnOnce(s, state) {
+  const none = { patch: {}, mark: false, write: false };
+  if (state === 'unreadable' || !s || typeof s !== 'object') return none;
+  const v = s[STARTUP_ON_KEY];
+  if (Number.isInteger(v) && v >= STARTUP_ON_VER) return none;
+  const patch = {};
+  if (state === 'ok') for (const k of STARTUP_ON_KEYS) if (s[k] !== true) patch[k] = true;
+  return { patch, mark: true, write: state === 'ok' };
+}
+/**
+ * 0.22.3 SU-B（同じ計画の決めたこと 4）: Windows への自動起動の登録を、設定に合わせてどう書くか。純粋。
+ * packaged: パックした NaTsu か、readable: 設定を読めているか、want: 設定の値、changed: 今オン／オフに変えた（保存・移し）か、
+ * current: 今の形（場所と引数）の登録があるか、items: launchItems、appId: 登録の名前
+ * → null（触らない）か setLoginItemSettings に足す値。古い形を書き直すときは、Windows の側で切ってある印（enabled: false）を残す
+ */
+function loginItemPlan({ packaged, readable, want, changed, current, items, appId }) {
+  if (packaged !== true || readable !== true) return null;
+  if (want !== true) return changed ? { openAtLogin: false } : null;
+  if (changed) return { openAtLogin: true, enabled: true };
+  if (current === true) return null;
+  const old = (Array.isArray(items) ? items : []).find((x) => x && x.scope === 'user' && x.name === appId);
+  return { openAtLogin: true, enabled: !(old && old.enabled === false) };
+}
+/** 0.22.3 SU-C: 窓を隠している間に来た知らせ（字か { text, action }）を1つにまとめる（左下の知らせは前のものを置き換えるため）。ボタンは最後のもの */
+function mergeNotices(list) {
+  const texts = [];
+  let action = '';
+  for (const n of list) {
+    const text = typeof n === 'string' ? n : (n && n.text) || '';
+    if (text && !texts.includes(text)) texts.push(text);
+    if (n && typeof n === 'object' && n.action) action = n.action;
+  }
+  if (!texts.length) return null;
+  const text = texts.join('　');
+  return action ? { text, action } : text;
+}
+// 0.22.3 SU-F（同じ計画の決めたこと 8）: 起動したままでも更新を確かめる。前の確かめから1日（失敗なら1時間）たったか。時計が戻ったら確かめる
+const UPDATE_EVERY_MS = 24 * 3600 * 1000;
+const UPDATE_RETRY_MS = 3600 * 1000;
+function updateCheckDue(seen, now) {
+  if (!seen || !Number.isFinite(seen.at) || now < seen.at) return true;
+  return now - seen.at >= (seen.kind === 'failed' ? UPDATE_RETRY_MS : UPDATE_EVERY_MS);
+}
+
 const DOWN_CODES = ['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET'];
 /** → 'late' | 'down' | 'error' */
 function localFailKind(e) {
@@ -2543,12 +2593,26 @@ function strayMcpLaunch({ argv, platform } = {}) {
     return MCP_SCRIPT_TAIL.test(win ? s.toLowerCase() : s);
   });
 }
+// 0.22.3 SU-C（計画 docs/plans/2026-12-22-startup-on.md の決めたこと 5）: Windows のサインインで起こしたことの印（自動起動の登録に付ける引数）。
+// -- の後ろ（リンク）は数えない
+const AUTOSTART_ARG = '--autostart';
+const beforeDashes = (argv) => { const i = argv.indexOf('--'); return i < 0 ? argv.length : i; };
+function isAutostart(argv) {
+  return Array.isArray(argv) && argv.slice(1, beforeDashes(argv)).includes(AUTOSTART_ARG);
+}
+/** 起動し直しに渡す引数（実行ファイルを除き、印だけを外す。更新の後の起動し直しは窓を出す） */
+function relaunchArgs(argv) {
+  const end = beforeDashes(argv);
+  return argv.filter((a, i) => i > 0 && !(i < end && a === AUTOSTART_ARG));
+}
 // 起動の形（記録の1行のため。値は書かない）: 'link'（-- の後ろに natsu: の引数。読めないリンクも）・'none'（実行ファイルの後ろに何も無い。
 // 開発の起動 electron . はアプリの場所の引数も数えない: defaultApp）・'other'（そのほか）
 function launchShape({ argv, defaultApp } = {}) {
   if (!Array.isArray(argv)) return 'other';
   if (linkFromArgv(argv) !== null) return 'link';
-  return argv.length <= (defaultApp === true ? 2 : 1) ? 'none' : 'other';
+  const base = defaultApp === true ? 2 : 1;
+  if (isAutostart(argv) && argv.length === base + 1) return 'login';   // 0.22.3 SU-C: サインインで起きた
+  return argv.length <= base ? 'none' : 'other';
 }
 // 2 秒に 5 回まで（越えたリンクは捨てる）。times は受けた時刻の並び（変えない）→ { ok, times }
 const LINK_RATE_MS = 2000;
@@ -3649,6 +3713,7 @@ module.exports = {
   // 0.9.4 S-1（文字起こしの安定化）
   defaultThreads, oldDefaultThreads, oldDefaultsPatch,   // 0.18.1 PF-1
   oldDefaultsOnce, DEFAULTS_MOVED_KEY, DEFAULTS_MOVED_VER,   // 0.18.1 AQ181-14
+  startupOnOnce, STARTUP_ON_KEY, STARTUP_ON_VER, loginItemPlan, AUTOSTART_ARG, isAutostart, relaunchArgs, mergeNotices, updateCheckDue,   // 0.22.3 SU-A・SU-B・SU-C・SU-F
   paceStamp, sameStamp,   // 0.18.1 PF-3
   tasklistImageOf, orphanMatches,   // 0.18.1 PF-4
   localFailKind, effRtf, PACE, paceStep, paceSaved, localTimeoutMs, LOCAL_SEGMENT_MS_CAP, afterEtaMin, pendingLeft, RELAY_TRANSIENT, RELAY_HOLD_LADDER_MS, relayHoldStep,
