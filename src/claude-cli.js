@@ -108,8 +108,9 @@ function childEnv(env) {
   return out;
 }
 
-function summaryArgs(systemPrompt, { model = CLAUDE_MODEL } = {}) {
-  return ['-p', ASK, '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--system-prompt', String(systemPrompt),
+// ask は頼みの文（既定は議事録。ハラスメントチェックの判定だけが替える: src/hc/ask.js）
+function summaryArgs(systemPrompt, { model = CLAUDE_MODEL, ask = ASK } = {}) {
+  return ['-p', ask, '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--system-prompt', String(systemPrompt),
     '--tools', '', '--disallowedTools', 'mcp__*', '--strict-mcp-config', '--permission-mode', 'dontAsk',
     '--disable-slash-commands', '--max-turns', '3', '--model', model];
 }
@@ -332,11 +333,11 @@ async function claudeAuthStatus({ cmd, preArgs = [], spawn = cp.spawn, env = pro
 }
 
 // images（0.20.0 IM-5）があれば画像の形で呼び、答えは呼び手が記録に数だけ書く images: { sent, dropped, retried? } を添える（画像が無ければ 0.19.0 と同じ答え）
-async function claudeSummarize({ cmd, preArgs = [], spawn = cp.spawn, env = process.env, cwd, input, systemPrompt, model, timeoutMs = RUN_TIMEOUT_MS, images = [] } = {}) {
+async function claudeSummarize({ cmd, preArgs = [], spawn = cp.spawn, env = process.env, cwd, input, systemPrompt, model, ask, timeoutMs = RUN_TIMEOUT_MS, images = [] } = {}) {
   const text = typeof input === 'string' ? input : String(input == null ? '' : input);
   if (Buffer.byteLength(text) > STDIN_MAX) return { ok: false, code: 'too-large' };
   const plain = async () => {
-    const args = [...preArgs, ...summaryArgs(systemPrompt, { model })];
+    const args = [...preArgs, ...summaryArgs(systemPrompt, { model, ask })];
     const r = await runChild({ cmd, args, spawn, env, cwd, input: text, timeoutMs });
     if (r.spawnError) return fail('not-found');
     if (r.timedOut) return fail('timeout');
