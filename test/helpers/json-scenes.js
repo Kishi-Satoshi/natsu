@@ -736,7 +736,7 @@ module.exports = {
   // 待機に戻っても「忙しい」。省電力の抑止を外さず、閉じるボタンで確かめを出す（偽の確かめは［キャンセル］を返す）。［移す］の後、
   // 締めと要約の試みが済んだら抑止を外す
   'finalize-wait-busy': { engine: true, noDbWait: true, dialog: 'hold', env: { NATSU_TEST_MIGRATE_DELAY_MS: '200' },
-    files: { 'settings.json': ({ base }) => JSON.stringify(base) },
+    files: { 'settings.json': ({ base }) => JSON.stringify({ ...base, stayInTray: false, startupOnMigrated: 1 }) },   // 0.22.3 SU-A で意図して足した: ✕ で終わる人の形（トレイに残す人には確かめが出ない）
     prepare: (ud) => { oldPages(ud, [1]); },
     act: async (c) => {
       const hk = (await c.handlers['settings:get']()).meetingHotkey;

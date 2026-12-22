@@ -1,6 +1,6 @@
 ---
 title: 外観
-description: 配色を「システム設定を使用」「ライト」「ダーク」から選ぶ（Ctrl+Shift+L で切り替え）。起動と終了（自動起動・トレイに残す）・設定の画面の使い方
+description: ［設定］の「一般」の「外観」で配色を選ぶ。「起動と終了」（自動起動・トレイに残す）。設定の画面の使い方（ⓘ の説明・検索・［バグを報告する］）
 updated: 2026-12-22
 sources: CHANGELOG.md, README.md, src/renderer/app.html, src/main.js
 related: settings/account, settings/hotkeys
