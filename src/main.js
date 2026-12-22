@@ -2554,6 +2554,13 @@ async function retireSummaryEngine() {
   if (!w.ok) engineLog(`要約のエンジンを消す: 設定に書けませんでした（${errCode(w.error)}）`);
   noticeMainWin(RETIRED_SUM_TEXT((r.bytes / 1e9).toFixed(1)));
 }
+// 0.22.3（計画 docs/plans/2026-12-22-commercial.md の決めたこと 8）: もう取り込んだ PC のライセンスの写しを、今の版の字にそろえる。窓を作った後に1回だけ。
+// 書けなくても起動は続ける（次の起動でまた試す）。記録は符号だけ
+function refreshEngineNotices() {
+  try {
+    if (engineInstall.refreshNotices(ENGINE_HOME, MANIFEST) === 'written') engineLog('ライセンスの写し（THIRD-PARTY-NOTICES.txt）を書き直しました');
+  } catch (e) { engineLog(`ライセンスの写し（THIRD-PARTY-NOTICES.txt）を書き直せませんでした（${errCode(e)}）`); }
+}
 // ---------------------------------------------------------------- Claude との連携（MCP。0.10.0 Task C-2。計画の「受け渡す名前と形」の main の分）
 // Claude デスクトップの設定ファイル（claude_desktop_config.json）に NaTsu の1項目を足す・外す。場所は main が決める（画面はパスを渡さない: 方針 7）。
 //  - 読みは J.readJsonFile（1MB まで・根は物）。壊れている（broken）・読めない（busy）・同じ名前の別の登録（other）・読み取り専用（readonly）の
@@ -8176,6 +8183,7 @@ if (!gotLock) {
     checkMcpRegistration().catch(() => {});   // 0.10.1 CD-4: 起動のときの書き直し（投げない）
     // 0.10.0 LS-4: 0.9.x で取り込んだ要約のエンジンとモデルを消す（全部消せるまで起動ごとに1回。知らせは1回）
     retireSummaryEngine().catch((e) => engineLog(`要約のエンジンを消す: 失敗（${errCode(e)}）`));
+    refreshEngineNotices();
     // 0.10.0 LN-3: natsu:// の登録（パックした NaTsu で場所が変わったときだけ書き直す）
     registerNatsuProtocol();
     // 0.10.0 LN-4: リンクで起こされたとき（起動の引数の -- の後ろの natsu://）は、そのページを開く

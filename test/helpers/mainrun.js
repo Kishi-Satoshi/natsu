@@ -50,6 +50,8 @@ const { titleAt } = require('./titles');
 //     --repair      … --managed-tamper と組み合わせる。installed.json を同意済みにし、engine-small の偽のサーバーを開いたままにして、
 //                     起動のときの照らしで壊れていた組を main が取り直し（fake-net の net.request で）、照らし直してから使うのを見る（Task 14）
 //     （--sum-tamper は 0.10.0 LS-3（D59）で外した: 要約の組を取り込まない）
+//     --notices=old|blocked … 0.22.3 売る前の直し（docs/plans/2026-12-22-commercial.md）: --idle --managed と組む。古い写し（old）・書けない写し（blocked）を置き、
+//                     out.noticesText（起動の後の写しの字。フォルダなら null）と out.engineLog を出す
 //     --retired-sum … 0.10.0 LS-4: 取り込みの置き場所（LOCALAPPDATA の下）に 0.9.x の形の要約の組（小さな表の llama-b11669 と gemma のモデル）を置き、
 //                     engine-install.retireSum をその小さな表で呼ぶ。--idle のときは「要約のエンジンを消す」の記録が出るまで待ち、out.savedSettings を足す。
 //                     --keep-user-data の2回目の起動では settings.json を置き直さない（retiredSumNotified を残す）
@@ -632,6 +634,7 @@ const keepDraftAfterFinalize = flags.includes('--keep-draft-after-finalize');
 const keepUserData = flagVal('--keep-user-data');
 const retiredSumNone = flags.includes('--retired-sum=none');   // 0.10.0 LS-4 の CI の直し: 取り込める PC で、消すものが無い（0.9.x の要約の組を置かない）
 const retiredSum = flags.includes('--retired-sum') || retiredSumNone;
+const noticesFlag = (flags.find((f) => f.startsWith('--notices=')) || '').slice('--notices='.length);   // 0.22.3 売る前の直し（old か blocked。--managed と組む）
 const setTitleDuring = flagVal('--set-title-during');
 const setTitleAfterSum = flagVal('--set-title-after-sum');
 const secretText = flags.includes('--secret-text');
@@ -1473,6 +1476,9 @@ process.on('exit', () => {
       I.writeInstalled(instFile, inst);
     };
     if (managedMode === 'tamper') tamper('whisper-1.0.0', 'whisper.dll');
+    // 0.22.3 売る前の直し: --notices=old は古いライセンスの写し、--notices=blocked は書けない写し（同じ名前のフォルダ）を置いておく
+    if (noticesFlag === 'old') fs.writeFileSync(path.join(managedRoot, 'THIRD-PARTY-NOTICES.txt'), '古い写し');
+    if (noticesFlag === 'blocked') fs.mkdirSync(path.join(managedRoot, 'THIRD-PARTY-NOTICES.txt'));
     if (serveSet) {
       // 利用者は前に［エンジンを取り込む］を押している（同意済み）
       const instFile = path.join(managedRoot, 'installed.json');
@@ -3282,6 +3288,13 @@ process.on('exit', () => {
     out.requests = fs.readFileSync(flog, 'utf8').split('\n').filter((l) => l.startsWith('inference'));
     if (relayLocal) { out.stt = relayLocal.stt.requests.slice(); out.relayCalls = relayPaths.slice(); }
     { const hb = readUser('history.json'); out.historyText = hb ? hb.toString('utf8') : null; }   // 0.15.1 ND-2: 前の音声入力の履歴のファイル（main は読まない・書かない）
+    if (noticesFlag) {   // 0.22.3 売る前の直し
+      await waitFor(() => engineLogLines().some((l) => l.includes('ライセンスの写し')), 10000).catch(() => {});
+      const nf = path.join(managedRoot, 'THIRD-PARTY-NOTICES.txt');
+      out.engineLog = engineLogLines();
+      out.noticesText = fs.statSync(nf).isFile() ? fs.readFileSync(nf, 'utf8') : null;
+      out.windows = sent.length;
+    }
     if (retiredSum) {   // 0.10.0 LS-4
       await waitFor(() => engineLogLines().some((l) => l.startsWith('要約のエンジンを消す')) || readUser('settings.json').toString('utf8').includes('"retiredSumNotified": true'), 10000).catch(() => {});
       await sleep(WRITE_SETTLE_MS);
