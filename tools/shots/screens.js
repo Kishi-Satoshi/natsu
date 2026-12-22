@@ -172,14 +172,6 @@ const OPEN_ICON = `(async () => {
 // 0.17.0 IV-2: 選びの窓を開いて［絵文字］のタブを押す・［アイコン］のタブで「しょるい」と探す
 const OPEN_ICON_EMOJI = OPEN_ICON.replace('  return 1;\n})()', "  document.getElementById('iconTabEmoji').click();\n  if (document.getElementById('iconTabEmoji').getAttribute('aria-selected') !== 'true') throw new Error('［絵文字］のタブにならない');\n  return 1;\n})()");
 const OPEN_ICON_SEARCH = OPEN_ICON.replace('  return 1;\n})()', "  const q = document.getElementById('iconSearch');\n  q.value = 'しょるい';\n  q.dispatchEvent(new Event('input', { bubbles: true }));\n  if (!document.querySelector('#iconList .icopt svg')) throw new Error('探したアイコンが無い');\n  return 1;\n})()");
-// 0.15.0 PL-3: 1行目のページを開いて「···」のメニューを開き、［書体 ▸］を押して 標準・明朝・等幅 を出す
-const OPEN_LOOK_MENU = `(async () => {
-  document.querySelector('#plist .pitem').click();
-  await new Promise((r) => setTimeout(r, 300));
-  document.getElementById('pMore').click();
-  [...document.querySelectorAll('#pMenu .mitem')].find((b) => b.textContent === '書体 ▸').click();
-  return 1;
-})()`;
 // 0.16.0 DV-1: 1行目のデータベースを開いて（表を読むので少し待つ）、3行目の「状態」のセルを選ぶ
 // 0.16.0 DV-2 で意図して直した: ステータスのセルは押すと選びの窓が開くので、Esc で窓を閉じて選んだだけの形にする
 const OPEN_DB_AT = (then) => `(async () => {
@@ -800,18 +792,11 @@ const SCREENS = [
   { name: 'new-pop-light', page: 'app', theme: 'light', act: OPEN_NEW },
   // 0.15.0 PH-6（計画の「取り直す画面」）: ゴミ箱の窓（一緒に消したまとまりの頭の行・消した日時・中のページ n・［戻す］）。種にゴミ箱のページを持つのはこの画面だけ（ほかの画面は空）
   { name: 'trash-pop-light', page: 'app', theme: 'light', get answers() { return trashAnswers(); }, act: OPEN_TRASH },
-  // 0.15.0 PL-3（計画の「取り直す画面」）: アイコンの選び（最近使ったもの・分類の見出しと並び）の明暗・全幅（拡大 200% で横の捲り棒が出ない）・
-  // 小さい文字と明朝・等幅・「···」の見た目の項目（全幅に印・［書体 ▸］を開いて明朝に印）。足した画面（まだ基準が無い）
+  // 0.15.0 PL-3（計画の「取り直す画面」）: アイコンの選び（最近使ったもの・分類の見出しと並び）の明暗。
+  // ページごとの見た目（全幅・小さい文字・書体）の6枚は、0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で項目ごと消した
   // 0.17.0 IV-2（計画 docs/plans/2026-11-13-170.md の「取り直す画面」）で意図して変えた: 窓はいつも［アイコン］で開くので、この2枚は［絵文字］のタブを押した形
   { name: 'icon-pop-light', page: 'app', theme: 'light', answers: { 'koeApp.uiState': { emojiRecent: ['🚀', '📊', '🌸'] } }, act: OPEN_ICON_EMOJI },
   { name: 'icon-pop-dark', page: 'app', theme: 'dark', answers: { 'koeApp.uiState': { emojiRecent: ['🚀', '📊', '🌸'] } }, act: OPEN_ICON_EMOJI },
-  { name: 'look-wide-light', page: 'app', theme: 'light', get answers() { return lookAnswers({ wide: true }); }, act: OPEN_PAGE },
-  { name: 'look-wide-zoom200-light', page: 'app', theme: 'light', zoom: 2, get answers() { return lookAnswers({ wide: true }); }, act: OPEN_PAGE },
-  { name: 'look-small-serif-light', page: 'app', theme: 'light', get answers() { return lookAnswers({ small: true, font: 'serif' }); }, act: OPEN_PAGE },
-  { name: 'look-mono-light', page: 'app', theme: 'light', get answers() { return lookAnswers({ font: 'mono' }); }, act: OPEN_PAGE },
-  { name: 'page-menu-look-light', page: 'app', theme: 'light', get answers() { return lookAnswers({ wide: true, font: 'serif' }); }, act: OPEN_LOOK_MENU },
-  // PL-3 直し（R77）: 小さい文字の拡大 200%（狭い窓の題名は標準の狭い窓より小さい）
-  { name: 'look-small-zoom200-light', page: 'app', theme: 'light', zoom: 2, get answers() { return lookAnswers({ small: true }); }, act: OPEN_PAGE },
   // 0.15.1 PS-2（計画 docs/plans/2026-11-04-151.md の「取り直す画面（RETAKE）」・D124）: 見出し「プライベート」を畳んだサイドバーの明暗（印 ›・下の［設定］が同じ所）・
   // 見出しの右の ↗・［＋］・［···］と開いた［···］のメニューと［並べ替え ›］の下のメニュー・表示 5 と［もっと見る］・拡大 200% の見出しの行。足した画面（まだ基準が無い）
   { name: 'side-private-folded-light', page: 'app', theme: 'light', act: FOLD_PRIVATE },
@@ -1132,6 +1117,11 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // ファイルが無くなったので送れない知らせ（settings-report-fail-dark）に替え、最後に送った報告の行の1枚（settings-report-last-dark）を足した（どれもまだ基準が無い）
 // 0.22.3（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 持ち主が取り直した 36 枚に OK と答えたので、
 // CI run 49472079336（a5af0b62）の artifact `shots` の .after.png（36 枚）をバイトのまま基準にし、空に戻した（.before.png の 26 枚はどれも今までの基準とバイトが同じ。足した 10 枚は新しい基準）
+// 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）: どのページも（録音中も）いつも窓の幅いっぱいになり、「···」から見た目の項目が無くなるので、アプリの画面の全部を
+// 取り直し待ちにする（どれも今の基準がある。録音バーと会議の知らせのパネルは変わらない）。ページごとの見た目の6枚（look-…・page-menu-look-light）は撮る画面と基準から外した。
+// 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す。基準と同じだった画面は成果物に無く、基準を替えない）
+// 0.22.3 FW （取り直し待ちを空にする commit。持ち主の問い「新しい画面を見本にして、0.22.3 の枝へマージしますか？」への答え「見本にしてマージする」（2026-12-22））: 持ち主が OK と答えたので、
+// CI run 51076064617（6817a686）の artifact `shots` の .after.png（115 枚）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ。ほかのアプリの画面 53 枚は基準と同じで、替えていない）
 const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
@@ -1585,12 +1575,6 @@ function moveAnswers() {
   const page = fixtures()['koeApp.pageGet'].page;
   const p2 = LIST[1];
   return { ...a, 'koeApp.pageGet': { page: { ...page, id: p2.id, title: p2.title, date: p2.date, createdAt: p2.createdAt, durationSec: p2.durationSec }, segments: SEGMENTS } };
-}
-
-/** 0.15.0 PL-3: 見本のページ（一覧の1行目の page:get）に見た目 look を付けた答え */
-function lookAnswers(look) {
-  const a = fixtures()['koeApp.pageGet'];
-  return { 'koeApp.pageGet': { ...a, page: { ...a.page, look } } };
 }
 
 /**

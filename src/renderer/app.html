@@ -390,10 +390,9 @@
   .ictab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .iclist .icgrid.icons .icopt { display: flex; align-items: center; justify-content: center; }
   .iclist .icnone { font-size: 13px; color: var(--muted); padding: 8px 4px; }
-  /* 0.15.0 PL-3（決めたこと 40）: 「···」の見た目の項目（全幅・小さい文字は印のある menuitemcheckbox・書体の3つは menuitemradio。書体の3つは［書体 ▸］の下に字下げ） */
-  .pacts .pmenu .mitem[role="menuitemcheckbox"]::before, .pacts .pmenu .mitem[role="menuitemradio"]::before { content: ''; display: inline-block; width: 1.3em; }
+  /* 「···」の印のある項目（［データベースをロック］［サブアイテム］。menuitemcheckbox） */
+  .pacts .pmenu .mitem[role="menuitemcheckbox"]::before { content: ''; display: inline-block; width: 1.3em; }
   .pacts .pmenu .mitem[aria-checked="true"]::before { content: '✓'; }
-  .pacts .pmenu .mitem.lookfont { padding-left: 22px; }
   @media (max-width: 760px) {
     .mpbox, .npbox { top: 16px; }
     .mpbox { max-height: calc(100vh - 32px); }
@@ -780,9 +779,9 @@
 
   /* ---------- ページ本体 ---------- */
   /* 第1b2回 P-2: ページは箱を持たない（線・角丸をやめた）。#pageWrap が巻く箱で、題名ごと流れる */
-  .page { flex: 1; min-width: 0; display: block; overflow-y: auto; background: var(--bg); padding: 0 24px 48px; }
-  /* 本文の列（第1b回 N4）。見出し・会議のブロックとも、中央に最大 720px の同じ列に並べる */
-  .pcol { max-width: 720px; margin: 0 auto; }
+  /* 本文の列（第1b回 N4）は .pcol と .mblock。0.22.3（計画 docs/plans/2026-12-22-fullwidth.md）から、どのページも（録音中も）いつも窓の幅いっぱいで、幅の上限を持たない。
+     左右の余白は広い窓で 48px。中くらいの窓では 24px まで詰め、前の標準の列（最大 720px）より狭くしない */
+  .page { flex: 1; min-width: 0; display: block; overflow-y: auto; background: var(--bg); padding: 0 clamp(24px, calc(50% - 368px), 48px) 48px; }
   /* アイコンは上の帯から 96px 下。プロパティの下に線と 20px */
   .phead { padding: 96px 0 0; margin-bottom: 20px; }
   .phead > .pcol { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
@@ -815,20 +814,6 @@
   #pIcon[aria-disabled="true"] { cursor: default; }
   #pIcon[aria-disabled="true"]:hover { background: transparent; }
   #pIcon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  /* 0.15.0 PL-3（決めたこと 39〜42・F120）: ページごとの見た目。#pageWrap の組だけで効く（サイドバー・タブ・上の帯・設定・録音中のページには効かない）。
-     全幅は列の 720px を外して左右 48px・小さい文字はページの中の字を約 1 段小さく・明朝と等幅は OS の書体だけ（色と明暗の語は変えない） */
-  #pageWrap.look-wide { padding-left: 48px; padding-right: 48px; }
-  #pageWrap.look-wide .pcol, #pageWrap.look-wide .mblock { max-width: none; }
-  #pageWrap.look-small #pTitle { font-size: 32px; line-height: 40px; }
-  #pageWrap.look-small .prop { font-size: 13px; }
-  #pageWrap.look-small .blk .txt { font-size: 14px; line-height: 22px; }
-  #pageWrap.look-small .blk.heading .txt { font-size: 18px; line-height: 24px; }
-  #pageWrap.look-small .blk.heading.h1 .txt { font-size: 22px; line-height: 30px; }
-  #pageWrap.look-small .blk.heading.h3 .txt { font-size: 15px; line-height: 22px; }
-  #pageWrap.look-small .blk.heading.h4 .txt { font-size: 14px; line-height: 22px; }
-  #pageWrap.look-small .seg { font-size: 13px; line-height: 22px; }
-  #pageWrap.look-serif, #pageWrap.look-serif #pTitle { font-family: "Yu Mincho", "BIZ UDMincho", "MS Mincho", serif; }
-  #pageWrap.look-mono, #pageWrap.look-mono #pTitle { font-family: "BIZ UDGothic", "Cascadia Mono", Consolas, monospace; }
   /* プロパティは「アイコン・名前・値」の行（.k に「灰色のアイコン（.ic） 名前」、.v に値）。要約タイプの行 #pTypeRow も同じ形 */
   .pprops { margin-top: 12px; }
   .prop { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 21px; min-height: 34px; margin-bottom: 4px; padding: 0 2px; }
@@ -889,8 +874,7 @@
     text-align: left; padding: 6px 10px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
   .pmenu .mitem:hover, .pmenu .mitem:focus { background: var(--hover); }
   /* 会議のブロック（第1b2回 P-2）: AI 要約・メモ・文字起こしの丸いタブと本文を、細い線と角丸 10px で囲む（影は付けない） */
-  .mblock { max-width: 720px; margin: 0 auto; border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px 16px; }
-  .mblock .pcol { max-width: none; }
+  .mblock { border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px 16px; }
   /* 丸いタブ: 線なし・高さ 28px・角丸 14px。選んでいるものは灰色の丸い地（下線はやめた） */
   .ptabs { padding: 0 0 12px; }
   .ptabrow { display: flex; gap: 2px; flex-wrap: wrap; }
@@ -1313,7 +1297,7 @@
   .pendline button.ghost { font-size: 12px; padding: 0 10px; }
   .pendline[hidden] { display: none; }
 
-  /* 設定と音声入力の中身は中央に最大 720px の列（第1b2回 R-1。ページの本文の列と同じ幅） */
+  /* 設定と音声入力の中身は中央に最大 720px の列（第1b2回 R-1。0.22.3 からページの本文は全幅で、設定だけの幅） */
   .scroll { height: 100%; overflow-y: auto; padding-left: 24px; padding-right: 24px; }
   .scroll > * { max-width: 720px; margin-left: auto; margin-right: auto; }
 
@@ -1371,8 +1355,6 @@
     .prop .k { width: 96px; }
     .mblock { padding: 6px 8px 12px; }
     .blk .txt { overflow-wrap: anywhere; }
-    #pageWrap.look-wide { padding-left: 12px; padding-right: 12px; }   /* 0.15.0 PL-3 直し（R77）: 全幅も狭い窓の余白（#pageWrap の規則が上の .page より強いため） */
-    #pageWrap.look-small #pTitle { font-size: 24px; line-height: 30px; }   /* 小さい文字の題名は狭い窓の標準（28px）より小さく */
   }
 
   /* 狭い画面（第1b2回 R-1 の区画）: 設定と音声入力の題名と余白を詰め、トグルは左へ戻して折り返しを減らす */
@@ -5195,49 +5177,6 @@
     }) });
   })();
   // ---- pageIconPaths の写しはここまで
-  // ---- pageLook の写し（0.15.0 PL-3。src/pageLook.js の FONTS から lookClasses まで。字は同じで、行の頭に4つの空白を足した）
-  const lookView = (() => {
-    const FONTS = Object.freeze(['serif', 'mono']);
-    const KEYS = Object.freeze(['wide', 'small', 'font']);
-
-    const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
-    const bad = (what) => { const e = new Error(`見た目の形が違う: ${what}`); e.code = 'bad-look'; return e; };
-
-    // 照らして決まった形にする → { wide?, small?, font? }（並びは wide・small・font）。外れれば投げる
-    function normalizeLook(v) {
-      if (!isObj(v)) throw bad('物でない');
-      for (const k of Object.keys(v)) if (!KEYS.includes(k)) throw bad(`知らない欄 ${k.slice(0, 20)}`);
-      const out = {};
-      for (const k of ['wide', 'small']) {
-        if (v[k] === undefined) continue;
-        if (v[k] !== true) throw bad(`${k} は true だけ`);
-        out[k] = true;
-      }
-      if (v.font !== undefined) {
-        if (!FONTS.includes(v.font)) throw bad('決まった書体でない');
-        out.font = v.font;
-      }
-      return out;
-    }
-
-    // 既定の見た目（全部無し）か（DB は欄ごと消す: 決めたこと 39・PL-2）
-    function isPlainLook(look) {
-      return isObj(look) && Object.keys(look).length === 0;
-    }
-
-    // 見た目の class（照らせない値は []）→ ['look-wide', 'look-small', 'look-serif' | 'look-mono'] の部分集合
-    function lookClasses(look) {
-      let l;
-      try { l = normalizeLook(look); } catch (_) { return []; }
-      const out = [];
-      if (l.wide) out.push('look-wide');
-      if (l.small) out.push('look-small');
-      if (l.font) out.push(`look-${l.font}`);
-      return out;
-    }
-    return { FONTS, normalizeLook, isPlainLook, lookClasses };
-  })();
-  // ---- pageLook の写しはここまで
   // ---- dbModel の写し（0.16.0 DV-1。src/dbModel.js の TYPES から cellValue まで。字は同じで、行の頭に4つの空白を足した。
   // 画面は部品を読めないので写す。セルの見せる文字（fmtCell）・列の種類の表（COLS）を表の画面が使う。test/stage160.app.test.js が字と答えを照らす）
   const dbModelView = (() => {
@@ -7987,7 +7926,6 @@
     const dbp = isDbPage(curPage);
     $('pageWrap').classList.toggle('db', dbp);
     $('pIcon').replaceChildren(iconEl(pageIconValue(curPage), ICON_HEAD));   // 0.17.0 IV-1: ページの頭のアイコン（64）
-    applyLook(curPage);   // 0.15.0 PL-3（決めたこと 41）: ページを替えたら前のページの見た目を外す
     syncIconBtn();
     if (blank) $('pTitle').setAttribute('data-ph', blankUntitled()); else if (dbp) $('pTitle').setAttribute('data-ph', dbUntitled()); else $('pTitle').removeAttribute('data-ph');
     if (!curPage) {
@@ -8110,7 +8048,6 @@
         sb.setAttribute('aria-checked', dbPageSt() && dbPageSt().id === curId && dbPageSt().info && dbPageSt().info.sub ? 'true' : 'false');
       }
       if (!rowp && !(dbp && curPage.locked === true) && !inMinutesDb(curId)) mk('移動先…', () => openMovePop(curId, { from: $('pMore') }), false, true);   // 0.17.0 LK-1: ロック中は出さない   // 0.15.0 PH-5（決めたこと 22・24）: 録音中の写しは動かせない（DV-4: 行はデータベースの外へ動かさない: R90）
-      lookMenuItems(mk);   // 0.15.0 PL-3（決めたこと 40）: 見た目（議事録にも白紙のページにも。録音中の写しには出さない: R71）
     }
     // 0.18.0 CU-1（決めたこと 50）: Claude の変更の控えがあるページ（議事録・白紙のページ・行のページ）だけ［削除］の前に（控えの無いページの「···」は今と同じ）
     if (!isLiveCopy(curPage) && snapsOf(curId).length) mk(CLAUDE_POP, () => openClaudePop(curId), false, true);
@@ -8659,82 +8596,6 @@
   }
   $('iconPop').onclick = (ev) => { if (ev && ev.target === $('iconPop')) closeIconPop(true); };   // 後ろの全面を押すと閉じる
   $('iconPop').addEventListener('mousedown', (ev) => { if (!(ev && ev.target && ev.target.tagName === 'BUTTON') && keepPopFocus(ev, [$('iconPop'), $('iconList'), $('iconSearch')])) ev.preventDefault(); });
-  // ---------------- 0.15.0 PL-3（決めたこと 39〜42・F120）: ページごとの見た目（全幅・小さい文字・書体）
-  // #pageWrap に lookView.lookClasses の組だけを付ける（ページを替えたら前の組を外す。録音中の写しと録音中のページには付けない）
-  const LOOK_FONTS = [['', '標準'], ['serif', '明朝'], ['mono', '等幅']];
-  // 巻き上がる宣言（renderPage・lockLiveTitle から呼ぶ。組の名前はこの中に持つ）
-  function applyLook(page) {
-    const w = $('pageWrap');
-    for (const c of ['look-wide', 'look-small', 'look-serif', 'look-mono']) w.classList.remove(c);
-    if (!page || isLiveCopy(page)) return;   // 録音中のタブの curPage は録音中の写し（lockLiveTitle は null で呼ぶ）
-    for (const c of lookView.lookClasses(page.look)) w.classList.add(c);
-  }
-  const lookNow = () => { try { return lookView.normalizeLook(curPage && curPage.look !== undefined ? curPage.look : {}); } catch (_) { return {}; } };
-  async function setLook(next) {
-    const id = curId;
-    if (!id || !curPage) return;
-    let r = null;
-    try { r = await window.koeApp.pageSetLook(id, next); } catch (_) { r = null; }
-    if (!r || typeof r !== 'object') { toast('見た目を変えられませんでした。'); return; }
-    if (curId !== id || !curPage) return;
-    if (r.look && typeof r.look === 'object') curPage.look = r.look; else delete curPage.look;
-    applyLook(curPage);
-    syncLookItems();
-  }
-  // 「···」の見た目の項目の aria-checked を今のページの見た目に合わせる（変えた後。項目はページを描くたびに作り直す）
-  function syncLookItems() {
-    const look = lookNow();
-    for (const b of $('pMenu').querySelectorAll('.mitem')) {
-      if (b.dataset.look) b.setAttribute('aria-checked', look[b.dataset.look] ? 'true' : 'false');
-      else if (b.dataset.font !== undefined) b.setAttribute('aria-checked', (look.font || '') === b.dataset.font ? 'true' : 'false');
-    }
-  }
-  // 「···」の［全幅］［小さい文字］（menuitemcheckbox）と［書体 ▸］（押すと下に 標準・明朝・等幅 の menuitemradio。← か Esc で［書体 ▸］へ戻る）
-  function lookMenuItems(mk) {
-    const look = lookNow();
-    const flag = (label, key) => {
-      const b = mk(label, () => setLook({ ...lookNow(), [key]: lookNow()[key] ? undefined : true }), false, true);
-      b.setAttribute('role', 'menuitemcheckbox');
-      b.dataset.look = key;
-      b.setAttribute('aria-checked', look[key] ? 'true' : 'false');
-      return b;
-    };
-    flag('全幅', 'wide');
-    flag('小さい文字', 'small');
-    const menu = $('pMenu');
-    const head = document.createElement('button');
-    head.type = 'button'; head.className = 'mitem'; head.setAttribute('role', 'menuitem'); head.tabIndex = -1;
-    head.textContent = '書体 ▸';
-    head.setAttribute('aria-haspopup', 'true'); head.setAttribute('aria-expanded', 'false');
-    // 書体の3つは［書体 ▸］を開いたときだけ置く（閉じている間はメニューに無い）
-    const radios = LOOK_FONTS.map(([v, label]) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'mitem lookfont'; b.setAttribute('role', 'menuitemradio'); b.tabIndex = -1;
-      b.textContent = label;
-      b.dataset.font = v;
-      b.setAttribute('aria-checked', (look.font || '') === v ? 'true' : 'false');
-      b.onclick = () => { setMoreOpen(false); return setLook({ ...lookNow(), font: v || undefined }); };
-      b.onkeydown = (ev) => {
-        if (imeEnter(ev)) return;
-        if (ev.key === 'ArrowLeft' || ev.key === 'Escape') { ev.preventDefault(); showFonts(false); head.focus(); return; }
-        onMenuKey(ev);
-      };
-      return b;
-    });
-    const showFonts = (on) => {
-      for (const b of radios) if (b.parentNode) b.remove();
-      if (on) { const next = head.nextSibling; for (const b of radios) head.parentNode.insertBefore(b, next); }
-      head.setAttribute('aria-expanded', on ? 'true' : 'false');
-      if (on) (radios.find((b) => b.getAttribute('aria-checked') === 'true') || radios[0]).focus();
-    };
-    head.onclick = () => showFonts(head.getAttribute('aria-expanded') !== 'true');
-    head.onkeydown = (ev) => {
-      if (imeEnter(ev)) return;
-      if (ev.key === 'ArrowRight' || ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); showFonts(true); return; }
-      onMenuKey(ev);
-    };
-    menu.append(head);
-  }
   // 何も開いていない（ページも記録中のタブも無い）ときは #pageWrap に nopage を付け、
   // ページのアイコンと丸いタブを隠して空の文だけを出す（第1b2回 P-2）
   function syncNoPage() {
@@ -18931,7 +18792,6 @@
     t.setAttribute('contenteditable', 'false');
     $('pIcon').hidden = false;
     $('pageWrap').classList.add('live-on');
-    applyLook(null);   // 0.15.0 PL-3（決めたこと 41）: 録音中のページには見た目を効かせない
     syncIconBtn();
   }
 

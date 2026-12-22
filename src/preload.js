@@ -17,7 +17,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const APP_COMMANDS = new Set(['pages.list', 'pages.searchFull', 'pages.actionView', 'page.get', 'page.setTitle', 'page.setMemo', 'page.setType', 'page.delete', 'block.update', 'block.insert', 'block.remove', 'block.move', 'block.setAction', 'segment.update',
   'block.split', 'block.merge', 'block.turnInto', 'block.duplicate', 'block.indent', 'block.setOpen', 'block.setOpenAll', 'edit.revert', 'blocks.setColor',
   'block.paste', 'blocks.remove', 'blocks.move', 'blocks.duplicate', 'blocks.turnInto', 'page.setMemoDoc',
-  'page.create', 'page.move', 'page.restore', 'pages.trash', 'page.setIcon', 'page.setLook',
+  'page.create', 'page.move', 'page.restore', 'pages.trash', 'page.setIcon',
   // 0.16.0 DS-3（計画 docs/plans/2026-11-04-160.md の決めたこと 1〜32）: データベース・行・列・ビューの命令（57）
   'db.create', 'db.get', 'db.view', 'row.add', 'row.setCell', 'rows.setCell', 'row.move', 'rows.trash', 'rows.paste',
   'col.add', 'col.rename', 'col.setType', 'col.move', 'col.remove', 'col.restore', 'col.purge', 'col.setOpts', 'col.setFmt',
@@ -315,7 +315,6 @@ contextBridge.exposeInMainWorld('koeApp', {
   viewRemove: (db, viewId, linked) => dbCall('view.remove', { db, viewId, ...(linked ? { linked } : {}) }),
   viewMove: (db, viewId, after, linked) => dbCall('view.move', { db, viewId, after, ...(linked ? { linked } : {}) }),
   pageSetIcon: (id, icon) => dbCall('page.setIcon', { id, icon }),
-  pageSetLook: (id, look) => dbCall('page.setLook', { id, look }),
   pageSetTitle: (id, title) => dbCall('page.setTitle', { id, title }),
   pageSetMemo: (id, memo) => dbCall('page.setMemo', { id, memo }),
   // 0.14.0 MB-2（決めたこと 61・R74）: メモの行（doc は行の並び）。1回が元に戻すの1歩（onEditStep の pageId は id）

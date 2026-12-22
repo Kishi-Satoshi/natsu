@@ -1559,7 +1559,6 @@ test('XN-3: ####＋空白で見出し4（行は .h4・DB の段は 4）・/ メ�
     assert.ok(sub.includes('見出し4') && sub.includes('トグル見出し4'), `［変換 ▸］: ${sub}`);
     const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'renderer', 'app.html'), 'utf8');
     assert.match(css, /\.blk\.heading\.h4 \.txt \{ font-size: 16px; font-weight: 600; line-height: 24px; \}/, '見出し4の字（本文の 16px の太字・見出し3の 17px より小さい）');
-    assert.match(css, /#pageWrap\.look-small \.blk\.heading\.h4 \.txt \{ font-size: 14px; line-height: 22px; \}/);
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });

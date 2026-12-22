@@ -64,7 +64,6 @@ const PT = require('../pageTree');
 const { evenKeys } = require('./keys');
 // 0.14.0 EB-2（計画 docs/plans/2026-10-26-140.md の決めたこと 1〜6・14〜16・R60・R72）: 戻せる命令の表（画面の元に戻すの列と同じ）と飾りの整え
 const { UNDO_CMDS } = require('../undoBook');
-const pageLookLib = require('../pageLook');   // 0.15.0 PL-2: 全部既定の見た目は欄を消す（isPlainLook）
 const RT = require('../richText');
 const S = require('./search');
 const { LIMITS, LINE_CTRL_RE } = require('./validate');
@@ -4037,12 +4036,10 @@ const DEFS = {
     } },
 
   // ---- 画面の書き込み（app と main。答えは今の main の IPC と同じ）
-  // 0.15.0 PL-2（計画 docs/plans/2026-11-03-150.md の決めたこと 13・15・16・35・36・39・F119）: ページのアイコンと見た目（役 app だけ・元に戻すの歩みにしない）。
-  // アイコンは辞書の絵文字だけ（'' は欄を消して既定に戻す）・見た目は決まった形だけ（全部既定なら欄を消す）。同じ値は書かない。録音中の写しは断る（締めがページを書き直すため）
+  // 0.15.0 PL-2（計画 docs/plans/2026-11-03-150.md の決めたこと 13・15・16・35・36・39・F119）: ページのアイコン（役 app だけ・元に戻すの歩みにしない）。
+  // アイコンは辞書の絵文字だけ（'' は欄を消して既定に戻す）。見た目（attrs.look）を選ぶ page.setLook は 0.22.3 で消した（残った欄は読まない: docs/plans/2026-12-22-fullwidth.md）。同じ値は書かない。録音中の写しは断る（締めがページを書き直すため）
   'page.setIcon': { roles: ['app'], write: true, args: { id: 'id', icon: 'pageIcon' },
     run: (db, a, ctx) => pageAttrCmd(db, a.id, ctx, 'icon', a.icon === '' ? undefined : a.icon), dupResult: reread },
-  'page.setLook': { roles: ['app'], write: true, args: { id: 'id', look: 'pageLook' },
-    run: (db, a, ctx) => pageAttrCmd(db, a.id, ctx, 'look', pageLookLib.isPlainLook(a.look) ? undefined : a.look), dupResult: reread },
   'page.setTitle': { roles: ['app', 'main'], write: true, args: { id: 'id', title: 'title' },
     run: (db, a, ctx) => editPage(db, a.id, ctx, (p) => { p.title = a.title; }), dupResult: reread },
   'page.setMemo': { roles: ['app', 'main'], write: true, args: { id: 'id', memo: 'text?' },

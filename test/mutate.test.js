@@ -1439,10 +1439,12 @@ const IDS_150 = [
   // 0.15.0 PR-2（表の行の順に）
   'ph-row-unplaced', 'ph-row-title',
   // 0.15.0 PL-1（表の行の順に）
-  'pl-icon-dict', 'pl-icon-one', 'pl-icon-default', 'pl-look-font', 'pl-look-keys', 'pl-look-empty', 'pl-find-yomi', 'pl-find-kata', 'pl-recent-max', 'pl-recent-dict',
+  'pl-icon-dict', 'pl-icon-one', 'pl-icon-default', 'pl-find-yomi', 'pl-find-kata', 'pl-recent-max', 'pl-recent-dict',
   // 0.15.0 PL-3（表の行の順に。pl-icon-default は PL-1 の行）
-  'pl-icon-sidebar', 'pl-icon-tab', 'pl-icon-crumb', 'pl-pop-esc', 'pl-look-leak', 'pl-look-scope', 'pl-look-check', 'pl-look-save',
+  'pl-icon-sidebar', 'pl-icon-tab', 'pl-icon-crumb', 'pl-pop-esc',
 ];
+// 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: ページごとの見た目を消したので、その7つの変異（GONE_FW）を一覧から外した（0.15.0 の計画の表は記録としてそのまま）
+const GONE_FW = ['pl-look-font', 'pl-look-keys', 'pl-look-empty', 'pl-look-leak', 'pl-look-scope', 'pl-look-check', 'pl-look-save'];
 // 表の ph-・pl- の行。0.15.0 Task G（R78）で意図して変えた: 前は作ったタスクの行の範囲（BUILT_150）とちょうど同じかを見ていた（R1）。PL-3 で表の 93 行が全部そろったので、表の全部とちょうど同じかを見る
 function planRows150() {
   const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-11-03-150.md'), 'utf8');
@@ -1456,12 +1458,14 @@ test('G3・0.15.0: 0.15.0 の変異が一覧にそろい、IDS_150 は計画の�
   assert.deepStrictEqual(IDS_150.filter((id) => !byId.has(id)), [], 'IDS_150 の変異が一覧に無い');
   assert.strictEqual(new Set(IDS_150).size, IDS_150.length, 'IDS_150 に重なり');
   assert.deepStrictEqual(MUTANTS.filter((m) => /^(ph|pl)-/.test(m.id) && !IDS_150.includes(m.id)).map((m) => m.id), [], 'IDS_150 に無い 0.15.0 の頭の変異がある');
-  const rows = planRows150();
-  assert.strictEqual(rows.length, 93, '計画の 0.15.0 の表（ph- 75・pl- 18）が読めない');
-  assert.strictEqual(new Set(rows).size, rows.length, '計画の表に重なり');
+  const all = planRows150();
+  assert.strictEqual(all.length, 93, '計画の 0.15.0 の表（ph- 75・pl- 18）が読めない');
+  assert.strictEqual(new Set(all).size, all.length, '計画の表に重なり');
+  assert.deepStrictEqual(GONE_FW.filter((id) => !all.includes(id) || byId.has(id)), [], '外した見た目の変異が表に無いか、一覧に残っている');
+  const rows = all.filter((id) => !GONE_FW.includes(id));
   assert.deepStrictEqual(IDS_150.filter((id) => !rows.includes(id)), [], '計画の「変異の表」に無い変異');
   assert.deepStrictEqual(IDS_150, rows.filter((id) => IDS_150.includes(id)), 'IDS_150 が表の行の順でない');
-  assert.deepStrictEqual(IDS_150, rows, 'IDS_150 が計画の「変異の表」の ph-・pl- の 93 行とちょうど同じでない（行の順）');
+  assert.deepStrictEqual(IDS_150, rows, 'IDS_150 が計画の「変異の表」の ph-・pl- の行（外した GONE_FW のほか）とちょうど同じでない（行の順）');
   for (const re of [/^(ed|rdy|clk)-/, /^edn-/, /^lg-/, /^lv-/, /^ln-/, /^(mcp|cfg|lk|ls|stl|nl|pt)-/, /^(ka|pc|lt|wd|sg|rx|bm|ci|dt|wv|pb|rn)-/, /^(eb|ek|mo|dq)-/]) {
     assert.deepStrictEqual(IDS_150.filter((id) => re.test(id)), [], `${re} に当たる 0.15.0 の id`);
   }

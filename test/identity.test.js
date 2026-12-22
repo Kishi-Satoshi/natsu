@@ -849,7 +849,9 @@ test('0.14.0: CHANGELOG の 0.14.0 の節（計画の下書きから移した）
 // 替えた。出した版の CHANGELOG の節の字（前の題）は直さないので、前の版の節の照らしは、その記事の今の題を出した時の題に読み替える（意図「引いた記事の題は記事の題と同じ」は残す）
 // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の Task G・AQ2212-4・AQ2212-7）で意図して変えた: 記事 start/claude-mcp の題を「Claude や ChatGPT から議事録を読む・書き戻す（MCP）」に
 // 替えた（ChatGPT の節を足した）。出した版の節の字は直さないので、同じく出した時の題に読み替える
-const titleWas = (t) => (t === 'Claude から議事録を読む・書き戻す（MCP）' || t === 'Claude や ChatGPT から議事録を読む・書き戻す（MCP）' ? 'Claude から議事録を読む（MCP）' : t);
+// 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 記事 find/page-look の題を「ページのアイコン」に替えた（見た目の選びを消した）。出した版の節の字は直さないので、同じく出した時の題に読み替える
+const titleWas = (t) => (t === 'ページのアイコン' ? 'ページのアイコンと見た目' : t === 'Claude から議事録を読む・書き戻す（MCP）' || t === 'Claude や ChatGPT から議事録を読む・書き戻す（MCP）' ? 'Claude から議事録を読む（MCP）' : t);
+const GONE_FW = ['全幅', '小さい文字', '書体 ▸'];   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で消した項目（出した 0.15.0 の節の字は直さない）
 test('0.15.0: CHANGELOG の 0.15.0 の節（計画の下書きから移した）は日付つきの見出しで CHANGELOG の頭（0.14.0 の節の上）にあり、ページの階層・本文の子ページの行・木・パンくず・Ctrl+Shift+N・ゴミ箱・アイコンと見た目・Claude を書き、引いた［…］はどれも src/ にある', () => {
   const cl = read('CHANGELOG.md');
   const lines = cl.replace(/\r\n?/g, '\n').split('\n');
@@ -879,7 +881,7 @@ test('0.15.0: CHANGELOG の 0.15.0 の節（計画の下書きから移した）
   // 0.17.0 IH-1（計画 docs/plans/2026-11-13-170.md の「意図して変えるテスト」の identity.test.js:811 の行・rv58 軽い 6）で意図して変えた: 0.17.0 IV-1 で「新しいページ」の
   // 項目の頭の絵文字を外した（出した 0.15.0 の節の字は直さない）。頭の絵文字を外した字が今の画面にあれば通す（app.html の注釈に残っていた前の字を IH-1 で直したため）
   const now = (n) => n.replace(/^(?:📄|🎙️) /u, '');
-  for (const n of names) assert.ok(src.includes(now(n)), `0.15.0 の節の［${n}］が src/ に無い`);
+  for (const n of names.filter((x) => !GONE_FW.includes(x))) assert.ok(src.includes(now(n)), `0.15.0 の節の［${n}］が src/ に無い`);
   const titles = ['find/page-tree', 'find/page-look', 'find/delete-and-backups', 'find/search', 'settings/hotkeys', 'start/claude-mcp']
     .map((f) => titleWas((read(`help/articles/${f}.md`).match(/^title: (.+)$/m) || [])[1]));
   for (const t of titles) assert.ok(t && sec.includes(`「${t}」`), `0.15.0 の節にヘルプの記事「${t}」が無い`);
