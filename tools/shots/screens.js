@@ -1120,7 +1120,9 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）: どのページも（録音中も）いつも窓の幅いっぱいになり、「···」から見た目の項目が無くなるので、アプリの画面の全部を
 // 取り直し待ちにする（どれも今の基準がある。録音バーと会議の知らせのパネルは変わらない）。ページごとの見た目の6枚（look-…・page-menu-look-light）は撮る画面と基準から外した。
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す。基準と同じだった画面は成果物に無く、基準を替えない）
-const RETAKE = new Set([...SCREENS.filter((s) => s.page === 'app').map((s) => s.name)]);
+// 0.22.3 FW （取り直し待ちを空にする commit。持ち主の問い「新しい画面を見本にして、0.22.3 の枝へマージしますか？」への答え「見本にしてマージする」（2026-12-22））: 持ち主が OK と答えたので、
+// CI run 51076064617（6817a686）の artifact `shots` の .after.png（115 枚）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ。ほかのアプリの画面 53 枚は基準と同じで、替えていない）
+const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
