@@ -77,6 +77,17 @@ test('M5・M-2: engine.log の見張りの行にアプリの名前と id が無�
   assert.ok(o.micKills >= 1 && o.engineLog.includes('会議の検出: 見張りを止めた'), '終了で見張りを止めていない');
 });
 
+// 0.22.3（計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 5・6）
+test('0.22.3: err audio の記録は起動ごとに1回（見張りの起こし直しの後も書かない）。err read は続きの初めと直ったときの2行だけ', S, async () => {
+  const o = await run([['line', 'err audio'], ['line', Z], ['line', 'err audio'], ['exit', 1], ['sleep', 40], ['line', 'err audio'],
+    ['line', 'err read'], ['line', 'err read'], ['line', 'err read'], ['line', 'mic -'], ['line', 'mic -'], ['line', 'err read'], ['line', 'mic -']]);
+  const n = (l) => o.engineLog.filter((x) => x === l).length;
+  assert.strictEqual(n('会議の検出: 録音のセッションを読めません（audio）'), 1, o.engineLog.join('\n'));
+  assert.strictEqual(n('会議の検出: マイクの記録を読めません（audio）'), 0);
+  assert.strictEqual(n('会議の検出: マイクの記録を読めません（read）'), 2, o.engineLog.join('\n'));
+  assert.strictEqual(n('会議の検出: マイクの記録をまた読めた'), 2, o.engineLog.join('\n'));
+});
+
 // ---------------------------------------------------------------- M-3: パネルの窓（決めたこと 7〜10。持ち主の答え Q3・Q5・D50）
 const Z2 = [['line', Z], ['line', Z]];
 const nudgeCalls = (o) => (o.nudge ? o.nudge.calls : []);
@@ -115,12 +126,13 @@ test('M4: 置き場所はカーソルの画面の作業領域の下の中央（�
   assert.deepStrictEqual(b[b.length - 1], { x, y: 984 - (E - P) - (200 + 2 * P), width: 520 + 2 * P, height: 200 + 2 * P });
 });
 
-test('M3: 議事録を始めると引っ込め、録音中に Zoom が新しく見えても出さない。マイクを離すとすぐ引っ込める', S, async () => {
+test('M3: 議事録を始めると引っ込め、録音中に Zoom が新しく見えても出さない。マイクを離すと 8 秒で引っ込める（0.22.3 で意図して変えた: 前はすぐ）', S, async () => {
   const o = await run([...Z2, ['start'], ['snap', 'started'], ['line', 'mic zoom:999,teams:5'], ['line', 'mic zoom:999,teams:5'], ['sleep', 30]]);
   assert.strictEqual(nudgeCalls(o).filter((c) => c === 'showInactive').length, 1, '録音中に始まった会議にパネルを出した');
   const hideAt = nudgeCalls(o).indexOf('hide');
   assert.ok(hideAt >= 0 && hideAt < o.snaps.started.nudgeCalls, '録音を始めても引っ込めない');
-  const r = await run([...Z2, ['line', 'mic -']]);
+  const r = await run([...Z2, ['line', 'mic -'], ['snap', 'off'], ['clock', 8000], ['line', 'mic -']]);
+  assert.ok(!r.snaps.off.nudgeHidden && !nudgeCalls(r).slice(0, r.snaps.off.nudgeCalls).includes('hide'), '放してすぐ消した');
   assert.deepStrictEqual(nudgeCalls(r).filter((c) => c === 'showInactive' || c === 'hide'), ['showInactive', 'hide']);
   assert.ok(r.engineLog.includes('会議の検出: パネルを引っ込めた（sample）'), r.engineLog.join('\n'));
 });

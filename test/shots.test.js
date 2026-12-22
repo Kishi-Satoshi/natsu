@@ -1743,7 +1743,9 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // （.dbtools。普段は visibility: hidden）・コメントの下線（.dbcmt。コメントのあるセルだけ）・コメントの窓（.dbcmtwin。押したときだけ）・リストのボタンのセルの最小の幅・
   // ドロップの線の z-index と <script>。撮る画面にはホバーもコメントも無いので見た目は変わらない見込み（RETAKE に足さない。Windows の CI の画面の比べで確かめる）。
   // 値を今の app.html に合わせた（前の値は 0001a035…）
-  assert.strictEqual(sha, '24688d7ec6eb4903e0eaf34136f2fd018d34668622bb0d7b43994b3c03f2a0b0',
+  // 0.22.3 会議の検出（計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 11）: 設定の「録音」の吹き出し2つ（#setPopDetect・#setPopLeave）の文だけを変えた。
+  // どちらも開いた画面は撮っていない（閉じている間は hidden）ので見た目は変わらない。値を今の app.html に合わせた
+  assert.strictEqual(sha, '7fef76fee5ba48f5efae6a86ac3c2f81839f6100bcf3a4e0067eb18d2295ecd5',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 
