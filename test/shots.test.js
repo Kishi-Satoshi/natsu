@@ -213,11 +213,13 @@ const ADDED_140 = [...NEW_140, ...RETAKEN_140];
 // 0.15.0（計画 docs/plans/2026-11-03-150.md の「取り直す画面（RETAKE）」）で意図して変えた: 取り直し待ちは 0.15.0 の表の画面だけ（RETAKE_150）。
 // PH-3 でサイドバーの木の明暗と拡大 200% の3枚を足した（NEW_150。足した画面で、まだ基準が無い）。PH-4 で白紙のページの明暗の2枚を足した
 // PR-2 で白紙のページの本文の子ページの行の明暗の2枚を足した
+// 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: ページごとの見た目（全幅・小さい文字・書体）を消したので、その6枚（GONE_223FW）を撮る画面と基準から外した
+const GONE_223FW = ['look-wide-light', 'look-wide-zoom200-light', 'look-small-serif-light', 'look-mono-light', 'page-menu-look-light', 'look-small-zoom200-light'];
 const NEW_150 = ['sidebar-tree-light', 'sidebar-tree-dark', 'sidebar-tree-zoom200-light', 'page-blank-light', 'page-blank-dark', 'page-rows-light', 'page-rows-dark',
   'crumb-deep-light', 'page-kids-light', 'move-pop-light', 'new-pop-light',   // PH-5 で足したパンくず・議事録の子ページの一覧・［移動先…］・新しいページの4枚
   'trash-pop-light',   // PH-6 で足したゴミ箱の窓
   // PL-3 で足したアイコンの選びの明暗・全幅（拡大 200% も）・小さい文字と明朝・等幅・「···」の見た目の項目の7枚
-  'icon-pop-light', 'icon-pop-dark', 'look-wide-light', 'look-wide-zoom200-light', 'look-small-serif-light', 'look-mono-light', 'page-menu-look-light', 'look-small-zoom200-light'];   // PL-3 直し（R77）で小さい文字の拡大 200% を足した
+  'icon-pop-light', 'icon-pop-dark', 'look-wide-light', 'look-wide-zoom200-light', 'look-small-serif-light', 'look-mono-light', 'page-menu-look-light', 'look-small-zoom200-light'].filter((n) => !GONE_223FW.includes(n));   // PL-3 直し（R77）で小さい文字の拡大 200% を足した
 // PH-4 で / メニューに［ページ］が増えるので、語の無い / メニューを開く edit-slash-recent-light（今の基準がある）を取り直す（RETAKEN_150。R25）
 // PH-5 で近道の表に行が増える settings-shortcuts-light・「···」に［移動先…］が増える page-menu-link の2枚と、計画の表のとおり edit-slash-light・edit-slash-dark を取り直す
 // PH-5 直し（R55）: 近道の表が伸びる設定の［一般］の3枚も（0.14.0 EK-5 と同じ）
@@ -451,7 +453,7 @@ test('G2: 撮る画面は決まった並び（第1b回の 13 と第1b2回の検�
   for (const s of SH.SCREENS) assert.ok(['app', 'overlay', 'nudge'].includes(s.page) && ['light', 'dark'].includes(s.theme), s.name);
   assert.deepStrictEqual(SH.SCREENS.filter((s) => s.zoom).map((s) => [s.name, s.zoom]), [['notes-page-zoom200-light', 2], ['settings-zoom200-dark', 2], ['live-banner-zoom200-dark', 2],
     ['settings-record-zoom200-light', 2], ['settings-info-zoom200-light', 2], ['live-late-zoom200-light', 2], ['live-ready-zoom200-light', 2],
-    ['edit-types-zoom150-light', 1.5], ['edit-nested-zoom200-light', 2], ['edit-toolbar-zoom200-light', 2], ['sidebar-tree-zoom200-light', 2], ['look-wide-zoom200-light', 2], ['look-small-zoom200-light', 2],
+    ['edit-types-zoom150-light', 1.5], ['edit-nested-zoom200-light', 2], ['edit-toolbar-zoom200-light', 2], ['sidebar-tree-zoom200-light', 2],   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の2枚を外した
     ['side-private-zoom200-light', 2], ['library-zoom200-light', 2], ['db-table-zoom200-light', 2],
     ['page-menu-claude-zoom200-light', 2]]);   // 0.18.0 Task G（前半）の直し（CR164）で意図して足した   // 0.9.2 I-4・0.9.4 S-8・0.13.0 RDY-3・ED-7・0.13.1 NE-4a・0.14.0 EB-5 直し・0.15.0 PL-3（全幅の拡大 200%）・0.15.1 PS-2（見出しの行）で意図して足した
   const live = SH.SCREENS.find((s) => s.name === 'live-light');
@@ -1000,7 +1002,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「取り直す画面（RETAKE）」・D114）で意図して変えた: 取り直し待ちは RETAKE_151（105 枚）。録音バーとパネル・サイドバーを畳んだ画面は入れない
   // 0.15.1 PS-2 で意図して変えた: 足した5枚（NEW_151）も取り直し待ち（110 枚）
   // 0.15.1 で意図して変えた（版を 0.15.1 に上げる commit。Task G の後半: R56）: 取り直し待ちを空に戻した（ファイルの頭の注）。0.15.1 の画面（ADDED_151）は 116 枚で、どれも基準がある
-  assert.strictEqual(ADDED_151.length, 116);   // 0.15.1 PS-3 で意図して変えた: 足した2枚（行のメニュー・名前を変える欄）も。PS-4 でライブラリの4枚も
+  // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の6枚（GONE_223FW）を外したので 110 枚
+  assert.strictEqual(ADDED_151.length, 110);   // 0.15.1 PS-3 で意図して変えた: 足した2枚（行のメニュー・名前を変える欄）も。PS-4 でライブラリの4枚も
   const plan151 = read('docs/plans/2026-11-04-151.md');
   const table151 = plan151.slice(plan151.indexOf('## 取り直す画面（RETAKE）'), plan151.indexOf('\n## ', plan151.indexOf('## 取り直す画面（RETAKE）') + 5));
   for (const n of NEW_151) assert.ok(table151.includes(`\`${n}\``), `0.15.1 の計画の「取り直す画面」の表に ${n} が無い`);
@@ -1036,7 +1039,12 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.22.3 Task G2（計画の「取り直す画面」）で意図して変えた: エンジンの準備の4枚と［バグを報告する］の知らせの2枚（NEW_G2。まだ基準が無い）も取り直し待ち
   // 0.22.3 Task AN（計画の AN-R1・AN-R3）で意図して変えた: NEW_G2 の送れずファイルに書いた知らせを外し、NEW_AN の2枚（送れない知らせ・最後に送った報告の行）も取り直し待ち
   // 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 取り直し待ちを空に戻した。0.22.3 の画面（RETAKE_223AN）の 36 枚はどれも基準がある
-  assert.deepStrictEqual([...SH.RETAKE], []);
+  // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: ページがいつも全幅になるので、取り直し待ちはアプリの画面の全部とちょうど同じ（どれも今の基準がある）。
+  // 外した6枚（GONE_223FW）は撮る画面にも基準にも無い
+  const RETAKE_223FW = SH.SCREENS.filter((s) => s.page === 'app').map((s) => s.name);
+  assert.deepStrictEqual([...SH.RETAKE], RETAKE_223FW);
+  for (const n of RETAKE_223FW) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.22.3 FW で取り直す ${n} の今の基準が無い`);
+  for (const n of GONE_223FW) assert.ok(!SH.SCREENS.some((s) => s.name === n) && !fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `外した ${n} が残っている`);
   assert.deepStrictEqual([RETAKEN_223.length, NEW_223.length, NEW_BR.length, NEW_G2.length, NEW_AN.length], [26, 2, 1, 5, 2]);
   const planBr = read('docs/plans/2026-12-14-private-report.md');
   const gBr = planBr.slice(planBr.indexOf('\n## 取り直す画面（RETAKE。'), planBr.indexOf('\n## ', planBr.indexOf('\n## 取り直す画面（RETAKE。') + 5));
@@ -1057,7 +1065,7 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   for (const n of RETAKE_220) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.22.0 の ${n} の基準が無い`);
   for (const n of RETAKE_210) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.21.0 の ${n} の基準が無い`);
   for (const n of RETAKE_200) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.20.0 の ${n} の基準が無い`);
-  assert.deepStrictEqual([RETAKE_190.length, ADDED_190.length, SAME_190.length], [245, 1, 244]);
+  assert.deepStrictEqual([RETAKE_190.length, ADDED_190.length, SAME_190.length], [239, 1, 238]);   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の6枚（GONE_223FW）を外した
   assert.ok(ADDED_190.every((n) => RETAKE_190.includes(n)), '0.19.0 で基準にした画面が撮る画面に無い');
   for (const n of RETAKE_190) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.19.0 の ${n} の基準が無い`);
   // 0.22.0 HB-1 で意図して変えた: 取り直し待ちはアプリの画面の名前の一覧から作る形（Task G で空の形に戻す）
@@ -1066,8 +1074,9 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.22.2 で意図して変えた（取り直し待ちを空にする commit。Task G: 持ち主の答え「この画面でよい（おすすめ）」（2026-12-12））: 取り直し待ちを空の形に戻した
   // 0.22.3 Task G で意図して変えた: 取り直し待ちの形（1行目が「const RETAKE = new Set([」で始まる。前の版の RETAKE の変異4つの from）。空にする commit で空の形に戻す
   // 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 取り直し待ちを空の形に戻した
-  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\[\]\);$/m, '取り直し待ちを空の形に戻していない（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
-  assert.deepStrictEqual([RETAKE_180.length, ADDED_180.length, NEW_180.length], [159, 144, 10]);
+  // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 取り直し待ちはアプリの画面の全部の形。空にする commit で空の形に戻す
+  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\[\.\.\.SCREENS\.filter\(\(s\) => s\.page === 'app'\)\.map\(\(s\) => s\.name\)\]\);$/m, '取り直し待ちの形が違う（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
+  assert.deepStrictEqual([RETAKE_180.length, ADDED_180.length, NEW_180.length], [153, 138, 10]);   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の6枚（GONE_223FW）を外した
   assert.ok(ADDED_180.every((n) => SH.SCREENS.find((x) => x.name === n).page === 'app'), '録音バーかパネルの画面が 0.18.0 の画面にある');
   const plan180 = read('docs/plans/2026-11-18-180.md');
   const table180 = plan180.slice(plan180.indexOf('## 取り直す画面（RETAKE）'), plan180.indexOf('\n## ', plan180.indexOf('## 取り直す画面（RETAKE）') + 5));
@@ -1080,8 +1089,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.22.0 HB-1 で意図して変えた: アプリの画面の全部が 0.22.0 の取り直し待ち（RETAKE_220。今の基準がある）
   for (const n of NEW_180) assert.ok((!SH.RETAKE.has(n) || RETAKE_220.includes(n)) && ADDED_180.includes(n) && fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `${n} の基準が無い`);
   for (const n of RETAKEN_180) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `取り直す ${n} の基準が無い`);
-  assert.strictEqual(RETAKE_170.length, 149);
-  assert.strictEqual(ADDED_170.length, 146);
+  assert.strictEqual(RETAKE_170.length, 143);   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の6枚（GONE_223FW）を外した
+  assert.strictEqual(ADDED_170.length, 140);   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の6枚（GONE_223FW）を外した
   assert.ok(ADDED_170.every((n) => SH.SCREENS.find((x) => x.name === n).page === 'app'), '録音バーかパネルの画面が 0.17.0 の画面にある');
   assert.strictEqual(ADDED_160.length, 24);
   const plan160 = read('docs/plans/2026-11-04-160.md');
@@ -1743,7 +1752,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // （.dbtools。普段は visibility: hidden）・コメントの下線（.dbcmt。コメントのあるセルだけ）・コメントの窓（.dbcmtwin。押したときだけ）・リストのボタンのセルの最小の幅・
   // ドロップの線の z-index と <script>。撮る画面にはホバーもコメントも無いので見た目は変わらない見込み（RETAKE に足さない。Windows の CI の画面の比べで確かめる）。
   // 値を今の app.html に合わせた（前の値は 0001a035…）
-  assert.strictEqual(sha, '24688d7ec6eb4903e0eaf34136f2fd018d34668622bb0d7b43994b3c03f2a0b0',
+  // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 本文の列の上限（720px）と「···」の見た目の項目を消した。アプリの画面の全部を取り直し待ちにした（RETAKE_223FW）。値を今の app.html に合わせた（前の値は 24688d7e…）
+  assert.strictEqual(sha, '356a21517870bd69f482bc85bce38b212caf3352594be39d53275169e2554027',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

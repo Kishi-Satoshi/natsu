@@ -2328,7 +2328,7 @@ test('DV-4: 選んだセルの Space で行のページ（今のタブ）。Shif
   } finally { l.done(); }
 });
 
-test('DV-4: 行のページの「···」は［リンクを写す］・見た目・［削除］（［コピー］［移動先…］は無い）。［削除］は確かめずに rowsTrash の1回 → データベースのページへ戻って知らせ・Ctrl+Z で戻る', T, async () => {
+test('DV-4: 行のページの「···」は［リンクを写す］・［削除］（［コピー］［移動先…］は無い）。［削除］は確かめずに rowsTrash の1回 → データベースのページへ戻って知らせ・Ctrl+Z で戻る', T, async () => {
   const l = await openDb();
   try {
     const r0 = l.rows[0];
@@ -2336,7 +2336,8 @@ test('DV-4: 行のページの「···」は［リンクを写す］・見た�
     $(l, 'pMore').dispatchEvent({ type: 'click' }); await l.drain(20);
     const labels = $(l, 'pMenu').querySelectorAll('.mitem').map((b) => b.textContent);
     assert.ok(labels[0] === 'リンクを写す' && labels[labels.length - 1] === '削除', JSON.stringify(labels));
-    assert.ok(labels.includes('全幅') && !labels.includes('コピー') && !labels.includes('移動先…'), JSON.stringify(labels));
+    // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の3つをなくしたので、2つだけ
+    assert.deepStrictEqual(labels, ['リンクを写す', '削除']);
     await clickEl(l, $(l, 'pMenu').querySelectorAll('.mitem').find((b) => b.textContent === 'リンクを写す'), 100);
     assert.deepStrictEqual(l.called('copy').map((c) => c.args[0]).slice(-1), [`NaTsu の「見積もり」 https://example.invalid/open#p=${r0}`]);
     const asked = [];
