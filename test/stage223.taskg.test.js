@@ -65,7 +65,7 @@ test('Task G（0.22.3）: 版は 0.22.3（Electron は 45.5.0 のまま）', T, 
 
 test('Task G（0.22.3）: CHANGELOG の 0.22.3 の節は日付つきの見出しで頭（0.22.2 の節のすぐ上）にあり、字のまま。計画の番号・コードの名前・「`」・絵文字を写さず、引いた［…］と画面の字は src/ にある', T, () => {
   const cl = read('CHANGELOG.md').replace(/\r\n?/g, '\n');
-  assert.ok(cl.split('\n').includes('## natsu-v0.22.3 （2026-12-14）'), 'CHANGELOG.md に「## natsu-v0.22.3 （2026-12-14）」の見出しが無い');
+  assert.ok(cl.split('\n').includes('## natsu-v0.22.3 （2026-12-23）'), 'CHANGELOG.md に「## natsu-v0.22.3 （2026-12-23）」の見出しが無い');
   assert.strictEqual(cl.indexOf('\n## natsu-v'), cl.indexOf('\n## natsu-v0.22.3'), '0.22.3 の節が CHANGELOG の頭に無い');
   assert.strictEqual(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.22.3') + 1), cl.indexOf('\n## natsu-v0.22.2'), '0.22.3 の節のすぐ下が 0.22.2 の節でない');
   const sec = cl.slice(cl.indexOf('\n## natsu-v0.22.3') + 1, cl.indexOf('\n## natsu-v0.22.2'));
@@ -240,7 +240,7 @@ test('Task G（0.22.3）: 計画に Task G の裁定 TG223-R1〜R13・食い違�
   assert.ok(list.includes('Task G2 の後の今の字は'), '0.22.3 の計画の字の一覧に、Task G2 の後の字の置き場所の書き添えが無い');
   const pr = read('docs/plans/2026-12-14-private-report.md');
   const list2 = pr.slice(pr.indexOf('\n## 0.22.3 に足した字の一覧（持ち主の OK 待ち）\n'));
-  assert.ok(list2.includes('> ## natsu-v0.22.3 （2026-12-14）'), '字の一覧に CHANGELOG の見出しが無い');
+  assert.ok(list2.includes('> ## natsu-v0.22.3 （2026-12-23）'), '字の一覧に CHANGELOG の見出しが無い');
   // 0.22.3 Task AN（AN-R11）で意図して変えた: 字の一覧は Task AN で変えた行に ★ を付ける
   for (const l of CL_223) assert.ok(list2.includes(`> ${l}`) || list2.includes(`> ★ ${l}`), `字の一覧の CHANGELOG に「${l.slice(0, 30)}…」が無い`);
   // 字の一覧のアプリの字はコードの字
