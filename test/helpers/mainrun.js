@@ -2141,6 +2141,7 @@ process.on('exit', () => {
       const o = a.find((x) => x && typeof x === 'object' && Array.isArray(x.buttons)) || a[a.length - 1] || {};
       dialogs.push({ message: String(o.message || ''), detail: String(o.detail || ''), buttons: Array.isArray(o.buttons) ? o.buttons.slice() : [], defaultId: o.defaultId, cancelId: o.cancelId });
       const pick = scene ? scene.dialog : undefined;
+      if (dialogAnswer === 'hold') return new Promise((resolve) => { heldDialogs.push(resolve); });
       if (dialogAnswer !== null) return Promise.resolve({ response: dialogAnswer, checkboxChecked: false });
       if (pick === 'hold') return new Promise((resolve) => { heldDialogs.push(resolve); });
       return Promise.resolve({ response: pick === 'quit' ? 1 : 0, checkboxChecked: false });
@@ -3859,7 +3860,9 @@ process.on('exit', () => {
       // 0.12.1 LV-3: 一時停止（画面と同じ meeting:set-paused。偽の録音バーが答える）・n 番目の偽の Windows の知らせを押す
       else if (k === 'pause') { out.ipc.push(['pause', await handlers['meeting:set-paused']({}, Boolean(a[0]))]); await sleep(40); }
       else if (k === 'click-notice') { const n = noticeObjs[a[0]]; if (n) n.emit('click', {}); await sleep(30); }
-      else if (k === 'dialog-answer') dialogAnswer = a[0];
+      else if (k === 'dialog-answer') dialogAnswer = a[0];                                   // 'hold' なら ['dialog-free', n] まで答えない
+      else if (k === 'dialog-free') { answerDialog(a[0]); await sleep(60); }
+      else if (k === 'ipc-held') { const [ch, ...args] = a; handlers[ch]({ sender: wins[1].webContents }, ...args).then((r) => out.ipc.push([ch, r])); await sleep(30); }   // 答えを待たずに進む
       else if (k === 'hc-key') { const on = registered.has('Alt+K'); (out.hcKeys = out.hcKeys || []).push(on); if (on) { shortcuts['Alt+K'](); await sleep(60); } }   // 近道のキー（登録していれば押す）
       else if (k === 'hc-tick') { for (const t of hcTicks) await t(); }
       else if (k === 'ipc-later-hc') { for (const t of hcTicks) t(); await sleep(600); }   // 見回りを起こし、待たずに進む

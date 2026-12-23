@@ -213,6 +213,23 @@ test('会議の結果が変わった時だけ、画面へ合図する', async ()
   assert.deepStrictEqual([none, r.d.changed], [0, 1]);
 });
 
+test('字は、残っている音声に合わせる。全部消した・候補を全部消した・消しても録音が残る', async () => {
+  const r = await desk({ answer: () => ({ ok: false, code: 'bad-reply' }) }); const id = await met(r);
+  for (let i = 0; i < 4; i += 1) { r.e.t += 16 * MIN; await r.flow.sweep(); }
+  assert.match((await r.view.list()).rows[0].line, /録音は残っています（35 分）/);
+  await r.view.markAt({ id, atMs: 2 * MIN });
+  await r.view.shrink(id);
+  assert.match((await r.view.list()).rows[0].line, /調べられませんでした。残した所の音声だけがあります/);
+  await r.view.dropMark({ id, markId: (await r.view.list()).rows[0].marks[0].id });
+  assert.strictEqual((await r.view.list()).rows[0].line, '調べられませんでした。音声は残っていません');
+  const s = await desk({ answer: FOUND }); const b = await met(s);
+  const [row] = (await s.view.list()).rows; assert.strictEqual(row.holds, false);
+  await s.view.dropMark({ id: b, markId: row.marks[0].id });
+  assert.strictEqual((await s.view.list()).rows[0].line, '挙がった所は、すべて消しました');
+  const part = await desk({ answer: FOUND, env: { pending: { auto: 0, held: 1 } } }); await met(part);
+  assert.strictEqual((await part.view.list()).rows[0].holds, true);
+});
+
 test('90 日より古い物: 知らせは 90 日に1回。画面で「このまま残す」を押すと、次の 90 日は聞かない。何も消えない', async () => {
   const r = await desk({ answer: FOUND });
   const id = await met(r);

@@ -26,8 +26,6 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const net = require('net');
 globalThis.fetch = require('./mainlib').loopbackOnlyFetch(globalThis.fetch);
-// 試し版の口（計画 docs/plans/2026-12-22-harassment-check-plan.md の決めたこと 23）。置き場を分けるので、最初の記録と起動の鍵より前に見る
-const hcTrial = require('./hc/trial').enter({ app, argv: process.argv, env: process.env, fs });
 // 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・AQ2212-8「入れる。窓を出さずに終わり、記録に 1 行残す」）: ELECTRON_RUN_AS_NODE=1 の無い
 // MCP の登録が、NaTsu.exe を src\mcp\server.js 付きで窓のあるアプリとして起こした。鍵（requestSingleInstanceLock）より前・ほかの部品と設定と DB に触る前に見分け、
 // engine.log に符号だけの1行（引数・場所・利用者名・環境の変数の値を書かない。印 NATSU_MCP=1 の有る無しだけ）を書いて、窓もトレイも作らずに 0 で終わる。
@@ -37,6 +35,8 @@ if (require('./mainlib').strayMcpLaunch({ argv: process.argv, platform: process.
   app.exit(0);
   return;
 }
+// 試し版の口（計画 docs/plans/2026-12-22-harassment-check-plan.md の決めたこと 23）。置き場を分けるので、ほかの部品と起動の鍵より前に見る
+const hcTrial = require('./hc/trial').enter({ app, argv: process.argv, env: process.env, fs });
 
 const store = require('./store');
 // 0.18.0 CS-1（計画 docs/plans/2026-11-18-180.md の決めたこと 15・16）: 要約の作り方（写しを落とす・印・担当と期限の裏付け・出典・点）は
@@ -3305,7 +3305,7 @@ async function hcMark() {
 const HC_KEY = 'Alt+K';
 let hcKeyOn = false;
 function hcLive() {
-  const want = state === 'meeting' && Boolean(meeting && meeting.hc && !meeting.hcOff);
+  const want = state === 'meeting' && Boolean(meeting && meeting.hc && !meeting.hcOff && !meeting.stopping);
   if (want === hcKeyOn) return;
   if (!want) { globalShortcut.unregister(HC_KEY); hcKeyOn = false; return; }
   try {
@@ -3324,7 +3324,7 @@ async function hcOptOut() {
     message: n ? `この会議の音声を残しません。残した所が ${n} か所あります。その音声は取っておきますか？` : 'この会議の音声を残しません。ここまでの音声も消します。',
     ...(n ? { buttons: ['取っておく', '全部消す', 'やめる'], defaultId: 0, cancelId: 2 } : { buttons: ['残さない', 'やめる'], defaultId: 0, cancelId: 1 }),
   });
-  if (meeting !== m || !m.hc || r.response === (n ? 2 : 1)) return { ok: false };
+  if (!m.hc || r.response === (n ? 2 : 1)) return { ok: false };   // 聞く間に会議が終わっていても、答えのとおりに消す
   hc.optOut(m, n > 0 && r.response === 0);
   m.hcOut = true;
   hcLive();
@@ -5380,6 +5380,7 @@ async function recoverDraftsNow() {
     if ((!Array.isArray(d.segments) || d.segments.length === 0) && !lib.draftHasMemo(d)) {
       // 発言もメモも無い会議はページを作らない（今どおり）。始めたときに送った写し（空）は取り消しと同じに消す（印を先に書く。残すと meeting.settle が
       // 空の「（復旧）」のページにする）。返事は待たない（起動を DB の用意で止めない。控えの ID は settle の keep に入り、次の起動でも送る）
+      if (draftId && hc) await hc.orphan(draftId);   // 破棄ではない。残した音声があれば、消す頼みで消えないようにする
       if (draftId) startPurge(draftId).catch(() => {});   // purgeMeeting は投げない
       store.clearDraft(name);
       continue;
@@ -6162,6 +6163,7 @@ function stopMeeting() {
   if (state !== 'meeting') return { ok: false };
   state = 'meeting-finalizing';
   meeting.stopping = true;
+  hcLive();
   // 0.9.1 Q-4（決めたこと 11）: 聞いている間に止めたら（自動でも、帯の［終了して作成］・ホットキー・録音バー・トレイでも）、話し声の無い終わりを
   // 所要時間から外す。聞いた知らせを閉じる（録音バーへは送らない: この後の「議事録を作成中…」を消さない）
   if (meeting.quiet && meeting.quiet.askedAt !== null) meeting.quietTrim = true;
@@ -6199,7 +6201,11 @@ async function askDiscardMeeting() {
     type: 'question', title: APP_TITLE, message: `残した所が ${n} か所あります。その音声は取っておきますか？`,
     detail: '議事録と、ほかの音声は消えます。', buttons: ['取っておいて破棄する', '全部消して破棄する', 'やめる'], defaultId: 0, cancelId: 2, noLink: true,
   });
-  if (meeting !== m || r.response === 2) return { ok: false };
+  if (r.response === 2) return { ok: false };
+  if (meeting !== m) {   // 聞く間に終わった（自動で止まった・ほかの所で終了した）
+    sendToMainWin('app:notice', '会議はもう終わり、議事録になりました。破棄はしていません。');
+    return { ok: false };
+  }
   m.hcKeep = r.response === 0;
   return discardMeeting();
 }
@@ -8190,7 +8196,7 @@ function setupIpc() {
           if (meeting.paused) { meeting.pausedMs += meeting.stoppedAt - meeting.pausedAt; meeting.paused = false; meeting.pausedAt = 0; }
           sendToMainWin('app:notice', `${message || 'マイクにアクセスできません'}。ここまでの録音で議事録を作成します。`);
         }
-        meeting.stopping = true; state = 'meeting-finalizing';
+        meeting.stopping = true; state = 'meeting-finalizing'; hcLive();
         if (!meeting.finalSeen) armFinalWait(meeting);   // 0.22.0 AUDIT AU-1: 最後の区間の後に来るはずだが、来ていなければ 60 秒で締める
         sendToMainWin('meeting:update', meetingStatus());
         maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${logReason(e)}`));

@@ -496,3 +496,50 @@ test('捨てている途中の forget は、済むのを待ってから答える
   r.flow.discard(id);
   assert.strictEqual(await r.flow.forget('p1'), false);
 });
+
+test('発言の無い下書きの会議: 音声があれば forget でも消えず、音声の無い会議は消える', async () => {
+  const r = await rig();
+  const id = r.flow.start({ pageId: 'p1', startedAt: r.e.t }); feed(r.flow, id, 0, 5); await r.flow.mark(id, MIN);
+  const none = r.flow.start({ pageId: 'p2', startedAt: r.e.t }); await r.flow.flush(none);
+  const next = await rig({ root: r.root, safe: r.safe, env: { page: 'purged' } });
+  await next.flow.orphan('p1'); await next.flow.orphan('p2');
+  assert.deepStrictEqual([await next.flow.forget('p1'), await next.flow.forget('p2')], [true, true]);
+  await next.flow.sweep();
+  assert.deepStrictEqual(next.store.list(), [id]);
+  assert.deepStrictEqual([see(next, id).state, see(next, id).why, see(next, id).marks.length, next.store.numbers(id).length], ['unread', 'purged', 1, 5]);
+});
+
+const LONG = ['あ', 'い', 'う'].map((c, i) => ({ id: `s${i + 1}`, atMs: i * MIN, durationMs: MIN, src: 'mic', text: c.repeat(40000) }));
+test('分けて頼む途中で機能をオフにした・AI を替えたら、残りは送らない', async () => {
+  for (const change of [{ on: false }, { ai: 'codex' }]) {
+    const r = await rig({ env: { lines: LONG }, answer: () => { Object.assign(r.e, change); return { ok: true, text: '{"items":[]}' }; } });
+    const id = r.flow.start({ pageId: 'p', startedAt: T0 }); feed(r.flow, id, 0, 3); await r.flow.end(id, { endMs: 3 * MIN });
+    await r.flow.sweep(); await r.flow.sweep();
+    assert.strictEqual(r.asked.length, 1);
+    assert.deepStrictEqual([see(r, id).state, r.store.numbers(id).length], [change.ai ? 'wait' : 'unread', 3]);
+  }
+});
+
+test('頼み直しの間に議事録を直しても、全部読めれば「一部だけ」にしない', async () => {
+  const lines = [1, 2, 3].map((n) => ({ id: `s${n}`, atMs: n * MIN, durationMs: MIN, src: 'mic', text: `発言${n}` }));
+  const r = await rig({ env: { lines }, answer: (q, n) => (n === 1 ? { ok: false, code: 'limit' } : { ok: true, text: '{"items":[]}' }) });
+  const id = r.flow.start({ pageId: 'p', startedAt: T0 }); feed(r.flow, id, 0, 5); await r.flow.end(id, { endMs: 5 * MIN });
+  await r.flow.sweep(); r.e.lines = lines.slice(0, 2); r.e.t += 16 * MIN; await r.flow.sweep();
+  assert.deepStrictEqual([see(r, id).state, see(r, id).partial, r.store.numbers(id)], ['done', false, []]);
+});
+
+test('鍵が使えない会議を捨てても、一覧に幽霊が残らない', async () => {
+  const r = await rig({ ready: false }); r.safe.down = true; r.store.ready = async () => ({ ok: false, code: 'unavailable' });
+  const id = r.flow.start({ pageId: 'p', startedAt: T0 }); feed(r.flow, id, 0, 1); await r.flow.flush(id);
+  await r.flow.discard(id); await r.flow.end(id, { endMs: MIN });
+  assert.deepStrictEqual(r.flow.results(), []);
+});
+
+test('開けない会議があっても、捨てた会議の forget は「消し終えた」と言う', async () => {
+  const a = await rig(); const old = a.flow.start({ pageId: 'p0', startedAt: T0 }); feed(a.flow, old, 0, 2); await a.flow.flush(old);
+  const r = await rig({ root: a.root, safe: fakeSafe({ pc: 'B' }) }); await r.store.newKey(); await r.flow.sweep();
+  const id = r.flow.start({ pageId: 'p1', startedAt: T0 }); feed(r.flow, id, 0, 2); await r.flow.flush(id);
+  await r.flow.discard(id); await r.flow.end(id, { endMs: 2 * MIN });
+  assert.deepStrictEqual([await r.flow.forget('p1'), await r.flow.forget('p9')], [true, false]);
+  assert.deepStrictEqual(r.store.list(), [old]);
+});

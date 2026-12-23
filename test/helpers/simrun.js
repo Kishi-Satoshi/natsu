@@ -351,7 +351,8 @@ async function load(htmlPath, opt = {}) {
   }
   // 鳴らす側（残した録音の再生）: 始めた音・止めた音・左右の大きさを log.audioLog に残す。時計は advance で進める
   const played = { starts: [], live: new Set(), split: null, ctx: null };
-  log.audioLog = { starts: played.starts, playing: () => played.live.size, gains: () => played.split.outs.map((n) => n.gain.value), advance: (sec) => { played.ctx.currentTime += sec; } };
+  log.hideWindow = (hidden) => { document.visibilityState = hidden ? 'hidden' : 'visible'; for (const fn of docListeners.visibilitychange || []) fn.call(document, { type: 'visibilitychange' }); };   // 窓を隠す・出す
+  log.audioLog = { starts: played.starts, playing: () => played.live.size, gains: () => played.split.outs.map((n) => n.gain.value), finish: () => { for (const s of [...played.live]) { played.live.delete(s); if (s.onended) s.onended(); } }, advance: (sec) => { played.ctx.currentTime += sec; } };
   class FakeAudioContext {
     createBuffer(ch, frames, rate) { const data = Array.from({ length: ch }, () => new Float32Array(frames)); return { numberOfChannels: ch, length: frames, sampleRate: rate, duration: frames / rate, getChannelData: (i) => data[i] }; }
     createChannelSplitter() { const n = { outs: [], connect: (to, i) => { n.outs[i] = to; return to; }, disconnect: noop }; played.split = n; played.ctx = this; return n; }

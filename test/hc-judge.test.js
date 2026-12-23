@@ -113,7 +113,7 @@ const withFake = (mode, extra = {}, o = {}) => {
   return { ask, lines: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []) };
 };
 const REQ = { system: G.SYSTEM, ask: G.ASK, input: '1\t00:00\tマイク\tはい。\n' };
-const isRun = (l) => l.kind === 'p';
+const isRun = (l) => l.kind === 'hc';
 
 test('HC-T3: 探す → ログインを確かめる → 頼む。頼みの文は判定用で、議事録を作る頼みが混ざらない。守りの引数は要約と同じ', { timeout: 20000 }, async () => {
   const f = withFake('ok', { FAKE_CLAUDE_MD: '{"items":[]}' });

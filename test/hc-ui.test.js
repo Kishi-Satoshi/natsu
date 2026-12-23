@@ -173,6 +173,32 @@ test('聞く: 前後 5 分を受けて鳴らす。左右の切り替え・途中
   assert.strictEqual(l.objectUrls.size, 0);
 });
 
+test('聞く: 設定のほかの項目へ移る・窓を隠すと止まる。終わりまで鳴ったら、来ていた変わり目を映す', T, async () => {
+  const { l, s, card } = await open({ on: true, list: LIST });
+  const play = async () => { await s.go(); await click(l, btn(card(), '開く')); await click(l, btn(card(), '再生')); assert.strictEqual(l.audioLog.playing(), 1); };
+  await play();
+  await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'general'));
+  assert.strictEqual(l.audioLog.playing(), 0);
+  await play();
+  l.hideWindow(true); await l.drain();
+  assert.strictEqual(l.audioLog.playing(), 0);
+  l.hideWindow(false);
+  await play();
+  s.list = { ...LIST, rows: [{ ...ROW, line: '新しい字' }] };
+  l.fire('onHcChanged'); await l.drain();
+  assert.ok(!norm(card()).includes('新しい字') && l.audioLog.playing() === 1);     // 鳴っている間は描き直さない
+  l.audioLog.finish(); await l.drain();
+  assert.ok(norm(card()).includes('新しい字'));
+});
+
+test('［消す］の問いは、録音がまだ残る会議では、そう言う', T, async () => {
+  for (const [holds, want] of [[false, /前後の音声を消します/], [true, /録音は.*残ります/]]) {
+    const { l, s, card } = await open({ on: true, confirm: false, list: { ...LIST, rows: [{ ...ROW, holds }] } });
+    await s.go(); await click(l, btn(card(), '開く')); await click(l, btn(card(), '消す'));
+    assert.match(s.asks.pop(), want);
+  }
+});
+
 test('聞けない時は訳を出す。録音が始まったら止める', T, async () => {
   const { l, s, card } = await open({ on: true, list: LIST, play: { ok: false, error: '録音中は再生できません。' } });
   await s.go(); await click(l, btn(card(), '開く')); await click(l, btn(card(), '再生'));
@@ -195,6 +221,10 @@ test('丸ごと残った録音: 10 分ずつ聞き、［ここを残す］で候
   l.audioLog.advance(0.25);
   await click(l, btn(whole, 'ここを残す'));
   assert.deepStrictEqual(l.called('hcMarkAt').pop().args, [{ id: ROW.id, atMs: 30 * MIN + 250 }]);
+  assert.ok(l.audioLog.playing() === 1 && norm(whole).includes('残しました'));                 // 鳴らしたまま残せる
+  await click(l, btn(whole, '止める'));
+  await click(l, btn(whole, 'ここを残す'));
+  assert.strictEqual(card().querySelector('#hcWhole').querySelectorAll('select')[0].value, '3');                // 選んだ所のまま
   await click(l, btn(card(), 'もう一度調べる'));
   assert.ok(norm(card()).includes('オンにしてから'));
   await click(l, btn(card(), '残りの録音を消す'));

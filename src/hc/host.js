@@ -23,6 +23,7 @@ function makeHcHost({ root, fs, J, safeStorage, platform = process.platform, now
   const log = makeHcLog({ root, fs, now });
   const store = makeHcStore({ root, safeStorage, J, fs, platform, log });
   const flow = makeHcFlow({ store, ask, now, freeBytes, facts, log, tell });
+  const never = new Set();        // この起動の間に、残さずに始めた会議の議事録（forget で探す物が無い）
   let owed = false;               // 前の会議の区間が、まだ届くかもしれない
   const safely = (job, other) => { try { return job(); } catch (e) { log(`つなぎの失敗（${(e && e.code) || 'UNKNOWN'}）`); return other; } };
   /** 前に何かを残した PC か。無ければ、見回りも片付けも要らない */
@@ -30,6 +31,7 @@ function makeHcHost({ root, fs, J, safeStorage, platform = process.platform, now
 
   function begin(m) {
     m.hc = safely(() => flow.start({ pageId: m.pageId, startedAt: m.startedAt, localOnly: m.localOnly }), '');
+    if (!m.hc) never.add(m.pageId);
   }
 
   // 前の会議の最後の区間か。録音バーは会議の印を送らないので、あり得ない形だけを見分ける
@@ -60,12 +62,12 @@ function makeHcHost({ root, fs, J, safeStorage, platform = process.platform, now
   }
 
   /** ［今の所を残す］ → { ok } */
-  const mark = async (m) => (m && m.hc ? flow.mark(m.hc, clockOf(m, now())) : { ok: false, code: 'off' });
+  const mark = async (m) => (m && m.hc && !m.stopping ? flow.mark(m.hc, clockOf(m, now())) : { ok: false, code: 'off' });
   const marks = (m) => (m && m.hc ? flow.handMarks(m.hc) : 0);
 
   function end(m) {
+    owed = m.finalTimedOut === true;      // 残さない会議の区間も、遅れて次の会議に届く
     if (!m.hc) return;
-    owed = m.finalTimedOut === true;
     safely(() => { flow.end(m.hc, { endMs: m.offsetMs, pauses: m.pauses }); });
   }
 
@@ -80,15 +82,17 @@ function makeHcHost({ root, fs, J, safeStorage, platform = process.platform, now
   }
   /** 会議を破棄した */
   function discard(m, keep) {
-    if (m.hc) owed = true;
+    owed = true;
     optOut(m, keep);
   }
 
   /** 破棄した議事録の音声を消す → 消せたか（使っていなければ、いつも真） */
-  const forget = async (pageId) => (used() ? flow.forget(pageId) : true);
+  const forget = async (pageId) => (used() && !never.has(pageId) ? flow.forget(pageId) : true);
+  /** 議事録にならない下書きの会議（破棄ではない）。音声は残す。投げない */
+  const orphan = async (pageId) => { try { if (used()) await flow.orphan(pageId); } catch (e) { log(`つなぎの失敗（${(e && e.code) || 'UNKNOWN'}）`); } };
   const sweep = async () => { if (used()) await flow.sweep(); };
 
-  return { store, flow, used, begin, segment, localOnly, off, mark, marks, end, discard, optOut, forget, sweep, busy: flow.busy, flushAll: flow.flushAll };
+  return { store, flow, used, begin, segment, localOnly, off, mark, marks, end, discard, optOut, orphan, forget, sweep, busy: flow.busy, flushAll: flow.flushAll };
 }
 
 module.exports = { makeHcHost, clockOf };

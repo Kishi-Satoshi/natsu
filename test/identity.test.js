@@ -104,7 +104,9 @@ test('識別子: name は natsu・版は 0.22.3・productName は build の中�
 test('起動の初めに AppUserModelID を build.appId にする（Windows だけ。窓とトレイより先）', () => {
   const m = code(main);
   assert.ok(m.includes(`const APP_ID = '${pkg.build.appId}';`), 'main.js の APP_ID が build.appId と食い違う');
-  const i = m.indexOf("if (process.platform === 'win32') app.setAppUserModelId(APP_ID);");
+  const i = m.indexOf("if (process.platform === 'win32') app.setAppUserModelId(APP_ID_NOW);");
+  // ハラスメントチェックの試し版（ソースからだけ動く）だけは、タスクバーと通知を分ける名前にする
+  assert.ok(m.includes('const APP_ID_NOW = hcTrial.on ? `${APP_ID}.hc-trial` : APP_ID;'), 'APP_ID_NOW が、試し版のほかで APP_ID と違う');
   assert.ok(i > 0, 'setAppUserModelId を呼んでいない（Windows だけの関数なので win32 のときだけ呼ぶ）');
   assert.ok(i < m.indexOf('app.requestSingleInstanceLock()'), '起動の初めに呼んでいない');
 });
@@ -304,7 +306,8 @@ test('2a1: 試作の名前を持ち込んでいない（listener.db・Listener D
   for (const f of tracked().filter((x) => /^(src|test|tools)\/.*\.(js|html)$/.test(x))) {
     const s = read(f);
     for (const bad of ['listener.db', 'Listener DB', 'koetype']) assert.ok(!s.includes(bad) || f === 'test/identity.test.js' || (allowed[bad] || []).includes(f), `${f}: ${bad}`);
-    if (f.startsWith('src/')) assert.ok(!s.includes('app.setPath('), `${f}: app.setPath`);
+    // src/hc/trial.js は、試し版の置き場を分けるために呼ぶ（計画 2026-12-22-harassment-check-plan の決めたこと 23。配った版では呼ばれない）
+    if (f.startsWith('src/') && f !== 'src/hc/trial.js') assert.ok(!s.includes('app.setPath('), `${f}: app.setPath`);
   }
 });
 

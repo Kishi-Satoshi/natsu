@@ -87,7 +87,7 @@ if (args[0] === 'auth' && args[1] === 'status') {
     const text = stdin.toString('utf8');
     // ハラスメントチェックの判定（src/hc/judge.js の ASK）。FAKE_CLAUDE_HC の文をそのまま答える（無ければ候補なし）。文は記録に書かない
     if (args.some((a) => a.includes('答えの JSON だけを出力してください'))) {
-      note({ kind: 'hc', lines: text.split('\n').filter(Boolean).length, envKeys });
+      note({ kind: 'hc', lines: text.split('\n').filter(Boolean).length, args, envKeys, ...(env.FAKE_CLAUDE_STDIN === '1' ? { stdinText: text } : {}) });
       setTimeout(() => finish(mode === 'ok' ? { out: `${result(false, env.FAKE_CLAUDE_HC || '{"items":[]}')}\n`, code: 0 } : ANSWERS[mode]()), Number(env.FAKE_CLAUDE_HC_DELAY || 0));
       return;
     }

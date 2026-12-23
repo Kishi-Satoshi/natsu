@@ -29,11 +29,11 @@ const KINDS = Object.freeze({
   C1: '客や取引先からの、行き過ぎた言動かもしれません',
 });
 const LEFT = {
-  local: '途中でオフラインモードにしたので、調べていません。それまでの録音は残っています',
-  ai: '調べられる AI を選んでいなかったので、調べていません。録音は残っています',
-  off: '機能をオフにしたので、調べていません。録音は残っています',
-  purged: '議事録が無くなったので、調べていません。録音は残っています',
-  'no-text': '文字になった所が無いので、調べられませんでした。録音は残っています',
+  local: '途中でオフラインモードにしたので、調べていません',
+  ai: '調べられる AI を選んでいなかったので、調べていません',
+  off: '機能をオフにしたので、調べていません',
+  purged: '議事録が無くなったので、調べていません',
+  'no-text': '文字になった所が無いので、調べられませんでした',
 };
 const KEY_LOST = '残した音声の鍵を開けません。PC を替えたか、Windows を入れ直した時に起きます。';
 const NO_CRYPT = 'この PC では音声を暗号にできないので、使えません。';
@@ -78,13 +78,18 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, saveOn, 
   }
 
   // ---- 一覧
+  const leftOf = (r) => {
+    if (!r.audio) return '音声は残っていません';
+    if (r.shrunk) return '残した所の音声だけがあります';
+    return `${r.why === 'local' ? 'それまでの録音' : '録音'}は残っています（${minutes(r.endMs)}）`;
+  };
   function lineOf(r) {
     const n = r.marks.length;
-    const long = `（${minutes(r.endMs)}）`;
     if (r.state === 'locked') return '開けません。この PC の鍵では開けない録音です';
     if (r.state === 'wait') return r.asked ? '調べています。つながらない時は、後でもう一度頼みます' : 'まだ調べていません。会議の後に調べます';
-    if (r.state === 'unread') return `${LEFT[r.why] || '調べられませんでした。録音は残っています'}${long}`;
+    if (r.state === 'unread') return `${LEFT[r.why] || '調べられませんでした'}。${leftOf(r)}`;
     if (!r.judge) return `手で残した所だけを残しています（${n} か所）`;
+    if (!n && r.emptied) return '挙がった所は、すべて消しました';
     if (!n) return '見つけられませんでした。無かったという意味ではありません';
     return `気になる所 ${n} か所${r.marks.some((m) => !m.seen) ? '・まだ見ていません' : ''}`;
   }
@@ -105,7 +110,7 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, saveOn, 
     const title = r.pageId ? await titleOf(r.pageId) : '';
     return {
       id: r.id, pageId: r.pageId, title: title || '（題名の分からない議事録）', startedAt: r.startedAt, endMs: r.endMs, state: r.state, line: lineOf(r), notes: notesOf(r),
-      unseen: r.marks.some((m) => !m.seen), canRetry: r.canRetry, rest: r.rest && r.state !== 'wait', marks: r.marks.map(markOf),
+      unseen: r.marks.some((m) => !m.seen), canRetry: r.canRetry, rest: r.rest && r.state !== 'wait', holds: r.holds, marks: r.marks.map(markOf),
     };
   }
   const oldest = (rows) => rows.map((r) => r.startedAt).filter((t) => t > 0).reduce((a, b) => Math.min(a, b), Infinity);

@@ -182,6 +182,31 @@ test('［この会議の音声は残さない］: いつも1回聞き、残さ�
   for (const o of [out, stay, keep]) assert.ok(o.dialogs.length === 1 && !/ハラス|候補|チェック/.test(o.dialogs[0].message + o.dialogs[0].detail));
 });
 
+test('聞いている間に会議が終わっても、答えのとおりに消える。破棄はもうできないと知らせる', T, async () => {
+  const begin = [['wait-settled'], ['start'], ['seg', 2], ['hc-wait', 'segs', 1]];
+  const over = [['stop'], ['wait-pages', 1], ['sleep', 400]];
+  const [out, wipe] = await Promise.all([
+    run([...begin, ['dialog-answer', 'hold'], ['ipc-held', 'hc:opt-out'], ...over, ['dialog-free', 0], ['hc-wait', 'meetings', 0], ['hc-tick']]),
+    run([...begin, main('hc:mark'), ['dialog-answer', 'hold'], ['ipc-held', 'meeting:discard'], ...over, ['dialog-free', 1], ['sleep', 200]]),
+  ]);
+  assert.deepStrictEqual([got(out, 'hc:opt-out'), out.hc.files, asked(out)], [[{ ok: true }], [], []]);
+  assert.deepStrictEqual([got(wipe, 'meeting:discard')[0].ok, wipe.pageSegs.length], [false, 1]);
+  assert.ok(wipe.notices.some((n) => String(n).includes('議事録になりました')), JSON.stringify(wipe.notices));
+});
+
+test('録音を止めた後は、近道のキーも［今の所を残す］も効かない', T, async () => {
+  const o = await run([['wait-settled'], ['start'], ['raw-seg', 2], ['hc-wait', 'segs', 1], ['hc-key'], ['ipc', 'meeting:toggle'], ['hc-key'], main('hc:mark')]);
+  assert.deepStrictEqual([o.hcKeys, got(o, 'hc:mark')[0].ok], [[true, false], false]);
+});
+
+test('発言もメモも無いまま落ちた会議の音声は、次の起動で消えない', T, async () => {
+  const dir = home(); const more = [`--keep-user-data=${dir}`]; const file = path.join(dir, 'data', 'draft.json');
+  await run([['wait-settled'], ['start'], ['seg', 2], ['hc-wait', 'segs', 1], main('hc:mark')], { more });
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), segments: [] }));
+  const o = await run([['wait-settled'], ['sleep', 600], ['hc-tick'], ['hc-tick'], main('hc:list')], { more });
+  assert.deepStrictEqual([o.hc.files.map((m) => m.segs), o.pageSegs.length, got(o, 'hc:list')[0].rows[0].marks.length], [[1], 0, 1]);
+});
+
 test('使っていない会議の状態には、この機能の欄が無い', T, async () => {
   const o = await run([['wait-settled'], ['start'], ['ipc', 'meeting:status'], ['hc-key']], { trial: false });
   assert.ok(!('keep' in got(o, 'meeting:status')[0]));

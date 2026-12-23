@@ -1289,8 +1289,8 @@
   .hcrow { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
   .hcrow > div { flex: 1; min-width: 0; }
   .hcsub { font-size: 12px; line-height: 1.6; color: var(--muted); }
-  .hcdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 2px; }
-  .hcbox { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-top: 12px; }
+  .hcdot { font-size: 9px; color: var(--text); margin-right: 6px; vertical-align: 1px; }
+  .hcbox { border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; margin-top: 12px; }
   .hcbox h3 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
   .hcbox h3 .hcsub { font-weight: 400; margin-left: 8px; }
   .hcline { display: flex; align-items: baseline; gap: 10px; font-size: 13px; line-height: 1.6; padding: 3px 8px; border-radius: 6px; color: var(--text-2); }
@@ -1300,7 +1300,7 @@
   .hcplay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .hcplay .bar { flex: 1 1 140px; position: relative; display: flex; }
   .hcplay input[type=range] { width: 100%; margin: 0; accent-color: var(--accent); }
-  .hcplay .at { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--danger); pointer-events: none; }
+  .hcplay .at { position: absolute; top: -3px; bottom: -3px; border-left: 2px solid var(--danger); pointer-events: none; }
   .hcplay button[aria-pressed=true] { background: var(--hover); font-weight: 600; }
   /* 文字起こしの帯（第1d回 A-7・D17）: 録音中のページの頭（記録の行の上）に、理由と1つの行動。注意の色は .desc.ng と同じ組で、色だけで伝えない（文がある） */
   .stt-banner { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 6px 10px; margin-bottom: 8px;
@@ -2612,7 +2612,7 @@
       if (on && focus && typeof b.focus === 'function') b.focus();
     }
     $('setTitle').textContent = hit.name;
-    if (hit.sec === 'hc') hcOpen();
+    if (hit.sec === 'hc') hcOpen(); else hcStop();   // 見えない所で鳴らし続けない
   }
   // 検索（0.9.0 U-2・SP5・決めたこと 18）: 行（data-row）の名前で絞る。全角と半角・大文字と小文字は同じ（NFKC と小文字）。
   // 0.9.2 I-2（決めたこと 8）で意図して広げた: 行の名前に加えて、行の見える説明（.desc・.d・.lhint）と ⓘ の吹き出しの文も見る（長い文を吹き出しへ
@@ -19273,6 +19273,8 @@
   let hcAt = '';                     // '' 初めの画面・'sheet' 1枚・会議の印 結果
   let hcNote = null;                 // 画面の頭に出す文 { text, ng, acts }
   let hcPlayer = null;               // 今鳴らしている物
+  let hcStale = false;               // 鳴らしている間に、一覧が変わった
+  let hcSpot = null;                 // 残っている録音で選んでいる所 { id, part, sec }
   const hcEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const hcBtn = (label, run, cls = 'ghost') => { const b = hcEl('button', cls, label); b.type = 'button'; b.onclick = run; return b; };
   const hcAdd = (box, ...kids) => { box.append(...kids.filter(Boolean)); return box; };
@@ -19331,11 +19333,15 @@
   function hcDraw() {
     if (!hcCard) return;
     hcStop();
+    hcStale = false;
     const row = hcAt && hcAt !== 'sheet' && hcData ? hcData.rows.find((r) => r.id === hcAt) : null;
+    const held = Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest('#hcCard'));
     hcCard.replaceChildren();
     if (hcAt === 'sheet') hcSheet();
     else if (row) hcResult(row);
     else hcHome();
+    const first = held && hcCard.querySelector('button, input');       // 描き直しでキーボードの居場所を失わない
+    if (first) first.focus({ preventScroll: true });
   }
   function hcSay(text, { ng = false, acts = [] } = {}) {
     if (!text && !acts.length) return null;
@@ -19372,7 +19378,7 @@
       fact('数', `${d.spots} か所（${d.meetings} つの会議）`), fact('使っている容量', hcSize(d.bytes)), d.oldest ? fact('いちばん古い日', hcDay(d.oldest)) : null);
     for (const r of d.rows) {
       const name = hcEl('div', '', r.state === 'locked' ? '開けない録音' : `${hcDay(r.startedAt)} ${r.title}`);
-      if (r.unseen) { const dot = hcEl('span', 'hcdot'); dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', 'まだ見ていません'); name.prepend(dot); }
+      if (r.unseen) { const dot = hcEl('span', 'hcdot', '●'); dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', 'まだ見ていません'); name.prepend(dot); }
       hcCard.append(hcAdd(hcEl('div', 'hcrow'), hcAdd(hcEl('div'), name, hcEl('div', 'hcsub', r.line)), hcBtn('開く', () => hcOpen(r.id))));
     }
     hcAdd(hcCard, hcAdd(hcEl('div', 'hcacts'), hcBtn('すべて消す', hcWipe, 'ghost hcdel')));
@@ -19444,7 +19450,7 @@
     if (m.audio) box.append(hcPlay({ id: r.id, from: Math.max(0, m.atMs - HC_WINDOW), to: Math.min(r.endMs, m.atMs + HC_WINDOW), mark: m.atMs }));
     else box.append(hcEl('div', 'hcsub', '音声なし'));
     box.append(hcAdd(hcEl('div', 'hcacts'), hcBtn('消す', () => {
-      if (window.confirm('この所の結果と、前後の音声を消します。元には戻せません。')) hcDo(window.koeApp.hcDropMark({ id: r.id, markId: m.id }));
+      if (window.confirm(r.holds ? 'この所の結果を消します。元には戻せません。会議の録音は、まだ残ります。' : 'この所の結果と、前後の音声を消します。ほかの所と重なる音声は残ります。元には戻せません。')) hcDo(window.koeApp.hcDropMark({ id: r.id, markId: m.id }));
     }, 'ghost hcdel')));
     return box;
   }
@@ -19456,31 +19462,44 @@
       const o = hcEl('option', '', `${fmtClock(i * HC_PART)}〜${fmtClock(Math.min(r.endMs, (i + 1) * HC_PART))}`); o.value = String(i); pick.append(o);
     }
     const place = hcEl('div');
+    const said = hcEl('span', 'hcsub'); said.setAttribute('role', 'status');
+    const back = hcSpot && hcSpot.id === r.id ? hcSpot : { part: 0, sec: 0 };
+    pick.value = String(back.part);
     let spot = () => 0;
-    const put = () => {
+    const put = (sec) => {
       hcStop();
       const from = Number(pick.value || 0) * HC_PART;
-      const p = hcPlay({ id: r.id, from, to: Math.min(r.endMs, from + HC_PART) });
+      const p = hcPlay({ id: r.id, from, to: Math.min(r.endMs, from + HC_PART), sec });
       spot = p.spot;
       place.replaceChildren(p);
     };
-    pick.addEventListener('change', put);
-    put();
+    pick.addEventListener('change', () => put(0));
+    put(back.sec);
+    // 聞きながら残せるように、鳴っている間は描き直さない（新しい所は、鳴り終わったら出る）
+    async function keep() {
+      const atMs = spot();
+      hcSpot = { id: r.id, part: Number(pick.value || 0), sec: (atMs % HC_PART) / 1000 };
+      if (!hcPlayer) { await hcDo(window.koeApp.hcMarkAt({ id: r.id, atMs })); return; }
+      const a = await window.koeApp.hcMarkAt({ id: r.id, atMs });
+      hcStale = true;
+      said.textContent = a && a.ok ? `${fmtClock(atMs)} の所を残しました。` : (a && a.error) || 'ここは残せませんでした。';
+    }
     return hcAdd(box, hcEl('h3', '', '残っている録音'), hcEl('div', 'hcsub', '聞きながら［ここを残す］を押すと、その前後およそ 5 分が残ります。'), pick, place,
-      hcAdd(hcEl('div', 'hcacts'), hcBtn('ここを残す', () => hcDo(window.koeApp.hcMarkAt({ id: r.id, atMs: spot() }))),
+      hcAdd(hcEl('div', 'hcacts'), hcBtn('ここを残す', keep), said,
         hcBtn('残りの録音を消す', () => {
           if (window.confirm('上に出ている所の前後およそ 5 分のほかの録音を消します。元には戻せません。')) hcDo(window.koeApp.hcShrink(r.id));
         }, 'ghost hcdel')));
   }
 
   // ---- 聞く。左がマイク、右が PC の音の1本を受け、ふつうは両方の耳で両方を鳴らす
+  async function hcReload() { await hcLoad(); hcDraw(); }
   function hcStop() { const p = hcPlayer; hcPlayer = null; if (p) p.halt(); }
   function hcPlay(o) {
     const box = hcEl('div', 'hcplay');
     const span = (o.to - o.from) / 1000;
     const msg = hcEl('span', 'hcsub');
-    const bar = hcEl('input'); bar.type = 'range'; bar.min = '0'; bar.max = String(span); bar.step = '0.1'; bar.value = '0'; bar.setAttribute('aria-label', '再生の位置');
-    const now = hcEl('span', '', '0:00');
+    const bar = hcEl('input'); bar.type = 'range'; bar.min = '0'; bar.max = String(span); bar.step = '0.1'; bar.value = String(o.sec || 0); bar.setAttribute('aria-label', '再生の位置');
+    const now = hcEl('span', '', fmtClock((o.sec || 0) * 1000));
     let ctx = null, buf = null, src = null, gains = [], lane = 0, base = 0, tick = 0;
     const at = () => (src ? Math.min(span, base + ctx.currentTime) : Number(bar.value));
     const show = () => { bar.value = String(at()); now.textContent = fmtClock(at() * 1000); };
@@ -19492,7 +19511,11 @@
       const split = ctx.createChannelSplitter(2); src.connect(split);
       gains = [0, 1].map((i) => { const g = ctx.createGain(); split.connect(g, i); g.connect(ctx.destination); return g; });
       hear();
-      src.onended = () => { src = null; quiet(); bar.value = '0'; show(); };
+      src.onended = () => {
+        src = null; bar.value = '0'; show();
+        hcStop();
+        if (hcStale) hcReload();
+      };
       base = sec - ctx.currentTime;
       src.start(0, sec);
       go.textContent = '止める';
@@ -19546,8 +19569,11 @@
   }
   window.koeApp.onHcChanged(async () => {
     await hcRefresh();
-    if (hcCard && settingsOpen() && setSec === 'hc' && hcAt !== 'sheet' && !hcPlayer) { await hcLoad(); hcDraw(); }
+    if (hcPlayer) hcStale = true;
+    else if (hcCard && settingsOpen() && setSec === 'hc' && hcAt !== 'sheet') await hcReload();
   });
+  // 窓を隠した（トレイ・最小化）。止める所が見えないまま鳴らさない
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hcStop(); });
   hcRefresh();
 
   // ================= 0.13.2 LN-5（持ち主の答え LA4・PQ4・決めたこと 8・9）: 議事録のページの「残り n 区間」と［もう一度文字起こし］ =================

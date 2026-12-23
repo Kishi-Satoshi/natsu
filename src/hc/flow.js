@@ -48,6 +48,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
   const metas = new Map();            // 読んだ会議のようす: 印 → meta
   const dirty = new Set();            // 書けなかった会議のようす（見回りで書き直す）
   const locked = new Map();           // 開けない会議: 印 → 符号
+  const gonePages = new Set();        // この起動の間に音声を消し終えた議事録
   const tried = new Set();            // 起動してから、つながった状態で頼んだ会議
   let judging = null;                 // 判定の見回り（1つずつ）
   let asking = false;                 // 今 AI に頼んでいる
@@ -252,7 +253,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
 
   // 会議を丸ごと消す。消せない間は印を付けておき、見回りで消し直す
   function erase(id, meta) {
-    if (store.drop(id)) { metas.delete(id); dirty.delete(id); return true; }
+    if (store.drop(id)) { metas.delete(id); dirty.delete(id); gonePages.add(meta.pageId); return true; }
     meta.state = 'drop';
     save(id);
     return false;
@@ -265,7 +266,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     if (!meta) { locked.delete(id); return Promise.resolve(store.drop(id)); }
     const keep = keepMarks && meta.marks.some((m) => m.by === 'hand');
     const job = () => {
-      if (L && !L.made) return true;
+      if (L && !L.made) { metas.delete(id); gonePages.add(meta.pageId); return true; }   // 鍵が使えず、何も書いていない
       if (!keep) return erase(id, meta);
       Object.assign(meta, { mode: 'rolling', fullToMs: 0, marks: meta.marks.filter((m) => m.by === 'hand'), trimmedAt: 0 });
       store.writeHold(id, holdOf(meta, now()));
@@ -289,12 +290,30 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     if (!cleaning) cleaning = clean().catch((e) => { say(`片付けが止まりました（${(e && e.code) || 'UNKNOWN'}）`); }).finally(() => { cleaning = null; });
     return cleaning;
   };
-  /** 破棄した議事録の会議を消す。手で残した所を残すと答えた会議は消さない → 消し終えたか */
+  /** 発言もメモも無いまま落ちて、議事録にならない会議。破棄ではないので、音声があれば forget に消させない。音声を開けずに印だけ付ける */
+  async function orphan(pageId) {
+    await store.ready();
+    for (const id of store.list() || []) {
+      if (live.has(id)) continue;
+      if (!metas.has(id)) {
+        const r = store.readMeta(id);
+        if (!r.ok) continue;                                   // 開けない会議は、forget も消さない
+        metas.set(id, r.meta);
+      }
+      const meta = metas.get(id);
+      const have = store.numbers(id);
+      if (meta.pageId !== pageId || (have && !have.length)) continue;
+      meta.orphan = true;
+      save(id);
+    }
+  }
+
+  /** 破棄した議事録の会議を消す。手で残した所を残すと答えた会議と、破棄でなく消えた会議（orphan）は消さない → 消し終えたか */
   async function forget(pageId) {
     await tidy();
-    let ok = !locked.size && store.list() !== null;            // 開けない会議は、どの議事録の物か分からない
+    let ok = store.list() !== null && (!locked.size || gonePages.has(pageId));   // 開けない会議は、どの議事録の物か分からない
     for (const [id, meta] of [...metas]) {
-      if (meta.pageId !== pageId) continue;
+      if (meta.pageId !== pageId || meta.orphan) continue;
       await flush(id);                                         // いま捨てている途中なら、済んでから見る
       if (here(id, meta) && !(meta.why === 'only' && meta.state !== 'drop') && !(await discard(id))) ok = false;
     }
@@ -383,14 +402,22 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     if (more) meta.more = true;
   }
 
+  const rangeOf = (part) => { const span = [...part.ids.values()]; return { from: keyOf(span[0]), to: keyOf(span[span.length - 1]), lines: span.length }; };
+  const sameRow = (part) => { const r = rangeOf(part); return (x) => x.from === r.from && x.to === r.to && x.lines === r.lines; };
+  // 頼み直しの間に議事録が直されたら、もう無い分け方の行を外す（残すと、全部読めても「一部だけ」になる）
+  function pruneParts(meta, parts) {
+    const rows = parts.flatMap((p) => [p, ...(meta.parts.some((x) => x.split && sameRow(p)(x)) ? G.halve(p) || [] : [])]);
+    meta.parts = meta.parts.filter((x) => rows.some((p) => sameRow(p)(x)));
+  }
+
   // 1回分を頼む → 'ok' 済んだ（読めた・やめた）・'later' 後でもう一度・'pause' 今は何を頼んでもだめ・'gone' 会議が捨てられた
   async function askPart(id, meta, part, segments, isHalf) {
-    const span = [...part.ids.values()];
-    const [from, to] = [keyOf(span[0]), keyOf(span[span.length - 1])];
-    let row = meta.parts.find((x) => x.from === from && x.to === to && x.lines === span.length);
-    if (!row) { row = { from, to, lines: span.length, ok: false, dead: false, split: false, tries: 0 }; meta.parts.push(row); }
+    const { from, to, lines } = rangeOf(part);
+    let row = meta.parts.find(sameRow(part));
+    if (!row) { row = { from, to, lines, ok: false, dead: false, split: false, tries: 0 }; meta.parts.push(row); }
     if (row.ok || row.dead) return 'ok';
     if (!row.split) {
+      if (!facts.on() || !P.JUDGE_AIS.includes(facts.ai())) return 'pause';   // 前の回を待つ間に、オフにした・AI を替えた
       const r = await ask({ system: G.SYSTEM, ask: G.ASK, input: part.text });
       if (!waiting(id, meta)) return 'gone';
       const got = r.ok ? G.parseReply(r.text, part.ids) : r;
@@ -444,6 +471,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
       else finish(id, meta, 'done');
       return;
     }
+    pruneParts(meta, parts);
     let again = false;
     for (const part of parts) {
       if (facts.recording()) { save(id); return; }             // 録音を先に。続きは、録音の後で
@@ -548,16 +576,18 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     const out = [...metas].filter(([id, m]) => !live.has(id) && m.state !== 'drop').map(([id, m]) => ({
       id, pageId: m.pageId, startedAt: m.startedAt, endMs: m.endMs, state: m.state, why: m.why, judge: m.judge, asked: m.askedAt > 0,
       partial: m.partial, more: m.more, lost: m.noAudio.length > 0, canRetry: Boolean(canRetry(m)),
+      audio: m.table.length > 0, shrunk: m.shrunk === true, emptied: m.gone.length > 0,
+      holds: !m.shrunk && !whole(m) && (m.mode === 'full' || m.fullToMs > 0),   // 候補を消しても、録音は残る会議
       rest: dropsOf({ segs: segsOf(m.table), marks: m.marks, done: true }).length > 0,
       marks: m.marks.map((k) => ({ ...k, audio: hasAudio(m, k.atMs) })).sort((a, b) => a.atMs - b.atMs),
     }));
-    for (const [id, code] of locked) out.push({ id, pageId: '', startedAt: 0, endMs: 0, state: 'locked', why: code, judge: false, asked: false, partial: false, more: false, lost: false, canRetry: false, rest: false, marks: [] });
+    for (const [id, code] of locked) out.push({ id, pageId: '', startedAt: 0, endMs: 0, state: 'locked', why: code, judge: false, asked: false, partial: false, more: false, lost: false, canRetry: false, audio: true, shrunk: false, emptied: false, holds: false, rest: false, marks: [] });
     return out.sort((a, b) => b.startedAt - a.startedAt);
   }
   /** 判定を頼んでいる最中か（更新の再起動を待たせる） */
   const busy = () => asking;
 
-  return { start, setMode, segment, mark, handMarks, end, flush, flushAll, discard, forget, sweep, retry, drop, remove, clip, shrink, seen, results, busy };
+  return { start, setMode, segment, mark, handMarks, end, flush, flushAll, discard, orphan, forget, sweep, retry, drop, remove, clip, shrink, seen, results, busy };
 }
 
 module.exports = { makeHcFlow, holdOf, QUEUE_MAX };
