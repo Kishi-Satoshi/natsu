@@ -425,7 +425,7 @@ const ROW_IDS = {
   フィラー除去: ['removeFillers'],   // 0.15.1 ND-3 で自動貼り付けの行を外した
   ユーザー辞書: ['dictionary', 'dictWarn'], 業務でよく使う言葉のヒントも渡す: ['useBuiltinTerms'],
   'Claude Code': ['claudeState', 'claudeTest', 'claudeLogin', 'claudeInstall', 'claudeHelp'], 'Claude Code の場所': ['claudeExe'], 'Claude デスクトップから読む': ['mcpDesktopState', 'mcpRegister', 'mcpUnregister', 'mcpMsg'], 'ローカル AI': ['engineState', 'testBtn'],   // 0.22.0 Task G（決めたこと 6）で意図して変えた: 行の名前は「ローカル AI」
-  'ローカル AI を取り込む': ['engineFetchBtn', 'engineFetchSummary'], 詳細設定: ['localServerExe', 'localThreads', 'engineIdleMin'],   // 0.10.0 LS-3 で要約の文脈長（sumCtx）の欄を外した
+  'ローカル AI を取り込む': ['engineFetchBtn', 'engineFetchSummary'], 詳細設定: ['localServerExe', 'localThreads', 'engineIdleMin', 'engineNoThrottle'],   // 0.10.0 LS-3 で要約の文脈長（sumCtx）の欄を外した。0.22.3 Task Q で省エネの1行（engineNoThrottle）を足した
   更新を確認: ['verNow', 'chkUpdBtn', 'applyUpdBtn', 'updMsg'],
   打ち合わせの質の点数: ['qualityScore'],   // 0.11.0 V-3 で意図して足した
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: 要約に使う AI と ChatGPT（Codex）の2行
@@ -491,7 +491,11 @@ test('SP4: カードの data-sec と見出しの並びが「設定の項目と�
 // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・「意図して変えるテスト」）で意図して変えた: カード「AI との連携（MCP）」に行「ChatGPT から読む（試しの機能）」の
 // label を1つ（37 → 38。前の値は 82f26b23…）と、説明を2つ（ChatGPT の行の説明と注意。頭の1行を両方の話に替え、頭の注意の1行は Claude の行へ移した。22 → 24。前の値は d2433b32…）足した
 // 0.22.2 字の点検（計画の「字の点検と持ち主の答え（2026-12-12）」L4）で意図して変えた: ChatGPT の行の説明を「Windows の ChatGPT のデスクトップアプリの設定に…」に（説明の数は 24 のまま。前の値は 0c3e536c…）
-const TEXTS_080 = { labels: [38, 'e6c5e89813b94201b7ac1ad32d28fe8fd360a2ca9f47c544646dfeda4b2d4cb9'], descs: [24, '3486c3144098b0ec27dd9e43f12bb563f46a0d81b52c82a9f66b584ccd2b11d3'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
+// 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・「意図して変えるテスト」）で意図して変えた: ［詳細設定］の終わりに「電池と省エネ」の label.check を1つ（38 → 39。
+// 説明は .check の中の .d なので 24 のまま。前の値は e6c5e898…）
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R6。持ち主の答え AQ2213-18「「最初は約 8 秒」に直す（おすすめ）」）で意図して変えた: 「議事録の文字起こし間隔（秒）」の説明を
+// 「（既定30秒。最初は約8秒）」に（説明の数は 24 のまま。前の値は 3486c314…）
+const TEXTS_080 = { labels: [39, '62a8d1ddd2e5e79a2f094db363d252d1ff333b51c0e35aba78715d338950bb41'], descs: [24, 'e90c2b3012b4c46556d01c7113f8cf7a23573990ffed2599ab3cb07864179b75'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
 test('SP4: 動かした入力の id が全部あり、その行の中にある。文が 0.8.0 と同じ（label の文・.check の文・説明の文）', T, () => {
   const sec = doc.querySelector('#tabSettings');
   for (const [name, ids] of Object.entries(ROW_IDS)) {
@@ -701,7 +705,9 @@ const SAVED_080 = { localServerExe: 'C:\\srv\\whisper.exe', localModelPath: 'C:\
   // 0.11.0 V-3（QM6）で意図して変えた: 打ち合わせの質の点数（読んだ設定に無ければ既定の all で送る）
   qualityScore: 'all',   // 0.14.0 DQ-3 で足した aiTidy は 0.15.1 ND-3 で外した
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: 要約に使う AI（読んだ設定に無ければ既定の claude で送る）と Codex の場所
-  summaryAi: 'claude', codexExe: '' };
+  summaryAi: 'claude', codexExe: '',
+  // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・「意図して変えるテスト」）で意図して変えた: 文字起こしを省エネで遅くしない（読んだ設定に無ければ既定の入で送る）
+  engineNoThrottle: true };
 test('SP4: 選んだ項目でない欄を変えても、自動保存が今と同じ値を保存する（#tabSettings の change → saveSettings の引数が 0.8.0 と同じキーと値）', T, async () => {
   const l = await open();
   await l.drain();

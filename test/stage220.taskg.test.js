@@ -37,9 +37,10 @@ test('HB-1・F352: ヘルプの記事・INSTALL・README に「設定の左の�
   }
   assert.ok(read('help/articles/start/overview.md').includes('［ゴミ箱］ の下・［設定］ の上には ［ヘルプ］ があります'), 'start/overview のサイドバーの説明に［ヘルプ］が無い');
   // ［状態をコピー］は設定の左の列のいちばん下（決めたこと 7）。困ったときに Teams へ貼る（決めたこと 8）
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の R1・R8・AQPR-9）で意図して変えた: 設定の左の列のいちばん下は［バグを報告する］になった（押すと担当に届く）
   const gs = read('help/articles/start/getting-started.md');
-  assert.ok(gs.includes('［設定］ の左の列のいちばん下の ［状態をコピー］ を押し、チャンネルに貼り付けてください'), 'はじめかたの困ったときに［状態をコピー］が無い');
-  assert.ok(read('help/articles/settings/appearance.md').includes('左の列のいちばん下の ［状態をコピー］ を押すと'), '設定の画面の使い方に［状態をコピー］が無い');
+  assert.ok(gs.includes('［設定］ の左の列のいちばん下の ［バグを報告する］ を押してください'), 'はじめかたの困ったときに［バグを報告する］が無い');
+  assert.ok(read('help/articles/settings/appearance.md').includes('左の列のいちばん下の ［バグを報告する］ を押すと'), '設定の画面の使い方に［バグを報告する］が無い');
 });
 
 test('決めたこと 6: カード「ローカル AI」の頭の1行は「文字起こしを PC の中でする AI です」。カード・知らせ・ヘルプ・INSTALL・README に「PC の中の文字起こし」が無く、録音中の「文字起こし中（この PC）」は今のまま', T, () => {
@@ -53,7 +54,8 @@ test('決めたこと 6: カード「ローカル AI」の頭の1行は「文字
   for (const [f, t] of Object.entries(files)) t.split('\n').forEach((l, i) => { if (/PC の中の文字起こし|PC の中で試す/.test(l)) bad.push(`${f}:${i + 1}: ${l.trim().slice(0, 80)}`); });
   assert.deepStrictEqual(bad, [], '「PC の中の文字起こし」「PC の中で試す」が残っている');
   // 変えない所（AQ181-11）
-  assert.ok(app.includes("const head = `文字起こし中（${s.route === 'cloud' ? 'クラウド' : 'この PC'}）`;"), '録音中の状態の行を変えた');
+  // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R5）で意図して変えた: 場所の字を where に分けた（字は同じ）
+  assert.ok(app.includes("const where = s.route === 'cloud' ? 'クラウド' : 'この PC';") && app.includes('const head = `文字起こし中（${where}）`;'), '録音中の状態の行を変えた');
 });
 
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R12。持ち主の答え「「ローカル AI」と「取り込んでいない」にそろえる（おすすめ）」）で意図して変えた: 字を今の言い方に

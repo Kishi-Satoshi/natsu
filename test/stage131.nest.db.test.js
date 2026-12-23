@@ -489,7 +489,9 @@ test('NE-2: preload の APP_COMMANDS（58）は役 app の命令と同じ集ま�
   // 0.18.0 CW-1（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」）で意図して直した: Claude の変更の控えの一覧と戻す page.claudeSnaps・page.claudeRevert を足して 74（照らしは同じ）
   // 0.18.0 XE-1（同じ「意図して変えるテスト」の行）で意図して直した: Ctrl+Z・Ctrl+Y の印を1つ動かす edit.textStep を足して 75（照らしは同じ）
   // 0.18.0 XN-1（同じ「意図して変えるテスト」の行）で意図して直した: ページの複製 page.duplicate を足して 76（照らしは同じ）
-  assert.strictEqual(names.length, 76);
+  // 0.22.3 で意図して直した（計画 docs/plans/2026-12-17-cellcopy.md の C6。セルのコメントの命令 cmt.* 5つ）: 76 → 81（意図「役 app の命令と同じ集まり」は残す）
+  // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の page.setLook を消した: 81 → 80
+  assert.strictEqual(names.length, 80);
   assert.deepStrictEqual(names.sort(), Object.keys(core.COMMANDS).filter((k) => core.COMMANDS[k].roles.includes('app')).sort());
   const k = exposed.koeApp;
   k.blockIndent('pa1', 'b2', 'in'); k.blockSetOpen('pa1', 't', false); k.blockSetOpenAll('pa1', true);

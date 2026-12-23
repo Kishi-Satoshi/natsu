@@ -85,6 +85,23 @@ test('SP-2: systemAudio の議事録は MediaRecorder を2つ作り、1つはマ
   for (const x of s2) assert.ok(Math.abs(x.meta.t0 - 20000) < 100, `t0 ${x.meta.t0}`);
 });
 
+// 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の決めたこと F6・Task FT-1 の FO-3）: 2つの流れの録音でも、相手の声の流れの最初の区間が firstSegSec（8 秒）
+test('FO-3: 2つの流れの議事録で firstSegSec 8 なら、マイクの流れも相手の声の流れも最初の区間が 8 秒で切れ、2つ目は segmentSec の長さ', T, async () => {
+  const { log, recs } = await bar({ firstSegSec: 8 });
+  assert.deepStrictEqual(live(recs), ['dest', 'mic'], '2つの流れで録っていない');
+  await step(log, 7999);
+  assert.strictEqual(sends(log).length, 0, '8 秒より前に切った');
+  await step(log, 1);
+  const s = sends(log);
+  assert.deepStrictEqual(s.map((x) => x.meta.src).sort(), ['loopback', 'mic'], JSON.stringify(s));
+  for (const x of s) assert.ok(Math.abs(x.durationMs - 8000) < 50, `最初の区間 ${x.meta.src} ${x.durationMs}`);
+  await step(log, 75000);
+  const s2 = sends(log).slice(2);
+  assert.deepStrictEqual(s2.map((x) => [x.meta.src, x.meta.seg]).sort(), [['loopback', 1], ['mic', 1]]);
+  for (const x of s2) assert.ok(Math.abs(x.meta.t0 - 8000) < 100 && Math.abs(x.durationMs - 75000) < 50, `2つ目 ${x.meta.src} t0 ${x.meta.t0} ${x.durationMs}`);
+  assert.deepStrictEqual(log.errors.map(fmt), []);
+});
+
 test('SP-2: systemAudio 偽の議事録・取り込めなかった議事録は今のまま1つの録音で4つ目なし。音声入力も今のまま', T, async () => {
   for (const [start, opt] of [[{ systemAudio: false }, {}], [{ systemAudio: true }, { sysOk: false }]]) {
     const { log, recs } = await bar(start, opt);

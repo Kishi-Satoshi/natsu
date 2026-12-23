@@ -349,7 +349,20 @@ function dbLines(dump) {
 // どの文字も safeLine（列の名前・選択肢の名前・セルの改行や向きの制御の文字で答えの形を偽らせない）。行の ID は DB の ID の形（ID_RE）
 function queryRowLine(r) {
   const vals = r.vals.map(([n, v]) => [safeLine(n), safeLine(v)]).filter((x) => x[1] !== '');
-  return `- ${[safeLine(r.title) || BLANK_UNTITLED, ...vals.map(([n, v]) => `${n}: ${v}`), `ID ${r.id}`].join('｜')}`;
+  return `- ${[safeLine(r.title) || BLANK_UNTITLED, ...vals.map(([n, v]) => `${n}: ${v}`), ...cmtMark(r), `ID ${r.id}`].join('｜')}`;
+}
+// 0.22.3 C15 (d)（CQ-21）: 開いているコメントのある行だけ「コメント n 件」（ID の前。行を切っても残る: queryRowFit）
+const cmtMark = (r) => (Number.isSafeInteger(r.cmt) && r.cmt > 0 ? [`コメント ${r.cmt} 件`] : []);
+// 0.22.3 C15 (b): get_comments の1つの列の行（「## コメント（列の名前）」と、スレッドごとに「- 時刻（解決済み）」と引用の本文・返信は1段下げる）
+const cmtAt = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) || !iso ? '' : `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${timeOf(iso)}`;
+};
+function cmtThreadLines(t) {
+  return t.items.flatMap((x, i) => {
+    const pre = i ? '  ' : '';
+    return [`${pre}- ${cmtAt(x.at)}${!i && t.done ? '（解決済み）' : ''}`, ...quoteLines(x.text).map((l) => `${pre}  ${l}`)];
+  });
 }
 // 0.18.0 CT-3（決めたこと 39）: 行の ID で読む行のページ（題名・場所（データベースの場所と名前）・版・ID・リンク・「## 行」（列の値。dbLines の行と同じ形）・
 // 「## 本文」（白紙のページの本文と同じ形））。r は commands.claudeRowOf の答え。place・subTitle は呼び手が1行にしたもの
@@ -446,7 +459,7 @@ function cutRow(body, tail, budget) {
 // query_database の1行を budget 字に入れる（末の「｜ID <行の ID>」は残す）
 function queryRowFit(r, budget) {
   const line = queryRowLine(r);
-  const tail = `｜ID ${r.id}`;
+  const tail = [...cmtMark(r), `ID ${r.id}`].map((x) => `｜${x}`).join('');
   return line.endsWith(tail) ? cutRow(line.slice(0, -tail.length), tail, budget) : cutRow(line, '', budget);
 }
 
@@ -464,4 +477,4 @@ function cut(text, budget) {
   return { text: out.join('\n'), cut: true };
 }
 
-module.exports = { MEMO_IMAGE_HINT, BLANK_LABEL, BLANK_UNTITLED, isBlank, DB_UNTITLED, DB_MORE, dbLabel, isDb, titleLine, dbLines, queryRowLine, queryRowFit, cutRow, rowMarkdown, linkLine, UNDECIDED_LABEL, typeLabel, sortSegs, meetingMarkdown, CUT_NOTE, clock, today, weekdayOf, dateWithDay, header, safeLine, quoteLines, meetingLine, sttOf, blockLine, segmentText, segPrefix, segmentLine, timelineItems, labelPrefix, rowLine, segmentLines, timeOf, placeText, placeLink, stateLine, cut, NOTICE, KEPT_TEXT, FAILED_TEXT };
+module.exports = { MEMO_IMAGE_HINT, BLANK_LABEL, BLANK_UNTITLED, isBlank, DB_UNTITLED, DB_MORE, dbLabel, isDb, titleLine, dbLines, queryRowLine, queryRowFit, cmtThreadLines, cutRow, rowMarkdown, linkLine, UNDECIDED_LABEL, typeLabel, sortSegs, meetingMarkdown, CUT_NOTE, clock, today, weekdayOf, dateWithDay, header, safeLine, quoteLines, meetingLine, sttOf, blockLine, segmentText, segPrefix, segmentLine, timelineItems, labelPrefix, rowLine, segmentLines, timeOf, placeText, placeLink, stateLine, cut, NOTICE, KEPT_TEXT, FAILED_TEXT };

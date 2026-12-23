@@ -101,6 +101,7 @@ test('XL-2 起動の形の表（決めたこと 14）: launchShape は none（�
     [{ argv: [exe, '--', 'natsu://読めない'] }, 'link'],          // 読めないリンクもリンクの形（捨てた記録は別の行）
     [{ argv: [exe, '--allow-x', '--', 'natsu://page/p1'] }, 'link'],
     [{ argv: [exe, 'natsu://page/p1'] }, 'other'],                // -- より前のリンクは読まない（linkFromArgv と同じ）
+    [{ argv: [exe, '--autostart'] }, 'login'],                    // 0.22.3 SU-C で意図して足した: サインインで起きた
     [{ argv: [exe, '--'] }, 'other'],
     [{ argv: [exe, '--inspect=9229'] }, 'other'],
     [{ argv: [exe, WIN_SCRIPT] }, 'other'],
@@ -171,7 +172,7 @@ test('XL-5 守りに当たらない起動（RF2212-12・決めたこと 14）: �
     assert.ok(!o.engineLog.some((l) => l.includes('mcp-stray')), what);
     noSecrets(o, what);
   }
-  // 更新の後の起動し直し（relaunchAndExit の app.relaunch()）は今の起動と同じ引数で起こす: 上の「引数なし」「リンク」と同じ形（見分けの表でも見る）
+  // 更新の後の起動し直し（relaunchAndExit の app.relaunch）は今の起動と同じ引数（0.22.3 SU-C: --autostart だけは外す）で起こす: 上の「引数なし」「リンク」と同じ形（見分けの表でも見る）
   for (const argv of [['C:\\P\\NaTsu.exe'], ['C:\\P\\NaTsu.exe', '--', `natsu://page/${LINK_ID}`]]) assert.strictEqual(lib.strayMcpLaunch({ argv, platform: 'win32' }), false);
 });
 
@@ -209,7 +210,7 @@ test('XL-7 初めての PC（H2）: 空の userData で守りに当たる起動�
     assert.ok(a.engineLog.some((l) => l.includes('データベースを作った')) && a.engineLog.includes('起動: オフラインの準備 選んでいない'), a.engineLog.join('\n'));
     assert.deepStrictEqual(norm(b.ipc), norm(a.ipc));
     assert.deepStrictEqual([b.settingsText, b.files], [a.settingsText, a.files]);
-    assert.ok(a.engineLog.includes(START('引数なし')), a.engineLog.join('\n'));
+    assert.ok(a.engineLog.includes(START('引数なし', '入')), a.engineLog.join('\n'));   // 0.22.3 SU-A で意図して変えた: 自動起動は既定でオン
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 

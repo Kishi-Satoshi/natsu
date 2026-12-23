@@ -17,7 +17,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const APP_COMMANDS = new Set(['pages.list', 'pages.searchFull', 'pages.actionView', 'page.get', 'page.setTitle', 'page.setMemo', 'page.setType', 'page.delete', 'block.update', 'block.insert', 'block.remove', 'block.move', 'block.setAction', 'segment.update',
   'block.split', 'block.merge', 'block.turnInto', 'block.duplicate', 'block.indent', 'block.setOpen', 'block.setOpenAll', 'edit.revert', 'blocks.setColor',
   'block.paste', 'blocks.remove', 'blocks.move', 'blocks.duplicate', 'blocks.turnInto', 'page.setMemoDoc',
-  'page.create', 'page.move', 'page.restore', 'pages.trash', 'page.setIcon', 'page.setLook',
+  'page.create', 'page.move', 'page.restore', 'pages.trash', 'page.setIcon',
   // 0.16.0 DS-3（計画 docs/plans/2026-11-04-160.md の決めたこと 1〜32）: データベース・行・列・ビューの命令（57）
   'db.create', 'db.get', 'db.view', 'row.add', 'row.setCell', 'rows.setCell', 'row.move', 'rows.trash', 'rows.paste',
   'col.add', 'col.rename', 'col.setType', 'col.move', 'col.remove', 'col.restore', 'col.purge', 'col.setOpts', 'col.setFmt',
@@ -41,7 +41,9 @@ const APP_COMMANDS = new Set(['pages.list', 'pages.searchFull', 'pages.actionVie
   // 0.18.0 XE-1（決めたこと 57）: Ctrl+Z・Ctrl+Y の印を1つ動かす（元に戻すの歩み: UNDO_CMDS。tx は保存の歩みに足す）（75）
   'edit.textStep',
   // 0.18.0 XN-1（決めたこと 62）: ページの複製（元に戻すの歩みにしない: UNDO_CMDS に入れない。CR24）（76）
-  'page.duplicate']);
+  'page.duplicate',
+  // 0.22.3 セルのコメント（計画 docs/plans/2026-12-17-cellcopy.md の C6）: 書く4つ（元に戻すの歩み: UNDO_CMDS）と読む1つ（DB_READS）
+  'cmt.add', 'cmt.edit', 'cmt.remove', 'cmt.resolve', 'cmt.get']);
 // 0.14.0 EB-2（決めたこと 6・R1）: 元に戻すの1歩にする命令（src/undoBook.js の UNDO_CMDS と同じ表。sandbox の preload は src を読めないので写す:
 // test/stage140.db.test.js が同じ表かを見る）。答えが ok で changed のときだけ、答えより先に画面の受け口へ { cmd, pageId, step: tx } を渡す
 const UNDO_CMDS = new Set([
@@ -57,6 +59,7 @@ const UNDO_CMDS = new Set([
   'todo.toTask',   // 0.17.0 TK-2（決めたこと 63）: ［タスクにする］（args.pageId のページの要約の欄・本文の歩み）
   'tpl.add', 'tpl.dup', 'tpl.remove', 'tpl.setDefault', 'row.fromTpl',   // 0.17.0 RT-1（決めたこと 70）: 行のテンプレート（args.db のデータベースの歩み）
   'edit.textStep',   // 0.18.0 XE-1（決めたこと 57）: 印を1つ動かす（args.pageId のページの歩み）
+  'cmt.add', 'cmt.edit', 'cmt.remove', 'cmt.resolve',   // 0.22.3 セルのコメント（C8: args.db のデータベースの歩み）
 ]);
 const editSteps = [];
 function editStep(req) {
@@ -66,7 +69,7 @@ function editStep(req) {
   const step = { cmd: req.cmd, pageId: typeof a.pageId === 'string' ? a.pageId : typeof a.db === 'string' ? a.db : a.id, step: req.tx };
   for (const cb of editSteps) { try { cb(step); } catch (_) { /* 画面の受け口の誤りで答えを止めない */ } }
 }
-const DB_READS = new Set(['pages.list', 'pages.searchFull', 'pages.actionView', 'page.get', 'pages.trash', 'db.get', 'db.view', 'col.typeCheck', 'rel.find', 'page.claudeSnaps']);
+const DB_READS = new Set(['pages.list', 'pages.searchFull', 'pages.actionView', 'page.get', 'pages.trash', 'db.get', 'db.view', 'col.typeCheck', 'rel.find', 'page.claudeSnaps', 'cmt.get']);
 const DB_WAIT_MS = 30000;
 let dbPort = null;
 let dbSeq = 0;
@@ -199,8 +202,8 @@ contextBridge.exposeInMainWorld('koeApp', {
   engineFetchStatus: () => ipcRenderer.invoke('engine:fetch-status'),
   engineFetchStart: (o) => ipcRenderer.invoke('engine:fetch-start', o),
   engineFetchPause: () => ipcRenderer.invoke('engine:fetch-pause'),
-  engineFetchDecline: () => ipcRenderer.invoke('engine:fetch-decline'),
-  statusCopy: () => ipcRenderer.invoke('app:status-copy'),   // 0.22.0 HB-1: 設定の左下の［状態をコピー］   // 0.21.0 EA-1: ［取り込まない］
+  engineFetchDecline: () => ipcRenderer.invoke('engine:fetch-decline'),   // 0.21.0 EA-1: ［取り込まない］
+  bugReport: () => ipcRenderer.invoke('app:bug-report'),   // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1）: 設定の左下の［バグを報告する］（［状態をコピー］と［診断を書き出す］を置き換えた）。答えは { ok, kind, text } だけ
   openEngineDir: () => ipcRenderer.invoke('engine:open-dir'),
   vadStatus: () => ipcRenderer.invoke('app:vad-status'),
   promptInfo: () => ipcRenderer.invoke('prompt:info'),
@@ -280,6 +283,12 @@ contextBridge.exposeInMainWorld('koeApp', {
   rowsPaste: (db, viewId, at, grid) => dbCall('rows.paste', { db, viewId, at, grid }),
   colAdd: (db, type, name, after, rel) => dbCall('col.add', { db, type, ...(name ? { name } : {}), ...(after === undefined ? {} : { after }),
     ...(rel && rel.target ? { target: rel.target, ...(rel.both ? { both: true } : {}) } : {}) }),   // 0.16.0 DR-1: リレーションの列は rel = { target, both }
+  // 0.22.3 セルのコメント（C6）
+  cmtAdd: (db, id, col, text, thread) => dbCall('cmt.add', { db, id, col, text, ...(typeof thread === 'string' ? { thread } : {}) }),
+  cmtEdit: (db, id, col, thread, item, text) => dbCall('cmt.edit', { db, id, col, thread, item, text }),
+  cmtRemove: (db, id, col, thread, item) => dbCall('cmt.remove', { db, id, col, thread, item }),
+  cmtResolve: (db, id, col, thread, done) => dbCall('cmt.resolve', { db, id, col, thread, done }),
+  cmtGet: (db, id, col) => dbCall('cmt.get', { db, id, col }),
   relLink: (db, id, col, ids, title) => dbCall('rel.link', { db, id, col, ids, ...(typeof title === 'string' ? { title } : {}) }),
   relUnlink: (db, id, col, ids) => dbCall('rel.unlink', { db, id, col, ids }),
   dbSetSub: (db, on) => dbCall('db.setSub', { db, on: Boolean(on) }),
@@ -306,7 +315,6 @@ contextBridge.exposeInMainWorld('koeApp', {
   viewRemove: (db, viewId, linked) => dbCall('view.remove', { db, viewId, ...(linked ? { linked } : {}) }),
   viewMove: (db, viewId, after, linked) => dbCall('view.move', { db, viewId, after, ...(linked ? { linked } : {}) }),
   pageSetIcon: (id, icon) => dbCall('page.setIcon', { id, icon }),
-  pageSetLook: (id, look) => dbCall('page.setLook', { id, look }),
   pageSetTitle: (id, title) => dbCall('page.setTitle', { id, title }),
   pageSetMemo: (id, memo) => dbCall('page.setMemo', { id, memo }),
   // 0.14.0 MB-2（決めたこと 61・R74）: メモの行（doc は行の並び）。1回が元に戻すの1歩（onEditStep の pageId は id）

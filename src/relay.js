@@ -13,6 +13,8 @@
  *  - loginNavAllowed  ログインの窓が行ってよい所か（https の中継のホストか <チーム>.cloudflareaccess.com。窓の間は最初の Access のホストに留められる）
  *  - makeAccessApi    me()（cookie で GET /v1/me。ログインの直後の確かめと期限）。投げない
  *  - packCookies・unpackCookies  中継のホストちょうどの CF_Authorization（と CF_Binding）だけを、secrets にしまう文字にする・戻す
+ *  0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R4）:
+ *  - sendReportPart   ［バグを報告する］の部分を1つ、Access の cookie で中継の POST /v1/report か /v1/report/part へ JSON で送る。投げない
  *  （0.14.0 DQ-3 で足した口述の整えの口 tidyText と待つ長さ TIDY_WAIT_MS・TIDY_SEND_MS は、0.15.1 ND-1 で音声入力と一緒に消した: D114。
  *   中継の整えの口 POST /v1/text/tidy は 0.15.0 までのアプリが呼ぶので、中継は変えない: 計画 docs/plans/2026-11-04-151.md の WQ6）
  *
@@ -154,5 +156,43 @@ function unpackCookies(text, nowSec) {
   return { ok: true, until: j.until, cookies };
 }
 
+// ================= バグの報告（0.22.3 BR-3） =================
+const REPORT_PATHS = new Set(['/v1/report', '/v1/report/part']);
+const REPORT_TIMEOUT_MS = 20000;
+// 時間切れ・つながらない（同じ報告の番号で 10 分の内に続きから送り直せる: R4）
+const REPORT_RETRY = new Set(['timeout', 'net', 'offline', 'proxy', 'cert']);
+
+/**
+ * sendReportPart({ request, session, path, body, timeoutMs, base = RELAY_BASE }) →
+ *   { ok: true, issue }（/v1/report の 200）| { ok: true }（/v1/report/part の 200 { done: true }）| { ok: false, code, retry }
+ * body は lib.reportPayload の答え（JSON にして UTF-8 で送る。Content-Type: application/json）。redirect: 'manual'（Access の転送について行かない）。
+ * code: 'login'・'denied'（Access と中継の答え: classifyAuth）・中継の JSON の { error } の符号（daily-cap・busy・mismatch・gh-auth など）・
+ * 'server'（形の違う答え・200 で形が違う）・通信の符号（timeout・net・offline・proxy・cert）。retry は時間切れ・つながらないとき真
+ */
+async function sendReportPart({ request, session = null, path, body, timeoutMs = REPORT_TIMEOUT_MS, base = RELAY_BASE } = {}) {
+  if (!REPORT_PATHS.has(path) || !body || typeof body !== 'object') return { ok: false, code: 'server', retry: false };
+  let res;
+  try {
+    res = await postForm({ request, session, method: 'POST', url: `${base}${path}`, headers: { 'Content-Type': 'application/json' },
+      body: Buffer.from(JSON.stringify(body), 'utf8'), redirect: 'manual', timeoutMs });
+  } catch (e) {
+    const code = e instanceof CloudSttError ? e.code : 'net';
+    return { ok: false, code: code === 'bad-reply' ? 'server' : code, retry: REPORT_RETRY.has(code) };
+  }
+  if (res.status === 200) {
+    let j = null;
+    try { j = JSON.parse(res.body.toString('utf8')); } catch (_) { j = null; }
+    const plain = j && typeof j === 'object' && !Array.isArray(j);
+    if (path === '/v1/report' && plain && Number.isInteger(j.issue) && j.issue >= 1 && j.issue <= 1000000000) return { ok: true, issue: j.issue };
+    if (path === '/v1/report/part' && plain && j.done === true) return { ok: true };
+    return { ok: false, code: 'server', retry: false };
+  }
+  const auth = classifyAuth(res);
+  if (auth) return { ok: false, code: auth, retry: false };
+  return { ok: false, code: relayErrorCode(res.body) || 'server', retry: false };
+}
+
 module.exports = { RELAY_BASE, ACCESS_PARTITION, LOGIN_URL, LOGOUT_URL, relayProvider, makeAccessApi,
   isAccessHost, classifyAuth, loginNavAllowed, packCookies, unpackCookies };
+// 0.22.3 BR-3: ［バグを報告する］の送り方
+Object.assign(module.exports, { REPORT_TIMEOUT_MS, sendReportPart });

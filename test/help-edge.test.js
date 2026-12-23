@@ -26,9 +26,10 @@ const sectionOf = (t, head) => {
 
 const FLOW = '**･･･** → **保存** → **削除** の横の **∨** → **保持する**';
 
-test('HE-3: ヘルプ「インストールと更新」の #install の手順 2 に、Edge で止められたときの1行と #edge へのリンクがあり、SmartScreen の 詳細情報 → 実行 の行は今のまま。updated は 2026-12-14', { timeout: 5000 }, () => {
+test('HE-3: ヘルプ「インストールと更新」の #install の手順 2 に、Edge で止められたときの1行と #edge へのリンクがあり、SmartScreen の 詳細情報 → 実行 の行は今のまま。updated は 2026-12-14 か後', { timeout: 5000 }, () => {
   const t = read('help/articles/start/install-update.md');
-  assert.match(t, /^updated: 2026-12-14$/m);
+  // 0.22.3 SU-D で意図して変えた: 「1日1回、新しい版を確かめる」を足して updated が進んだ（同じ日か後）
+  assert.ok(((t.match(/^updated: (\d{4}-\d\d-\d\d)$/m) || [])[1] || '') >= '2026-12-14');
   const install = sectionOf(t, '## インストールする {#install}');
   assert.ok(install, '#install の節が無い');
   const step2 = install.slice(install.indexOf('\n2. '), install.indexOf('\n3. '));
@@ -69,7 +70,8 @@ test('HE-4: はじめかたの手順1・INSTALL の手順1・README のインス
   const LINE = `Microsoft Edge で落として「一般的にダウンロードされていません」と出たときは、${FLOW} の順に押すと保存できます`;
   const gs = sectionOf(read('help/articles/start/getting-started.md'), '## 手順1. インストールする {#install}');
   assert.ok(gs.includes(`   - ${LINE}（[Edge で落とすとき](start/install-update.md#edge)）。`), 'はじめかたの手順1に Edge の1行が無い');
-  assert.match(read('help/articles/start/getting-started.md'), /^updated: 2026-12-14$/m);
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の R8・裁定 G2-R2・G2-R10）で意図して変えた: 困ったときの節を［バグを報告する］に直して updated を 2026-12-15 にした（2026-12-14 から後なら通す）
+  assert.ok(((read('help/articles/start/getting-started.md').match(/^updated: (\d{4}-\d\d-\d\d)$/m) || [])[1] || '') >= '2026-12-14', 'はじめかたの updated を直していない');
   const install = sectionOf(read('INSTALL.md'), '## 手順1. インストーラーを取得する');
   assert.ok(install.includes(`${LINE}（くわしくはヘルプの「インストールと更新」の「Edge で落とすとき」）。`), 'INSTALL の手順1に Edge の1行が無い');
   const readme = sectionOf(read('README.md'), '### インストーラー（配布するならこれ）');

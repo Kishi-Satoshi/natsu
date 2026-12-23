@@ -328,7 +328,7 @@ describe('第1a回 保存の守り（main）', { concurrency: Number(process.env
     const guardExit = m.indexOf('app.exit(0);\n  return;\n}');
     assert.ok(guardExit >= 0 && guardExit < m.indexOf("require('./store')") && m.indexOf('app.exit(', guardExit + 1) > m.indexOf('function relaunchAndExit()'), '守りのほかに app.exit( がある');
     const fn = m.slice(m.indexOf('function relaunchAndExit()'), m.indexOf('\n', m.indexOf('function relaunchAndExit()')));
-    assert.ok(fn.indexOf('flushAllWriters()') >= 0 && fn.indexOf('flushAllWriters()') < fn.indexOf('app.relaunch()') && fn.indexOf('app.relaunch()') < fn.indexOf('app.exit(0)'), fn);
+    assert.ok(fn.indexOf('flushAllWriters()') >= 0 && fn.indexOf('flushAllWriters()') < fn.indexOf('app.relaunch(') && fn.indexOf('app.relaunch(') < fn.indexOf('app.exit(0)'), fn);
     assert.strictEqual((m.match(/relaunchAndExit\(\);/g) || []).length, 2);
     assert.match(m, /process\.on\('exit', flushAllWriters\)/);
     assert.match(m, /app\.on\('browser-window-created', \(_e, w\) => \{ w\.on\('session-end', flushAllWriters\); w\.on\('query-session-end', flushAllWriters\); \}\)/);

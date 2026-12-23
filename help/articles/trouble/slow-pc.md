@@ -1,7 +1,7 @@
 ---
 title: 文字起こしが遅い・「文字起こし待ち」が出る
 description: ローカル AI の文字起こしが録音に追いつかないとき。会議中は音声を残し、会議が終わってから PC で文字起こしする仕組みと、帯・区間の文の意味
-updated: 2026-12-10
+updated: 2026-12-15
 sources: src/main.js, src/mainlib.js, src/renderer/app.html
 related: trouble/transcription-stops, record/status-line, settings/offline
 ---
@@ -53,4 +53,9 @@ related: trouble/transcription-stops, record/status-line, settings/offline
 
 ローカル AI の文字起こしは、会議のアプリや画面の操作より後に回し（優先度を「通常より低い」にします）、使うスレッド（同時に計算する CPU の数）は既定で 4 までにしています。
 それでも会議中に PC 全体が重い・会議のアプリの声が途切れるときは、［設定］の「ローカル AI」の「詳細設定」にある「スレッド数」を下げてください（例: 4 → 2）。下げると PC は軽くなりますが、文字起こしは遅くなります。
+0.22.3 から、ローカル AI の文字起こしのエンジンを Windows の省エネの絞りから外しています（電池のときや NaTsu の窓が後ろにあるときも、速さを落とさないため）。会議のアプリが重くなったと感じたら、［設定］の「ローカル AI」の「詳細設定」にある「文字起こしを省エネで遅くしない」を切ってください。次にエンジンが起きたときから効きます（[電池と省エネ](settings/offline.md#power)）。
+
+## 担当に知らせるとき {#report}
+
+遅い・文字にならないことが続くときは、［設定］ の左の列のいちばん下の ［バグを報告する］ を押してください（0.22.3 から。[遅い・できないときに知らせる](trouble/transcription-stops.md#diag)）。NaTsu の担当に届きます。送れたら、出た受付の番号（「受付 #123」のように）と「遅い」ことを Teams の NaTsu のチャンネルに書いてください。
 

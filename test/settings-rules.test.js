@@ -16,8 +16,8 @@ const T = 4;
 const TODAY = {
   localServerExe: '', localModelPath: '', localPort: 8990, localThreads: T, vadModelPath: '', useVad: true, suppressNst: true,
   sumServerExe: '', sumModelPath: '', sumPort: 8991, sumThreads: T, language: 'ja', hotkey: 'Control+Shift+Space', meetingHotkey: 'Alt+M',
-  micId: '', pillPos: 'bottom', pillCustom: null, autoPaste: true, removeFillers: true, soundFeedback: true, autoLaunch: false,
-  theme: 'system', stayInTray: false, dictionary: [], useBuiltinTerms: true, useSystemAudio: false, maxHistory: 500, segmentSec: 30,   // 0.18.1 PF-2 で意図して変えた（既定 30 秒。前は 75）
+  micId: '', pillPos: 'bottom', pillCustom: null, autoPaste: true, removeFillers: true, soundFeedback: true, autoLaunch: true,   // 0.22.3 SU-A（D237）で意図して変えた: autoLaunch と stayInTray の既定はオン
+  theme: 'system', stayInTray: true, dictionary: [], useBuiltinTerms: true, useSystemAudio: false, maxHistory: 500, segmentSec: 30,   // 0.18.1 PF-2 で意図して変えた（既定 30 秒。前は 75）
   sumCtx: 16384, engineIdleMin: 10,
 };
 // 第1a回の画面（app.html の save）が送る 29 のキー（第1c回 Task C-2 で下の5つを足して 34。pillCustom は録音バーを動かしたときだけ main が書く）
@@ -63,13 +63,17 @@ Object.assign(UI, { claudeExe: 'C:\\c\\claude.exe' });
 // Codex を選んだときの知らせの印 codexNoticeShown（既定 false。main だけが書く）を足した（33 のキー）。画面は［設定］→［要約］から summaryAi と codexExe を送る（既定でない値で往復することを見る）
 Object.assign(TODAY, { summaryAi: 'claude', codexExe: '', codexNoticeShown: false });
 Object.assign(UI, { summaryAi: 'codex', codexExe: 'C:\\c\\codex.exe' });
+// 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・「意図して変えるテスト」）で意図して変えた: 文字起こしを省エネで遅くしない engineNoThrottle（既定 true・notFalse）を
+// 表の最後に足した（34 のキー）。画面は［設定］→［ローカル AI］→［詳細設定］の「電池と省エネ」から送る（既定でない値で往復することを見る）
+Object.assign(TODAY, { engineNoThrottle: true });
+Object.assign(UI, { engineNoThrottle: false });
 const legacy = (raw) => S.normalizeSettings({ ...D, ...raw }, D);
 const ON = (key, v) => (key === 'useBuiltinTerms' ? v !== false : Boolean(v));
 const BOOLS = ['useVad', 'suppressNst', 'removeFillers', 'soundFeedback', 'autoLaunch', 'stayInTray', 'useBuiltinTerms', 'useSystemAudio'];
 
 test('JS6: 決まりの表のキーは既定の 30 のキーとちょうど同じ。どれにも画面の名前がある', { timeout: 5000 }, () => {
   assert.deepStrictEqual(D, TODAY);
-  assert.strictEqual(S.SETTING_KEYS.length, 33);   // 0.22.0 CX-1 で summaryAi・codexExe・codexNoticeShown を足した（33。意図して変えた）。0.10.0 LS-3 で要約の5つを外し（35 → 30）、LS-4 で retiredSumNotified を足した（31）。0.11.0 Q-2 で qualityScore を足した（32。意図して変えた）。0.12.1 LV-2 で autoStopLeave を足した（33。意図して変えた）。0.14.0 DQ-3 で aiTidy を足した（34。意図して変えた）。0.15.1 ND-1 で音声入力の4つを外した（30。意図して変えた）
+  assert.strictEqual(S.SETTING_KEYS.length, 34);   // 0.22.3 Task Q で engineNoThrottle を足した（34。意図して変えた）。0.22.0 CX-1 で summaryAi・codexExe・codexNoticeShown を足した（33。意図して変えた）。0.10.0 LS-3 で要約の5つを外し（35 → 30）、LS-4 で retiredSumNotified を足した（31）。0.11.0 Q-2 で qualityScore を足した（32。意図して変えた）。0.12.1 LV-2 で autoStopLeave を足した（33。意図して変えた）。0.14.0 DQ-3 で aiTidy を足した（34。意図して変えた）。0.15.1 ND-1 で音声入力の4つを外した（30。意図して変えた）
   assert.deepStrictEqual([...S.SETTING_KEYS].sort(), Object.keys(TODAY).sort());
   for (const k of S.SETTING_KEYS) assert.ok(typeof S.SETTING_RULES[k].label === 'string' && S.SETTING_RULES[k].label.length > 1, k);
   assert.strictEqual(S.defaultSettings(2).localThreads, 2);   // 0.18.1 PF-1 で意図して変えた（論理 CPU 4 以下は max(2, floor(n / 2))。前は 4 より少なくしなかった）

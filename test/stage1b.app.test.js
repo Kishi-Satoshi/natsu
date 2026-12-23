@@ -275,8 +275,8 @@ test('N4: 要約・文字起こし・メモは細いタブ（role=tab・aria-sel
   const visible = acts.querySelectorAll('button').filter((b) => !b.closest('#pMenu'));
   assert.deepStrictEqual(visible.map((b) => b.id || b.textContent), ['要約を生成', 'pMore']);
   // 0.10.0 L-1（D58）で意図して変えた: コピーと削除の間に［リンクを写す］。0.15.0 PH-5（決めたこと 22）で意図して変えた: ［削除］の前に［移動先…］。
-  // 0.15.0 PL-3（決めたこと 40）で意図して変えた: ［移動先…］の後に［書体 ▸］（［全幅］［小さい文字］は role="menuitemcheckbox" なのでこの一覧に入らない）
-  assert.deepStrictEqual(l.byId.get('pMenu').querySelectorAll('[role="menuitem"]').map((b) => b.textContent), ['コピー', 'リンクを写す', '移動先…', '書体 ▸', '削除']);
+  // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: ［書体 ▸］をなくした
+  assert.deepStrictEqual(l.byId.get('pMenu').querySelectorAll('[role="menuitem"]').map((b) => b.textContent), ['コピー', 'リンクを写す', '移動先…', '削除']);
   assert.strictEqual(l.byId.get('pMenu').hidden, true);
 });
 

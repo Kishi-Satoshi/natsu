@@ -213,6 +213,7 @@ jobs:
   #             エンジンを置いて起動し、VAD を読ませる。英数字以外の絶対パスでは落ちることも見る。
   #             本物の CDN で、取り消してから続きを取れるか（206）も、キャッシュがあっても毎回見る。
   #             0.15.1 GV-3・GV-2b: エンジンは GPU 版の組。DLL の中の見分けの書式の字を見て、今の引数で1回起こす（whisper_backend_init_gpu の行を見る。GPU の無い作業機では黙って CPU で動く）。
+  #  - --d0:    0.22.3 Task D0 の記録だけ（頭が「D0: 」の行。OK／NG に数えず、落ちてもジョブを止めない）。
   # キャッシュは SHA-256 を照らしてから使う（合わなければ取り直す）。
   engine-smoke:
     runs-on: windows-latest
@@ -242,6 +243,16 @@ jobs:
       - name: 日本語の名前のフォルダでエンジンを起動する（RF1）
         shell: bash
         run: node tools/engine-smoke.js --start
+
+      # 0.22.3 Task D0（計画 docs/plans/2026-12-13-0.22.3.md）: 書式と段を確かめる記録。頭が「D0: 」の行で、DLL の中の書式の字・
+      # 日本語の名前のフォルダで起こした標準エラーの全部（起こしてからのミリ秒）・Windows SDK のヘッダーの数を出す。
+      # OK／NG に数えない（スクリプトはいつも 0 で終わり、段も continue-on-error）。--start が赤でも走らせる（記録は赤のときこそ要る）
+      - name: 0.22.3 Task D0 の記録（書式の字・標準エラーの全部・SDK のヘッダーの数。落ちても止めない）
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: bash
+        run: node tools/engine-smoke.js --d0
 
   # package.json の版の本物の Electron の net.request が、取り込み（src/engine-fetch.js の fetchFile）とテストの偽物
   # （test/helpers/fake-net.js）の前提どおりに動くかを、Windows で確かめる（第0b回 RF2）。
@@ -392,7 +403,8 @@ jobs:
     # 0.10.0 G-1（決めたこと 117）: 変異が約 1,100 になり 1つのジョブで 31 分（7ddf748 の CI）。id の順に交互に2つに分け、どちらも 40 分
     # 0.11.0（計画 docs/plans/2026-10-22-110.md の R22）: 変異が約 1,340 になり、2/2 のジョブが 15〜18 分で runner の shutdown signal（exit 143）に当たり続けた
     # （CI run 40088726376・40089799945・40091871246）。id の順に交互に3つに分け、1つのジョブの変異を約 450 に減らす（どれも 40 分）
-    timeout-minutes: 40
+    # 0.22.3（下書きの通しの 2 回目、CI run 51207534735）: 4 つに分けても mutate-3 だけ 40 分を越えた（元のままの確かめが 8〜10 分）。どれも 60 分に
+    timeout-minutes: 60
     steps:
       - name: 改行の変換を止める
         shell: bash
@@ -409,9 +421,9 @@ jobs:
           node-version: '24'
 
       # 写しは2つまで（非公開のリポジトリの ubuntu-latest は CPU が 2 つ。混むと場面のテストが見張りに当たる）
-      - name: 変異確認（1/3）
+      - name: 変異確認（1/4）
         shell: bash
-        run: node tools/mutate.js --jobs 2 --part 1/3
+        run: node tools/mutate.js --jobs 2 --part 1/4
 
   mutate-2:
     if: ${{ inputs.full }}
@@ -420,7 +432,8 @@ jobs:
     # 0.10.0 G-1（決めたこと 117）: 変異が約 1,100 になり 1つのジョブで 31 分（7ddf748 の CI）。id の順に交互に2つに分け、どちらも 40 分
     # 0.11.0（計画 docs/plans/2026-10-22-110.md の R22）: 変異が約 1,340 になり、2/2 のジョブが 15〜18 分で runner の shutdown signal（exit 143）に当たり続けた
     # （CI run 40088726376・40089799945・40091871246）。id の順に交互に3つに分け、1つのジョブの変異を約 450 に減らす（どれも 40 分）
-    timeout-minutes: 40
+    # 0.22.3（下書きの通しの 2 回目、CI run 51207534735）: 4 つに分けても mutate-3 だけ 40 分を越えた（元のままの確かめが 8〜10 分）。どれも 60 分に
+    timeout-minutes: 60
     steps:
       - name: 改行の変換を止める
         shell: bash
@@ -437,9 +450,9 @@ jobs:
           node-version: '24'
 
       # 写しは2つまで（非公開のリポジトリの ubuntu-latest は CPU が 2 つ。混むと場面のテストが見張りに当たる）
-      - name: 変異確認（2/3）
+      - name: 変異確認（2/4）
         shell: bash
-        run: node tools/mutate.js --jobs 2 --part 2/3
+        run: node tools/mutate.js --jobs 2 --part 2/4
 
   mutate-3:
     if: ${{ inputs.full }}
@@ -448,7 +461,8 @@ jobs:
     # 0.10.0 G-1（決めたこと 117）: 変異が約 1,100 になり 1つのジョブで 31 分（7ddf748 の CI）。id の順に交互に2つに分け、どちらも 40 分
     # 0.11.0（計画 docs/plans/2026-10-22-110.md の R22）: 変異が約 1,340 になり、2/2 のジョブが 15〜18 分で runner の shutdown signal（exit 143）に当たり続けた
     # （CI run 40088726376・40089799945・40091871246）。id の順に交互に3つに分け、1つのジョブの変異を約 450 に減らす（どれも 40 分）
-    timeout-minutes: 40
+    # 0.22.3（下書きの通しの 2 回目、CI run 51207534735）: 4 つに分けても mutate-3 だけ 40 分を越えた（元のままの確かめが 8〜10 分）。どれも 60 分に
+    timeout-minutes: 60
     steps:
       - name: 改行の変換を止める
         shell: bash
@@ -465,7 +479,36 @@ jobs:
           node-version: '24'
 
       # 写しは2つまで（非公開のリポジトリの ubuntu-latest は CPU が 2 つ。混むと場面のテストが見張りに当たる）
-      - name: 変異確認（3/3）
+      - name: 変異確認（3/4）
         shell: bash
-        run: node tools/mutate.js --jobs 2 --part 3/3
+        run: node tools/mutate.js --jobs 2 --part 3/4
 
+  mutate-4:
+    if: ${{ inputs.full }}
+    runs-on: ubuntu-latest
+    # 0.9.0 G-1: 0.8.0 で 16 分 41 秒（650 の変異）。0.9.0 で約 99 足すと 20 分を越える見込みなので 40 分に（30 分を越えたら --jobs か pattern を見直す）
+    # 0.10.0 G-1（決めたこと 117）: 変異が約 1,100 になり 1つのジョブで 31 分（7ddf748 の CI）。id の順に交互に2つに分け、どちらも 40 分
+    # 0.11.0（計画 docs/plans/2026-10-22-110.md の R22）: 変異が約 1,340 になり、2/2 のジョブが 15〜18 分で runner の shutdown signal（exit 143）に当たり続けた
+    # （CI run 40088726376・40089799945・40091871246）。id の順に交互に3つに分け、1つのジョブの変異を約 450 に減らす（どれも 40 分）
+    # 0.22.3（計画 docs/plans/2026-12-14-private-report.md の「下書きの通しの裁定」）: 下書きの通しの CI run 51198643721 で、3 つのジョブが 35〜40 分を越え、mutate-1 が runner の shutdown signal（exit 143）、mutate-3 が 40 分の時間切れ。4 つ（--part k/4）に分けた
+    # 0.22.3（下書きの通しの 2 回目、CI run 51207534735）: 4 つに分けても mutate-3 だけ 40 分を越えた（元のままの確かめが 8〜10 分）。どれも 60 分に
+    timeout-minutes: 60
+    steps:
+      - name: 改行の変換を止める
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - name: 取り出す（履歴ごと）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Node を用意する
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # 写しは2つまで（非公開のリポジトリの ubuntu-latest は CPU が 2 つ。混むと場面のテストが見張りに当たる）
+      - name: 変異確認（4/4）
+        shell: bash
+        run: node tools/mutate.js --jobs 2 --part 4/4

@@ -78,9 +78,12 @@ test('画面の使いやすさ・F10: 明と暗のすべての「文字 × 地�
 // 0.13.0 CLK-1 で意図して変えた: 持ち主の答え（2026-10-27「録音バーとページの両方を直す（おすすめ）」）で、<script> の中の時計だけを変えた（250ms の時計を
 // startClock() にまとめ、再開でも動かす）。見た目は変えない（下のテストの <script> の外の値はそのまま）。その中身で凍結をかけ直した（0.12.0 の値は a4d97388…）
 // 0.13.0 CLK-2 で意図して変えた: 同じ答えで、再開でマイクを開き直している間の押し直しを見直す所（<script> の中だけ）を足した（CLK-1 の値は a6bbc7d6…）
-test('録音バーは触らない（D25 で 0.9.0 の形にした。変えるのは利用者の決定のときだけ）: overlay.html は時計のずれの直し（0.13.0 CLK。<script> の中だけ）で直した中身と1バイトも違わない', () => {
+// 0.22.3 最初の数秒で意図して変えた（計画 docs/plans/2026-12-14-private-report.md の決めたこと F6・Task FT-1 の FO-7。持ち主の答え AQPR-12「変える。中の仕組み（script）だけ
+// 直し、新しい印を記録する（おすすめ）」・「8 秒（おすすめ）」）: <script> の中だけで、最初の区間の長さを main の firstSegSec（数で 5〜20 のときだけ。ほかは 20 秒）にした。
+// 見た目は変えない（下のテストの <script> の外の値はそのまま）。その中身で凍結をかけ直した（CLK-2 の値は d186b9d0…）
+test('録音バーは触らない（D25 で 0.9.0 の形にした。変えるのは利用者の決定のときだけ）: overlay.html は最初の区間の長さの直し（0.22.3 最初の数秒。<script> の中だけ）で直した中身と1バイトも違わない', () => {
   const buf = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'overlay.html'));
-  assert.strictEqual(require('node:crypto').createHash('sha256').update(buf).digest('hex'), 'd186b9d092e356f1b4bc779819707845756af28918244a4d8c224f14edfdbb67');
+  assert.strictEqual(require('node:crypto').createHash('sha256').update(buf).digest('hex'), '7b994f960140f5e943fd45d056a990760582985d9abdf4b94344bc481c220632');
 });
 test('0.12.0 SP-2: <script> の中身を除いた overlay.html は 0.11.1（bbd8a51）と1バイトも違わない（見た目を変えない）', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'overlay.html'), 'utf8');
@@ -201,10 +204,21 @@ test('N2・F9: 第1b回の前からある id は1つも消えていない（作�
 });
 
 // 偽 DOM に配置が無いので、宣言で見る。見た目そのものは C-2 の画像。.pcol は本文の列
-test('N4: 本文は中央に最大 720px、題名は 40px の太字', () => {
-  const body = S.declsFor(rules, '.pcol', { at: '' });
-  assert.strictEqual(body['max-width'], '720px');
-  assert.match(body.margin || `${body['margin-left']} ${body['margin-right']}`, /auto/);
+// 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 本文はいつも窓の幅いっぱい（持ち主の言葉 2026-12-22「設定項目は不要で全幅指定でお願いします。」）。
+// 左右の余白は 24px から 48px まで（広い窓で 48px。中くらいの窓でも前の標準の列より狭くならない式）。録音中のページも同じ（FW-1）
+test('N4: 本文はいつも窓の幅いっぱい（列の上限が無い。録音中も同じ）、左右の余白は広い窓で 48px・狭い窓で 12px、題名は 40px の太字', () => {
+  const all = html.match(/<style>[\s\S]*?<\/style>/g).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of all.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+    if (/\.pcol\b|\.mblock\b|#pageWrap(?![\w-])(?=[^,]*$)/.test(m[1])) assert.ok(!/(?:^|[;\s])max-width:/.test(m[2]), `本文の列に幅の上限がある: ${m[1].trim()}`);
+  }
+  const page = S.declsFor(rules, '.page', { at: '' });
+  assert.strictEqual(page.padding, '0 clamp(24px, calc(50% - 368px), 48px) 48px');
+  assert.strictEqual(S.declsFor(rules, '.page', { at: '@media (max-width: 760px)' }).padding, '0 12px 24px');
+  // 式の意味: 欄の幅 w のどれでも、列は前の標準（左右 24px・最大 720px）より狭くない（捲り棒の分も見る）
+  for (let w = 360; w <= 2600; w += 1) for (const bar of [0, 15]) {
+    const pad = Math.min(48, Math.max(24, w / 2 - 368));
+    assert.ok(w - bar - 2 * pad >= Math.min(720, w - bar - 48), `欄 ${w}・捲り棒 ${bar}: 前の標準より狭い`);
+  }
   const t = S.declsFor(rules, '.ptitle', { at: '' });
   assert.deepStrictEqual([t['font-size'], t['font-weight']], ['40px', '700']);
 });

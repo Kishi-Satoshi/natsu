@@ -159,19 +159,20 @@ test('G3・F10: 元のテストが赤なら、変異を試さずに止める（�
 
 // 0.10.0 G-1（決めたこと 117）で意図して変えた: mutate を mutate-1・mutate-2 の2つのジョブに分け、それぞれが --part 1/2・--part 2/2 を回す
 // 0.11.0（計画 R22）で意図して変えた: 2/2 のジョブが runner の shutdown signal に当たり続けたので、3つのジョブ（--part k/3）に分けた
-test('ci.yml: mutate-1・mutate-2・mutate-3 のジョブ（Linux）が node tools/mutate.js --part k/3 を回す（release.yml は ci.yml を呼ぶので、生き残りがあればリリースも止まる）', { timeout: 5000 }, () => {
+// 0.22.3（下書きの通しの CI run 51198643721 で mutate-1 が shutdown signal・mutate-3 が 40 分の時間切れ）で意図して変えた: 4つのジョブ（--part k/4）に分けた
+test('ci.yml: mutate-1〜mutate-4 のジョブ（Linux）が node tools/mutate.js --part k/4 を回す（release.yml は ci.yml を呼ぶので、生き残りがあればリリースも止まる）', { timeout: 5000 }, () => {
   const ci = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   const jobs = jobsOf(ci);
   assert.ok(!jobs.mutate, '1つの mutate のジョブが残っている');
-  for (const k of [1, 2, 3]) {
+  for (const k of [1, 2, 3, 4]) {
     const j = jobs[`mutate-${k}`];
     assert.ok(j, `mutate-${k} のジョブが無い`);
     assert.match(j, /^    runs-on: ubuntu-latest$/m);
-    assert.ok(stepsOf(j).some((s) => new RegExp(`^\\s*run: node tools/mutate\\.js --jobs 2 --part ${k}/3$`, 'm').test(s)), `mutate-${k} が --part ${k}/3 を回さない`);
+    assert.ok(stepsOf(j).some((s) => new RegExp(`^\\s*run: node tools/mutate\\.js --jobs 2 --part ${k}/4$`, 'm').test(s)), `mutate-${k} が --part ${k}/4 を回さない`);
     // CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の決めたこと 2・F318）で意図して変えた: 変異確認は full のとき（リリース・頼んだとき）だけ
     assert.match(j, /^    if: \$\{\{ inputs\.full \}\}$/m, `mutate-${k} が full のときだけになっていない`);
   }
-  assert.ok(!jobs['mutate-4'], '4つ目の mutate のジョブがある');
+  assert.ok(!jobs['mutate-5'], '5つ目の mutate のジョブがある');
   assert.match(fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8'), /^    uses: \.\/\.github\/workflows\/ci\.yml$/m);
 });
 
@@ -460,6 +461,38 @@ test('G3・BR-1: バグの報告の中継の変異（br-）が一覧にそろい
     assert.deepStrictEqual(rows, IDS_BR_RELAY, 'IDS_BR_RELAY が計画の「変異の表」の中継の br- の行とちょうど同じでない');
   }
 });
+// 0.22.3 会議の検出（計画 docs/plans/2026-12-21-meetdetect.md の「変異の表」）
+test('G3・0.22.3: 会議の検出の変異（md-）は計画の「変異の表」の行とちょうど同じ', { timeout: 5000 }, () => {
+  const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-12-21-meetdetect.md'), 'utf8');
+  const at = plan.search(/^## 変異の表/m);
+  const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
+  const rows = [...table.matchAll(/^\| `(md-[a-z0-9-]+)` \|.*\| `([^`]+)` \|$/gm)].map((x) => [x[1], x[2]]);
+  assert.ok(rows.length > 20);
+  assert.deepStrictEqual(MUTANTS.filter((m) => /^md-/.test(m.id)).map((m) => [m.id, m.tests[0]]), rows);
+});
+// 0.22.3 Task BR-2〜BR-4（計画 docs/plans/2026-12-14-private-report.md の「変異の表」の br-app-*・br-toast-*）: 上の照らしを計画の表の全部に広げた（アプリの側の行も
+// 一覧にそろい、src/ に当たり、アプリの報告のテストで殺す。表に無い足しの br-app-resume-10m は表にも足した: 裁定 BR-R）
+const IDS_BR_APP = [
+  'br-app-lf', 'br-app-order', 'br-app-split', 'br-app-surrogate', 'br-app-trim', 'br-app-email', 'br-app-login', 'br-app-timeout', 'br-app-busy', 'br-app-cooldown',
+  'br-app-partial-file', 'br-app-mainwin', 'br-app-wait', 'br-app-reuse', 'br-toast-what', 'br-app-resume-10m',
+];
+test('G3・BR-2〜BR-4: バグの報告のアプリの側の変異（br-app-*・br-toast-*）が一覧にそろい、src/ に当たり、アプリの報告のテストで殺す。計画の表の br- の行は中継とアプリの全部とちょうど同じ', { timeout: 5000 }, () => {
+  const byId = new Map(MUTANTS.map((m) => [m.id, m]));
+  assert.deepStrictEqual(IDS_BR_APP.filter((id) => !byId.has(id)), [], 'IDS_BR_APP の変異が一覧に無い');
+  assert.deepStrictEqual(MUTANTS.filter((m) => /^br-(app-|toast-)/.test(m.id) && !IDS_BR_APP.includes(m.id)).map((m) => m.id), [], 'IDS_BR_APP に無いアプリの br- の変異がある');
+  for (const id of IDS_BR_APP) {
+    const m = byId.get(id);
+    assert.ok(/^src\/(mainlib|main)\.js$|^src\/renderer\/app\.html$/.test(m.file), `${id}: ${m.file}`);
+    assert.ok(m.tests.length > 0 && m.tests.every((t) => /^test\/stage223\.report\.(lib|main|contract)\.test\.js$/.test(t)), `${id}: ${m.tests}`);
+    assert.ok(/^0\.22\.3 BR-[234]（/.test(m.why), `${id}: why`);
+    if (m.tests.includes('test/stage223.report.main.test.js')) assert.ok(typeof m.pattern === 'string' && m.pattern.length > 0, `${id}: 場面のテストに pattern が無い`);
+  }
+  const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-12-14-private-report.md'), 'utf8');
+  const at = plan.search(/^## 変異の表/m);
+  const table = plan.slice(at, plan.indexOf('\n## ', at + 5));
+  const rows = [...table.matchAll(/^\| `(br-[a-z0-9-]+)` \|/gm)].map((x) => x[1]);
+  assert.deepStrictEqual([...rows].sort(), [...IDS_BR_RELAY, ...IDS_BR_APP].sort(), '計画の「変異の表」の br- の行が一覧の br- とちょうど同じでない');
+});
 test('G3: 第1d回の作り替え（G-3）で足した 60 個の変異が一覧にそろい、計画の「作り替えの変異」の節には足す表が残っていない（「変異確認」の表へ移した）', { timeout: 5000 }, () => {
   const added = IDS_1D_ACCESS_ADDED();
   assert.strictEqual(added.length, 60);
@@ -679,12 +712,14 @@ test('PG1: 変異 perf-recheck-any・perf-recheck-all・perf-recheck-skip・perf
 });
 
 // 0.10.0 G-1（決めたこと 117）で意図して変えた: 2つのジョブのどちらも 40 分・写しは2つ。0.11.0（R22）で3つのジョブに（どれも 40 分・写しは2つ）
-test('CI: mutate-1・mutate-2・mutate-3 のジョブの timeout-minutes は 40（0.9.0 の約 99 の変異で 20 分を越える見込み。PG1・決めたこと 37・117）', { timeout: 5000 }, () => {
+// 0.22.3 で意図して変えた: 4つのジョブ（どれも 40 分・写しは2つ）
+// 0.22.3（CI run 51207534735 で mutate-3 が 40 分を越えた）で意図して変えた: どれも 60 分
+test('CI: mutate-1〜mutate-4 のジョブの timeout-minutes は 60（0.9.0 の約 99 の変異で 20 分を越える見込み。PG1・決めたこと 37・117。0.22.3 で 60）', { timeout: 5000 }, () => {
   const jobs = jobsOf(fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'));
-  for (const k of [1, 2, 3]) {
+  for (const k of [1, 2, 3, 4]) {
     const j = jobs[`mutate-${k}`];
-    assert.match(j, /^    timeout-minutes: 40$/m);
-    assert.ok(stepsOf(j).some((s) => /^\s*run: node tools\/mutate\.js --jobs 2 --part [123]\/3$/m.test(s)), '変異確認の写しの数を変えた');
+    assert.match(j, /^    timeout-minutes: 60$/m);
+    assert.ok(stepsOf(j).some((s) => /^\s*run: node tools\/mutate\.js --jobs 2 --part [1234]\/4$/m.test(s)), '変異確認の写しの数を変えた');
   }
 });
 
@@ -1416,10 +1451,12 @@ const IDS_150 = [
   // 0.15.0 PR-2（表の行の順に）
   'ph-row-unplaced', 'ph-row-title',
   // 0.15.0 PL-1（表の行の順に）
-  'pl-icon-dict', 'pl-icon-one', 'pl-icon-default', 'pl-look-font', 'pl-look-keys', 'pl-look-empty', 'pl-find-yomi', 'pl-find-kata', 'pl-recent-max', 'pl-recent-dict',
+  'pl-icon-dict', 'pl-icon-one', 'pl-icon-default', 'pl-find-yomi', 'pl-find-kata', 'pl-recent-max', 'pl-recent-dict',
   // 0.15.0 PL-3（表の行の順に。pl-icon-default は PL-1 の行）
-  'pl-icon-sidebar', 'pl-icon-tab', 'pl-icon-crumb', 'pl-pop-esc', 'pl-look-leak', 'pl-look-scope', 'pl-look-check', 'pl-look-save',
+  'pl-icon-sidebar', 'pl-icon-tab', 'pl-icon-crumb', 'pl-pop-esc',
 ];
+// 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: ページごとの見た目を消したので、その7つの変異（GONE_FW）を一覧から外した（0.15.0 の計画の表は記録としてそのまま）
+const GONE_FW = ['pl-look-font', 'pl-look-keys', 'pl-look-empty', 'pl-look-leak', 'pl-look-scope', 'pl-look-check', 'pl-look-save'];
 // 表の ph-・pl- の行。0.15.0 Task G（R78）で意図して変えた: 前は作ったタスクの行の範囲（BUILT_150）とちょうど同じかを見ていた（R1）。PL-3 で表の 93 行が全部そろったので、表の全部とちょうど同じかを見る
 function planRows150() {
   const plan = fs.readFileSync(path.join(ROOT, 'docs', 'plans', '2026-11-03-150.md'), 'utf8');
@@ -1433,12 +1470,14 @@ test('G3・0.15.0: 0.15.0 の変異が一覧にそろい、IDS_150 は計画の�
   assert.deepStrictEqual(IDS_150.filter((id) => !byId.has(id)), [], 'IDS_150 の変異が一覧に無い');
   assert.strictEqual(new Set(IDS_150).size, IDS_150.length, 'IDS_150 に重なり');
   assert.deepStrictEqual(MUTANTS.filter((m) => /^(ph|pl)-/.test(m.id) && !IDS_150.includes(m.id)).map((m) => m.id), [], 'IDS_150 に無い 0.15.0 の頭の変異がある');
-  const rows = planRows150();
-  assert.strictEqual(rows.length, 93, '計画の 0.15.0 の表（ph- 75・pl- 18）が読めない');
-  assert.strictEqual(new Set(rows).size, rows.length, '計画の表に重なり');
+  const all = planRows150();
+  assert.strictEqual(all.length, 93, '計画の 0.15.0 の表（ph- 75・pl- 18）が読めない');
+  assert.strictEqual(new Set(all).size, all.length, '計画の表に重なり');
+  assert.deepStrictEqual(GONE_FW.filter((id) => !all.includes(id) || byId.has(id)), [], '外した見た目の変異が表に無いか、一覧に残っている');
+  const rows = all.filter((id) => !GONE_FW.includes(id));
   assert.deepStrictEqual(IDS_150.filter((id) => !rows.includes(id)), [], '計画の「変異の表」に無い変異');
   assert.deepStrictEqual(IDS_150, rows.filter((id) => IDS_150.includes(id)), 'IDS_150 が表の行の順でない');
-  assert.deepStrictEqual(IDS_150, rows, 'IDS_150 が計画の「変異の表」の ph-・pl- の 93 行とちょうど同じでない（行の順）');
+  assert.deepStrictEqual(IDS_150, rows, 'IDS_150 が計画の「変異の表」の ph-・pl- の行（外した GONE_FW のほか）とちょうど同じでない（行の順）');
   for (const re of [/^(ed|rdy|clk)-/, /^edn-/, /^lg-/, /^lv-/, /^ln-/, /^(mcp|cfg|lk|ls|stl|nl|pt)-/, /^(ka|pc|lt|wd|sg|rx|bm|ci|dt|wv|pb|rn)-/, /^(eb|ek|mo|dq)-/]) {
     assert.deepStrictEqual(IDS_150.filter((id) => re.test(id)), [], `${re} に当たる 0.15.0 の id`);
   }

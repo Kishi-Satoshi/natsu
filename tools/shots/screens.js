@@ -172,14 +172,6 @@ const OPEN_ICON = `(async () => {
 // 0.17.0 IV-2: 選びの窓を開いて［絵文字］のタブを押す・［アイコン］のタブで「しょるい」と探す
 const OPEN_ICON_EMOJI = OPEN_ICON.replace('  return 1;\n})()', "  document.getElementById('iconTabEmoji').click();\n  if (document.getElementById('iconTabEmoji').getAttribute('aria-selected') !== 'true') throw new Error('［絵文字］のタブにならない');\n  return 1;\n})()");
 const OPEN_ICON_SEARCH = OPEN_ICON.replace('  return 1;\n})()', "  const q = document.getElementById('iconSearch');\n  q.value = 'しょるい';\n  q.dispatchEvent(new Event('input', { bubbles: true }));\n  if (!document.querySelector('#iconList .icopt svg')) throw new Error('探したアイコンが無い');\n  return 1;\n})()");
-// 0.15.0 PL-3: 1行目のページを開いて「···」のメニューを開き、［書体 ▸］を押して 標準・明朝・等幅 を出す
-const OPEN_LOOK_MENU = `(async () => {
-  document.querySelector('#plist .pitem').click();
-  await new Promise((r) => setTimeout(r, 300));
-  document.getElementById('pMore').click();
-  [...document.querySelectorAll('#pMenu .mitem')].find((b) => b.textContent === '書体 ▸').click();
-  return 1;
-})()`;
 // 0.16.0 DV-1: 1行目のデータベースを開いて（表を読むので少し待つ）、3行目の「状態」のセルを選ぶ
 // 0.16.0 DV-2 で意図して直した: ステータスのセルは押すと選びの窓が開くので、Esc で窓を閉じて選んだだけの形にする
 const OPEN_DB_AT = (then) => `(async () => {
@@ -611,6 +603,21 @@ const NUDGE_ACT = (theme, menu) => `document.body.style.background = '${PS.DESKS
 const LATE_STT = { route: 'local', lastTextAt: FIXED_NOW - 95000, segSec: 75, slow: true,
   problem: { code: 'kept-late', action: '', text: 'この PC の文字起こしが録音に追いつかないため、音声を残しています。会議が終わったら文字起こしします。録音はそのまま続けてください。' } };
 const SLOW_SEG = '（文字起こし待ち: 会議の後で文字起こしします）';
+// 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」）: ［バグを報告する］のトーストの字（main の lib.reportToast('sent', { issue: 123 })・
+// lib.reportToast('fail', { why: 'login' }) と同じ字。test/stage223.taskg2.test.js が照らす）と、押して知らせが出るまで待つ手
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R1・AN-R3）で意図して変えた: 送れた字を短くし、送れないときはファイルを書かない（理由と次の手）。
+// 送れた答えには最後に送った報告の行（reportLast。撮るときの時計 FIXED_NOW の 10/18 09:00）
+const REPORT_SENT_TEXT = 'バグの報告を送りました。受付 #123（Teams の NaTsu のチャンネルで聞かれたら、この番号を伝えてください）。議事録の題名と中身は送っていません。';
+const REPORT_FAIL_TEXT = 'バグの報告を送れませんでした（ログインしていません）。ログインしてからもう一度押してください。';
+const REPORT_LAST_TEXT = '最後に送った報告: 受付 #123（10/18 09:00）';
+const REPORT_TOAST = `(async () => {
+  document.getElementById('tabBtnSettings').click();
+  document.getElementById('setBugReport').click();
+  const shown = () => document.getElementById('toast').classList.contains('show');
+  for (let i = 0; i < 50 && !shown(); i++) await new Promise((r) => setTimeout(r, 100));
+  if (!shown()) throw new Error('左下の知らせが出ない');
+  return 1;
+})()`;
 const SIGNED_OUT = { ok: true, signedIn: false, email: '', method: 'access', until: null, canStore: true, online: { up: true, why: 'ok' } };
 const SCREENS = [
   // 0.15.1 PS-2（D124）で意図して変えた: notes-empty-light は起動したままの形（見出しを押す手順は無い。押していた goNotes は、開いたタブの無い起動では何もしなかった）
@@ -785,18 +792,11 @@ const SCREENS = [
   { name: 'new-pop-light', page: 'app', theme: 'light', act: OPEN_NEW },
   // 0.15.0 PH-6（計画の「取り直す画面」）: ゴミ箱の窓（一緒に消したまとまりの頭の行・消した日時・中のページ n・［戻す］）。種にゴミ箱のページを持つのはこの画面だけ（ほかの画面は空）
   { name: 'trash-pop-light', page: 'app', theme: 'light', get answers() { return trashAnswers(); }, act: OPEN_TRASH },
-  // 0.15.0 PL-3（計画の「取り直す画面」）: アイコンの選び（最近使ったもの・分類の見出しと並び）の明暗・全幅（拡大 200% で横の捲り棒が出ない）・
-  // 小さい文字と明朝・等幅・「···」の見た目の項目（全幅に印・［書体 ▸］を開いて明朝に印）。足した画面（まだ基準が無い）
+  // 0.15.0 PL-3（計画の「取り直す画面」）: アイコンの選び（最近使ったもの・分類の見出しと並び）の明暗。
+  // ページごとの見た目（全幅・小さい文字・書体）の6枚は、0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で項目ごと消した
   // 0.17.0 IV-2（計画 docs/plans/2026-11-13-170.md の「取り直す画面」）で意図して変えた: 窓はいつも［アイコン］で開くので、この2枚は［絵文字］のタブを押した形
   { name: 'icon-pop-light', page: 'app', theme: 'light', answers: { 'koeApp.uiState': { emojiRecent: ['🚀', '📊', '🌸'] } }, act: OPEN_ICON_EMOJI },
   { name: 'icon-pop-dark', page: 'app', theme: 'dark', answers: { 'koeApp.uiState': { emojiRecent: ['🚀', '📊', '🌸'] } }, act: OPEN_ICON_EMOJI },
-  { name: 'look-wide-light', page: 'app', theme: 'light', get answers() { return lookAnswers({ wide: true }); }, act: OPEN_PAGE },
-  { name: 'look-wide-zoom200-light', page: 'app', theme: 'light', zoom: 2, get answers() { return lookAnswers({ wide: true }); }, act: OPEN_PAGE },
-  { name: 'look-small-serif-light', page: 'app', theme: 'light', get answers() { return lookAnswers({ small: true, font: 'serif' }); }, act: OPEN_PAGE },
-  { name: 'look-mono-light', page: 'app', theme: 'light', get answers() { return lookAnswers({ font: 'mono' }); }, act: OPEN_PAGE },
-  { name: 'page-menu-look-light', page: 'app', theme: 'light', get answers() { return lookAnswers({ wide: true, font: 'serif' }); }, act: OPEN_LOOK_MENU },
-  // PL-3 直し（R77）: 小さい文字の拡大 200%（狭い窓の題名は標準の狭い窓より小さい）
-  { name: 'look-small-zoom200-light', page: 'app', theme: 'light', zoom: 2, get answers() { return lookAnswers({ small: true }); }, act: OPEN_PAGE },
   // 0.15.1 PS-2（計画 docs/plans/2026-11-04-151.md の「取り直す画面（RETAKE）」・D124）: 見出し「プライベート」を畳んだサイドバーの明暗（印 ›・下の［設定］が同じ所）・
   // 見出しの右の ↗・［＋］・［···］と開いた［···］のメニューと［並べ替え ›］の下のメニュー・表示 5 と［もっと見る］・拡大 200% の見出しの行。足した画面（まだ基準が無い）
   { name: 'side-private-folded-light', page: 'app', theme: 'light', act: FOLD_PRIVATE },
@@ -892,7 +892,32 @@ const SCREENS = [
     act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}; document.getElementById('mcpCard').scrollIntoView({ block: 'start' })` },
   { name: 'settings-mcp-nocodex-light', page: 'app', theme: 'light',
     answers: { 'koeApp.mcpChatgptStatus': { state: 'nocodex', custom: false } },
-    act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}; document.getElementById('mcpCard').scrollIntoView({ block: 'start' })` },
+    act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}; document.getElementById('mcpCard').scrollIntoView({ block: 'start' })` },  // 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G の「取り直す画面」・決めたこと 15・AQ2213-11）: ［設定］→［ローカル AI］の［詳細設定］を開いて、
+  // 終わりの「電池と省エネ」の1行まで送った形の明暗（撮る道具の偽の appVersion は win を持たないので行が出る）。足した画面（まだ基準が無い）
+  { name: 'settings-offline-adv-light', page: 'app', theme: 'light',
+    act: `${OPEN_SETTINGS}; ${NAV('setNavOffline')}; document.getElementById('engineAdv').open = true; document.getElementById('engineNoThrottleRow').scrollIntoView({ block: 'end' })` },
+  { name: 'settings-offline-adv-dark', page: 'app', theme: 'dark',
+    act: `${OPEN_SETTINGS}; ${NAV('setNavOffline')}; document.getElementById('engineAdv').open = true; document.getElementById('engineNoThrottleRow').scrollIntoView({ block: 'end' })` },
+  // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」・R1・M9）: 設定の左下の［バグを報告する］を押して、送っている間（「送っています…」・押せない・aria-busy）の形。
+  // 偽の橋の bugReport は答えを返さない（main.js の answers の { __hang: true }）。足した画面（まだ基準が無い）
+  { name: 'settings-report-busy-light', page: 'app', theme: 'light', answers: { 'koeApp.bugReport': { __hang: true } },
+    act: `${OPEN_SETTINGS}; document.getElementById('setBugReport').click()` },
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」・F1・F7）: PC の中の会議で、最初の字の前のエンジンの準備の様子（状態の行）と待ちの字
+  // （空の「発言を待っています…」・いちばん下の「最初は約 N 秒、その後は約 30 秒ごと」）。準備している（12 秒）・できた（GPU）・できた（CPU。GPU を使えなかった。最初の区間は 20 秒）・
+  // できない（起動が 90 秒で終わらない）の4枚。stt.eng の形は main の sttStatus と同じ（test/stage223.taskg2.test.js が画面の字と照らす）。足した画面（まだ基準が無い）
+  { name: 'live-engine-starting-light', page: 'app', theme: 'light', answers: engAnswers({ st: 'starting' }, 8, 12000) },
+  { name: 'live-engine-ready-gpu-light', page: 'app', theme: 'light', answers: engAnswers({ st: 'ready', calc: 'gpu' }, 8, 15000) },
+  { name: 'live-engine-ready-cpu-dark', page: 'app', theme: 'dark', answers: engAnswers({ st: 'ready', calc: 'cpu', gpuFail: true }, 20, 15000) },
+  { name: 'live-engine-failed-light', page: 'app', theme: 'light', answers: engAnswers({ st: 'failed', code: 'timeout' }, 8, 95000) },
+  // 0.22.3 Task G2（計画の「取り直す画面」・R5。「トーストの画面は、今の撮り方でトーストを撮れるかを Task G2 で確かめて決める」）: ［バグを報告する］を押した後の左下の知らせ。
+  // 撮り方は page-claude-light と同じ（知らせが出るまで待つ）。字は main の lib.reportToast の字そのもの（test/stage223.taskg2.test.js が照らす）。送れた（明）と、
+  // 送れずファイルに書いた（暗）の2枚。足した画面（まだ基準が無い）
+  // 0.22.3 Task AN（AN-R1・AN-R3）で意図して変えた: 送れた答えに最後に送った報告の行。送れずファイルに書いた（暗）は、送れない（ログインしていない。暗）に替えた（settings-report-fail-dark）
+  { name: 'settings-report-sent-light', page: 'app', theme: 'light', answers: { 'koeApp.bugReport': { ok: true, kind: 'sent', text: REPORT_SENT_TEXT, reportLast: REPORT_LAST_TEXT } }, act: REPORT_TOAST },
+  { name: 'settings-report-fail-dark', page: 'app', theme: 'dark', answers: { 'koeApp.bugReport': { ok: false, kind: 'fail', text: REPORT_FAIL_TEXT } }, act: REPORT_TOAST },
+  // 0.22.3 Task AN（計画の AN-R3。持ち主の答え「送った後、ボタンの横に「最後に送った報告: 受付 #123（時刻）」を出す（おすすめ）」）: 起動し直した後の設定の左下
+  // （appVersion の reportLast。［バグを報告する］の下・版の字の上の1行）の暗。足した画面（まだ基準が無い）
+  { name: 'settings-report-last-dark', page: 'app', theme: 'dark', answers: { 'koeApp.appVersion': { version: '0.4.0', repo: '', reportLast: REPORT_LAST_TEXT } }, act: OPEN_SETTINGS },
 ];
 // 0.9.0 O-3（RP9）: 録音バーの画面（形 → 地 → 拡大率 → 状態の順。撮る道具は形・地・拡大率の組ごとに窓を1つ開いて状態を act で替える）。
 // 録音は始めずに見た目だけを撮る（act は pill-states の見本を録音バーの DOM に当てる。撮るときだけ体の地にデスクトップの色を塗る）。
@@ -1080,6 +1105,23 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 // 0.22.2（取り直し待ちを空にする commit。Task G: 持ち主の答え「この画面でよい（おすすめ）」（2026-12-12））: 持ち主が取り直した 16 枚に OK と答えたので、
 // CI run 49009107562（c30d5a5）の artifact `shots` の .after.png（16 枚）をバイトのまま基準にし、空に戻した（.before.png の 14 枚はどれも今までの基準とバイトが同じ）
+// 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G の「取り直す画面」・決めたこと 12・15）: 設定の左下に［診断を書き出す］が増える（Task D5）ので、
+// 設定の左の列が写る settings- の 26 枚と、足した［詳細設定］の「電池と省エネ」の明暗の2枚（まだ基準が無い）を取り直し待ちにする（RETAKE_223）。
+// 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す。基準と同じだった画面は成果物に無く、基準を替えない）
+// 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」）: 設定の左下の［状態をコピー］と［診断を書き出す］が［バグを報告する］の1つになる
+// （設定の左の列が写る settings- の 26 枚はもう取り直し待ち）。押して送っている間の1枚（まだ基準が無い）を足した。基準にするのは Task G2 と持ち主の OK の後
+// 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の「取り直す画面」）: PC の中の会議の最初の字の前のエンジンの準備の4枚（live-engine-…）と、［バグを報告する］の
+// 知らせの2枚（送れた・送れずファイルに書いた）を足した（まだ基準が無い）。字を変えた録音中のページ（live-）は、撮る物がどれも文字のある区間と lastTextAt を持つので変わらない。
+// 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の「作ったときの裁定（Task AN）」AN-R1・AN-R3）: 送れずファイルに書いた知らせ（settings-report-file-dark）は、
+// ファイルが無くなったので送れない知らせ（settings-report-fail-dark）に替え、最後に送った報告の行の1枚（settings-report-last-dark）を足した（どれもまだ基準が無い）
+// 0.22.3（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 持ち主が取り直した 36 枚に OK と答えたので、
+// CI run 49472079336（a5af0b62）の artifact `shots` の .after.png（36 枚）をバイトのまま基準にし、空に戻した（.before.png の 26 枚はどれも今までの基準とバイトが同じ。足した 10 枚は新しい基準）
+// 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）: どのページも（録音中も）いつも窓の幅いっぱいになり、「···」から見た目の項目が無くなるので、アプリの画面の全部を
+// 取り直し待ちにする（どれも今の基準がある。録音バーと会議の知らせのパネルは変わらない）。ページごとの見た目の6枚（look-…・page-menu-look-light）は撮る画面と基準から外した。
+// 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す。基準と同じだった画面は成果物に無く、基準を替えない）
+// 0.22.3 FW （取り直し待ちを空にする commit。持ち主の問い「新しい画面を見本にして、0.22.3 の枝へマージしますか？」への答え「見本にしてマージする」（2026-12-22））: 持ち主が OK と答えたので、
+// CI run 51076064617（6817a686）の artifact `shots` の .after.png（115 枚）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ。ほかのアプリの画面 53 枚は基準と同じで、替えていない）
 const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
@@ -1194,6 +1236,13 @@ function liveAnswers(stt = LIVE_STT, extra = {}) {
       localOnly: false, cloud: true, stt, ...extra,
     },
   };
+}
+
+// 0.22.3 Task G2: PC の中の会議で、始めて startMs ミリ秒・まだ文字が無い録音中のページ（区間が無く、lastTextAt も無い。区切り 30 秒・最初の区間 firstSec 秒・
+// エンジンの準備の様子 eng）。ほかは liveAnswers と同じ会議（一時停止は無し）
+function engAnswers(eng, firstSec, startMs) {
+  const stt = { route: 'local', segSec: 30, firstSec, problem: null, eng };
+  return liveAnswers(stt, { startedAt: FIXED_NOW - startMs, memo: '', segments: [], pausedMs: 0, pauses: [], cloud: false });
 }
 
 /**
@@ -1528,12 +1577,6 @@ function moveAnswers() {
   return { ...a, 'koeApp.pageGet': { page: { ...page, id: p2.id, title: p2.title, date: p2.date, createdAt: p2.createdAt, durationSec: p2.durationSec }, segments: SEGMENTS } };
 }
 
-/** 0.15.0 PL-3: 見本のページ（一覧の1行目の page:get）に見た目 look を付けた答え */
-function lookAnswers(look) {
-  const a = fixtures()['koeApp.pageGet'];
-  return { 'koeApp.pageGet': { ...a, page: { ...a.page, look } } };
-}
-
 /**
  * 0.18.0 CU-1（決めたこと 49〜51）: Claude が要約を書き戻した議事録（main が page:get に添える routeText の「🤖 要約: Claude（本人）」。0.22.2 字の点検の AQ2212-13・AQ2212-15 で「要約: AI（書き戻し）」）と、その控え3つ
  * （DB の page.claudeSnaps の形。新しい順: 要約を書き戻した・名前を直した（12 か所）・ToDo を更新した。時刻は止めた時計より前の決まった日）
@@ -1839,6 +1882,10 @@ function bigListEntry() {
 }
 
 // ---------------------------------------------------------------- 判定（純粋）
+
+const HUNG = [];
+/** 返さない答え（__hang）。誰も持たない Promise は GC で片づき、Electron が画面へ失敗を返すので、終わるまで持っておく */
+function hangForever() { const p = new Promise(() => {}); HUNG.push(p); return p; }
 
 /** 同じ画面を2回撮った RGBA → { ok, note }。1画素でも違えば揺れ（'flaky'）。差を許さない */
 function judgePair(a, b, png) {
@@ -2292,5 +2339,5 @@ module.exports = {
   DISMISS_STEPS, DISMISS_PROBE, dismissOpen, judgeDismiss,   // 0.17.1 OD-3
   PANEL_PROBE, PANEL_PROBE_SCALES, PANEL_PROBE_STATES, judgePanel, panelWindowFor, shotSizeFor, watchdogMs,
   apiNamesOf, fixtures, liveAnswers, memoImageAnswers, bigPage, bigListEntry, judgePair, PAINT_PROBE, judgePaintWait, compareAll, cspViolation, median, judgePerf, judgeOverflow, judgeFocus, judgeZoom,
-  exitCodeOf, ensureContentSize,
+  exitCodeOf, ensureContentSize, hangForever,
 };

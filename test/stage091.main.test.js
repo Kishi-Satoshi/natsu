@@ -36,14 +36,16 @@ test('Q-2・Q3: 無音の区間はクラウドへ送らない（中継への文�
   assert.ok(o.notices.map(textOf).some((t) => /2 区間の音声を受け取りましたが、文字起こしの結果がすべて空でした。/.test(t || '')), JSON.stringify(o.notices));
 });
 
-test('Q-2・Q2: 音のある区間の答えが認識ヒントの繰り返し（文例・言葉の並び・最初の語）なら、3 区間とも書かない。帯 stall を出さない。記録は数つきの1行（文字は書かない）', S, async () => {
-  const o = await run(['text', '--relay-seq=ppp', '--segs=3']);
+// 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F9・M5）: 最初の短い区間（8 秒）は止まりの数えに足さないので、4 区間にする
+// （3 区間のままだと、数えに入るのが 2 区間だけになり、変異 q-echo-stall で帯 stall が立たず見分けられない）
+test('Q-2・Q2: 音のある区間の答えが認識ヒントの繰り返し（文例・言葉の並び・最初の語）なら、4 区間とも書かない。帯 stall を出さない。記録は数つきの1行（文字は書かない）', S, async () => {
+  const o = await run(['text', '--relay-seq=pppp', '--segs=4']);
   assert.strictEqual(o.start.ok, true, JSON.stringify(o.start));
-  assert.strictEqual(sttCalls(o), 3, JSON.stringify(o.relayCalls));
+  assert.strictEqual(sttCalls(o), 4, JSON.stringify(o.relayCalls));
   // 偽の OpenAI は本当にヒントを繰り返した（場面が空で通っていない）
-  assert.strictEqual(o.stt.filter((r) => r.fields && String(r.fields.prompt || '').startsWith(SAMPLE)).length, 3, JSON.stringify(o.stt.map((r) => r.fields)));
+  assert.strictEqual(o.stt.filter((r) => r.fields && String(r.fields.prompt || '').startsWith(SAMPLE)).length, 4, JSON.stringify(o.stt.map((r) => r.fields)));
   assert.deepStrictEqual(o.pages[0].segments, [], JSON.stringify(o.pages[0].segments));
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 4; i++) {
     assert.ok(o.engineLog.includes(`認識ヒントの繰り返し: 区間 s${i} の答えを除きました（起動から ${i} 回目）`), o.engineLog.join('\n'));
     assert.ok(o.engineLog.some((l) => new RegExp(`^区間 s${i}（音声 \\d+ 秒）: 認識ヒントの繰り返しのため除きました$`).test(l)), o.engineLog.join('\n'));
   }

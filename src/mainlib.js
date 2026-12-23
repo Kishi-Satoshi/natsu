@@ -299,7 +299,44 @@ function tickStep({ state, meeting }, send, stop) {
 // 応答（ok / mismatch / fail / HWND）は標準出力に 1 行ずつ。main は命令を送った順に受け取る。
 // P/Invoke は user32 の GetForegroundWindow 1 つだけ。C# の文字列に要る二重引用符は
 // [char]34 で作る（-Command の引数に二重引用符があると Node の引数の引用で壊れる）。
-function pasterScript() {
+// 0.22.3 Task D3（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 13・14 の 2。Task Q の台本の cpu の枝だけを前倒し: 裁定 DG-R2）:
+// o.cpu が真なら、copyh の枝の後ろ（終わりの ' }' の前）に cpu <命令の番号> <pid> の枝を足す（答えは cpu <命令の番号> <ミリ秒>|x）。
+// 引数が無い・o.cpu が偽なら今の字と1バイトも同じ（test/stage151.lib.test.js の SHA-256）。今の命令の字は1字も変えない
+const PASTER_CPU = " elseif($l.StartsWith('cpu ')){ $a=$l.Substring(4).Split(' '); $o='x';"
+  + ' try { $o=[string][long][System.Diagnostics.Process]::GetProcessById([int]$a[1]).TotalProcessorTime.TotalMilliseconds } catch { $o=\'x\' };'
+  + " [Console]::Out.WriteLine('cpu '+$a[0]+' '+$o) }";
+// 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 14 の 2・AQ2213-14・点検 M1・M5・M8）: o.qos が真なら、qos-prep <命令の番号> と
+// qos <命令の番号> <pid> <名前の base64> の枝を足す（cpu の枝の後ろ。設定が切のときに起こした台本には KoeQos・kernel32・SetProcessInformation の字が入らない）。
+// 型 KoeQos は枝の中で初めて要るときに Add-Type -ErrorAction Stop で作る（頭の Add-Type の数は今のまま）。Apply(pid) は C# の関数1つで、
+// OpenProcess(PROCESS_SET_INFORMATION = 0x0200 だけ) → SetProcessInformation(h, ProcessPowerThrottling = 4, { Version 1, ControlMask 1（EXECUTION_SPEED）, StateMask 0 }, 12)
+// → finally で CloseHandle。通れば 0、通らなければ GetLastWin32Error。数は Task D0 で Windows SDK のヘッダーから確かめた値（作ったときの裁定 D0-1）。
+// StateMask を 1 にすると逆に Eco（いつも効率のコア）になる（RF2213-10）。番号の使い回しで別のプロセスに付けないよう、ProcessName を名前と照らす。
+// 答えは qos <命令の番号> ok|ready|clm|type|gone|name|x|err-<数>。C# の二重引用符は $q で作る（KoeFg と同じ）
+const KOE_QOS_CS = "'using System; using System.Runtime.InteropServices; public static class KoeQos {"
+  + ' [StructLayout(LayoutKind.Sequential)] public struct State { public uint Version; public uint ControlMask; public uint StateMask; }'
+  + " [DllImport('+$q+'kernel32.dll'+$q+', SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);"
+  + " [DllImport('+$q+'kernel32.dll'+$q+', SetLastError = true)] static extern bool SetProcessInformation(IntPtr h, int cls, ref State s, uint size);"
+  + " [DllImport('+$q+'kernel32.dll'+$q+', SetLastError = true)] static extern bool CloseHandle(IntPtr h);"
+  + ' public static int Apply(int pid) { IntPtr h = OpenProcess(0x0200, false, pid); if (h == IntPtr.Zero) return Marshal.GetLastWin32Error();'
+  + ' try { State s = new State(); s.Version = 1; s.ControlMask = 1; s.StateMask = 0;'
+  + ' if (!SetProcessInformation(h, 4, ref s, 12)) return Marshal.GetLastWin32Error(); return 0; }'
+  + " finally { CloseHandle(h); } } }'";
+const PASTER_QOS = " elseif($l.StartsWith('qos')){ $a=$l.Split(' '); $o='x'; try {"
+  + " if($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage'){ $o='clm' }"
+  + ` else { if($null -eq ('KoeQos' -as [type])){ try { Add-Type -TypeDefinition (${KOE_QOS_CS}) -ErrorAction Stop } catch { $o='type' } };`
+  + " if($o -ne 'type'){ if($a[0] -eq 'qos-prep'){ $o='ready' } else {"
+  + ' $p=$null; try { $p=[System.Diagnostics.Process]::GetProcessById([int]$a[2]) } catch { $p=$null };'
+  + " if($null -eq $p){ $o='gone' }"
+  + " elseif($p.ProcessName -ne [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[3]))){ $o='name' }"
+  + " else { $r=[KoeQos]::Apply([int]$a[2]); if($r -eq 0){ $o='ok' } else { $o='err-'+$r } } } } }"
+  + " } catch { $o='x' }; [Console]::Out.WriteLine('qos '+$a[1]+' '+$o) }";
+function pasterScript(o) {
+  const base = pasterScriptBase();
+  const cpu = Boolean(o && typeof o === 'object' && o.cpu === true);
+  const qos = Boolean(o && typeof o === 'object' && o.qos === true);
+  return cpu || qos ? `${base.slice(0, -2)}${cpu ? PASTER_CPU : ''}${qos ? PASTER_QOS : ''} }` : base;
+}
+function pasterScriptBase() {
   return "$ErrorActionPreference='SilentlyContinue';"
     + 'Add-Type -AssemblyName System.Windows.Forms;'
     + '$q=[char]34;'
@@ -337,6 +374,12 @@ function parsePasterLine(line) {
   if (typeof line !== 'string') return null;
   const t = line.trim();
   if (!t) return null;
+  // 0.22.3 Task Q（決めたこと 14 の 6・点検 M1）: qos <命令の番号> <符号>（形の違う符号は x。頭が qos なので HWND と取り違えない）
+  const q = /^qos (\d{1,10}) (\S{1,16})$/.exec(t);
+  if (q) return { kind: 'qos', id: Number(q[1]), code: QOS_CODE_RE.test(q[2]) ? q[2] : 'x' };
+  // 0.22.3 Task D3（決めたこと 14 の 6・点検 M1）: cpu <命令の番号> <ミリ秒>|x（番号で待つ人を引く。頭が cpu なので HWND と取り違えない）
+  const c = /^cpu (\d{1,10}) (\d{1,15}|x)$/.exec(t);
+  if (c) return { kind: 'cpu', id: Number(c[1]), ms: c[2] === 'x' ? null : Number(c[2]) };
   if (/^\d+$/.test(t)) return { kind: 'hwnd', value: t === '0' ? '' : t };
   if (t === 'ok' || t === 'mismatch' || t === 'fail') return { kind: t };
   return null;
@@ -496,7 +539,8 @@ function statusCopyText(v) {
   lines.push(`Windows ${typeof o.os === 'string' && /^\d{1,3}(\.\d{1,6}){1,3}$/.test(o.os) ? o.os : SC_UNKNOWN}`);
   const now = cal(msOf(o.now));
   const off = tz === null ? '' : `${tz < 0 ? '-' : '+'}${p2(Math.floor(Math.abs(tz) / 60))}:${p2(Math.abs(tz) % 60)}`;
-  lines.push(`コピーした時刻: ${now ? `${now.y}-${p2(now.mo)}-${p2(now.d)} ${hm(now)}（${off}）` : SC_UNKNOWN}`);
+  // 0.22.3 Task AN（AN-R7。点検 L7）: ［状態をコピー］が無くなり、報告の中の状態なので「作った時刻」
+  lines.push(`作った時刻: ${now ? `${now.y}-${p2(now.mo)}-${p2(now.d)} ${hm(now)}（${off}）` : SC_UNKNOWN}`);
   const login = obj(o.login);
   const until = login.state === 'in' && Number.isFinite(login.until) ? cal(login.until * 1000) : null;
   lines.push(`ログイン: ${has(SC_LOGIN, login.state) ? SC_LOGIN[login.state] : SC_UNKNOWN}${until ? `（期限 ${md(until)}）` : ''}`);
@@ -509,6 +553,7 @@ function statusCopyText(v) {
   else if (ai.state === 'error') aiText = typeof ai.code === 'string' && SC_CODE.test(ai.code) ? `止まった（${ai.code}）` : '止まった';
   else if (has(SC_AI, ai.state)) aiText = SC_AI[ai.state];
   lines.push(`ローカル AI: ${aiText}`);
+  lines.push(...statusCopyDiagLines(o, { cal, md, hm }));   // 0.22.3 Task D4（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 9）: ローカル AI の次に5行
   lines.push(`要約に使う AI: ${has(SC_SUMMARY, o.summaryAi) ? SC_SUMMARY[o.summaryAi] : SC_UNKNOWN}`);
   const dbv = obj(o.db);
   const snap = cal(msOf(dbv.lastSnapshotAt));
@@ -525,6 +570,75 @@ function statusCopyText(v) {
   else if (up.kind === 'never') upText = 'まだ確かめていない';
   lines.push(`更新: ${upText}${upAt && up.kind !== 'never' ? `（${md(upAt)} ${hm(upAt)} に確かめた）` : ''}`);
   return lines.join('\n');
+}
+// 0.22.3 Task D4（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 9・「［状態をコピー］に足す行」）: ［状態をコピー］の5行（ローカル AI の次）。
+// 値は main が覚えている値だけ（statusCopyValues）。形の決まった値だけを使い、形が違えば項目ごとに「分からない」。null は「まだ無い」（この起動ではまだ・なし）
+const SC_ENGINE_KIND = Object.freeze({ bundled: '取り込んだ組', manual: '手のパス' });
+const SC_QOS_CODE = /^(clm|type|gone|name|x|err-\d{1,10}|timeout|no-ps|later)$/;
+const SC_CPU_MODEL = /^[A-Za-z0-9()®™ .,@_+-]{1,80}$/;
+const SC_DEVICE = /^[A-Za-z0-9()®™ .,_+-]{1,80}$/;
+const SC_DRIVER = /^\d{1,5}(\.\d{1,6}){1,4}$/;
+const SC_ERR = Object.freeze({ boot: '起動の時間切れ', crash: '落ちた', late: '計算の時間切れ', stall: '止まり' });
+function statusCopyDiagLines(o, t) {
+  const U = SC_UNKNOWN;
+  const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : null);
+  const cnt = (v) => (Number.isSafeInteger(v) && v >= 0 ? String(v) : U);
+  const has = (tb, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(tb, k);
+  const out = [];
+  // 1: ローカル AI のエンジン（組・スレッド・区切り・VAD・省エネの絞り・CPU の型）。0.22.3 Task AN（AN-R7。持ち主の答え AQ2213-15「「ローカル AI の…」にそろえる（おすすめ）」）: 頭を「ローカル AI の…」に
+  const e = obj(o.localEngine) || {};
+  const q = e.qos;
+  const qos = q === null ? 'この起動ではまだ' : q === 'ok' ? '外した' : q === 'off' ? '外していない（設定で切った）'
+    : typeof q === 'string' && SC_QOS_CODE.test(q) ? `外せなかった（${q}）` : U;
+  const thr = Number.isInteger(e.threads) && e.threads >= 1 && e.threads <= 64 ? String(e.threads) : U;
+  const segS = Number.isInteger(e.segmentSec) && e.segmentSec >= 20 && e.segmentSec <= 300 ? `${e.segmentSec} 秒` : U;
+  const vad = e.vad === true ? 'あり' : e.vad === false ? 'なし' : U;
+  const cpu = typeof e.cpu === 'string' && SC_CPU_MODEL.test(e.cpu.trim()) ? e.cpu.trim().replace(/\s+/g, ' ') : U;
+  out.push(`ローカル AI のエンジン: ${has(SC_ENGINE_KIND, e.kind) ? SC_ENGINE_KIND[e.kind] : U}（スレッド ${thr}・区切り ${segS}・VAD ${vad}・省エネの絞り ${qos}）・CPU ${cpu}`);
+  // 2: ローカル AI の計算（GPU（装置の名前・ドライバの版）か CPU（理由））
+  const c = obj(o.localCalc);
+  let calc = o.localCalc === null ? 'この起動ではまだ' : U;
+  if (c && c.kind === 'gpu') {
+    const dev = typeof c.device === 'string' && SC_DEVICE.test(c.device) ? c.device : U;
+    calc = `GPU（${dev}・ドライバ ${typeof c.driver === 'string' && SC_DRIVER.test(c.driver) ? c.driver : U}）`;
+  } else if (c && c.kind === 'cpu') calc = `CPU（理由 ${GPU_WHY.includes(c.why) ? c.why : U}）`;
+  out.push(`ローカル AI の計算: ${calc}`);
+  // 3: 最後の会議（経路の数・残した数・PC の区間のまとめ）
+  const m = obj(o.lastMeeting);
+  let meet = o.lastMeeting === null ? 'この起動ではまだ' : U;
+  if (m) {
+    const r = obj(m.route) || {};
+    meet = `クラウド ${cnt(r.cloud)}・オフライン ${cnt(r.local)}・残した ${cnt(m.kept)}`;
+    const st = obj(m.local);
+    if (st && Number.isSafeInteger(st.n) && st.n > 0) {
+      const sp = localSpeedText(st.speeds);
+      const why = typeof st.slowWhy === 'string' && /^[a-z0-9-]{1,20}$/.test(st.slowWhy) ? st.slowWhy : U;
+      meet += `（ローカル AI: 速さ 中央 ${sp.med}・最大 ${sp.max}・時間切れ ${cnt(st.late)}・失敗 ${cnt(st.fail)}・遅い PC ${st.slow === true ? `あり（${why}）` : 'なし'}）`;
+    }
+  }
+  out.push(`最後の会議: ${meet}`);
+  // 4: 最後のエンジンの誤り（起動の時間切れ・落ちた・計算の時間切れ・止まり。時刻と符号・段・CPU の時間の差だけ）
+  const er = obj(o.lastEngineErr);
+  let err = o.lastEngineErr === null ? 'なし' : U;
+  if (er && has(SC_ERR, er.kind)) {
+    const w = Number.isFinite(er.at) ? t.cal(er.at) : null;
+    const parts = [w ? `${t.md(w)} ${t.hm(w)}` : U];
+    if (er.kind === 'boot') parts.push(has(BOOT_STAGE_LABEL, er.stage) ? `${BOOT_STAGE_LABEL[er.stage]}で` : U);
+    if (er.kind === 'crash') parts.push(`code ${Number.isSafeInteger(er.code) ? er.code : U}`);
+    const cp = obj(er.cpu);
+    if (er.kind === 'late' && cp) {
+      const ok = (v) => Number.isSafeInteger(v) && v >= 0;
+      const th = Number.isInteger(cp.threads) && cp.threads >= 1 && cp.threads <= 64 ? cp.threads : U;
+      parts.push(ok(cp.a) && ok(cp.b) ? `CPU の時間の差 ${cp.b - cp.a} ms／4 秒・スレッド ${th}` : 'CPU の時間 分からない');
+    }
+    err = `${SC_ERR[er.kind]}（${parts.join('・')}）`;
+  }
+  out.push(`最後のエンジンの誤り: ${err}`);
+  // 5: 電源（電源・CPU の速さの上限・メモリの空き・画面のドライバのリセットの数）
+  const pw = obj(o.power) || {};
+  const pl = placeOf({ battery: pw.battery, speedLimit: pw.speedLimit, free: pw.free, total: pw.total });
+  out.push(`電源: ${pl.power}（CPU の速さの上限 ${pl.speed}・メモリの空き ${pl.mem}・画面のドライバのリセット この起動で ${cnt(pw.tdr)} 回）`);
+  return out;
 }
 // 0.20.0 IM-2（F307）: media:* の口に答えてよいか。頼んだのが主の窓のときだけ。focus が真なら窓が前にあるときだけ（Ctrl+V の media:from-clipboard だけ）
 function mainAsk(e, win, focus) {
@@ -1018,9 +1132,10 @@ function nextSegmentMs(pending, currentMs, baseMs, delta) {
 // ---------------------------------------------------------------- 区切りの長さ: オンライン 15 秒・オフライン 30 秒（第1d回 A-5・D16・RF40。0.18.1 PF-2 で既定を 75 秒から 30 秒に）
 // 中継で文字起こしする会議は区切りを 15 秒にして止まりに早く気づけるようにする。手元の whisper・オフライン・［この会議は PC の中だけ］は
 // 設定の長さ（既定 30 秒。0.18.1 PF-2（決めたこと 4）で 75 秒から。15 秒より短いと言葉の途中で切れることが増えて精度が落ちる）。
-// 録音バー（overlay.html。変えない）は、始めの segmentSec を丸めずに使い、途中の overlay:segment-ms は SEG_MIN_MS（20 秒）〜
-// SEG_MAX_MS（300 秒）に丸めて次の区間から使う。だから 15 秒になるのは始めに 15 を渡した会議だけで、途中で短い側へ戻すときは 20 秒
-// （設計書 D16 の「正直な限界」）。main は録音バーが今使っている値と同じ値を持つ（丸める前の値を持つと、同じ長さを何度も送る）。
+// 録音バー（overlay.html。0.22.3 の持ち主の答え AQPR-12 で <script> の中だけ変えた）は、最初の区間を始めの firstSegSec（8 か 20: firstSegSecOf。
+// 無ければ 20 秒）の長さにし、2つ目からは始めの segmentSec を丸めずに使い、途中の overlay:segment-ms は SEG_MIN_MS（20 秒）〜
+// SEG_MAX_MS（300 秒）に丸めて次の区間から使う。だから 15 秒になるのは始めに 15 を渡した会議の2つ目からの区間だけで、途中で短い側へ戻すときは 20 秒
+// （設計書 D16 の「正直な限界」）。最初の 8 秒の区間は精度が落ちる（0.22.3 の持ち主の答え「8 秒」。受けた失うもの）。main は録音バーが今使っている値と同じ値を持つ（丸める前の値を持つと、同じ長さを何度も送る）。
 // 区切りは区間ごとに今の経路で決め、同じ側が SEG_SWITCH_AFTER 区間続いてから替える（1 区間の失敗で長さを揺らさない）。
 // ログイン切れ・上限・会社の鍵の誤り・PC の中だけは、続けて手元になると分かっているのですぐ長い側
 const ONLINE_SEGMENT_SEC = 15;        // 中継で文字起こしする会議の区切り
@@ -1187,6 +1302,40 @@ function stallStep(run, { text, levelDbfs } = {}) {
   const n = Number.isInteger(run) && run > 0 ? run : 0;
   if (text) return 0;
   return Number(levelDbfs) > STALL_MIN_DBFS ? n + 1 : n;
+}
+
+// ---------------------------------------------------------------- 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の決めたこと F2〜F6・K15）
+// 最初の区間の秒（録音バーへ会議の始めの合図で渡す firstSegSec）。クラウドの見込みの会議はいつも 8 秒。PC の中の見込みで、会議の始めに「遅い PC」と
+// 覚えている会議と、この起動で準備ができた時の印が CPU だけの会議は 20 秒（今の録音バーの FIRST_SEG_MS と同じ。8 秒にしても字は早く出ず待ちが溜まる: K15）
+const FIRST_SEG_SEC = 8;
+const FIRST_SEG_SEC_SLOW = 20;
+function firstSegSecOf({ cloud = false, paceSlow = false, cpuOnly = false } = {}) {
+  if (cloud === true) return FIRST_SEG_SEC;
+  return paceSlow === true || cpuOnly === true ? FIRST_SEG_SEC_SLOW : FIRST_SEG_SEC;
+}
+// 状態の行の GPU／CPU の印（F2）: main が覚えた計算の印（calcSeen）が今のプロセスの物で、形の行の材料があったとき（sure）だけ。
+// 起こし直した後の前のプロセスの印・/health の 404 で準備できた古い組・材料の無い手のパスは印なし（calc: ''）
+function engCalcOf({ seen, seenProc, proc, sure } = {}) {
+  const none = { calc: '', gpuFail: false };
+  if (!seen || typeof seen !== 'object' || !proc || seenProc !== proc || sure !== true) return none;
+  if (seen.kind === 'gpu') return { calc: 'gpu', gpuFail: false };
+  if (seen.kind === 'cpu') return { calc: 'cpu', gpuFail: seen.why === 'init-failed' || seen.why === 'lost' };
+  return none;
+}
+// 準備できない理由の符号（F3）: missing（ローカル AI が無い・ファイルの誤り）・busy（ポートが塞がっている）・start（起こせない）・exit（止まった）・
+// port（接続先の URL の誤り）・timeout（起動が 90 秒で終わらない）
+const ENG_FAIL_CODES = Object.freeze(['missing', 'busy', 'start', 'exit', 'port', 'timeout']);
+// 記録の1行（F4）: 「文字起こしの準備: ready gpu（会議の始めから 3.2 秒）」「文字起こしの準備: failed timeout（会議の始めから 90.4 秒）」。
+// 印は gpu・cpu・cpu-fallback（GPU を使えなかった）か無し。決まった符号のほかは書かない（自由な字を入れない: 診断の許した行の頭 DIAG_LOG_HEADS に足す）
+function engReadyLine(e) {
+  if (!e || typeof e !== 'object') return '';
+  const sec = Math.max(0, Number(e.sec) || 0).toFixed(1);
+  if (e.st === 'ready') {
+    const mark = e.calc === 'gpu' ? ' gpu' : e.calc === 'cpu' ? (e.gpuFail ? ' cpu-fallback' : ' cpu') : '';
+    return `文字起こしの準備: ready${mark}（会議の始めから ${sec} 秒）`;
+  }
+  if (e.st === 'failed' && ENG_FAIL_CODES.includes(e.code)) return `文字起こしの準備: failed ${e.code}（会議の始めから ${sec} 秒）`;
+  return '';
 }
 // 帯（録音中のページの頭。計画「画面と知らせの文」の B1〜B10）の符号。同時に1つだけで、前ほど先に出す
 // 第1d2回 M-2: 準備を選んでいない PC で音声を残している帯（kept の4つ。B11〜B14）は、ログインの後・残した失敗の前
@@ -1887,8 +2036,8 @@ function helpPath(article) {
 }
 
 // ---------------------------------------------------------------- 会議の検出（0.9.3 M-1。計画 docs/plans/2026-10-22-093.md の決めたこと 1〜6・8）
-// 見るのは Windows の「マイクを使っているアプリ」の記録（Capability Access Manager。［設定］→［プライバシーとセキュリティ］→［マイク］の
-// 「最近のアクティビティ」と同じ記録）だけ。音は聞かない・窓の題名を読まない・何も外へ送らない。
+// 見るのは Windows の「録音のセッション」（どのプロセスがマイクで録っているか。Core Audio。0.22.3）だけ。それを読む型を作れない PC では、前からの
+// 「マイクを使っているアプリ」の記録（Capability Access Manager。［設定］→［プライバシーとセキュリティ］→［マイク］の「最近のアクティビティ」と同じ記録）。音は聞かない・窓の題名を読まない・何も外へ送らない。
 // 会議のアプリの一覧（凍らせる）。exe は実行ファイルの名前（パスの最後）の小文字、pkg はストアのアプリのパッケージファミリー名、
 // proc は古い値を除くときに見るプロセスの名前（.exe を外した形）。持ち主の実機の記録（2026-10-22。新しい Teams はパッケージ・Zoom は
 // 「Zoom Meetings」と出るが記録のキーはパスの最後が Zoom.exe）に合わせた。会議のアプリでないもの（ほかのメモ取りの道具）と NaTsu 自身は入れない
@@ -1904,14 +2053,78 @@ const MEET_APPS = Object.freeze([
 const MEET_BY_ID = new Map(MEET_APPS.map((a) => [a.id, a]));
 const MIC_ROOT = 'Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone';
 const psq = (v) => `'${String(v).replace(/'/g, "''")}'`;
+// 0.22.3（計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 1）: 録音のセッション（Core Audio）を読む小さな C# の型。有効な録音の機器ごとにセッションを
+// 列挙し、「<プロセス ID> <状態>」（状態は 1 が Active）を返すだけ（音は聞かない。Active に絞る・アプリに当てるのは PowerShell）。PowerShell 5.1 の
+// Add-Type で作るので C# 5 までの書き方にし、警告も出さない（警告は誤りとして扱われる）。COM の口は使う所までを並びの順に書く（順が番号になる）
+const MIC_AUDIO_CS = [
+  'using System;',
+  'using System.Collections.Generic;',
+  'using System.Runtime.InteropServices;',
+  '[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] public class NtMicDevs { }',
+  '[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IMMDeviceEnumerator { [PreserveSig] int EnumAudioEndpoints(int flow, int mask, out IMMDeviceCollection list); }',
+  '[ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IMMDeviceCollection { [PreserveSig] int GetCount(out int n); [PreserveSig] int Item(int i, out IMMDevice dev); }',
+  '[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IMMDevice { [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }',
+  '[ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IAudioSessionManager2 { [PreserveSig] int NoControl(); [PreserveSig] int NoVolume(); [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator list); }',
+  '[ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IAudioSessionEnumerator { [PreserveSig] int GetCount(out int n); [PreserveSig] int GetSession(int i, [MarshalAs(UnmanagedType.IUnknown)] out object s); }',
+  '[ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface IAudioSessionControl2 {',
+  '  [PreserveSig] int GetState(out int state);',
+  '  [PreserveSig] int No1(); [PreserveSig] int No2(); [PreserveSig] int No3(); [PreserveSig] int No4(); [PreserveSig] int No5();',
+  '  [PreserveSig] int No6(); [PreserveSig] int No7(); [PreserveSig] int No8(); [PreserveSig] int No9(); [PreserveSig] int No10();',
+  '  [PreserveSig] int GetProcessId(out uint pid);',
+  '}',
+  'public static class NtMicUse {',
+  '  static void Ok(int hr) { if (hr < 0) Marshal.ThrowExceptionForHR(hr); }',
+  '  static void Free(object o) { if (o != null) Marshal.ReleaseComObject(o); }',
+  '  public static string[] Read() {',
+  '    List<string> found = new List<string>();',
+  '    object devs = new NtMicDevs(); IMMDeviceCollection list = null;',
+  '    try {',
+  '      Ok(((IMMDeviceEnumerator)devs).EnumAudioEndpoints(1, 1, out list));',   // eCapture・DEVICE_STATE_ACTIVE
+  '      int n; Ok(list.GetCount(out n));',
+  '      for (int i = 0; i < n; i++) {',
+  '        IMMDevice dev = null; object man = null; IAudioSessionEnumerator ses = null;',
+  '        try {',
+  '          Ok(list.Item(i, out dev));',
+  '          Guid iid = typeof(IAudioSessionManager2).GUID;',
+  '          Ok(dev.Activate(ref iid, 23, IntPtr.Zero, out man));',
+  '          Ok(((IAudioSessionManager2)man).GetSessionEnumerator(out ses));',
+  '          int m; Ok(ses.GetCount(out m));',
+  '          for (int j = 0; j < m; j++) {',
+  '            object s = null;',
+  '            try {',
+  '              Ok(ses.GetSession(j, out s));',
+  '              IAudioSessionControl2 c = (IAudioSessionControl2)s;',
+  '              int state; uint pid;',
+  '              Ok(c.GetState(out state));',
+  '              if (c.GetProcessId(out pid) != 0) continue;',
+  '              found.Add(pid + " " + state);',
+  '            } finally { Free(s); }',
+  '          }',
+  '        } finally { Free(ses); Free(man); Free(dev); }',
+  '      }',
+  '    } finally { Free(list); Free(devs); }',
+  '    return found.ToArray();',
+  '  }',
+  '}',
+].join('\n');
 /**
- * 見張りの常駐の PowerShell（-NoProfile -NonInteractive で起こす）の中身。everyMs ごとに HKCU の root の下（パッケージのキーと NonPackaged の下の
- * キー）を .NET の Registry で読み、LastUsedTimeStop が 0 で LastUsedTimeStart が 0 でない（どちらも QWORD）ものを「今使っている」とする。
- * 一覧に当たるものだけを、self（NaTsu の実行ファイルのパス。キーの名前の形 \ → # にして小文字で比べる）を除き、proc のプロセスが今あるものだけ残す。
- * 前と変わったときだけ「mic <id>:<start>,…」（無ければ「mic -」）を1行書く。読めない・例外は「err read」「err proc」。パス・一覧に無い名前・
- * 題名は書かない。parent（NaTsu の main の pid）が居なくなったら自分で終わる。timing なら読みごとに「t <ミリ秒>」（Windows の CI のテストだけ）
+ * 見張りの常駐の PowerShell（-NoProfile -NonInteractive で起こす）の中身。everyMs ごとに「今マイクを使っている会議のアプリ」を1行書く。
+ * 読むもの（0.22.3。計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 1〜5）: 録音のセッション（MIC_AUDIO_CS）。Active のセッションのプロセスの名前を
+ * proc に当て、どれか1つでも Active なら使っている。start は Active になった最初の読みの時刻（見張りのメモリだけに覚え、Inactive の読みで忘れる）。
+ * 型を作れない PC だけ「err audio」を1回書いて、前からの記録（下）を読む。型が作れたら前からの記録は読まない（Windows の更新で書かれなくなり、凍った値が残る）。
+ * 前からの記録: HKCU の root の下（パッケージのキーと NonPackaged の下のキー）で、LastUsedTimeStop が 0 で LastUsedTimeStart が 0 でない（どちらも QWORD）
+ * もの。self（NaTsu の実行ファイルのパス。キーの名前の形 \ → # にして小文字で比べる）を除き、proc のプロセスが今あるものだけ残す。
+ * 読むたびに「mic <id>:<start>,…」（無ければ「mic -」）を1行書く（0.9.4 D-1）。読めない・例外は「err read」「err proc」。パス・一覧に無い名前・
+ * 題名は書かない。parent（NaTsu の main の pid）が居なくなったら自分で終わる。timing なら読みごとに「t <ミリ秒>」（Windows の CI のテストだけ）。
+ * audio: false は前からの記録だけ。fakeAudio はテストだけの口: ファイルのパス（行は「<pid> <状態>」。「throw」の行は列挙の例外）か 'fail'（型を作れない）
  */
-function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs = 2000, parent = 0, timing = false } = {}) {
+function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs = 2000, parent = 0, timing = false, audio = true, fakeAudio = null } = {}) {
   const selfKey = String(self || '').replace(/\\/g, '#').toLowerCase();
   const exeMap = apps.flatMap((a) => a.exe.map((e) => `${psq(e)} = ${psq(a.id)}`)).join('; ');
   const pkgMap = apps.flatMap((a) => a.pkg.map((k) => `${psq(k.toLowerCase())} = ${psq(a.id)}`)).join('; ');
@@ -1919,6 +2132,7 @@ function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs 
   const order = apps.map((a) => psq(a.id)).join(', ');
   const every = Math.max(200, Math.floor(Number(everyMs)) || 2000);
   const ppid = Math.max(0, Math.floor(Number(parent)) || 0);
+  const real = audio && !fakeAudio;
   return [
     "$ErrorActionPreference = 'Stop'",
     `$root = ${psq(root)}`,
@@ -1930,6 +2144,15 @@ function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs 
     // 0.9.4 D-1: 読むたびに書く（前と同じ行も書く）。判断（nudgeStep）は同じ使いを2回読んでから出すので、変わったときだけ書くと会議のアプリだけが
     // マイクを使い続けるときに2回目が来ず、パネルが出なかった（持ち主の engine.log で確かめた）
     'function Say($t) { [Console]::Out.WriteLine($t); [Console]::Out.Flush() }',
+    ...(audio ? [
+      '$audio = $false',
+      '$starts = @{}',
+      '$nameMap = @{}',
+      'foreach ($id in $order) { foreach ($n in $procMap[$id]) { $nameMap[$n] = $id } }',
+      ...(real ? [`$cs = ${psq(MIC_AUDIO_CS)}`, 'function Get-Audio { [NtMicUse]::Read() }'] : []),
+      ...(!real && fakeAudio !== 'fail' ? [`function Get-Audio { foreach ($l in [System.IO.File]::ReadAllLines(${psq(fakeAudio)})) { if ($l -eq 'throw') { throw 'fake' } elseif ($l) { $l } } }`] : []),
+      `try { ${real ? 'Add-Type -TypeDefinition $cs' : fakeAudio === 'fail' ? "throw 'fake'" : '$null = 0'}; $audio = $true } catch { Say 'err audio' }`,
+    ] : []),
     'function Get-Use($k) {',
     '  try {',
     "    if ($k.GetValueKind('LastUsedTimeStart') -ne [Microsoft.Win32.RegistryValueKind]::QWord) { return $null }",
@@ -1945,6 +2168,26 @@ function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs 
     ...(timing ? ['  $sw = [System.Diagnostics.Stopwatch]::StartNew()'] : []),
     '  $found = @{}',
     '  $bad = $false',
+    ...(audio ? [
+      '  if ($audio) {',
+      '    try {',
+      '      $act = @{}',
+      '      foreach ($line in @(Get-Audio)) {',
+      "        $p = $line.Split(' ')",
+      "        if ($p[1] -ne '1' -or $p[0] -eq '0') { continue }",
+      // 名前を引く間に終わっていたプロセスは、そのセッションだけ飛ばす（err read にしない）
+      '        try { $pr = [System.Diagnostics.Process]::GetProcessById([int]$p[0]); $n = $pr.ProcessName.ToLowerInvariant(); $pr.Dispose() } catch { continue }',
+      '        if ($nameMap.ContainsKey($n)) { $act[$nameMap[$n]] = $true }',
+      '      }',
+      '      foreach ($id in $order) {',
+      '        if (-not $act.ContainsKey($id)) { $starts.Remove($id); continue }',
+      '        if (-not $starts.ContainsKey($id)) { $starts[$id] = [DateTime]::UtcNow.ToFileTimeUtc() }',
+      '        $found[$id] = $starts[$id]',
+      '      }',
+      "    } catch { $bad = $true; Say 'err read' }",
+      '  }',
+      '  if (-not $audio) {',
+    ] : []),
     '  try {',
     '    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($root)',
     '    if ($k -ne $null) {',
@@ -1975,13 +2218,14 @@ function micWatchScript({ root = MIC_ROOT, self = '', apps = MEET_APPS, everyMs 
     '      $k.Close()',
     '    }',
     "  } catch { $bad = $true; Say 'err read' }",
+    ...(audio ? ['  }'] : []),
     '  if (-not $bad) {',
     '    try {',
     '      $items = @()',
     '      foreach ($id in $order) {',
     '        if (-not $found.ContainsKey($id)) { continue }',
-    '        $alive = $false',
-    '        foreach ($p in $procMap[$id]) { if ([System.Diagnostics.Process]::GetProcessesByName($p).Length -gt 0) { $alive = $true; break } }',
+    `        $alive = ${audio ? '$audio' : '$false'}`,
+    '        if (-not $alive) { foreach ($p in $procMap[$id]) { if ([System.Diagnostics.Process]::GetProcessesByName($p).Length -gt 0) { $alive = $true; break } } }',
     "        if ($alive) { $items += ($id + ':' + $found[$id]) }",
     '      }',
     "      if ($items.Count -gt 0) { Say ('mic ' + ($items -join ',')) } else { Say 'mic -' }",
@@ -1998,7 +2242,7 @@ const MIC_LINE_MAX = 4096;
 function parseMicLine(line) {
   if (typeof line !== 'string' || line.length > MIC_LINE_MAX) return null;
   const t = line.trim();
-  const e = /^err (read|proc)$/.exec(t);
+  const e = /^err (read|proc|audio)$/.exec(t);
   if (e) return { kind: 'err', code: e[1] };
   if (t === 'mic -') return { kind: 'mic', items: [] };
   const m = /^mic (\S+)$/.exec(t);
@@ -2019,11 +2263,13 @@ function parseMicLine(line) {
 //    同じアプリの前の使い（出した・閉じたもの）が終わってから NUDGE_REJOIN_MS たった・今パネルが出ていない。同時なら一覧の順の先
 //  - 議事録の録音中（busy の meeting）に見えた使いは「録った会議」として、もう出さない。音声入力・作成中（busy の meeting でない）に始まった使いは
 //    覚えておき、idle に戻ったときにまだ使っていれば1回だけ出す
-//  - 引っ込めるのは: そのアプリがマイクを離した・出してから NUDGE_SHOW_MS（カーソルが乗っている間は数えず、離れてから NUDGE_HOVER_GRACE_MS）・
+//  - 引っ込めるのは: そのアプリがマイクを離して NUDGE_HOLD_MS の間戻らない（0.22.3。参加の前の画面の再読み込みなどの短い途切れでは残す。
+//    その間に新しい start で戻ったら、出しているパネルの使いをそれに替える。カーソルが乗っていても消す）・出してから NUDGE_SHOW_MS（カーソルが乗っている間は数えず、離れてから NUDGE_HOVER_GRACE_MS）・
 //    閉じた・録音が始まった・設定を切った／そのアプリを出さないにした
 const NUDGE_SHOW_MS = 30000;
 const NUDGE_HOVER_GRACE_MS = 5000;
-const NUDGE_REJOIN_MS = 60000;
+const NUDGE_REJOIN_MS = 10000;   // 0.22.3 の MQ-5（前は 60 秒。続けて入った次の会議で出なかった）
+const NUDGE_HOLD_MS = 8000;
 function nudgeInit({ on = true, mute = [] } = {}) {
   return { on: on !== false, mute: Array.isArray(mute) ? [...mute] : [], idle: true, meeting: false, active: {}, seen: {}, done: [], lastEnd: {}, shown: null };
 }
@@ -2036,8 +2282,14 @@ function nudgeStep(st0, ev) {
   const done = (k) => st.done.includes(k);
   const markDone = (k) => { if (!done(k)) st.done.push(k); };
   const hideNow = () => { if (st.shown) { st.shown = null; out.hide = true; } };
-  // 0.9.4 D-1: つなぎ直し（60 秒の間の新しい使い）で出さなかった使い（診断の符号 rejoin。前の版の st には無い）
+  // 0.9.4 D-1: つなぎ直し（NUDGE_REJOIN_MS の間の新しい使い）で出さなかった使い（診断の符号 rejoin。前の版の st には無い）
   const markRejoin = (k) => { if (!Array.isArray(st.rejoin)) st.rejoin = []; if (!st.rejoin.includes(k)) st.rejoin.push(k); if (st.rejoin.length > 50) st.rejoin.shift(); };
+  // 0.22.3（決めたこと 9）: 出ているパネルのアプリがマイクを離して 8 秒たった。つなぎ直しの数えも消す（残すと、すぐ後に戻った使いがその会議の間ずっと出ない）
+  const expireGone = () => {
+    if (!st.shown || !Number.isFinite(st.shown.goneAt) || now - st.shown.goneAt < NUDGE_HOLD_MS) return;
+    delete st.lastEnd[st.shown.id];
+    hideNow();
+  };
   const pick = () => {
     if (!st.idle || !st.on || st.shown) return;
     for (const a of MEET_APPS) {
@@ -2046,7 +2298,7 @@ function nudgeStep(st0, ev) {
       const k = key(a.id, start);
       if ((st.seen[k] || 0) < 2 || done(k)) continue;
       markDone(k);
-      st.shown = { id: a.id, start, at: now, hover: false, leftAt: null };
+      st.shown = { id: a.id, start, at: now, hover: false, leftAt: null, goneAt: null };
       out.show = { id: a.id, label: a.label };
       return;
     }
@@ -2060,8 +2312,17 @@ function nudgeStep(st0, ev) {
       const k = key(id, start);
       if (done(k)) st.lastEnd[id] = now;   // 出した・閉じた使いが終わった（つなぎ直しを数える始まり）
       delete st.seen[k];
-      if (st.shown && st.shown.id === id && st.shown.start === start) hideNow();
+      if (st.shown && st.shown.id === id && st.shown.start === start) st.shown.goneAt = now;
     }
+    // 出ているパネルの使いが戻った（同じ読みで start だけが替わったときも）: パネルはそのまま、新しい使いを「出した」ものにする
+    const sh = st.shown;
+    if (sh && Number.isFinite(sh.goneAt) && next[sh.id] !== undefined && now - sh.goneAt < NUDGE_HOLD_MS) {
+      sh.start = next[sh.id];
+      sh.goneAt = null;
+      delete st.lastEnd[sh.id];
+      markDone(key(sh.id, sh.start));
+    }
+    expireGone();
     for (const [id, start] of Object.entries(next)) {
       const k = key(id, start);
       const fresh = st.active[id] !== start;
@@ -2095,6 +2356,7 @@ function nudgeStep(st0, ev) {
       if (ev.on) { st.shown.hover = true; st.shown.leftAt = null; } else if (st.shown.hover) { st.shown.hover = false; st.shown.leftAt = now; }
     }
   } else if (ev.type === 'tick') {
+    expireGone();
     if (st.shown && !st.shown.hover) {
       const until = Math.max(st.shown.at + NUDGE_SHOW_MS, st.shown.leftAt === null ? 0 : st.shown.leftAt + NUDGE_HOVER_GRACE_MS);
       if (now >= until) hideNow();
@@ -2104,7 +2366,7 @@ function nudgeStep(st0, ev) {
   return out;
 }
 // 0.9.4 D-1（診断の記録）: マイクを使っている一覧のアプリがあるのにパネルを出していない理由の符号。出している・使っているアプリが無いときは ''。
-// off（設定が切れている）・busy（録音中）・mute（通知を出さないアプリ）・rejoin（60 秒のつなぎ直し）・done（出した・閉じた使い）・wait（まだ1回しか読んでいない）
+// off（設定が切れている）・busy（録音中）・mute（通知を出さないアプリ）・rejoin（NUDGE_REJOIN_MS の間のつなぎ直し）・done（出した・閉じた使い）・wait（まだ1回しか読んでいない）
 function nudgeWhy(st) {
   const ids = MEET_APPS.map((a) => a.id).filter((id) => st.active && st.active[id] !== undefined);
   if (!ids.length || st.shown) return '';
@@ -2218,6 +2480,56 @@ function oldDefaultsOnce(s, n, state) {
   if (Number.isInteger(v) && v >= DEFAULTS_MOVED_VER) return none;
   if (state !== 'ok') return { patch: {}, mark: true, write: false };
   return { patch: oldDefaultsPatch(s, n), mark: true, write: true };
+}
+
+// 0.22.3 SU-A（計画 docs/plans/2026-12-22-startup-on.md の決めたこと 2・D237）: 「起動と終了」の3つを既定でオンにした。前の版から使っている人も
+// 1回だけオンへ移す（オフにしていた人も）。印は DEFAULTS_MOVED_KEY と同じ形（決まりの表に無い知らないキー）。印の後にオフにしたものは残る
+const STARTUP_ON_KEY = 'startupOnMigrated';
+const STARTUP_ON_VER = 1;
+const STARTUP_ON_KEYS = Object.freeze(['autoLaunch', 'stayInTray', 'soundFeedback']);
+/** 純粋。s・state は oldDefaultsOnce と同じ → { patch: オンにするキー, mark: 印を付けるか, write: 今すぐ書くか } */
+function startupOnOnce(s, state) {
+  const none = { patch: {}, mark: false, write: false };
+  if (state === 'unreadable' || !s || typeof s !== 'object') return none;
+  const v = s[STARTUP_ON_KEY];
+  if (Number.isInteger(v) && v >= STARTUP_ON_VER) return none;
+  const patch = {};
+  if (state === 'ok') for (const k of STARTUP_ON_KEYS) if (s[k] !== true) patch[k] = true;
+  return { patch, mark: true, write: state === 'ok' };
+}
+/**
+ * 0.22.3 SU-B（同じ計画の決めたこと 4）: Windows への自動起動の登録を、設定に合わせてどう書くか。純粋。
+ * packaged: パックした NaTsu か、readable: 設定を読めているか、want: 設定の値、changed: 今オン／オフに変えた（保存・移し）か、
+ * current: 今の形（場所と引数）の登録があるか、items: launchItems、appId: 登録の名前
+ * → null（触らない）か setLoginItemSettings に足す値。古い形を書き直すときは、Windows の側で切ってある印（enabled: false）を残す
+ */
+function loginItemPlan({ packaged, readable, want, changed, current, items, appId }) {
+  if (packaged !== true || readable !== true) return null;
+  if (want !== true) return changed ? { openAtLogin: false } : null;
+  if (changed) return { openAtLogin: true, enabled: true };
+  if (current === true) return null;
+  const old = (Array.isArray(items) ? items : []).find((x) => x && x.scope === 'user' && x.name === appId);
+  return { openAtLogin: true, enabled: !(old && old.enabled === false) };
+}
+/** 0.22.3 SU-C: 窓を隠している間に来た知らせ（字か { text, action }）を1つにまとめる（左下の知らせは前のものを置き換えるため）。ボタンは最後のもの */
+function mergeNotices(list) {
+  const texts = [];
+  let action = '';
+  for (const n of list) {
+    const text = typeof n === 'string' ? n : (n && n.text) || '';
+    if (text && !texts.includes(text)) texts.push(text);
+    if (n && typeof n === 'object' && n.action) action = n.action;
+  }
+  if (!texts.length) return null;
+  const text = texts.join('　');
+  return action ? { text, action } : text;
+}
+// 0.22.3 SU-F（同じ計画の決めたこと 8）: 起動したままでも更新を確かめる。前の確かめから1日（失敗なら1時間）たったか。時計が戻ったら確かめる
+const UPDATE_EVERY_MS = 24 * 3600 * 1000;
+const UPDATE_RETRY_MS = 3600 * 1000;
+function updateCheckDue(seen, now) {
+  if (!seen || !Number.isFinite(seen.at) || now < seen.at) return true;
+  return now - seen.at >= (seen.kind === 'failed' ? UPDATE_RETRY_MS : UPDATE_EVERY_MS);
 }
 
 const DOWN_CODES = ['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET'];
@@ -2394,12 +2706,26 @@ function strayMcpLaunch({ argv, platform } = {}) {
     return MCP_SCRIPT_TAIL.test(win ? s.toLowerCase() : s);
   });
 }
+// 0.22.3 SU-C（計画 docs/plans/2026-12-22-startup-on.md の決めたこと 5）: Windows のサインインで起こしたことの印（自動起動の登録に付ける引数）。
+// -- の後ろ（リンク）は数えない
+const AUTOSTART_ARG = '--autostart';
+const beforeDashes = (argv) => { const i = argv.indexOf('--'); return i < 0 ? argv.length : i; };
+function isAutostart(argv) {
+  return Array.isArray(argv) && argv.slice(1, beforeDashes(argv)).includes(AUTOSTART_ARG);
+}
+/** 起動し直しに渡す引数（実行ファイルを除き、印だけを外す。更新の後の起動し直しは窓を出す） */
+function relaunchArgs(argv) {
+  const end = beforeDashes(argv);
+  return argv.filter((a, i) => i > 0 && !(i < end && a === AUTOSTART_ARG));
+}
 // 起動の形（記録の1行のため。値は書かない）: 'link'（-- の後ろに natsu: の引数。読めないリンクも）・'none'（実行ファイルの後ろに何も無い。
 // 開発の起動 electron . はアプリの場所の引数も数えない: defaultApp）・'other'（そのほか）
 function launchShape({ argv, defaultApp } = {}) {
   if (!Array.isArray(argv)) return 'other';
   if (linkFromArgv(argv) !== null) return 'link';
-  return argv.length <= (defaultApp === true ? 2 : 1) ? 'none' : 'other';
+  const base = defaultApp === true ? 2 : 1;
+  if (isAutostart(argv) && argv.length === base + 1) return 'login';   // 0.22.3 SU-C: サインインで起きた
+  return argv.length <= base ? 'none' : 'other';
 }
 // 2 秒に 5 回まで（越えたリンクは捨てる）。times は受けた時刻の並び（変えない）→ { ok, times }
 const LINK_RATE_MS = 2000;
@@ -2667,6 +2993,785 @@ function gpuLogLine(kind, info = {}) {
   return '';
 }
 
+// ---------------------------------------------------------------- 0.22.3 Task D1（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 1〜8・10・11・13。純粋な部品）
+// PC の中の文字起こしが「遅い」「できない」ときの手がかり。記録の行はどれも符号・数・決まった語と装置の名前だけ。表は Task D0 の CI の記録
+// （run 49098119460。本物の whisper.cpp 1.9.5 の Vulkan 版の組）で決めた（計画の「作ったときの裁定（Task D0）」）。
+
+// 消す字の決まり（計画の「消す字の決まり」。決めたこと 3・4）。凍らせた表はここ1か所
+const ENGINE_LOG_RULES = Object.freeze({
+  // 7 の決まった頭（D0-5）
+  heads: Object.freeze(['whisper_', 'ggml_', 'load_backend: ', 'register_backend: ', 'system_info: ', 'main: ']),
+  // 7 の凍らせた1行まるごとの形（頭で通らない行だけ。D0-6。terminate は MSVC の組に無いので入れない）
+  forms: Object.freeze([
+    /^(?:\S{1,160}: )?GGML_ASSERT\(.{1,200}\) failed$/,
+    /^WARNING: failed to allocate \d{1,9}\.\d{2} MB of pinned memory$/,
+    /^WARNING: failed to free pinned memory: memory not in map$/,
+  ]),
+  lost: 'device lost on',            // device lost の3つの形に共通の字（この行のすぐ後の続きの行だけ通す）
+  cont: /^ {2}\S/,                   // 続きの行（GGML_LOG_CONT の「  node …」「  total: …」）
+  vad: Object.freeze(['Including segment', 'vad_segment_info']),   // VAD の区間ごとの行（書かずに数える）
+  keepModel: /^ggml-[a-z0-9._-]{1,40}\.bin$/,                      // 3: 引用の中で残すモデルの名前
+  keepFile: /^[A-Za-z0-9._-]{1,60}\.(dll|bin|exe|cpp|c|h)(:\d+)?:?$/,   // 4: 場所の語で残すファイルの名前（GGML_ASSERT の頭の <ファイル>:<行>: も）
+  inMax: 300, outMax: 240, partMax: 2000, head: 80, tail: 80, dumpMax: 40,
+});
+const HIDDEN = '（伏せた）';
+const PLACE_HIDDEN = '（場所）';
+// 1: 制御の字（タブのほか）を除き、300 字で切る（輪に入れるとき）
+function engineLineIn(s) {
+  return String(s ?? '').replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/g, '').slice(0, ENGINE_LOG_RULES.inMax);
+}
+// 輪: 準備までの頭の行（80 行）と最後の行（80 行）。行ごとに起こしてからのミリ秒。行の切れ端は終わりの 2000 字まで
+function engineRing() { return { head: [], tail: [], part: '', seq: 0, headOpen: true }; }
+/** (ring, 字の塊, 起こしてからのミリ秒) → 入れた行（1 を当てた字）の並び */
+function engineRingAdd(ring, chunk, ms) {
+  const R = ENGINE_LOG_RULES;
+  const parts = (String(ring.part || '') + String(chunk ?? '')).split(/\r?\n/);
+  ring.part = parts.pop().slice(-R.partMax);
+  const out = [];
+  for (const raw of parts) {
+    const ent = { seq: ring.seq++, ms, line: engineLineIn(raw) };
+    if (ring.headOpen && ring.head.length < R.head) ring.head.push(ent);
+    ring.tail.push(ent);
+    if (ring.tail.length > R.tail) ring.tail.shift();
+    out.push(ent.line);
+  }
+  return out;
+}
+/** 輪の行を順に（頭と終わりを重ねずに）。終わらなかった切れ端も最後の行にする */
+function engineRingEntries(ring) {
+  if (!ring || typeof ring !== 'object') return [];
+  const seen = new Set();
+  const out = [];
+  for (const x of [...(ring.head || []), ...(ring.tail || [])]) if (!seen.has(x.seq)) { seen.add(x.seq); out.push(x); }
+  out.sort((a, b) => a.seq - b.seq);
+  if (ring.part) out.push({ seq: ring.seq, ms: ring.partMs, line: engineLineIn(ring.part) });
+  return out;
+}
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// 1 行に 2〜8 を当てる。通れば { text, lost, cont }、落とすなら null。印（（伏せた）など）は \u0000<番号>\u0000 で置いて 6 の照らしから外す
+function scrubEngineLine(raw, ctx, names, contOk) {
+  const R = ENGINE_LOG_RULES;
+  let t = raw;
+  if (ctx.manual === true && /prompt|text/.test(t)) return null;   // 手のパスの prompt・text の行
+  const subs = [];
+  const mark = (out) => `\u0000${subs.push(out) - 1}\u0000`;
+  t = scrubPlaces(t, ctx, names, mark);
+  if (t === null) return null;
+  // 6: 0x20〜0x7E（とタブ）の外の字が残る行は書かない（印の字は数えない）
+  if (!/^[\t\x20-\x7e]*$/.test(t.replace(/\u0000\d+\u0000/g, ''))) return null;
+  const text = t.replace(/\u0000(\d+)\u0000/g, (_, i) => subs[Number(i)]);
+  // 7: 決まった頭・凍らせた形・device lost のすぐ後の続きの行だけ
+  const head = R.heads.some((h) => text.startsWith(h)) || R.forms.some((f) => f.test(text));
+  const cont = !head && contOk && R.cont.test(text);
+  if (!head && !cont) return null;
+  return { text: text.slice(0, R.outMax), lost: head && text.includes(R.lost), cont };
+}
+// 消す字の決まりの 2〜5（合い言葉の道・引用の中・\ か / を含む語・名前）。印は mark で置く。2 字以下の名前の語を含む行は null。
+// whisper の行（engineLines）と［診断を書き出す］の記録の行（diagExportText: Task D5）が使う
+function scrubPlaces(t, ctx, names, mark) {
+  const R = ENGINE_LOG_RULES;
+  // 2: 合い言葉の道
+  if (typeof ctx.secret === 'string' && ctx.secret.length >= 8) t = t.split(ctx.secret).join(mark(HIDDEN));
+  // 3: 引用の中を丸ごと（モデルの名前は残す）
+  t = t.replace(/'([^']*)'|"([^"]*)"|「([^」]*)」/g, (m, a, b, c) => {
+    const inner = a ?? b ?? c;
+    if (!inner) return m;
+    const last = inner.replace(/\u0000\d+\u0000/g, '').split(/[\\/]/).pop();
+    const out = R.keepModel.test(last) ? (/[\\/]/.test(inner) ? `…\\${last}` : last) : HIDDEN;
+    return `${m[0]}${mark(out)}${m[m.length - 1]}`;
+  });
+  // 4: \ か / を含む語を丸ごと（ファイルの名前は残す。/ か \ だけの語は残す）
+  t = t.split(/(\s+)/).map((tok) => {
+    const lit = tok.replace(/\u0000\d+\u0000/g, '');
+    if (!/[\\/]/.test(lit) || /^[\\/]+$/.test(tok)) return tok;
+    const last = lit.split(/[\\/]/).pop();
+    return mark(R.keepFile.test(last) ? `…\\${last}` : PLACE_HIDDEN);
+  }).join('');
+  // 5: 名前（英数字の切れ目で。2 字以下はその語を含む行ごと書かない）
+  for (const n of names) {
+    const re = new RegExp(`(?<![A-Za-z0-9])${escRe(n.v)}(?![A-Za-z0-9])`, 'gi');
+    if (n.v.length <= 2) { if (re.test(t.replace(/\u0000\d+\u0000/g, ' '))) return null; continue; }
+    t = t.replace(re, () => mark(n.label));
+  }
+  return t;
+}
+function engineNames(ctx) {
+  const list = Array.isArray(ctx.names) ? ctx.names : [];
+  const out = [];
+  list.forEach((v, i) => {
+    const s = typeof v === 'string' ? v.trim() : '';
+    if (s && !out.some((x) => x.v.toLowerCase() === s.toLowerCase())) out.push({ v: s, label: i < 2 ? '（利用者）' : '（PC）' });
+  });
+  return out.sort((a, b) => b.v.length - a.v.length);   // 長い名前から（desk-qz81.corp を desk-qz81 より先に）
+}
+/**
+ * whisper-server の標準エラーの行（[{ ms, line }] か字）→ { lines: ['+12.3s <行>'], rule: 決まりで落とした数, cap: 上限で落とした数 }。
+ * ctx = { secret, names: [利用者名, USERPROFILE の最後の名前, COMPUTERNAME, os.hostname()], manual, max（既定 40） }。値は書かない
+ */
+function engineLines(entries, ctx) {
+  const c = isPlain(ctx) ? ctx : {};
+  const names = engineNames(c);
+  const max = Number.isInteger(c.max) && c.max > 0 ? c.max : ENGINE_LOG_RULES.dumpMax;
+  const kept = [];
+  let rule = 0;
+  let vad = 0;
+  let contOk = false;
+  for (const x of Array.isArray(entries) ? entries : []) {
+    const raw = engineLineIn(typeof x === 'string' ? x : x && typeof x.line === 'string' ? x.line : '');
+    if (!raw.trim()) { contOk = false; continue; }
+    if (ENGINE_LOG_RULES.vad.some((v) => raw.includes(v))) { vad++; contOk = false; continue; }
+    const r = scrubEngineLine(raw, c, names, contOk);
+    if (!r) { rule++; contOk = false; continue; }
+    const ms = x && typeof x === 'object' && fin(x.ms) && x.ms >= 0 ? x.ms : null;
+    kept.push(ms === null ? r.text : `+${(ms / 1000).toFixed(1)}s ${r.text}`);
+    contOk = r.lost || (contOk && r.cont);
+  }
+  if (vad) kept.push(`VAD の区間の行 ${vad}`);
+  const cap = Math.max(0, kept.length - max);
+  return { lines: kept.slice(-max), rule, cap };
+}
+
+// 段の印（決めたこと 2。D0-7）。準備の前の行だけを見る（準備の後の VAD の読み込みでも no GPU found が出る: D0-2）
+const BOOT_STAGE_MARKS = Object.freeze({
+  backend: /^load_backend: loaded \S{1,40} backend from /,
+  model: /^\w{1,80}: loading model from '/,
+  gpu: /^whisper_backend_init_gpu: (using \S{1,40} backend|no GPU found|failed to initialize \S{1,40} backend)$/,
+});
+const BOOT_STAGE_ORDER = Object.freeze(['first', 'backend', 'model', 'gpu']);
+const BOOT_STAGE_LABEL = Object.freeze({ first: '最初の字', backend: '部品', model: 'モデル', gpu: 'GPU の準備' });
+function bootStageOf(line) {
+  if (typeof line !== 'string') return null;
+  const l = line.replace(/\s+$/, '');
+  for (const k of ['backend', 'model', 'gpu']) if (BOOT_STAGE_MARKS[k].test(l)) return k;
+  return null;
+}
+/** (段, 行（null は「字が来た」）, 起こしてからのミリ秒) → 新しい段 { first, backend（最後の物）, model, gpu（最初の物）, last } */
+function bootStageStep(st, line, ms) {
+  const s = { ...(isPlain(st) ? st : {}) };
+  if (!fin(ms)) return s;
+  if (!fin(s.first)) s.first = ms;
+  if (typeof line !== 'string') return s;
+  s.last = ms;
+  const k = bootStageOf(line);
+  if (k === 'backend' || (k && !fin(s[k]))) s[k] = ms;
+  return s;
+}
+const secText = (ms) => (fin(ms) && ms >= 0 ? (ms / 1000).toFixed(1) : '分からない');
+const nthText = (n) => (Number.isSafeInteger(n) && n > 0 ? String(n) : '分からない');
+/** 準備ができた行（決めたこと 2） */
+function bootReadyLine(st, readyMs, n) {
+  const s = isPlain(st) ? st : {};
+  const last = fin(s.last) ? `${secText(s.last)} 秒` : '分からない';
+  return `文字起こしエンジン: 準備ができました（起こしてから ${secText(readyMs)}${fin(readyMs) ? ' 秒' : ''}。`
+    + `最初の字 ${secText(s.first)}・部品 ${secText(s.backend)}・モデル ${secText(s.model)}・GPU の準備 ${secText(s.gpu)}・最後の行 ${last}・この起動で ${nthText(n)} 回目）`;
+}
+/** 起動の時間切れの行（決めたこと 1）。o = { alive, n, limitSec } */
+// 最後に見た段の名前（first|backend|model|gpu。無ければ ''）。起動の時間切れの行と［状態をコピー］の最後のエンジンの誤り（Task D4）
+const bootStageLast = (st) => { const s = isPlain(st) ? st : {}; return [...BOOT_STAGE_ORDER].reverse().find((x) => fin(s[x])) || ''; };
+function bootTimeoutLine(st, nowMs, o) {
+  const s = isPlain(st) ? st : {};
+  const k = bootStageLast(s);
+  const since = (ms) => (fin(ms) && fin(nowMs) ? `${secText(nowMs - ms)} 秒` : '分からない');
+  const oo = isPlain(o) ? o : {};
+  return `文字起こしエンジン: 起動が ${nthText(oo.limitSec)} 秒で終わりませんでした（最後に見た段: ${k ? BOOT_STAGE_LABEL[k] : '分からない'}・`
+    + `そこから ${k ? since(s[k]) : '分からない'}・最後の行から ${since(s.last)}・プロセス: ${oo.alive ? '動いている' : '終わった'}・この起動で ${nthText(oo.n)} 回目）`;
+}
+
+// エンジンの形の行（決めたこと 5）。書式の字は D0 で DLL にあった字（engine-smoke が照らす: D0-8）。装置の行（DEBUG）は本物の GPU の PC で
+// 出るかを確かめていない（D0-3）ので、無ければ装置の項目を書かない
+const ENGINE_SHAPE_MARKS = Object.freeze({
+  using: /^whisper_backend_init_gpu: using ([A-Za-z][A-Za-z0-9_-]{0,20}) backend$/,
+  noGpu: 'whisper_backend_init_gpu: no GPU found',
+  failed: 'whisper_backend_init_gpu: failed to initialize ',
+  device: /^ggml_vulkan: (\d{1,2}) = (.{1,200}?) \| uma: /,
+  flashAttn: /: flash attn = (\S+)$/,
+  backend: /^load_backend: loaded CPU backend from .*?[\\/]?(ggml-cpu(?:-[a-z0-9_]{1,20})?)\.dll$/i,
+  fp16: Object.freeze(['0', '1', 'dot2']),
+  matrix: Object.freeze(['none', 'KHR_coopmat', 'NV_coopmat2', 'NV_coopmat2v']),
+  envHeads: /^(GGML_VK_|VK_)[A-Za-z0-9_]{0,60}$/i,
+  envMax: 10,
+  deviceName: /^[A-Za-z0-9()®™ .,_+-]{1,80}$/,
+  formats: Object.freeze({
+    'ggml-vulkan.dll': Object.freeze(['ggml_vulkan: %zu = %s (%s) | uma: %d | fp16: %s | bf16: %d | fp4: %d | warp size: %zu | shared memory: %d | int dot: %d | matrix cores: %s']),
+    'whisper.dll': Object.freeze(['%s: using %s backend', '%s: no GPU found', '%s: failed to initialize %s backend', '%s: flash attn = %d', "%s: loading model from '%s'"]),
+    'ggml.dll': Object.freeze(['%s: loaded %s backend from %s']),
+  }),
+});
+const UNKNOWN = '分からない';
+/** 準備までの標準エラーの行 → 形。o = { env, manual, model（取り込んだ組のモデルのファイル） } */
+function engineShapeOf(lines, o) {
+  const M = ENGINE_SHAPE_MARKS;
+  const oo = isPlain(o) ? o : {};
+  const ls = (Array.isArray(lines) ? lines : []).filter((l) => typeof l === 'string').map((l) => l.replace(/\s+$/, ''));
+  const use = ls.map((l) => M.using.exec(l)).find(Boolean);
+  const failed = ls.some((l) => l.startsWith(M.failed));
+  let gpu = null;
+  if (use && !failed) {
+    const idx = /(\d{1,2})$/.exec(use[1]);
+    const devs = ls.map((l) => (M.device.test(l) ? l : null)).filter(Boolean);
+    const dl = (idx && devs.find((l) => M.device.exec(l)[1] === idx[1])) || null;
+    let device = null;
+    if (dl) {
+      const m = M.device.exec(dl);
+      let name = m[2].replace(/\s+$/, '');
+      const cut = name.lastIndexOf(' (');
+      if (cut > 0) name = name.slice(0, cut).trim();
+      const field = (k) => { const f = new RegExp(`\\| ${k}: (\\S+)`).exec(dl); return f ? f[1] : ''; };
+      device = {
+        name: M.deviceName.test(name) ? name : UNKNOWN,
+        fp16: M.fp16.includes(field('fp16')) ? field('fp16') : UNKNOWN,
+        intDot: ['0', '1'].includes(field('int dot')) ? field('int dot') : UNKNOWN,
+        matrix: M.matrix.includes(field('matrix cores')) ? field('matrix cores') : UNKNOWN,
+      };
+    }
+    gpu = { backend: use[1], device };
+  }
+  const fa = ls.map((l) => M.flashAttn.exec(l)).filter(Boolean).pop();
+  const be = ls.map((l) => M.backend.exec(l)).filter(Boolean).pop();
+  const manual = oo.manual === true;
+  let model = UNKNOWN;
+  if (manual) model = '手で選んだモデル';
+  else if (typeof oo.model === 'string') {
+    const mm = /^ggml-([a-z0-9._-]{1,40})\.bin$/.exec(oo.model.split(/[\\/]/).pop());
+    if (mm) model = mm[1];
+  }
+  const env = isPlain(oo.env) ? Object.keys(oo.env).filter((k) => M.envHeads.test(k)).sort() : [];
+  return {
+    gpu,
+    flashAttn: fa && ['0', '1'].includes(fa[1]) ? fa[1] : UNKNOWN,
+    cpu: be ? (be[1].toLowerCase() === 'ggml-cpu' ? 'ggml-cpu' : be[1].slice(9).toLowerCase()) : UNKNOWN,
+    model, manual, env,
+  };
+}
+function engineShapeLine(s) {
+  const sh = isPlain(s) ? s : engineShapeOf([], {});
+  const g = sh.gpu;
+  const gpuText = !g ? 'CPU だけ'
+    : g.device ? `${g.backend}（${g.device.name}・fp16 ${g.device.fp16}・int dot ${g.device.intDot}・matrix cores ${g.device.matrix}）` : g.backend;
+  const env = Array.isArray(sh.env) ? sh.env : [];
+  const max = ENGINE_SHAPE_MARKS.envMax;
+  const envText = !env.length ? 'なし' : `${env.slice(0, max).join(' ')}${env.length > max ? ` ほか ${env.length - max}` : ''}`;
+  return `文字起こしエンジンの形: ${gpuText}・flash attn ${sh.flashAttn}・CPU の部品 ${sh.cpu}・モデル ${sh.model}・${sh.manual ? '手のパス' : '取り込んだ組'}・環境の変数 ${envText}`;
+}
+
+// 計算の場の様子（決めたこと 6）。比べるのは電源・上限の段・窓・録音バー（メモリは比べない）
+function speedBucket(v) {
+  if (!fin(v) || v < 0) return UNKNOWN;
+  return v >= 100 ? '100%' : v >= 80 ? '80〜99%' : v >= 50 ? '50〜79%' : '50% 未満';
+}
+const GIB = 2 ** 30;
+function placeOf(o) {
+  const x = isPlain(o) ? o : {};
+  const mem = fin(x.free) && fin(x.total) && x.free >= 0 && x.total > 0 ? `${(x.free / GIB).toFixed(1)} GB／${(x.total / GIB).toFixed(1)} GB` : UNKNOWN;
+  return {
+    power: x.battery === true ? '電池' : x.battery === false ? 'AC' : UNKNOWN,
+    speed: speedBucket(x.speedLimit),
+    raw: fin(x.speedLimit) ? x.speedLimit : null,   // 比べには使わない（段で比べる: 70 と 72 は同じ）
+    win: ['前', '後ろ', '最小化'].includes(x.win) ? x.win : UNKNOWN,
+    bar: ['出ている', '隠した', '無い'].includes(x.bar) ? x.bar : UNKNOWN,
+    mem,
+  };
+}
+const placeLine = (p) => `計算の場の様子: 電源 ${p.power}・CPU の速さの上限 ${p.speed}・本体の窓 ${p.win}・録音バー ${p.bar}・メモリの空き ${p.mem}`;
+const placeSame = (a, b) => Boolean(a && b) && ['power', 'speed', 'win', 'bar'].every((k) => a[k] === b[k]);
+
+// 区間の速さ（処理÷音声）の中央と最大の字（会議のまとめと［状態をコピー］の最後の会議の行: Task D4）
+function localSpeedText(speeds) {
+  const sp = (Array.isArray(speeds) ? speeds : []).filter((v) => fin(v) && v >= 0).sort((a, b) => a - b);
+  const x = (v) => `${v.toFixed(2)} 倍`;
+  return {
+    med: !sp.length ? UNKNOWN : x(sp.length % 2 ? sp[(sp.length - 1) / 2] : (sp[sp.length / 2 - 1] + sp[sp.length / 2]) / 2),
+    max: sp.length ? x(sp[sp.length - 1]) : UNKNOWN,
+  };
+}
+// 会議の終わりのまとめ（決めたこと 8）。st = { n, speeds（処理÷音声）, late, fail, audible, battery, behind, slow, slowWhy }
+function meetingLocalSummary(st) {
+  if (!isPlain(st) || !Number.isSafeInteger(st.n) || st.n <= 0) return '';
+  const { med, max } = localSpeedText(st.speeds);
+  const k = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
+  const why = typeof st.slowWhy === 'string' && /^[a-z0-9-]{1,20}$/.test(st.slowWhy) ? st.slowWhy : UNKNOWN;
+  return `ローカル AI の文字起こしのまとめ: 区間 ${st.n}・速さ 中央 ${med}・最大 ${max}・時間切れ ${k(st.late)}・失敗 ${k(st.fail)}・音のある空 ${k(st.audible)}`
+    + `・電池の間 ${k(st.battery)}・本体が後ろの間 ${k(st.behind)}・遅い PC ${st.slow === true ? `あり（${why}）` : 'なし'}`;
+}
+
+// GPU の ID とドライバの版（決めたこと 10。app.getGPUInfo('basic') の答え）。3 つまで。名前は書かない
+function gpuInfoOf(info) {
+  const list = isPlain(info) && Array.isArray(info.gpuDevice) ? info.gpuDevice : [];
+  const hex = (v) => (Number.isInteger(v) && v >= 0 && v <= 0xffff ? v.toString(16).padStart(4, '0') : null);
+  const out = [];
+  for (const d of list) {
+    if (out.length >= 3 || !isPlain(d)) continue;
+    const v = hex(d.vendorId);
+    const id = hex(d.deviceId);
+    if (!v || !id) continue;
+    const ver = typeof d.driverVersion === 'string' && /^\d{1,5}(\.\d{1,6}){1,4}$/.test(d.driverVersion) ? d.driverVersion : UNKNOWN;
+    out.push(`${v}:${id}${d.active === true ? '（使用中）' : ''}・ドライバ ${ver}`);
+  }
+  return `GPU: ${out.length ? out.join('、') : UNKNOWN}`;
+}
+
+// ［状態をコピー］の計算の行のドライバの版（Task D4）: 使用中の装置（無ければ装置が1つだけのときのその装置）の版。形が違えば ''
+function gpuDriverOf(info) {
+  const list = (isPlain(info) && Array.isArray(info.gpuDevice) ? info.gpuDevice : []).filter(isPlain);
+  const d = list.find((x) => x.active === true) || (list.length === 1 ? list[0] : null);
+  return d && typeof d.driverVersion === 'string' && /^\d{1,5}(\.\d{1,6}){1,4}$/.test(d.driverVersion) ? d.driverVersion : '';
+}
+
+// 画面のドライバのリセット（決めたこと 11）。wevtutil の引数（シェルを通さない）と、答えの XML から Display の 4101 の時刻だけを読む（本文は読まない）
+const TDR_ARGS = Object.freeze(['qe', 'System', "/q:*[System[Provider[@Name='Display'] and (EventID=4101) and TimeCreated[timediff(@SystemTime) <= 600000]]]", '/c:10', '/rd:true', '/f:xml']);
+function tdrTimesOf(xml) {
+  if (typeof xml !== 'string') return [];
+  const out = new Set();
+  for (const ev of xml.match(/<Event[\s>][\s\S]*?<\/Event>/g) || []) {
+    if (!/<Provider\s+Name=['"]Display['"]/.test(ev) || !/<EventID(?:\s[^>]*)?>4101<\/EventID>/.test(ev)) continue;
+    const m = /<TimeCreated\s+SystemTime=['"](\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z)['"]/.exec(ev);
+    if (!m) continue;
+    const t = new Date(m[1].replace(/(\.\d{3})\d+Z$/, '$1Z'));
+    if (!Number.isNaN(t.getTime())) out.add(t.toISOString());
+  }
+  return [...out].sort();
+}
+const localClock = (iso) => { const d = new Date(iso); return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':'); };
+/** (時刻の並び, 前に書いた時刻) → { line, seen, n }。前に書いた時刻と同じ物は数えない */
+function tdrLine(times, seen) {
+  const was = new Set(Array.isArray(seen) ? seen : []);
+  const fresh = (Array.isArray(times) ? times : []).filter((t) => typeof t === 'string' && !was.has(t)).sort();
+  const all = [...was, ...fresh].slice(-50);
+  const line = fresh.length ? `画面のドライバのリセット: 前の 10 分に ${fresh.length} 回（最後 ${localClock(fresh[fresh.length - 1])}）` : '画面のドライバのリセット: 前の 10 分に 0 回';
+  return { line, seen: all, n: fresh.length };
+}
+const tdrFailLine = (e) => `画面のドライバのリセット: 読めませんでした（${e && typeof e.code === 'string' && /^[A-Za-z0-9_-]{1,20}$/.test(e.code) ? e.code : 'x'}）`;
+
+// CPU の時間（決めたこと 13。第4版: 生の数だけ。読み方はヘルプ）
+const CPU_WHY = Object.freeze(['timeout', 'no-ps', 'x']);
+function cpuTimeLine(a, b, threads, why) {
+  const H = '文字起こしエンジンの CPU の時間: ';
+  if (why !== undefined && why !== null) return `${H}読めませんでした（${CPU_WHY.includes(why) ? why : 'x'}）`;
+  const ok = (v) => Number.isSafeInteger(v) && v >= 0 && v <= 999999999999999;
+  if (!ok(a) || !ok(b)) return `${H}読めませんでした（x）`;
+  const t = Number.isInteger(threads) && threads >= 1 && threads <= 64 ? threads : UNKNOWN;
+  return `${H}5 秒前 ${a} ms・1 秒前 ${b} ms・差 ${b - a} ms（4 秒の間）・スレッド ${t}`;
+}
+// 0.22.3 Task Q（決めたこと 14 の 2・4）: 省エネの印の命令と答えの符号の形。名前は exe の名前から .exe を外した物（場所は送らない）
+const QOS_CODE_RE = /^(ok|ready|clm|type|gone|name|x|err-\d{1,10})$/;
+function qosCommand(id, pid, name) {
+  const base = typeof name === 'string' ? name.split(/[\\/]/).pop().replace(/\.exe$/i, '') : '';
+  if (!(Number.isSafeInteger(id) && id > 0 && Number.isSafeInteger(pid) && pid > 0) || !base || base.length > 200) return null;
+  return `qos ${id} ${pid} ${Buffer.from(base, 'utf8').toString('base64')}`;
+}
+const qosPrepCommand = (id) => (Number.isSafeInteger(id) && id > 0 ? `qos-prep ${id}` : null);
+function cpuCommand(id, pid) {
+  return Number.isSafeInteger(id) && id > 0 && Number.isSafeInteger(pid) && pid > 0 ? `cpu ${id} ${pid}` : null;
+}
+
+// 困ったときの末尾の書き出しの上限（決めたこと 3・AQ2213-7）: プロセスごと 2・会議ごと 6・直近 24 時間で 20（メモリだけ）。
+// 超えたら、その組（プロセス・会議・24 時間）で1回だけ note（「上限に達したので書きませんでした」の行）
+const DUMP_CAPS = Object.freeze({ proc: 2, meeting: 6, day: 20, dayMs: 86400000 });
+/** (全体の数え, このプロセスの数え { n, noted }, { meeting: 会議の印か null, now }) → { ok, why: ''|'proc'|'meeting'|'24h', note, st, proc } */
+function dumpGate(st, proc, o) {
+  const C = DUMP_CAPS;
+  const s = isPlain(st) ? st : {};
+  const now = isPlain(o) && fin(o.now) ? o.now : 0;
+  const mid = isPlain(o) && o.meeting !== undefined ? o.meeting : null;
+  const day = (Array.isArray(s.day) ? s.day : []).filter((t) => fin(t) && now - t < C.dayMs);
+  const pr = { n: isPlain(proc) && Number.isSafeInteger(proc.n) ? proc.n : 0, noted: Boolean(isPlain(proc) && proc.noted) };
+  const mt = mid !== null && isPlain(s.meeting) && s.meeting.id === mid ? { ...s.meeting } : { id: mid, n: 0, noted: false };
+  const dayNoted = Boolean(s.dayNoted) && day.length >= C.day;
+  const why = pr.n >= C.proc ? 'proc' : (mid !== null && mt.n >= C.meeting) ? 'meeting' : day.length >= C.day ? '24h' : '';
+  if (!why) {
+    return { ok: true, why, note: false, proc: { n: pr.n + 1, noted: pr.noted },
+      st: { day: [...day, now], meeting: mid === null ? (isPlain(s.meeting) ? s.meeting : null) : { ...mt, n: mt.n + 1 }, dayNoted } };
+  }
+  const note = why === 'proc' ? !pr.noted : why === 'meeting' ? !mt.noted : !dayNoted;
+  return { ok: false, why, note, proc: why === 'proc' ? { ...pr, noted: true } : pr,
+    st: { day, meeting: why === 'meeting' ? { ...mt, noted: true } : (mid === null ? (isPlain(s.meeting) ? s.meeting : null) : mt), dayNoted: why === '24h' ? true : dayNoted } };
+}
+const DUMP_LABEL = Object.freeze({ crash: '落ちた', boot: '起動の時間切れ', late: '計算の時間切れ', stall: '止まり' });
+const DUMP_CAP_LABEL = Object.freeze({ proc: 'プロセス', meeting: '会議', '24h': '24 時間' });
+
+// ---------------------------------------------------------------- 0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・AQ2213-12・「［診断を書き出す］の中身」）
+// ［診断を書き出す］のファイルの字（純粋。main は読んだ engine.log の終わりと、［状態をコピー］と同じ字と、設定を渡すだけ）。
+// 記録の行は「許した行の頭」（DIAG_LOG_HEADS）に当たる行だけを、自由な字を切って（DIAG_FREE_TAIL）、消す字の決まりの 1〜5 とメール・辞書の語で伏せ直して書く。
+// 表は 0.22.3 を作る時の src/main.js の engineLog( の頭を全部挙げて選んだ（作ったときの裁定 D0-9・DG-R22）。表に無い頭の行は「ほかの行」に数えるだけ
+const DIAG_LOG_HEADS = Object.freeze({
+  heads: Object.freeze([
+    // 起動と版
+    '起動: ', '2つ目の起動: ',
+    // エンジン
+    '文字起こしエンジン', '取り込んだエンジン', 'トレイからエンジンを停止', 'エンジンの記録の末尾', '常駐の PowerShell: ',
+    // 文字起こし
+    '文字起こし: ', '文字起こしの経路: ', '文字起こしの状態: ', '文字起こしの速さ: ', '文字起こしの計算: ', '文字起こしの接続: ', '文字起こしを後回しにした: ',
+    '文字起こしの準備: ',   // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F4）: エンジンの準備の様子（符号と秒だけ）
+    '手元の文字起こし', '音の無い区間: ', '認識ヒントの繰り返し: ', '復旧の文字起こし',
+    // 電源・様子・GPU（0.22.3 の行。会議のまとめの頭は 0.22.0 の決めたこと 6 にそろえた: 裁定 DG-R3）
+    '計算の場の様子: ', '電源: ', 'GPU: ', '画面のドライバのリセット: ', 'ローカル AI の文字起こしのまとめ: ', '診断を書き出',
+    // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R7・FM-9）: ［バグを報告する］の行（受付の番号・数・符号だけ。次の報告で前に送れたかが分かる）
+    'バグの報告',
+  ]),
+  forms: Object.freeze([/^区間 [A-Za-z0-9_-]{1,20}[:（]/]),
+  // 今の会議中の電源の行（1行まるごと）
+  whole: Object.freeze(['会議: スリープで一時停止を頼んだ', '会議: 復帰したが一時停止になっていないので頼み直した']),
+});
+function diagHeadOk(body) {
+  const b = String(body ?? '');
+  const H = DIAG_LOG_HEADS;
+  return H.heads.some((h) => b.startsWith(h)) || H.forms.some((f) => f.test(b)) || H.whole.includes(b);
+}
+// 自由な字を切る（点検 H1）。許した行の中のどこにあっても当てる
+const DIAG_FREE_TAIL = Object.freeze({
+  exit: /^(.*?が終了しました \(code -?\d{1,12}\))/,
+  // engineExitHint の返す 5 つの文（終了の行の後ろがどれかで終われば「。<その文>」を残す）
+  exitHints: Object.freeze([...new Set([
+    engineExitHint(STATUS_DLL_NOT_FOUND, 0, { bundled: true }), engineExitHint(STATUS_DLL_NOT_FOUND, 0), engineExitHint(STATUS_ENTRYPOINT_NOT_FOUND, 0),
+    engineExitHint(STATUS_ILLEGAL_INSTRUCTION, 0), engineExitHint(STATUS_STACK_BUFFER_OVERRUN, 0)])].filter(Boolean)),
+  timeout: /^(.*?の起動がタイムアウトしました)/,
+  spawn: /^(.*?)を起動できません: (.*)$/,
+  spawnCode: /\b(E[A-Z]{2,15}|UNKNOWN)\b/,
+  // logReason（e.code が無ければ e.message）や lastError を後ろに持つ行の頭。後ろが符号の形か決まった字なら残し、ほかは「（理由）」
+  reasonHeads: Object.freeze([
+    '文字起こしエンジン: 落ちた後の照らし直しに失敗: ', '文字起こしエンジンの先読みに失敗: ', '文字起こしエンジンの接続先（ポート設定）が不正です: ',
+    '取り込んだエンジンの照らしに失敗: ', '取り込んだエンジンの照らしと起動に失敗: ', '取り込んだエンジンの前の版を片付けられませんでした: ', '取り込んだエンジンへの切り替えに失敗: ',
+    '復旧の文字起こしに失敗: ', '復旧の文字起こしに失敗（もう一度文字起こし）: ', '復旧の文字起こしを保留: ',
+    '文字起こしの経路: 復旧の経路を決められません: ', '文字起こしの経路: 会議の始めの経路を決められません: ',
+  ]),
+  reasonCode: /^[A-Za-z0-9_.-]{1,40}$/,
+  // 「復旧の文字起こしを保留: 」の決まった字（src/main.js の復旧の待ち行列の行）
+  reasonKeep: Object.freeze(['議事録を読めません（', '議事録がゴミ箱にあります', '失敗した区間の音声を残しました（', 'エンジンが起動していません']),
+  reasonHidden: '（理由）',
+});
+/** 許した行の本文 → 自由な字を切った本文 */
+function diagFreeTail(body) {
+  const F = DIAG_FREE_TAIL;
+  const b = String(body ?? '');
+  const ex = F.exit.exec(b);
+  if (ex) {
+    const rest = b.slice(ex[1].length);
+    const hint = F.exitHints.find((h) => rest.endsWith(`。${h}`));
+    return `${ex[1]}${hint ? `。${hint}` : ''}`;
+  }
+  const to = F.timeout.exec(b);
+  if (to) return to[1];
+  const sp = F.spawn.exec(b);
+  if (sp) { const c = F.spawnCode.exec(sp[2]); return `${sp[1]}を起動できません（${c ? c[1] : '理由'}）`; }
+  const h = F.reasonHeads.find((x) => b.startsWith(x));
+  if (h) {
+    const r = b.slice(h.length);
+    return F.reasonCode.test(r) || F.reasonKeep.some((k) => r.startsWith(k)) ? b : `${h}${F.reasonHidden}`;
+  }
+  return b;
+}
+// 辞書の語（3 字から）を1つの正規表現に（長い語から・特別な字を逃がす・500 まで・大小を問わない）。語が無ければ null
+const DIAG_DICT_MAX = 500;
+function dictRegex(words) {
+  const list = [...new Set((Array.isArray(words) ? words : []).filter((w) => typeof w === 'string').map((w) => w.trim()).filter((w) => [...w].length >= 3))];
+  if (!list.length) return null;
+  list.sort((a, b) => b.length - a.length);
+  return new RegExp(list.slice(0, DIAG_DICT_MAX).map(escRe).join('|'), 'gi');
+}
+const DIAG_EMAIL_RE = /[^\s@]{1,64}@[^\s@]{1,190}/g;
+// 記録の1行（時刻の後ろ）を伏せ直す。null は書かない（2 字以下の名前）。投げたら呼び手が落として数える
+function diagScrubLine(body, o, dict) {
+  const names = engineNames({ names: o.names });   // 1行ごとに（投げたらその行だけ落とす）
+  const subs = [];
+  const mark = (out) => `\u0000${subs.push(out) - 1}\u0000`;
+  let t = engineLineIn(diagFreeTail(body));
+  // 名前を場所より先にも伏せる（logPaths が名前の最後だけにした「…Taro Yamada\…」の空白で切れた名前: 裁定 DG-R23）
+  names.forEach((n) => { if (n.v.length > 2) t = t.replace(new RegExp(`(?<![A-Za-z0-9])${escRe(n.v)}(?![A-Za-z0-9])`, 'gi'), () => mark(n.label)); });
+  t = scrubPlaces(t, { secret: o.secret }, names, mark);
+  if (t === null) return null;
+  t = t.replace(/\u0000(\d+)\u0000/g, (_, i) => subs[Number(i)]);
+  t = t.replace(DIAG_EMAIL_RE, '（メール）');
+  if (dict) t = t.replace(dict, '（語）');
+  return t.slice(0, ENGINE_LOG_RULES.inMax);
+}
+const DIAG_LAUNCH_RE = /^起動: NaTsu (\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:[・\s（]|$)/;
+const DIAG_SINCE_GAP_MS = 30000;   // 「起動: NaTsu」の行の前 30 秒の内の行は、その起動の版で決める（点検 L5）
+const verOf = (m) => (m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null);
+const verGe = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
+const DIAG_SET_UNKNOWN = '分からない';
+function diagSettingsLines(st) {
+  const s = isPlain(st) ? st : {};
+  const U = DIAG_SET_UNKNOWN;
+  const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  const onOff = (v) => (v === true ? '入' : v === false ? '切' : U);
+  const vad = s.useVad === false ? '使わない' : s.useVad === true ? `使う（モデル: ${s.vadModelPath ? '手で選んだ' : '自動で探す'}）` : U;
+  return [
+    `スレッド数: ${intIn(s.localThreads, 1, 64) ? s.localThreads : U}`,
+    `議事録の文字起こし間隔: ${intIn(s.segmentSec, 20, 300) ? `${s.segmentSec} 秒` : U}`,
+    `VAD: ${vad}`,
+    `非発話トークンの抑制: ${onOff(s.suppressNst)}`,
+    `認識言語: ${typeof s.language === 'string' && /^(auto|[a-z]{2,3})$/.test(s.language) ? s.language : U}`,
+    `使わないエンジンを止めるまで: ${s.engineIdleMin === 0 ? '止めない' : intIn(s.engineIdleMin, 1, 120) ? `${s.engineIdleMin} 分` : U}`,
+    `ポート: ${intIn(s.localPort, 1024, 65535) ? s.localPort : U}`,
+    `ローカル AI: ${s.localServerExe || s.localModelPath ? '手のパス' : '取り込んだ組'}`,
+    `省エネの絞りから外す: ${s.engineNoThrottle !== false ? '入' : '切'}`,
+  ];
+}
+/**
+ * ［診断を書き出す］の字の材料（0.22.3 Task BR-2: 計画 docs/plans/2026-12-14-private-report.md の R2。diagExportText の中身を分けた物）。
+ * o は diagExportText と同じ → { head（頭・状態・設定の行。設定の後の空の行まで）, logHead（記録の見出しの行）, rows（記録の行。古い → 新しい）,
+ *   tail（終わりの行の前後の空の行と終わりの行）, lines, other, dropped, since（'0.22.3' の形） }。行には改行を含めない
+ */
+function diagExportParts(o) {
+  const x = isPlain(o) ? o : {};
+  const since = verOf(/^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(String(x.sinceVersion || '0.22.3'))) || [0, 22, 3];
+  const sinceText = since.join('.');
+  const now = x.now instanceof Date ? x.now.getTime() : Number(x.now);
+  const maxDays = Number.isInteger(x.maxDays) && x.maxDays > 0 ? x.maxDays : 7;
+  const maxLines = Number.isInteger(x.maxLines) && x.maxLines > 0 ? x.maxLines : 2000;
+  // 行に分け、頭が [<ISO の時刻>] の行だけ
+  const rows = [];
+  for (const raw of String(x.logTail ?? '').split(/\r?\n/)) {
+    const m = /^\[(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\] (.*)$/.exec(raw);
+    if (!m) continue;
+    const t = Date.parse(m[1]);
+    if (!Number.isFinite(t)) continue;
+    const lm = DIAG_LAUNCH_RE.exec(m[2]);
+    rows.push({ raw, t, body: m[2], launch: lm ? verOf(lm) : (m[2].startsWith('起動: NaTsu') ? [-1, -1, -1] : null) });
+  }
+  // 版の区切り: 行の版は前の「起動: NaTsu」の版。次の「起動: NaTsu」の前 30 秒の内の行は、次の版でも照らす（どちらかが古ければ落とす）。最初の「起動:」の行より前は入れない
+  const nextLaunch = new Array(rows.length).fill(null);
+  for (let i = rows.length - 1, nx = null; i >= 0; i--) { nextLaunch[i] = nx; if (rows[i].launch) nx = rows[i]; }
+  const keep = [];
+  let other = 0;
+  let prev = null;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (r.launch) prev = r;
+    if (!prev || !verGe(prev.launch, since)) continue;
+    const nx = r.launch ? null : nextLaunch[i];
+    if (nx && nx.t - r.t >= 0 && nx.t - r.t <= DIAG_SINCE_GAP_MS && !verGe(nx.launch, since)) continue;
+    if (!Number.isFinite(now) || r.t < now - maxDays * 86400000) continue;
+    if (!diagHeadOk(r.body)) { other++; continue; }
+    keep.push(r);
+  }
+  const picked = keep.slice(-maxLines);
+  let dict = null;
+  try { dict = dictRegex(x.dictionary); } catch (_) { dict = null; }
+  const out = [];
+  let dropped = 0;
+  for (const r of picked) {
+    let b;
+    try { b = diagScrubLine(r.body, x, dict); } catch (_) { b = null; }
+    if (b === null) { dropped++; continue; }
+    out.push(`${r.raw.slice(0, r.raw.length - r.body.length)}${b}`);
+  }
+  const tz = Number.isInteger(x.tzMin) && Math.abs(x.tzMin) <= 14 * 60 ? x.tzMin : 0;
+  const p2 = (n) => String(n).padStart(2, '0');
+  const d = new Date((Number.isFinite(now) ? now : 0) + tz * 60000);
+  const stamp = `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} ${tz < 0 ? '-' : '+'}${p2(Math.floor(Math.abs(tz) / 60))}:${p2(Math.abs(tz) % 60)}`;
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の D10・裁定 G2-R3）: ［状態をコピー］のボタンは無くなったので、頭の字の「状態（［状態をコピー］と同じ字）」を「状態」にした
+  const head = [
+    `NaTsu の診断（書き出した日時 ${stamp}）`,
+    `この PC の中で作りました。入れたのは、状態・文字起こしに関わる設定の値・NaTsu ${sinceText} からの記録のうち文字起こし・エンジン・電源・GPU の行だけです。`,
+    'フォルダの場所・PC と利用者の名前・メールアドレス・ユーザー辞書の語は、見つけた所を伏せました。議事録の題名と文・会議の種類・ほかの記録の行は入れていません。',
+    '伏せきれない字が残ることがあります。送る前に、このファイルを開いて中を見てください。',
+    '',
+    '== 状態 ==',
+    ...String(x.statusText ?? '').split(/\r?\n/),
+    '',
+    '== 設定（文字起こしに関わるものだけ） ==',
+    ...diagSettingsLines(x.settings),
+    '',
+  ];
+  const logHead = `== 記録（NaTsu ${sinceText} からの、文字起こし・エンジン・電源・GPU の行。直近 ${maxDays} 日・${maxLines.toLocaleString('en-US')} 行まで。場所と名前を伏せ直した） ==`;
+  const tail = ['', `== 終わり（記録の行 ${out.length}・ほかの行 ${other}（入れていない）・伏せ直しで落とした行 ${dropped}・${sinceText} より前の版の行は入れていない） ==`, ''];
+  return { head, logHead, rows: out, tail, lines: out.length, other, dropped, since: sinceText };
+}
+/**
+ * 診断の字の全部（改行は CRLF）。o = { statusText, settings, logTail, now, tzMin, names, dictionary, secret, sinceVersion, maxDays, maxLines }
+ * → { text, lines（書いた記録の行）, other（許した頭でない行）, dropped（伏せ直しで落とした行） }。字は diagExportParts を CRLF でつないだ物（0.22.3 の［診断を書き出す］の字のまま）。
+ * 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R2。持ち主の答え AQ2213-17）: 送れないときのファイルは無くなった（ファイルの名前の diagFileName・DIAG_NAME_RE も外した）。
+ * アプリは書き出さないが、報告の部分（diagExportParts）がこの字と同じ材料・同じ字であることの照らし（RL-7・DG-8）の基として残す
+ */
+function diagExportText(o) {
+  const p = diagExportParts(o);
+  return { text: [...p.head, p.logHead, ...p.rows, ...p.tail].join('\r\n'), lines: p.lines, other: p.other, dropped: p.dropped };
+}
+
+// ---------------------------------------------------------------- 0.22.3 Task BR-2（計画 docs/plans/2026-12-14-private-report.md の R2・R5・R7）
+// ［バグを報告する］の純粋な関数。送る字は［診断を書き出す］と同じ材料（diagExportParts）を、並びを変えて LF にそろえ、部分に分けるだけ（AQ2213-12 を広げない）。
+// 欄の形は中継（relay/report.mjs の REPORT_FIELDS）と同じ字（約束の試し RC-3 が照らす）。メールはアプリから送らない（中継が Access の JWT から足す）
+const REPORT_RE = Object.freeze({
+  id: /^[0-9a-f]{32}$/,
+  ver: /^\d{1,4}\.\d{1,4}\.\d{1,4}$/,
+  build: /^(?:[0-9a-f]{7})?$/,
+  reason: /^[a-z0-9][a-z0-9-]{0,31}$/,
+});
+// 1 つの部分の UTF-8 のバイト（58,000）・本文全体の JSON のバイト（65,536）と、JSON の部分の外の欄に取っておく分・部分の数・数と番号の上限（中継と同じ）
+const REPORT_LIMITS = Object.freeze({ partBytes: 58000, bodyBytes: 65536, bodyReserve: 512, parts: 8, count: 1000000, issue: 1000000000 });
+const REPORT_ENGINE_KINDS = Object.freeze(['boot', 'crash', 'late', 'stall']);
+/** ［状態をコピー］の値（statusCopyValues）→ 理由の符号。最後のエンジンの誤り → 帯の符号 → ローカル AI の取り込みの誤り → 'none'（形の違う値は次へ） */
+function reportReason(v) {
+  const o = isPlain(v) ? v : {};
+  const cands = [];
+  if (isPlain(o.lastEngineErr) && REPORT_ENGINE_KINDS.includes(o.lastEngineErr.kind)) cands.push(`engine-${o.lastEngineErr.kind}`);
+  if (typeof o.band === 'string') cands.push(o.band);
+  if (isPlain(o.ai) && o.ai.state === 'error' && typeof o.ai.code === 'string') cands.push(`ai-${o.ai.code}`);
+  return cands.find((c) => REPORT_RE.reason.test(c)) || 'none';
+}
+// 送る字にそろえる: CRLF と CR は LF・タブと LF のほかの制御の字と対になっていないサロゲートは U+FFFD（中継はそれらを断る: M1）
+const REPORT_CTRL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+function reportNorm(s) {
+  return String(s ?? '').replace(/\r\n?/g, '\n').replace(REPORT_CTRL, '\ufffd');
+}
+// 字の重さ: [UTF-8 のバイト, JSON の文字列にしたときのバイト（囲みの「"」を除く）]
+function reportCost(s) {
+  const raw = Buffer.byteLength(s, 'utf8');
+  let esc = raw;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c === 0x22 || c === 0x5c || c === 0x0a || c === 0x09) esc += 1; }
+  return [raw, esc];
+}
+// 1 行を、重さ [raw, esc] の上限の内の切れに分ける（符号位置の切れ目。サロゲートの対を割らない）
+function reportSplit(s, rawMax, escMax) {
+  const out = [];
+  let cur = '';
+  let raw = 0;
+  let esc = 0;
+  for (const ch of s) {
+    const [r, e] = reportCost(ch);
+    if (cur && (raw + r > rawMax || esc + e > escMax)) { out.push(cur); cur = ''; raw = 0; esc = 0; }
+    cur += ch; raw += r; esc += e;
+  }
+  out.push(cur);
+  return out;
+}
+const reportPartHead = (k, n) => `== 記録（${k}/${n}。新しい方から）==`;
+/**
+ * 頭（1 つ目の部分の頭の字）と記録の行（古い → 新しい）→ { parts（LF。1 つ目が頭といちばん新しい行・2 つ目からそれより古い行。部分の中は古い → 新しい）,
+ * used（入れた行の数。新しい方から。入らない古い行は落とす） }。どの部分も UTF-8 で lim.partBytes まで・JSON の本文で lim.bodyBytes − lim.bodyReserve まで・lim.parts まで
+ */
+function reportParts({ head, rows } = {}, lim = REPORT_LIMITS) {
+  const rawCap = lim.partBytes;
+  const escCap = lim.bodyBytes - lim.bodyReserve - 2;
+  const [hr, he] = reportCost(reportPartHead(8, 8));
+  // 行を部分に入る切れにする（[行の番号, 字, raw, esc]。切れの頭の LF の分も数える）
+  const units = [];
+  (Array.isArray(rows) ? rows : []).forEach((row, i) => {
+    for (const piece of reportSplit(reportNorm(row), rawCap - hr - 1, escCap - he - 2)) units.push([i, piece, ...reportCost(piece)]);
+  });
+  let h = reportNorm(head);
+  const [r0, e0] = reportCost(h);
+  if (r0 + 1 + hr > rawCap || e0 + 2 + he > escCap) h = reportSplit(h, rawCap - hr - 1, escCap - he - 2)[0];   // 頭だけで越える（起きない形）は切る
+  const [hr0, he0] = reportCost(h);
+  const parts = [];   // [{ units: [], raw, esc }]（新しい方から詰める）
+  let cur = { units: [], raw: hr0 + 1 + hr, esc: he0 + 2 + he };
+  let u = units.length - 1;
+  for (; u >= 0; u--) {
+    const [, , r, e] = units[u];
+    if (cur.raw + r + 1 <= rawCap && cur.esc + e + 2 <= escCap) { cur.units.unshift(units[u]); cur.raw += r + 1; cur.esc += e + 2; continue; }
+    if (parts.length + 1 >= lim.parts) break;
+    parts.push(cur);
+    cur = { units: [units[u]], raw: hr + r + 1, esc: he + e + 2 };
+  }
+  parts.push(cur);
+  const n = parts.length;
+  const used = new Set(units.slice(u + 1).map((x) => x[0])).size;
+  return {
+    parts: parts.map((p, i) => [...(i === 0 ? [h] : []), reportPartHead(i + 1, n), ...p.units.map((x) => x[1])].join('\n')),
+    used,
+  };
+}
+const reportCountLine = ({ lines, trimmed, other, dropped, since }) =>
+  `== 数（記録の行 ${lines}・大きさで落とした古い行 ${trimmed}・ほかの行 ${other}（入れていない）・伏せ直しで落とした行 ${dropped}・${since} より前の版の行は入れていない） ==`;
+/**
+ * diagExportParts の答え → { parts, lines（送る記録の行）, trimmed（大きさで落とした古い行）, other, dropped }。
+ * 8 つに収まらないときは古い行からバイトで落とす（maxLines を減らさない）。落とした数は 1 つ目の部分の頭の行（終わりの行を頭に移した物）に出す
+ */
+function reportFit(dp, lim = REPORT_LIMITS) {
+  const d = isPlain(dp) ? dp : {};
+  const rows = Array.isArray(d.rows) ? d.rows : [];
+  const other = Number.isInteger(d.other) ? d.other : 0;
+  const dropped = Number.isInteger(d.dropped) ? d.dropped : 0;
+  const since = typeof d.since === 'string' ? d.since : '0.22.3';
+  const headOf = (trimmed) => [reportCountLine({ lines: rows.length - trimmed, trimmed, other, dropped, since }), '',
+    ...(Array.isArray(d.head) ? d.head : []), String(d.logHead ?? '')].join('\n');
+  let trimmed = 0;
+  let r = reportParts({ head: headOf(0), rows }, lim);
+  // 頭の数の桁が変われば入る行も変わるので、落とす数が決まるまで作り直す（数は増える一方なので数回で決まる）
+  for (let i = 0; i < 8 && rows.length - r.used !== trimmed; i++) {
+    trimmed = rows.length - r.used;
+    r = reportParts({ head: headOf(trimmed), rows: rows.slice(trimmed) }, lim);
+  }
+  return { parts: r.parts, lines: r.used, trimmed: rows.length - r.used, other, dropped };
+}
+const reportIntIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+// 中継の照らしと同じ（1 字以上・UTF-8 で 58,000 バイトまで・タブと LF と CR のほかの制御の字と対になっていないサロゲートが無い）
+function reportPartOk(s) {
+  if (typeof s !== 'string' || s.length === 0 || Buffer.byteLength(s, 'utf8') > REPORT_LIMITS.partBytes) return false;
+  REPORT_CTRL.lastIndex = 0;
+  return !REPORT_CTRL.test(s);
+}
+/**
+ * 中継へ送る本文。o に k があれば 2 つ目からの形 { v, id, issue, k, n, part }、無ければ 1 つ目の形 { v, id, ver, build, reason, lines, other, n, part }。
+ * ほかの欄（メールなど）は入れない。形が違えば null
+ */
+function reportPayload(o) {
+  const x = isPlain(o) ? o : {};
+  if (typeof x.id !== 'string' || !REPORT_RE.id.test(x.id) || !reportPartOk(x.part)) return null;
+  const L = REPORT_LIMITS;
+  if (x.k !== undefined) {
+    if (!reportIntIn(x.issue, 1, L.issue) || !reportIntIn(x.n, 2, L.parts) || !reportIntIn(x.k, 2, x.n)) return null;
+    return { v: 1, id: x.id, issue: x.issue, k: x.k, n: x.n, part: x.part };
+  }
+  for (const k of ['ver', 'build', 'reason']) if (typeof x[k] !== 'string' || !REPORT_RE[k].test(x[k])) return null;
+  if (!reportIntIn(x.lines, 0, L.count) || !reportIntIn(x.other, 0, L.count) || !reportIntIn(x.n, 1, L.parts)) return null;
+  return { v: 1, id: x.id, ver: x.ver, build: x.build, reason: x.reason, lines: x.lines, other: x.other, n: x.n, part: x.part };
+}
+// 送れなかった理由の符号 → トーストの字（R5。知らない符号・中継の誤りの符号は「NaTsu のサーバーが受け付けませんでした」）。
+// 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R1・AN-R4。持ち主の答え AQ2213-17「ファイルは書かず、「送れませんでした（理由）。つながってからもう一度」だけ
+// 知らせる（おすすめ）」と点検の直し「中継」→「NaTsu のサーバー」）: 理由のあとに次の手（REPORT_NEXT）。daily-cap は 1 人の上限も全体の上限も同じ字（どちらも今日はもう送れない）
+const REPORT_WHY = Object.freeze({
+  login: 'ログインしていません', offline: 'インターネットにつながっていません', denied: 'このメールアドレスでは使えません', 'daily-cap': '今日の報告の回数の上限です',
+  busy: '前の報告をまだ送っています', net: 'NaTsu のサーバーにつながりません', timeout: 'NaTsu のサーバーにつながりません',
+});
+const REPORT_WHY_OTHER = 'NaTsu のサーバーが受け付けませんでした';
+const REPORT_AGAIN_LATER = '少し待ってからもう一度押してください';
+const REPORT_NEXT = Object.freeze({
+  login: 'ログインしてからもう一度押してください', offline: 'つながってからもう一度押してください', net: 'つながってからもう一度押してください',
+  timeout: 'つながってからもう一度押してください', busy: REPORT_AGAIN_LATER, 'daily-cap': '今日はもう送れません。明日また押してください', denied: '管理者に知らせてください',
+});
+const REPORT_RESUME_TEXT = '10 分の内にもう一度押すと続きから送ります';
+const hasKey = (t, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(t, k);
+/**
+ * 送った後のトーストの字（R5）。kind: 'sent' | 'partial' | 'fail' | 'again'（ほかは「バグの報告を送れませんでした。」）。
+ * o = { issue, k（送れた部分の数）, n, why（送れなかった理由の符号）, resume（10 分の内の押し直しで続きから送れる） }。ファイルは書かない（AQ2213-17）
+ */
+function reportToast(kind, o) {
+  const x = isPlain(o) ? o : {};
+  const issue = reportIntIn(x.issue, 1, REPORT_LIMITS.issue) ? x.issue : '?';
+  const why = hasKey(REPORT_WHY, x.why) ? REPORT_WHY[x.why] : REPORT_WHY_OTHER;
+  const next = hasKey(REPORT_NEXT, x.why) ? REPORT_NEXT[x.why] : REPORT_AGAIN_LATER;
+  const kn = `${reportIntIn(x.k, 0, 8) ? x.k : '?'}/${reportIntIn(x.n, 1, 8) ? x.n : '?'}`;
+  switch (kind) {
+    case 'sent':
+      return `バグの報告を送りました。受付 #${issue}（Teams の NaTsu のチャンネルで聞かれたら、この番号を伝えてください）。議事録の題名と中身は送っていません。`;
+    case 'partial':
+      return `バグの報告の一部（${kn}）だけ送れました（受付 #${issue}）。${x.resume === true ? REPORT_RESUME_TEXT : next}。`;
+    case 'fail':
+      return `バグの報告を送れませんでした（${why}）。${next}。`;
+    case 'again':
+      return `さっき送りました（受付 #${issue}）。`;
+    default:
+      return 'バグの報告を送れませんでした。';
+  }
+}
+// 0.22.3 Task AN（AN-R3。持ち主の答え「送った後、ボタンの横に「最後に送った報告: 受付 #123（時刻）」を出す（おすすめ）」）: 最後に送った報告の覚え（data/report-last.json）の形と、
+// 設定の左下に出す1行。覚えは { schema: 1, issue（受付の番号）, at（送った時刻のミリ秒） } だけ。時刻は PC の時差（tzMin。読めなければ UTC）の暦の「月/日 時:分」
+function reportLastOf(v) {
+  if (!isPlain(v) || v.schema !== 1 || !reportIntIn(v.issue, 1, REPORT_LIMITS.issue) || !Number.isFinite(v.at) || v.at < 0) return null;
+  return { issue: v.issue, at: v.at };
+}
+function reportLastText(last, tzMin) {
+  const l = isPlain(last) ? reportLastOf({ schema: 1, ...last }) : null;
+  if (!l) return '';
+  const tz = Number.isInteger(tzMin) && Math.abs(tzMin) <= 14 * 60 ? tzMin : 0;
+  const d = new Date(l.at + tz * 60000);
+  if (Number.isNaN(d.getTime())) return '';
+  const p2 = (n) => String(n).padStart(2, '0');
+  return `最後に送った報告: 受付 #${l.issue}（${d.getUTCMonth() + 1}/${d.getUTCDate()} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}）`;
+}
+
 module.exports = {
   draftHasMemo, backupStale,   // 0.22.0 AUDIT AU-2・AU-3
   summaryImages, cutAfterRow,   // 0.20.0 IM-5
@@ -2683,6 +3788,14 @@ module.exports = {
   peFileVersion, vcRuntimeVersions, vcRuntimeIssue, runtimeGate, engineExitHint, spawnErrorHint, speedLine,
   // 0.15.1 GV-1（D126）: GPU 版の組の見分け・記録の行（GV-2b で選び・印・ドライバの鍵・-ng の部品を外した）
   GPU_WHY, GPU_LOG_MARKS, gpuLogState, gpuLogLine,
+  // 0.22.3 Task D1（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 1〜8・10・11・13）
+  ENGINE_LOG_RULES, engineLineIn, engineRing, engineRingAdd, engineRingEntries, engineLines,
+  BOOT_STAGE_MARKS, bootStageOf, bootStageStep, bootStageLast, bootReadyLine, bootTimeoutLine,
+  ENGINE_SHAPE_MARKS, engineShapeOf, engineShapeLine, speedBucket, placeOf, placeLine, placeSame, meetingLocalSummary,
+  DIAG_LOG_HEADS, diagHeadOk, DIAG_FREE_TAIL, diagFreeTail, dictRegex, diagExportText,   // 0.22.3 Task D5
+  diagExportParts, REPORT_RE, REPORT_LIMITS, reportReason, reportNorm, reportParts, reportFit, reportPayload, REPORT_WHY, reportToast, reportLastOf, reportLastText,   // 0.22.3 Task BR-2
+  gpuInfoOf, gpuDriverOf, TDR_ARGS, tdrTimesOf, tdrLine, tdrFailLine, cpuTimeLine, cpuCommand, QOS_CODE_RE, qosCommand, qosPrepCommand,   // qos: 0.22.3 Task Q
+  DUMP_CAPS, dumpGate, DUMP_LABEL, DUMP_CAP_LABEL,
   ENGINE_SETTING_KEYS, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason, logPaths,
   PICK_KEYS, pickDefaultPath,
   truncationMessage, buildPromptParts,
@@ -2691,7 +3804,7 @@ module.exports = {
   ONLINE_SEGMENT_SEC, OVERLAY_SEG_MIN_MS, SEG_SWITCH_AFTER, STICKY_LOCAL, startSegmentMode, segmentModeNext, segmentBaseMs, liveSegmentMs, nextLiveSegmentMs,
   cloudLikely, offlineChosen, startPlan, KEPT_CODES, keptCodeFor, KEPT_SUMMARY_TEXT,
   SUMMARY_WAIT_TEXT, summaryRetryPick, SUMMARY_LOCK_TEXT, summaryLock,
-  STALL_SPAN_MS, STALL_MIN_DBFS, stallAfter, stallStep, PROBLEM_ORDER, sttProblemOf, problemForRoute, loginProblem, LOGIN_ASK_MOMENTS, loginAskPlan,
+  STALL_SPAN_MS, STALL_MIN_DBFS, stallAfter, stallStep, FIRST_SEG_SEC, FIRST_SEG_SEC_SLOW, firstSegSecOf, engCalcOf, ENG_FAIL_CODES, engReadyLine, PROBLEM_ORDER, sttProblemOf, problemForRoute, loginProblem, LOGIN_ASK_MOMENTS, loginAskPlan,
   WIN_NOTIFY_CODES, WIN_NOTIFY_GAP_MS, notifyGate,
   OFFLINE_SHOW_MS, OFFLINE_CLEAR_MS, offlineBannerStep,
   idleEnginesToStop, silentWav, wavLevelDbfs, mergeSummaryType, typesForView, memoEvidence, buildClaudeInput, routeLabel,
@@ -2707,12 +3820,13 @@ module.exports = {
   // 0.9.2 I-1（ヘルプセンターの記事）
   HELP_ARTICLES, helpPath,
   // 0.9.3 M-1（会議の検出と音の波）
-  MEET_APPS, MIC_ROOT, micWatchScript, parseMicLine, NUDGE_SHOW_MS, NUDGE_HOVER_GRACE_MS, NUDGE_REJOIN_MS, nudgeInit, nudgeStep,
+  MEET_APPS, MIC_ROOT, micWatchScript, parseMicLine, NUDGE_SHOW_MS, NUDGE_HOVER_GRACE_MS, NUDGE_REJOIN_MS, NUDGE_HOLD_MS, nudgeInit, nudgeStep,
   NUDGE_EDGE, NUDGE_PAD, NUDGE_FIRST, nudgeBounds, LEVEL_ASK_MS, LEVEL_WARNS, levelMsg,
   LEVEL_BAR_W, LEVEL_BAR_SPEED, LEVEL_BAR_PHASE, levelBars,
   // 0.9.4 S-1（文字起こしの安定化）
   defaultThreads, oldDefaultThreads, oldDefaultsPatch,   // 0.18.1 PF-1
   oldDefaultsOnce, DEFAULTS_MOVED_KEY, DEFAULTS_MOVED_VER,   // 0.18.1 AQ181-14
+  startupOnOnce, STARTUP_ON_KEY, STARTUP_ON_VER, loginItemPlan, AUTOSTART_ARG, isAutostart, relaunchArgs, mergeNotices, updateCheckDue,   // 0.22.3 SU-A・SU-B・SU-C・SU-F
   paceStamp, sameStamp,   // 0.18.1 PF-3
   tasklistImageOf, orphanMatches,   // 0.18.1 PF-4
   localFailKind, effRtf, PACE, paceStep, paceSaved, localTimeoutMs, LOCAL_SEGMENT_MS_CAP, afterEtaMin, pendingLeft, RELAY_TRANSIENT, RELAY_HOLD_LADDER_MS, relayHoldStep,

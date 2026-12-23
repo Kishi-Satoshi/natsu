@@ -367,7 +367,11 @@ test('RR-7: 同じ id の二度目は同じ issue を返して GitHub を呼ば�
     // 同時の二つ（同じ id）: issue は1つ
     const d = first();
     const both = await Promise.all([report(a.token, d), report(a.token, d)]);
-    assert.deepStrictEqual(both.map((x) => x.status).sort(), [200, 409]);
+    // 0.22.3 の下書きの通し（CI run 51215539916 の mutate-2 の元のままの確かめ）で意図して変えた: 混んだ機械では2つ目が1つ目の済んだ後に
+    // 着き、済んだ報告として同じ issue の 200 を返す（RR-7 の前半と同じ）。どちらでも issue は1つ
+    const st = both.map((x) => x.status).sort();
+    if (st[1] === 200) assert.deepStrictEqual(both.map((x) => x.body), [{ issue: 4 }, { issue: 4 }], '2つとも 200 なのに同じ issue でない');
+    else assert.deepStrictEqual(st, [200, 409]);
     assert.strictEqual(fr.issues.length, 4);
   });
 });

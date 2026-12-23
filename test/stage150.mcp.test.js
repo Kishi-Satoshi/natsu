@@ -261,7 +261,9 @@ test('PL-2・F119: ページのアイコンと見た目を付けても、MCP の
     const before = ask();
     m.call('app', 'page.setIcon', { id: top, icon: '🦉' });
     m.call('app', 'page.setIcon', { id: 'pm2', icon: '🦉' });
-    m.call('app', 'page.setLook', { id: top, look: { wide: true, font: 'mono' } });
+    // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目を選ぶ命令は消したので、前の版で選んだ形を DB に直に置く
+    const mdb = m.open();
+    mdb.prepare('update blocks set attrs = ? where id = ?').run(JSON.stringify({ ...JSON.parse(mdb.prepare('select attrs from blocks where id = ?').get(top).attrs), look: { wide: true, font: 'mono' } }), top);
     // PL-2 直し（R75・rv33 M2）: 前提: 本当に保存した（付けずに答えが同じなのを見ていない）
     const got = (id) => { const g = m.call('app', 'page.get', { id }).page; return [g.icon, g.look]; };
     assert.deepStrictEqual([got(top), got('pm2')], [['🦉', { wide: true, font: 'mono' }], ['🦉', undefined]], '前提: アイコンと見た目が保存されていない');

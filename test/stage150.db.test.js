@@ -394,14 +394,16 @@ test('PH-2: preload の 58 の名前・pageMove の引数（afterId が無けれ
   // 0.18.0 CW-1（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」）で意図して直した: Claude の変更の控えの一覧と戻す page.claudeSnaps・page.claudeRevert を足して 74（照らしは同じ）
   // 0.18.0 XE-1（同じ「意図して変えるテスト」の行）で意図して直した: Ctrl+Z・Ctrl+Y の印を1つ動かす edit.textStep を足して 75（照らしは同じ）
   // 0.18.0 XN-1（同じ「意図して変えるテスト」の行）で意図して直した: ページの複製 page.duplicate を足して 76（照らしは同じ）
-  assert.strictEqual(names.length, 76);
+  // 0.22.3 で意図して直した（計画 docs/plans/2026-12-17-cellcopy.md の C6。セルのコメントの命令 cmt.* 5つ）: 76 → 81（意図「役 app の命令と同じ集まり」は残す）
+  // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の page.setLook を消した: 81 → 80
+  assert.strictEqual(names.length, 80);
   assert.deepStrictEqual(names.sort(), Object.keys(core.COMMANDS).filter((k) => core.COMMANDS[k].roles.includes('app')).sort());
   for (const cmd of ['page.create', 'page.move', 'page.restore', 'pages.trash']) assert.deepStrictEqual(core.COMMANDS[cmd].roles, ['app'], cmd);
   assert.strictEqual(core.COMMANDS['pages.trash'].write, false);
   const reads = [.../const DB_READS = new Set\(\[([^\]]*)\]\)/.exec(PRELOAD)[1].matchAll(/'([\w.]+)'/g)].map((x) => x[1]);
   assert.ok(reads.includes('pages.trash'), 'pages.trash が読む命令でない');
   const undo = [.../const UNDO_CMDS = new Set\(\[([^\]]*)\]\)/.exec(PRELOAD)[1].matchAll(/'([\w.]+)'/g)].map((x) => x[1]);
-  for (const cmd of ['page.create', 'page.move', 'page.restore', 'page.delete', 'pages.trash', 'page.setIcon', 'page.setLook']) {
+  for (const cmd of ['page.create', 'page.move', 'page.restore', 'page.delete', 'pages.trash', 'page.setIcon']) {
     assert.ok(!UNDO_CMDS.has(cmd), `UNDO_CMDS に ${cmd}`);
     assert.ok(!undo.includes(cmd), `preload の UNDO_CMDS に ${cmd}`);
   }
@@ -1408,62 +1410,24 @@ test('PL-2・F119: page.setIcon は辞書の絵文字だけ（ほかは bad-args
   }
 }));
 
-test('PL-2・F119: page.setLook は照らした形だけ保存（並びも決まった形）・全部既定で欄が消える・同じ見た目は書かない・知らない欄・決まった書体のほか・真でない値は bad-args', T, () => withDb((db) => {
-  const P = create(db);
-  const r = ok(call(db, 'page.setLook', { id: P, look: { font: 'serif', wide: true } }), 'page.setLook');
-  assert.deepStrictEqual(r.result.look, { wide: true, font: 'serif' });
-  assert.deepStrictEqual(attrsOf(db, P).look, { wide: true, font: 'serif' });
-  const was = dump(db);
-  const n0 = oplogN(db);
-  tick();
-  const same = ok(call(db, 'page.setLook', { id: P, look: { font: 'serif', wide: true } }), '同じ見た目（欄の並びは違う）');
-  assert.deepStrictEqual([opsOf(db, same.tx), oplogN(db) - n0], [[], 1], '同じ見た目なのに書いた');
-  assert.deepStrictEqual(dump(db), was);
-  for (const look of [{ font: 'gothic' }, { wide: 1 }, { wide: false }, { color: 'red' }, { wide: true, extra: 1 }, 'wide', null, ['wide']]) {
-    assert.strictEqual(call(db, 'page.setLook', { id: P, look }).code, 'bad-args', JSON.stringify(look));
-  }
-  assert.deepStrictEqual(dump(db), was, '断ったのに書いた');
-  ok(call(db, 'page.setLook', { id: P, look: { small: true } }), '替える');
-  assert.deepStrictEqual(attrsOf(db, P).look, { small: true });
-  ok(call(db, 'page.setLook', { id: P, look: {} }), '全部既定');
-  assert.ok(!Object.hasOwn(attrsOf(db, P), 'look'), '全部既定でも欄が残る');
-  const n1 = oplogN(db);
-  tick();
-  const none = ok(call(db, 'page.setLook', { id: P, look: {} }), 'もう既定');
-  assert.deepStrictEqual([opsOf(db, none.tx), oplogN(db) - n1], [[], 1], '既定の見た目をもう一度既定にして書いた');
-  ok(call(db, 'page.setLook', { id: 'pa1', look: { font: 'mono' } }), '議事録');
-  assert.deepStrictEqual(attrsOf(db, 'pa1').look, { font: 'mono' });
-  assert.deepStrictEqual(core.COMMANDS['page.setLook'].roles, ['app']);
-  // PL-2 直し（R75）: 手を付けていないページ（種のまま）を全部既定にしても何も書かない
-  {
+// 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目を選ぶ命令は消した（前の照らしのテストも）。前の版で選んだ attrs.look は DB に残し、読むのも書き戻すのも妨げない（決めたこと 5・6）
+const putLook = (db, id, look) => { const a = attrsOf(db, id); a.look = look; db.prepare('update blocks set attrs = ? where id = ?').run(JSON.stringify(a), id); };
+test('FW: page.setLook は無い命令。前の版で選んだ見た目（壊れた値も）のあるページは、読める・題名とアイコンを書ける・見た目の欄は残る', T, () => withDb((db) => {
+  assert.ok(!Object.hasOwn(core.COMMANDS, 'page.setLook'));
+  assert.strictEqual(call(db, 'page.setLook', { id: 'pa1', look: { wide: true } }).code, 'unknown-cmd');
+  for (const look of [{ wide: true, small: true, font: 'serif' }, { font: 'gothic', extra: 1 }, 'wide']) {
+    putLook(db, 'pa1', look);
     tick();
-    const was0 = dump(db); const n = oplogN(db);
-    const r0 = ok(call(db, 'page.setLook', { id: 'pa3', look: {} }), '手を付けていないページで全部既定');
-    assert.deepStrictEqual([opsOf(db, r0.tx), oplogN(db) - n], [[], 1], '手を付けていないページを全部既定にして書いた');
-    assert.deepStrictEqual(dump(db), was0);
-    assert.strictEqual(r0.result.id, 'pa3');
-  }
-  call(db, 'meeting.begin', { pageId: 'plive9', startedAt: Date.parse('2026-11-03T00:00:00.000Z'), localOnly: false }, 'main');
-  const live = dump(db);
-  tick();
-  assert.strictEqual(call(db, 'page.setLook', { id: 'plive9', look: { wide: true } }).code, 'bad-args', '録音中の写しに見た目を書いた');
-  assert.strictEqual(call(db, 'page.setLook', { id: 'plive9', look: {} }).code, 'bad-args', '録音中の写しで同じ値（全部既定）を断らない');
-  assert.deepStrictEqual(dump(db), live, '録音中の写しで断ったのに書いた');
-  // PL-2 直し（R75・rv33 M2）: ゴミ箱と無いページは書かず、答えが null
-  tick(); ok(call(db, 'page.delete', { id: 'pa2' }), 'page.delete');
-  const trashed = dump(db);
-  for (const id of ['pa2', 'pnone']) {
-    for (const look of [{ wide: true }, {}]) {
-      const x = call(db, 'page.setLook', { id, look });
-      assert.ok(x.ok && x.result === null, `${id}・${JSON.stringify(look)}: 答えが null でない（${x.code}）`);
-      assert.deepStrictEqual(dump(db), trashed, `${id}: 何か書いた`);
-    }
+    assert.strictEqual(ok(call(db, 'page.get', { id: 'pa1' }), 'page.get').result.page.id, 'pa1');
+    ok(call(db, 'page.setTitle', { id: 'pa1', title: '見た目のあるページ' }), 'page.setTitle');   // 利用者が付け直した題名（D77）
+    ok(call(db, 'page.setIcon', { id: 'pa1', icon: '📊' }), 'page.setIcon');
+    assert.deepStrictEqual(attrsOf(db, 'pa1').look, look, '前に選んだ見た目が消えた');
   }
 }));
 
-test('PL-2: page.put（要約の書き戻し）は icon・look を消さない（送ったページに無くても、DB の今の値のまま）・送ったページの icon・look で書き換えない。どちらの命令も UNDO_CMDS に無い', T, () => withDb((db) => {
+test('PL-2: page.put（要約の書き戻し）は icon・look を消さない（送ったページに無くても、DB の今の値のまま）・送ったページの icon・look で書き換えない。page.setIcon は UNDO_CMDS に無い', T, () => withDb((db) => {
   ok(call(db, 'page.setIcon', { id: 'pa1', icon: '📊' }), 'page.setIcon');
-  ok(call(db, 'page.setLook', { id: 'pa1', look: { wide: true } }), 'page.setLook');
+  putLook(db, 'pa1', { wide: true });
   const p = call(db, 'page.get', { id: 'pa1' }).result.page;
   assert.strictEqual(p.icon, '📊', '前提: page.get に icon');
   // 読んだページのまま書き戻す
@@ -1488,5 +1452,5 @@ test('PL-2: page.put（要約の書き戻し）は icon・look を消さない�
   assert.ok(!Object.hasOwn(attrsOf(db, 'pa2'), 'icon') && !Object.hasOwn(attrsOf(db, 'pa2'), 'look'), '書き戻しでアイコンか見た目が付いた');
   // 同じ値の命令の答えも今のページ（null でない）
   assert.strictEqual(ok(call(db, 'page.setIcon', { id: 'pa1', icon: '📊' }), '同じ値').result.icon, '📊');
-  for (const cmd of ['page.setIcon', 'page.setLook']) assert.ok(!UNDO_CMDS.has(cmd), `UNDO_CMDS に ${cmd}`);
+  for (const cmd of ['page.setIcon']) assert.ok(!UNDO_CMDS.has(cmd), `UNDO_CMDS に ${cmd}`);
 }));

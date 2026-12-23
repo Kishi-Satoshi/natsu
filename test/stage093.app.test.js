@@ -41,7 +41,7 @@ test('M-4: ［設定］→［録音］の頭に「会議の検出」のカード
   assert.deepStrictEqual(cards[0].querySelectorAll('[data-row]').map((r) => r.dataset.row), ['会議の検出の通知', '会議を出たら自動で止める', '通知を出さないアプリ']);
   assert.strictEqual(norm(doc.querySelector('#meetingDetectDesc').textContent), '会議のアプリがマイクを使い始めたら、録音するか聞きます。');
   const pop = norm(doc.querySelector('#setPopDetect').textContent);
-  for (const w of ['NaTsu は音を聞きません。', 'Windows の「マイクを使っているアプリ」の記録だけを見ます。', 'Teams・Zoom・Webex・Slack・ブラウザ（Chrome・Edge・Firefox。Google Meet など）',
+  for (const w of ['NaTsu は音を聞きません。', 'Windows の、マイクで録音しているアプリの情報だけを見ます。', 'Teams・Zoom・Webex・Slack・ブラウザ（Chrome・Edge・Firefox。Google Meet など）',
     '録音しているときと、NaTsu が自分でマイクを使っているときは出しません。', '同じ会議では1度だけです。', '30 秒で消えます（カーソルを乗せている間は消えません）。', '押さなければ何も録りません。',
     '窓の題名・URL は読みません。何も外へ送りません。', 'Windows でだけ動きます。']) assert.ok(pop.includes(w), w);
   assert.strictEqual(doc.querySelector('#setPopDetect .setpop-help').dataset.help, 'record/meeting-detect');

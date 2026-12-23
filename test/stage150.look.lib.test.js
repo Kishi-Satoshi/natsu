@@ -1,10 +1,10 @@
 /* stage150.look.lib.test.js — 0.15.0 Task PL-1（U2・U6・F119。計画 docs/plans/2026-11-03-150.md の決めたこと 35〜39・BQ9 (a)）:
- * ページのアイコンの自作の辞書（src/emojiDict.js）・見た目の照らし（src/pageLook.js）・最近使ったアイコンの覚え書き（src/winstate.js の emojiRecent） */
+ * ページのアイコンの自作の辞書（src/emojiDict.js）・最近使ったアイコンの覚え書き（src/winstate.js の emojiRecent） */
+/* 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の照らし（src/pageLook.js）は部品ごと消した */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const D = require('../src/emojiDict');
-const L = require('../src/pageLook');
 const W = require('../src/winstate');
 
 const SEG = new Intl.Segmenter('ja', { granularity: 'grapheme' });
@@ -75,30 +75,6 @@ test('PL-1: pageIconOf（icon が辞書の絵文字ならそれ・無ければ�
   for (const icon of ['‮長い文', '📄📄', 'x', 7]) assert.strictEqual(P.pageIconOf({ kind: 'blank', icon }), DOC, String(icon));
   assert.strictEqual(P.pageIconOf(null), MIC);
   assert.strictEqual(P.pageIconOf(undefined), MIC);
-});
-
-// ---------------------------------------------------------------- 見た目
-test('PL-1・F119: normalizeLook の表（決まった形は通る／知らない欄・真でない値・決まった書体のほかは投げる／全部既定は {}）と isPlainLook・lookClasses の表', () => {
-  assert.deepStrictEqual(L.FONTS, ['serif', 'mono']);
-  assert.deepStrictEqual(L.normalizeLook({ wide: true }), { wide: true });
-  assert.deepStrictEqual(L.normalizeLook({ small: true }), { small: true });
-  assert.deepStrictEqual(L.normalizeLook({ font: 'serif' }), { font: 'serif' });
-  assert.deepStrictEqual(L.normalizeLook({ font: 'mono' }), { font: 'mono' });
-  assert.deepStrictEqual(L.normalizeLook({ font: 'mono', small: true, wide: true }), { wide: true, small: true, font: 'mono' });
-  assert.deepStrictEqual(L.normalizeLook({}), {});
-  for (const v of [{ font: 'gothic' }, { font: '' }, { font: 'serif;color:red' }, { font: ['serif'] }, { wide: 1 }, { wide: false }, { small: 'true' }, { color: 'red' }, { wide: true, extra: 1 },
-    null, undefined, 'wide', ['wide'], 5]) {
-    assert.throws(() => L.normalizeLook(v), (e) => e.code === 'bad-look', JSON.stringify(v));
-  }
-  // 名前を変えた物（前の版の値・JSON から来た物でない物）も通さない
-  assert.throws(() => L.normalizeLook(Object.create({ wide: true })), (e) => e.code === 'bad-look');
-  assert.strictEqual(L.isPlainLook({}), true, '全部既定の見た目を既定と見ない（DB が欄を消さない）');
-  assert.strictEqual(L.isPlainLook(L.normalizeLook({})), true);
-  for (const v of [{ wide: true }, { font: 'serif' }, null, undefined]) assert.strictEqual(L.isPlainLook(v), false, JSON.stringify(v));
-  assert.deepStrictEqual(L.lookClasses({ wide: true, small: true, font: 'serif' }), ['look-wide', 'look-small', 'look-serif']);
-  assert.deepStrictEqual(L.lookClasses({ font: 'mono' }), ['look-mono']);
-  assert.deepStrictEqual(L.lookClasses({}), []);
-  for (const v of [undefined, null, { font: 'gothic' }, { color: 'red' }, { wide: 1 }]) assert.deepStrictEqual(L.lookClasses(v), [], JSON.stringify(v));
 });
 
 // ---------------------------------------------------------------- 最近使ったもの

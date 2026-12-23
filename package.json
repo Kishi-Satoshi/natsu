@@ -1,10 +1,10 @@
 {
   "name": "natsu",
-  "version": "0.22.2",
+  "version": "0.22.3",
   "description": "NaTsu — 議事録ツール（オンラインは文字起こしの中継を通した OpenAI の文字起こしと各自の Claude Code の要約、オフラインの文字起こしは手元の whisper。出典リンク付き）",
   "main": "src/main.js",
   "author": "Kishi-Satoshi",
-  "license": "MIT",
+  "license": "SEE LICENSE IN src/licenses/NaTsu.txt",
   "scripts": {
     "start": "electron .",
     "test": "node --test --test-reporter=tap \"test/*.test.js\"",

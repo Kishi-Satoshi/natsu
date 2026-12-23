@@ -79,7 +79,9 @@ for (const [name, flags] of [['正しい 500 件の履歴と残した音声 3 �
 // ---------------------------------------------------------------- 決めたこと 12・F156: IPC
 test('ND-2・決めたこと 12・F156: 音声入力の IPC は無い。録音バーの窓から audio:done と overlay:cancel-request を送っても、クリップボード・常駐の口・ファイル・知らせ・状態のどれも変わらない', T, async () => {
   const o = await mic([['sleep', 200], ['snap', 'b'], ['ipc-from', 'overlay', 'audio:done', { buffer: Array.from({ length: 64 }, () => 0), durationMs: 3000 }], ['sleep', 300],
-    ['ipc-from', 'overlay', 'overlay:cancel-request'], ['ipc-from', 'main', 'overlay:cancel-request'], ['sleep', 100], ['snap', 'a']], '--paster-log', '--history-file=ok', '--dictwait=1');
+    ['ipc-from', 'overlay', 'overlay:cancel-request'], ['ipc-from', 'main', 'overlay:cancel-request'], ['sleep', 100], ['snap', 'a']], '--paster-log', '--history-file=ok', '--dictwait=1', '--not-win32');
+  // 0.22.3（裁定 DG-R37。Windows の CI run 49166646090 の赤）: 本物の Windows の上でも Windows でないと読ませる（起動のエンジンの qos-prep・qos の行が常駐の口に出ない形）
+  assert.strictEqual(o.platformAtStart, 'linux', 'Windows でない形で起動していない');
   for (const ch of ['history:get', 'history:delete', 'history:clear', 'app:toggle-recording', 'dictation:cancel']) assert.ok(!o.handles.includes(ch), `ipcMain.handle('${ch}') がある`);
   for (const ch of ['audio:done', 'dictation:where-answer', 'overlay:cancel-request']) assert.ok(!o.ons.includes(ch), `ipcMain.on('${ch}') がある`);
   assert.ok(o.handles.includes('clipboard:copy') && o.ons.includes('overlay:confirm'), '前提: 会議と［コピー］の口はある');
@@ -166,9 +168,12 @@ test('ND-2・F153: 会議の区間の文のつなぎ言葉は今どおり除く�
 });
 
 test('ND-2・F153: 画面の［コピー］は今どおり Windows の常駐の PowerShell に copy の命令を送る（Win+V の履歴に入れない印。clipboard:copy → copyPrivate）', T, async () => {
-  const o = await mic([['sleep', 200], ['copy', '写す文']], '--paster-log');
+  const o = await mic([['sleep', 200], ['copy', '写す文']], '--paster-log', '--not-win32');
+  assert.strictEqual(o.platformAtStart, 'linux', 'Windows でない形で起動していない（裁定 DG-R37）');
   assert.deepStrictEqual(ipcOf(o, 'copy'), [true]);
-  assert.deepStrictEqual(o.pasterLines, [`copy ${Buffer.from('写す文', 'utf8').toString('base64')}\n`], JSON.stringify(o.pasterLines));
+  // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の DG-M11 (8)・「意図して変えるテスト」）で意図して変えた: 常駐の PowerShell を起こした直後の qos-prep の行は数えずに、copy・copyh の行が今と同じかを見る
+  assert.deepStrictEqual(o.pasterLines.filter((l) => /^copyh? /.test(l)), [`copy ${Buffer.from('写す文', 'utf8').toString('base64')}\n`], JSON.stringify(o.pasterLines));
+  assert.ok(o.pasterLines.every((l) => /^(copyh?|qos-prep) /.test(l)), JSON.stringify(o.pasterLines));
   assert.ok(!o.pasterLines.some((l) => /^(fg|paste)\b/.test(l)), JSON.stringify(o.pasterLines));
 });
 

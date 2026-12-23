@@ -82,9 +82,11 @@ test('表示名は NaTsu（画面・録音バー・ウィンドウ・トレイ�
 // 失敗しても次の手とボタンが戻る直しの版。Electron は 45.5.0 のまま）
 // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の Task G）で意図して変えた: 版を 0.22.2 に（ChatGPT から読む・書き戻す（試しの機能）・カード「AI との連携（MCP）」・
 // 書き戻しの字を「AI」に・窓のある形で起こされた MCP の登録の守り。Electron は 45.5.0 のまま）
-test('識別子: name は natsu・版は 0.22.2・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
+// 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G）で意図して変えた: 版を 0.22.3 に（ローカル AI の文字起こしの手がかりを記録と［状態をコピー］に足し、
+// ［診断を書き出す］・文字起こしのエンジンを省エネの絞りから外す（設定で切れる）。Electron は 45.5.0 のまま）
+test('識別子: name は natsu・版は 0.22.3・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
   assert.strictEqual(pkg.name, 'natsu');
-  assert.strictEqual(pkg.version, '0.22.2');
+  assert.strictEqual(pkg.version, '0.22.3');
   assert.strictEqual(pkg.productName, undefined, 'top-level の productName は userData の名前を変える');
   assert.strictEqual(pkg.build.productName, 'NaTsu');
   assert.strictEqual(pkg.build.appId, 'local.natsu.app');
@@ -336,8 +338,9 @@ test('2a1: 試作の名前を持ち込んでいない（listener.db・Listener D
 // 0.22.0 Task G で意図して変えた: 版は 0.22.0（README の保存の説明は 0.7.0 のまま）
 // 0.22.1 Task G で意図して変えた: 版は 0.22.1（README の保存の説明は 0.7.0 のまま）
 // 0.22.2 Task G で意図して変えた: 版は 0.22.2（README の保存の説明は 0.7.0 のまま）
-test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2・0.19.0・0.20.0・0.21.0・0.22.0・0.22.1・0.22.2: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
-  assert.strictEqual(require('../package.json').version, '0.22.2');
+// 0.22.3 Task G で意図して変えた: 版は 0.22.3（README の保存の説明は 0.7.0 のまま）
+test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2・0.19.0・0.20.0・0.21.0・0.22.0・0.22.1・0.22.2・0.22.3: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
+  assert.strictEqual(require('../package.json').version, '0.22.3');
   const r = read('README.md');
   for (const w of ['natsu.db', 'data\\backup', '元の JSON', '古い版', '3 日', '2 週']) assert.ok(r.includes(w), w);
 });
@@ -846,7 +849,9 @@ test('0.14.0: CHANGELOG の 0.14.0 の節（計画の下書きから移した）
 // 替えた。出した版の CHANGELOG の節の字（前の題）は直さないので、前の版の節の照らしは、その記事の今の題を出した時の題に読み替える（意図「引いた記事の題は記事の題と同じ」は残す）
 // 0.22.2 Task G（計画 docs/plans/2026-12-12-0.22.2.md の Task G・AQ2212-4・AQ2212-7）で意図して変えた: 記事 start/claude-mcp の題を「Claude や ChatGPT から議事録を読む・書き戻す（MCP）」に
 // 替えた（ChatGPT の節を足した）。出した版の節の字は直さないので、同じく出した時の題に読み替える
-const titleWas = (t) => (t === 'Claude から議事録を読む・書き戻す（MCP）' || t === 'Claude や ChatGPT から議事録を読む・書き戻す（MCP）' ? 'Claude から議事録を読む（MCP）' : t);
+// 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 記事 find/page-look の題を「ページのアイコン」に替えた（見た目の選びを消した）。出した版の節の字は直さないので、同じく出した時の題に読み替える
+const titleWas = (t) => (t === 'ページのアイコン' ? 'ページのアイコンと見た目' : t === 'Claude から議事録を読む・書き戻す（MCP）' || t === 'Claude や ChatGPT から議事録を読む・書き戻す（MCP）' ? 'Claude から議事録を読む（MCP）' : t);
+const GONE_FW = ['全幅', '小さい文字', '書体 ▸'];   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で消した項目（出した 0.15.0 の節の字は直さない）
 test('0.15.0: CHANGELOG の 0.15.0 の節（計画の下書きから移した）は日付つきの見出しで CHANGELOG の頭（0.14.0 の節の上）にあり、ページの階層・本文の子ページの行・木・パンくず・Ctrl+Shift+N・ゴミ箱・アイコンと見た目・Claude を書き、引いた［…］はどれも src/ にある', () => {
   const cl = read('CHANGELOG.md');
   const lines = cl.replace(/\r\n?/g, '\n').split('\n');
@@ -876,7 +881,7 @@ test('0.15.0: CHANGELOG の 0.15.0 の節（計画の下書きから移した）
   // 0.17.0 IH-1（計画 docs/plans/2026-11-13-170.md の「意図して変えるテスト」の identity.test.js:811 の行・rv58 軽い 6）で意図して変えた: 0.17.0 IV-1 で「新しいページ」の
   // 項目の頭の絵文字を外した（出した 0.15.0 の節の字は直さない）。頭の絵文字を外した字が今の画面にあれば通す（app.html の注釈に残っていた前の字を IH-1 で直したため）
   const now = (n) => n.replace(/^(?:📄|🎙️) /u, '');
-  for (const n of names) assert.ok(src.includes(now(n)), `0.15.0 の節の［${n}］が src/ に無い`);
+  for (const n of names.filter((x) => !GONE_FW.includes(x))) assert.ok(src.includes(now(n)), `0.15.0 の節の［${n}］が src/ に無い`);
   const titles = ['find/page-tree', 'find/page-look', 'find/delete-and-backups', 'find/search', 'settings/hotkeys', 'start/claude-mcp']
     .map((f) => titleWas((read(`help/articles/${f}.md`).match(/^title: (.+)$/m) || [])[1]));
   for (const t of titles) assert.ok(t && sec.includes(`「${t}」`), `0.15.0 の節にヘルプの記事「${t}」が無い`);

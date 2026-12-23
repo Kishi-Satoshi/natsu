@@ -145,7 +145,7 @@ test('RDY-1（RD11・F88）: meeting:start の { pcOnly: true } はオフライ�
 // ---------------------------------------------------------------- RDY-1（RD12。F87）
 test('RDY-1（RD12・F87）: 録音の前のページを開いたまま会議に入って出ても止める物が無い（知らせも見張りの行も無い）。始めてから出ると止まり、経過は prep → start → auto-stop/leave', S, async () => {
   const o = await run([['ipc', 'meeting:prepare'], ...Ls('mic teams:1', 2), ['wait-show', 1], ...Ls('mic -', 3), ['snap', 'idle'],
-    ['ipc', 'meeting:start'], ...Ls('mic teams:2', 3), ...Ls('mic -', 3), ['snap', 'stopped'], ['finish']]);
+    ['ipc', 'meeting:start'], ...Ls('mic teams:2', 17), ...Ls('mic -', 4), ['snap', 'stopped'], ['finish']]);
   assert.strictEqual(o.snaps.idle.notes, 0);
   assert.ok(!o.engineLog.slice(0, o.engineLog.indexOf('会議: 始めた（page）')).some((l) => l.startsWith('会議を出たかの見張り')), o.engineLog.join('\n'));
   assert.ok(o.engineLog.includes('会議: 止めた（auto-leave）'), o.engineLog.join('\n'));

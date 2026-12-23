@@ -3,7 +3,7 @@
  *
  * 走らせ方（Electron の main として。窓は見せない）:
  *   node_modules/electron/dist/electron.exe tools/electron-smoke
- * 次の 23 を確かめる（CHECKS）。
+ * 次の 24 を確かめる（CHECKS）。
  *   1〜4. utilityProcess と MessageChannelMain の口で、sandbox の隠れた窓（preload）と往復する。子を落として起こし直す。
  *         子の中で node:sqlite を開く。kill() の終わりの番号を見る
  *   5・6. mainlib の copyPrivate を本物の clipboard で動かす（44 では Promise を返す。C1）。6 は 0.15.0 まで音声入力の貼り付け（deliverText）の
@@ -67,7 +67,12 @@
  *         クリップボードの文字が同じで、Electron の clipboard.read（mainlib.readClipRows）の text/html に断片がそのまま入り（CF_HTML の位置がバイトの数で合う）、
  *         PowerShell で読んだ形に HTML Format と除外の3つの印（どれも 4 バイトの 0）がある。(b) 隠した窓の文の欄に貼ると、出来事の text/html に断片が入る。
  *         (c) 常駐の口が無いときの代わりの書き方（mainlib.copyPrivate。ClipboardItem の write）で、text/plain と text/html の両方が置かれ、貼ると断片が入る
- * 結果は 1 行ずつ OK／NG で出す。23 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
+ *   24.   0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 14・点検 M7・M8。qosCheck。判定は純粋な qosResults）: Windows だけ（ほかは OK）。
+ *         本物の常駐の台本（mainlib.pasterScript({ cpu: true, qos: true })）を main と同じ引数で起こし、qos-prep に ready、長く眠る子（Electron を Node として）への
+ *         qos に ok を返し、別の PowerShell（OpenProcess(0x1000) と GetProcessInformation）の読み返しが ControlMask 1・StateMask 0（誤り 87 は「読み返せない」で OK）。
+ *         無い番号は gone・違う名前は name・cpu は数・同じ台本の copyh も効く。Windows SDK のヘッダー（processthreadsapi.h・winnt.h）の値が台本の値と同じ
+ *         （ヘッダーが無ければ「読めない」で OK）。qos の無い台本（設定が切の形）は2つ目の子に印を付けない（答えが無く、読み返しが ControlMask 0）
+ * 結果は 1 行ずつ OK／NG で出す。24 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
  * どこかで止まっても、90 秒の見張りで 1 で終わる。
  *
  * Electron を読むのは、Electron の main として動いたときだけ（下の boot。tools/net-smoke.js と同じ形）。
@@ -119,6 +124,9 @@ const CHECKS = [
   [22, 'ビットマップだけのクリップボード（0.20.0 IM-8）: Windows で SetImage の画像（PNG の形が無い）を、画面の貼り付けと main の読みの両方で 16×16 として取り込める'],
   [23, 'Ctrl+C の写し（0.22.0 AUDIT AU-8）: Windows で常駐の台本の copyh が文字・HTML（CF_HTML）・除外の3つの印を置き、Electron の読みと画面の貼り付けで断片が出る。'
     + '代わりの書き方（ClipboardItem の write）も text/plain と text/html を置く'],
+  [24, '省エネの絞りから外す印（0.22.3 Task Q）: Windows で本物の常駐の台本（qos の枝のある形）が qos-prep に ready、子に qos で ok を返し、別の手（0x1000）の '
+    + 'GetProcessInformation の読み返しが ControlMask 1・StateMask 0（誤り 87 は「読み返せない」で OK）。無い番号は gone・違う名前は name・cpu は数。'
+    + 'SDK のヘッダーの値が台本の値と同じ（無ければ「読めない」で OK）。同じ台本の copyh も効き、qos の無い台本は印を付けない'],
 ];
 // 17 で当てる大きさ（横の記録中・縦の記録中・文を伸ばした横。どれも panelBounds の答えの形）
 const PANEL_SIZES = [[252, 56], [56, 252], [436, 56]];
@@ -487,6 +495,7 @@ function boot() {
     results.push(...await clipCheck({ clipboard, ClipboardItem: require('electron').ClipboardItem, nativeImage: require('electron').nativeImage }));
     results.push(...await dibCheck({ BrowserWindow, clipboard, ClipboardItem: require('electron').ClipboardItem, nativeImage: require('electron').nativeImage }));
     results.push(...await htmlCheck({ BrowserWindow, clipboard, ClipboardItem: require('electron').ClipboardItem }));
+    results.push(...await qosCheck({ clipboard }));   // 0.22.3 Task Q: 24（省エネの絞りから外す印）
     finish(app, results);
   }, die('起動の失敗'));
 }
@@ -1449,6 +1458,143 @@ function htmlResults(o, platform) {
     + `${o && o.error ? `・失敗 ${o.error}` : ''}` }];
 }
 
+// 24: Windows で、省エネの絞りから外す印（0.22.3 Task Q。計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 14・点検 M7・M8・「Task Q のテスト」の electron-smoke の 24）。
+// 本物の常駐の台本（mainlib.pasterScript({ cpu: true, qos: true })）を main と同じ引数（-STA など）で起こし、長く眠る子（Electron を Node として起こした物）に印を付け、
+// 別の PowerShell（OpenProcess(0x1000 = PROCESS_QUERY_LIMITED_INFORMATION) と GetProcessInformation）で読み返す。数は Windows SDK のヘッダーの値と照らす
+const QOS_PLAN = Object.freeze({ cls: 4, ver: 1, speed: 0x1, set: 0x0200, query: 0x1000 });
+const QOS_COPY_TEXT = '省エネの台本の写し𠮷';
+const QOS_READ_PS = (pid) => [
+  "$ErrorActionPreference = 'Stop'",
+  "Add-Type -TypeDefinition ('using System; using System.Runtime.InteropServices; public static class KoeQosRead {"
+    + ' [StructLayout(LayoutKind.Sequential)] public struct State { public uint Version; public uint ControlMask; public uint StateMask; }'
+    + " [DllImport(' + [char]34 + 'kernel32.dll' + [char]34 + ', SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);"
+    + " [DllImport(' + [char]34 + 'kernel32.dll' + [char]34 + ', SetLastError = true)] static extern bool GetProcessInformation(IntPtr h, int cls, ref State s, uint size);"
+    + " [DllImport(' + [char]34 + 'kernel32.dll' + [char]34 + ', SetLastError = true)] static extern bool CloseHandle(IntPtr h);"
+    + ' public static string Read(int pid) { IntPtr h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return ' + "' + [char]34 + 'err ' + [char]34 + '" + ' + Marshal.GetLastWin32Error();'
+    + ' try { State s = new State(); s.Version = 1; if (!GetProcessInformation(h, 4, ref s, 12)) return ' + "' + [char]34 + 'err ' + [char]34 + '" + ' + Marshal.GetLastWin32Error();'
+    + ' return ' + "' + [char]34 + 'ok ' + [char]34 + '" + ' + s.ControlMask + ' + "' + [char]34 + ' ' + [char]34 + '" + ' + s.StateMask; } finally { CloseHandle(h); } } }' + "')",
+  `Write-Output ('QOS ' + [KoeQosRead]::Read(${Number(pid)}))`,
+].join('; ');
+// 読み返しの答え「QOS ok <ControlMask> <StateMask>」「QOS err <番号>」→ { err, control, state }
+function qosReadOf(text) {
+  const m = /QOS (ok (\d+) (\d+)|err (\d+))/.exec(String(text || ''));
+  if (!m) return null;
+  return m[2] !== undefined ? { err: 0, control: Number(m[2]), state: Number(m[3]) } : { err: Number(m[4]) };
+}
+// 長く眠る子（Electron を Node として）
+const qosSleeper = () => require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'],
+  { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, stdio: 'ignore' });
+// 常駐の台本を起こし、命令を送って答えの1行（番号の合う qos・cpu の行）を待つ口
+function qosPaster(script) {
+  const p = require('child_process').spawn('powershell.exe', ['-NoProfile', '-STA', '-NonInteractive', '-Command', script], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const lines = [];
+  let buf = '';
+  p.stdout.on('data', (d) => { buf += d.toString(); let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(buf.slice(0, i).trim()); buf = buf.slice(i + 1); } });
+  return {
+    p,
+    send: (line) => p.stdin.write(`${line}\n`),
+    async ask(line, ms) {
+      const id = String(line).split(' ')[1];
+      p.stdin.write(`${line}\n`);
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        const hit = lines.find((l) => new RegExp(`^(qos|cpu) ${id} `).test(l));
+        if (hit) return hit;
+        await wait(100);
+      }
+      return null;
+    },
+  };
+}
+// Windows SDK のヘッダーの値（無ければ null）。読み方は engine-smoke の D0 と同じ（tools/engine-smoke.js の sdkPick・sdkEnumIndex・sdkDefine）
+function qosHeader() {
+  try {
+    const E = require('../engine-smoke');
+    const root = path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Windows Kits', '10', 'Include');
+    const versions = E.sdkPick(fs.readdirSync(root)).filter((v) => fs.existsSync(path.join(root, v, 'um', 'processthreadsapi.h')));
+    if (!versions.length) return null;
+    const rd = (f) => { try { return fs.readFileSync(path.join(root, versions[0], 'um', f), 'latin1'); } catch (_) { return null; } };
+    const pt = rd('processthreadsapi.h');
+    const winnt = rd('winnt.h');
+    const def = (name) => { const d = E.sdkDefine(pt, name) || E.sdkDefine(winnt, name); return d ? d.value : null; };
+    const e = E.sdkEnumIndex(pt, 'PROCESS_INFORMATION_CLASS', 'ProcessPowerThrottling');
+    return { version: versions[0], cls: e ? e.index : null, ver: def('PROCESS_POWER_THROTTLING_CURRENT_VERSION'), speed: def('PROCESS_POWER_THROTTLING_EXECUTION_SPEED'),
+      set: def('PROCESS_SET_INFORMATION'), query: def('PROCESS_QUERY_LIMITED_INFORMATION') };
+  } catch (_) { return null; }
+}
+// 常駐の台本に copyh を1行送り、Electron の読みで同じ字になるか（なるまでの秒も返す: { ok, ms, got }）
+async function qosCopy(ps, clipboard, text) {
+  await clipboard.writeText('前の字');
+  await wait(1000);
+  const t0 = Date.now();
+  ps.send(lib.copyHtmlCommand(text, '<p>x</p>'));
+  let got = '';
+  for (let i = 0; i < 100; i++) { got = await clipboard.readText(); if (got === text) break; await wait(100); }   // この窓の clipboard の読みは Promise を返す（CI run 49169257460 で「[object Promise]」: 裁定 DG-R37）
+  return { ok: got === text, ms: Date.now() - t0, got: got === text ? '' : String(got).slice(0, 20) };
+}
+async function qosCheck({ clipboard }) {
+  if (process.platform !== 'win32') return qosResults({}, process.platform);
+  const o = {};
+  const kids = [];
+  const pasters = [];
+  try {
+    o.header = qosHeader();
+    const kid = qosSleeper(); kids.push(kid);
+    const name = path.basename(process.execPath);
+    const ps = qosPaster(lib.pasterScript({ cpu: true, qos: true })); pasters.push(ps);
+    o.prep = await ps.ask(lib.qosPrepCommand(1), 90000);
+    o.apply = await ps.ask(lib.qosCommand(2, kid.pid, name), 30000);
+    o.read = qosReadOf(await within(powershellSta(QOS_READ_PS(kid.pid), 60000), 65000, '読み返す'));
+    o.gone = await ps.ask(lib.qosCommand(3, 2147483640, name), 30000);
+    o.name = await ps.ask(lib.qosCommand(4, kid.pid, 'not-this-process'), 30000);
+    o.cpu = await ps.ask(lib.cpuCommand(5, kid.pid), 30000);
+    // 同じ台本の copyh（今の命令の字が変わっていない）。常駐のまま（終わらせずに）置く形を、qos の無い台本（設定が切の形）と今までの台本（引数なし）とも
+    // 同じ手順で比べる（CI run 49166646090 の NG 24 の「copyh NG」の切り分け: 裁定 DG-R37）。Electron が書いた直後は、クリップボードを見張る Windows の
+    // 働きが開いていることがあるので 1 秒おいてから送り、10 秒まで読み返す
+    o.copyh = await qosCopy(ps, clipboard, `${QOS_COPY_TEXT} qos`);
+    // qos の無い台本（設定が切のときの形）: 2つ目の子へ qos 6 を送っても答えが無く、印も付かない
+    const kid2 = qosSleeper(); kids.push(kid2);
+    const off = qosPaster(lib.pasterScript({ cpu: true, qos: false })); pasters.push(off);
+    o.copyhOff = await qosCopy(off, clipboard, `${QOS_COPY_TEXT} off`);
+    const base = qosPaster(lib.pasterScript()); pasters.push(base);
+    o.copyhBase = await qosCopy(base, clipboard, `${QOS_COPY_TEXT} base`);
+    const answer = await off.ask(lib.qosCommand(6, kid2.pid, name), 8000);
+    o.off = { answer, read: qosReadOf(await within(powershellSta(QOS_READ_PS(kid2.pid), 60000), 65000, '2つ目を読み返す')) };
+  } catch (e) {
+    o.error = msgOf(e);
+  } finally {
+    for (const x of pasters) { try { x.p.stdin.end(); x.p.kill(); } catch (_) { /* もう終わった */ } }
+    for (const k of kids) { try { k.kill(); } catch (_) { /* もう終わった */ } }
+    try { clipboard.clear(); } catch (_) { /* 片付けの失敗は判定に入れない */ }
+  }
+  return qosResults(o, process.platform);
+}
+// 24 の判定（純粋）。Windows のほかは見ない（OK）。ヘッダーが読めなければその項目は「読めない」で OK・読み返しの誤り 87 は「読み返せない」で OK
+function qosResults(o, platform) {
+  if (platform !== 'win32') return [{ n: 24, ok: true, note: `Windows のほか（${platform}）は見ない` }];
+  const x = o || {};
+  const h = x.header;
+  const headerOk = !h || (h.cls === QOS_PLAN.cls && h.ver === QOS_PLAN.ver && h.speed === QOS_PLAN.speed && h.set === QOS_PLAN.set && h.query === QOS_PLAN.query);
+  const prepOk = x.prep === 'qos 1 ready';
+  const applyOk = x.apply === 'qos 2 ok';
+  const r = x.read;
+  const readNo = Boolean(r && r.err === 87);
+  const readOk = Boolean(r && (readNo || (r.err === 0 && r.control === 1 && r.state === 0)));
+  const goneOk = x.gone === 'qos 3 gone';
+  const nameOk = x.name === 'qos 4 name';
+  const cpuOk = typeof x.cpu === 'string' && /^cpu 5 \d+$/.test(x.cpu);
+  const f = x.off;
+  const offOk = Boolean(f && f.answer === null && f.read && (f.read.err === 87 || (f.read.err === 0 && f.read.control === 0)));
+  // qos の枝のある台本の copyh が効くこと。qos の無い台本と今までの台本の結果は切り分けのために出す（裁定 DG-R37）
+  const copyOk = Boolean(x.copyh && x.copyh.ok === true);
+  const ok = !x.error && headerOk && prepOk && applyOk && readOk && goneOk && nameOk && cpuOk && offOk && copyOk;
+  const j = (v) => JSON.stringify(v === undefined ? null : v);
+  return [{ n: 24, ok, note: `ヘッダー ${!h ? '読めない' : headerOk ? 'OK' : 'NG'}・qos-prep ${prepOk ? 'OK' : 'NG'}・印 ${applyOk ? 'OK' : 'NG'}・読み返し ${readNo ? '読み返せない' : readOk ? 'OK' : 'NG'}`
+    + `・gone ${goneOk ? 'OK' : 'NG'}・name ${nameOk ? 'OK' : 'NG'}・cpu ${cpuOk ? 'OK' : 'NG'}・切の台本 ${offOk ? 'OK' : 'NG'}・copyh ${copyOk ? 'OK' : 'NG'}`
+    + `・ヘッダー ${j(h)}・答え ${j([x.prep, x.apply, x.gone, x.name, x.cpu])}・読み返し ${j(r)}・切 ${j(f)}`
+    + `・copyh（qos・切・今まで） ${j([x.copyh, x.copyhOff, x.copyhBase])}${x.error ? `・失敗 ${x.error}` : ''}` }];
+}
+
 if (process.versions.electron && process.type === 'browser') boot();
 else if (require.main === module) {
   console.error('electron-smoke は Electron の main として動かす: <electron の実行ファイル> tools/electron-smoke');
@@ -1457,4 +1603,4 @@ else if (require.main === module) {
 
 module.exports = { CHECKS, SMOKE_STT, SMOKE_DB, exitCodeOf, clipboardChecks, securityResults, onlineResults, dbResults, accessResults, reEncryptCheck, finish,
   PANEL_SIZES, panelResults, checksFor, scaleFor, protocolResults, regDefaultValue, iconDiff, iconResults, mediaResults, clipResults, dibResults,
-  htmlResults, HTML_TEXT, HTML_FRAG, HTML_MARKS };
+  htmlResults, HTML_TEXT, HTML_FRAG, HTML_MARKS, qosResults, qosReadOf, QOS_PLAN };

@@ -12,7 +12,6 @@ const mtype = require('../meetingType');
 const blockEdit = require('../blockEdit');
 const RT = require('../richText');   // 0.14.0 EB-1: リンクの頭の表（R73）
 const pageIcons = require('../pageIcons');   // 0.15.0 PL-2: ページのアイコンは辞書の絵文字だけ（決めたこと 35）。0.17.0 IG-2（決めたこと 12）: 表にある ic: の値も
-const pageLookLib = require('../pageLook');   // 0.15.0 PL-2: ページの見た目は決まった形だけ（決めたこと 39）
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;      // 今の ID（p…・b…・s<n>・テストの p1）を全部通し、区切り・点・空白は通さない
 const TX_RE = /^[A-Za-z0-9:_.-]{8,120}$/;
@@ -269,6 +268,8 @@ const TYPES = Object.freeze(Object.assign(Object.create(null), {
   cellsByName: checkCellsByName,
   oneLineTitle: (v) => { if (typeof v !== 'string' || !v.trim() || [...v].length > LIMITS.oneLineTitle || LINE_CTRL_RE.test(v)) throw bad('title'); return v; },
   short: (v) => { if (!isStr(v, SHORT)) throw bad('short'); return v; },
+  // 0.22.3 セルのコメント（計画 docs/plans/2026-12-17-cellcopy.md の C6・C7）: 本文は 1〜2,000 字（空白だけは空と同じに断る）
+  cmtText: (v) => { if (typeof v !== 'string' || !v.trim() || v.length > 2000) throw bad('text'); return v; },
   name: (v) => { if (typeof v !== 'string' || !NAME_RE.test(v)) throw bad('name'); return v; },
   // 0.11.0 M-4（持ち主の試作の命令ごとの照らし）: 会議の種類は選べる鍵（meetingType.SELECTABLE）と auto（自動に戻す）だけ
   meetingTypeArg: (v) => { if (v !== 'auto' && !mtype.isSelectable(v)) throw bad('meetingType'); return v; },
@@ -318,7 +319,6 @@ const TYPES = Object.freeze(Object.assign(Object.create(null), {
   mediaNames: (v) => { if (!Array.isArray(v) || v.length > LIMITS.blocks || !v.every((x) => require('../memoDoc').isMediaName(x)) || new Set(v).size !== v.length) throw bad('names'); return [...v]; },
   // 0.15.0 PL-2（計画 docs/plans/2026-11-03-150.md の決めたこと 35・39・F119）: ページのアイコン（辞書の絵文字1つか、外す ''）と見た目（決まった形に整えた写し。外れれば投げる）
   pageIcon: (v) => { if (v !== '' && !pageIcons.isPageIconValue(v)) throw bad('icon'); return v; },
-  pageLook: (v) => pageLookLib.normalizeLook(v),
   // 0.16.0 DS-3: データベースの命令（セル・セルの組・列の種類・ビューの形・見せ方・選択肢・セルの場所・貼り付け）
   cellArg: (v) => { if (!cellShapeOk(v)) throw bad('cell'); return structuredClone(v); },
   cellsArg: (v) => {

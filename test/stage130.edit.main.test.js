@@ -136,7 +136,7 @@ test('ED-5・RF9（決めたこと 32）: 議事録の録音中は、本体の�
 
 test('ED-5・EQ22 (a): 会議を出て止めた議事録は、締めの page:open だけが { id, saved: true }。保存した後に Windows の知らせを押した page:open は ID の文字のまま（前に出す）', { timeout: sceneTimeout(30000) }, async () => {
   const L = (x) => [['line', x], ['clock', 2000]];
-  const steps = [...L('mic teams:1'), ...L('mic teams:1'), ['wait-show', 1], ['ipc', 'nudge:start', {}], ...L('mic -'), ...L('mic -'), ...L('mic -'), ['finish'], ['snap', 'f'], ['click-notice', 0], ['snap', 'c']];
+  const steps = [...L('mic teams:1'), ...L('mic teams:1'), ['wait-show', 1], ['ipc', 'nudge:start', {}], ...L('mic -'), ...L('mic -'), ...L('mic -'), ...L('mic -'), ['finish'], ['snap', 'f'], ['click-notice', 0], ['snap', 'c']];
   const o = await run(['text', `--mic-feed=${JSON.stringify(steps)}`]);
   const id = o.pageDur[0].id;
   assert.deepStrictEqual(o.mainSentAll.filter(([ch]) => ch === 'page:open'), [['page:open', { id, saved: true }], ['page:open', id]]);

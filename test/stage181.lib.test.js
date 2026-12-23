@@ -108,13 +108,17 @@ test('PF-2・F260: 録音中に保存した文字起こしの間隔は前の値�
 });
 
 test('PF-2 字（決めたこと 5）: 設定の説明・ヘルプ・README の既定の区切りは 30 秒。kotoba-whisper の案内は「長い区切りの文字起こし」。75 秒の既定を言う字は残らない', T, () => {
-  assert.ok(read('src', 'renderer', 'app.html').includes('文の切れ目が増えます（既定30秒。最初の1回は20秒）。'), '設定の説明');
+  // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R6。持ち主の答え AQ2213-18「「最初は約 8 秒」に直す（おすすめ）」）で意図して変えた: 最初の区間は約 8 秒（0.22.3 から）なので「（既定30秒。最初は約8秒）」（全角 40 字の内）
+  assert.ok(read('src', 'renderer', 'app.html').includes('文の切れ目が増えます（既定30秒。最初は約8秒）。'), '設定の説明');
   const stops = read('help', 'articles', 'trouble', 'transcription-stops.md');
   assert.ok(stops.includes('PC の中で文字起こしする間は区切りが長い（既定 30 秒）ので、'), 'transcription-stops.md');
   assert.ok(read('help', 'articles', 'settings', 'offline.md').includes('区切りが設定の長さ（既定 30 秒）なので、クラウド（15 秒）より'), 'offline.md');
-  assert.ok(read('help', 'articles', 'record', 'status-line.md').includes('設定の長さ（既定 30 秒。最初の1回は 20 秒。長くても 90 秒）ずつです。'), 'status-line.md');
+  // 0.22.3 Task G2（計画 docs/plans/2026-12-14-private-report.md の F6・F8・Task G2）で意図して変えた: 最初の区間は約 8 秒（遅い PC と CPU だけの PC は約 20 秒）になったので、
+  // ヘルプと README の「最初の1回は 20 秒」を直した（2つ目からの区切りの既定 30 秒はそのまま）。設定の画面の説明「（既定30秒。最初の1回は20秒）」は持ち主の答え待ち（AQ2213-18）で今のまま
+  assert.ok(read('help', 'articles', 'record', 'status-line.md').includes('PC の中で文字起こしする会議は、設定の長さ（既定 30 秒。長くても 90 秒）ずつです。'), 'status-line.md');
   const readme = read('README.md');
-  assert.ok(readme.includes('- 録音 → 約30秒ごと（PC の中で文字起こしする会議。クラウドは 15 秒ごと）にリアルタイム文字起こし（最初の1回は20秒で早く結果を出す）'), 'README の機能の行');
+  // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R12。点検 L1）で意図して変えた: 20 秒の言い方をコード（firstSegSecOf）に合わせた
+  assert.ok(readme.includes('- 録音 → 約30秒ごと（PC の中で文字起こしする会議。クラウドは 15 秒ごと）にリアルタイム文字起こし（最初の区間は約 8 秒で区切って早く結果を出す。PC の中で文字起こしする会議のうち、遅い PC と覚えている PC と、この起動で CPU だけで計算していると分かった PC は約 20 秒。'), 'README の機能の行');
   assert.ok(readme.includes('PC の中で文字起こしする会議は今までどおり設定の長さ（既定 30 秒）です。'), 'README の区切りの行');
   assert.ok(readme.includes('NaTsu の長い区切りの文字起こしでは'), 'README の kotoba の行');
   assert.ok(read('src', 'main.js').includes("const KOTOBA_NOTE = '文字起こしのモデルが kotoba-whisper です。長い区切りの文字起こしでは文の抜け落ちが多いため、'"), 'KOTOBA_NOTE');
@@ -269,7 +273,8 @@ test('PF-6 字: ヘルプ（record/status-line・summary/how-summaries）と REA
   }
   // 変えない所（AQ181-11 の (a)）
   const app = read('src', 'renderer', 'app.html');
-  assert.ok(app.includes("const head = `文字起こし中（${s.route === 'cloud' ? 'クラウド' : 'この PC'}）`;"), '録音中の状態の行を変えた');
+  // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R5）で意図して変えた: 準備できないときの頭「文字起こし（この PC）: 」のために場所の字を where に分けた（字は同じ）
+  assert.ok(app.includes("const where = s.route === 'cloud' ? 'クラウド' : 'この PC';") && app.includes('const head = `文字起こし中（${where}）`;'), '録音中の状態の行を変えた');
   assert.ok(app.includes('ローカル AI'), '設定のローカル AI の字');
 });
 

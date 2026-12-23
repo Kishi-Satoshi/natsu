@@ -291,7 +291,7 @@ test('公開したのに画面から呼ばれない API がない', () => {
   // サイドバーの木（PH-3）・白紙のページ（PH-4）・ゴミ箱（PH-6）が呼び始めたら外す
   // 0.15.0 PH-3（計画 docs/plans/2026-11-03-150.md の R7・R23）で意図して変えた: サイドバーの木が pageCreate・pageMove を呼び始めたので外した（残りは PH-6 で外す）
   // 0.15.0 PH-6 で意図して変えた: ゴミ箱の窓が pageRestore・pagesTrash を呼び始めたので外して空に戻した
-  // 0.15.0 PL-3 で画面がアイコンと見た目の口（pageSetIcon・pageSetLook）を呼び始めたので外した
+  // 0.15.0 PL-3 で画面がアイコンと見た目の口（pageSetIcon・pageSetLook）を呼び始めたので外した（pageSetLook は 0.22.3 で口ごと消した: docs/plans/2026-12-22-fullwidth.md）
   // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の R7）で意図して変えた: 画面は音声入力の知らせを受けなくなったが、main が送るのをやめる ND-2 まで
   // 受け口（onDictationWhere・onDictationText・onDictationEnd・onHistoryUpdated）を preload に残す（上の「main.js から送るイベントを preload が購読できる」）。ND-2 で消して空に戻す
   // 0.16.0 DS-3（計画 docs/plans/2026-11-04-160.md の「意図して変えるテスト」）: データベースの呼び口は、画面が呼び始める DV-1〜DV-3 まで待つ
@@ -406,6 +406,20 @@ test('配布物に必要なファイルが build.files に含まれている', (
   assert.ok(files.includes('package.json'), 'package.json が配布対象に無い');
 });
 
+// 0.22.3 売る前の直し（計画 docs/plans/2026-12-22-commercial.md の決めたこと 1〜4・R5）: 更新の zip は src と package.json だけなので、文は src/ の下に置く
+test('NaTsu のライセンスの名乗りは MIT でなく、配る物に入る src/licenses/NaTsu.txt を指す。README からも同じ文へ行ける', () => {
+  const pkg = JSON.parse(read('package.json'));
+  const m = /^SEE LICENSE IN (src\/licenses\/[A-Za-z0-9._-]+)$/.exec(pkg.license);
+  assert.ok(m, `license: ${pkg.license}`);
+  const text = read(m[1]);
+  assert.match(text, /^NaTsu の使用について\n/);
+  assert.match(text, /第三者のソフトウェア・モデル・素材には、それぞれのライセンスが当てはまります/);
+  assert.match(text, /これより前に別の条件で受け取った版に認められた権利を取り消すものではありません/);
+  const sec = read('README.md').split(/^## /m).find((x) => x.startsWith('ライセンス\n'));
+  assert.ok(sec, 'README に「ライセンス」の節が無い');
+  for (const f of [m[1], 'src/licenses/page-icons.txt', 'THIRD-PARTY-NOTICES.txt']) assert.ok(sec.includes(f), f);
+});
+
 test('main.js が require するローカルモジュールが実在する', () => {
   for (const f of ['src/main.js', 'src/minutes.js', 'src/store.js', 'src/cite.js',
     'src/actions.js', 'src/meetingType.js', 'src/updater.js', 'src/preload.js']) {
@@ -451,10 +465,11 @@ test('Markdown保存は IPC ごと撤去済み', () => {
   assert.ok(!preload.includes('pageExport'));
 });
 
-test('閉じるボタンは既定でアプリを終了する（設定でトレイ常駐に戻せる）', () => {
-  // 既定は settings.js の defaultSettings（第1a回 Task 2-2 で main の DEFAULT_SETTINGS から移した。意図は同じ: 既定はトレイに残さない）
+test('閉じるボタンは既定でトレイに残す（設定でそのまま終了に戻せる）', () => {
+  // 既定は settings.js の defaultSettings（第1a回 Task 2-2 で main の DEFAULT_SETTINGS から移した。前の既定はトレイに残さない）。
+  // 0.22.3 SU-A（計画 docs/plans/2026-12-22-startup-on.md・D237）で意図して変えた: 既定はトレイに残す
   assert.match(main, /const DEFAULT_SETTINGS = defaultSettings\(os\.cpus\(\)\.length\);/);
-  assert.strictEqual(require('../src/settings').defaultSettings(8).stayInTray, false);
+  assert.strictEqual(require('../src/settings').defaultSettings(8).stayInTray, true);
   assert.match(main, /if \(settings\.stayInTray\) \{ e\.preventDefault\(\); mainWin\.hide\(\); return; \}/);
   assert.ok(appHtml.includes("stayInTray: $('stayInTray').checked"));
 });
@@ -1030,7 +1045,9 @@ test('#27 クリップボードへ書くのは copyPrivate だけ（履歴・ク
   // 0.15.1 ND-1（D114）で意図して変えた: 音声入力の自動貼り付け（deliverText）と貼り付けの後の戻し（restoreAfterPaste・RESTORE_DELAY_MS）は音声入力と一緒に消した
   assert.ok(!/function deliverText\(|restoreAfterPaste|RESTORE_DELAY_MS/.test(lib), '音声入力の貼り付けの部品が mainlib に残っている');
   assert.match(m, /ipcMain\.handle\('clipboard:copy', async \(_e, t\) => \{ await copyPrivate\(/, '画面のコピーが copyPrivate を（待って）通っていない');
-  assert.ok(fnBody(m, 'function ensurePaster()', '\n}').includes('pasterScript()'), '常駐 PowerShell のスクリプトを mainlib から取っていない');
+  // 0.22.3 Task D3（計画 docs/plans/2026-12-13-0.22.3.md の「意図して変えるテスト」・裁定 DG-R2）で意図して変えた: main は pasterScript({ cpu: true }) で起こすので、
+  // 引数の無い形の字でなく pasterScript( の字を見る（mainlib から取る、という見る中身は同じ）
+  assert.ok(fnBody(m, 'function ensurePaster()', '\n}').includes('pasterScript('), '常駐 PowerShell のスクリプトを mainlib から取っていない');
 });
 
 // ---------------------------------------------------------------- 第2段（B: エンジン）

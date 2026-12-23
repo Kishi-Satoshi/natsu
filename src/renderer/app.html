@@ -390,10 +390,9 @@
   .ictab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .iclist .icgrid.icons .icopt { display: flex; align-items: center; justify-content: center; }
   .iclist .icnone { font-size: 13px; color: var(--muted); padding: 8px 4px; }
-  /* 0.15.0 PL-3（決めたこと 40）: 「···」の見た目の項目（全幅・小さい文字は印のある menuitemcheckbox・書体の3つは menuitemradio。書体の3つは［書体 ▸］の下に字下げ） */
-  .pacts .pmenu .mitem[role="menuitemcheckbox"]::before, .pacts .pmenu .mitem[role="menuitemradio"]::before { content: ''; display: inline-block; width: 1.3em; }
+  /* 「···」の印のある項目（［データベースをロック］［サブアイテム］。menuitemcheckbox） */
+  .pacts .pmenu .mitem[role="menuitemcheckbox"]::before { content: ''; display: inline-block; width: 1.3em; }
   .pacts .pmenu .mitem[aria-checked="true"]::before { content: '✓'; }
-  .pacts .pmenu .mitem.lookfont { padding-left: 22px; }
   @media (max-width: 760px) {
     .mpbox, .npbox { top: 16px; }
     .mpbox { max-height: calc(100vh - 32px); }
@@ -434,6 +433,34 @@
   .dbcell[aria-selected="true"]:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
   /* 0.16.0 DV-4（決めたこと 26・R90）: 題名のセルの［開く］（行に乗ったときと選んだセルで見せる。見せる文字は aria-label の「開く」） */
   .dbcell[data-col="title"] { position: relative; }
+  /* 0.22.3 CC-4（計画 2026-12-17-cellcopy.md の決めたこと 4・8）: セルにマウスを乗せると右端に［クリップボードにコピー］。セルに位置を持たせ、ボタンは地の色で塗って重ねる */
+  .dbcell { position: relative; }
+  .dbtools { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; }
+  .dbcopy { visibility: hidden; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); cursor: pointer; }
+  .dbcell:hover .dbcopy { visibility: visible; }
+  .dbcopy:hover { background: var(--hover); color: var(--text); }
+  .dbcopy:focus-visible { outline: 2px solid var(--accent); }
+  /* 0.22.3 セルのコメント（計画 2026-12-17-cellcopy.md の C2〜C4）: コピーの左のコメントのボタン（数は ::after の data-n）・開いているコメントのある値の下線・スレッドの窓 */
+  .dbcmtbtn { visibility: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 22px; height: 22px; padding: 0 3px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+  .dbcmtbtn::after { content: attr(data-n); }
+  .dbcell:hover .dbcmtbtn { visibility: visible; }
+  .dbcmtbtn:hover { background: var(--hover); color: var(--text); }
+  .dbcmtbtn:focus-visible { outline: 2px solid var(--accent); }
+  .dbcell.dbcmt { text-decoration: underline; text-decoration-color: var(--mk-yellow); text-underline-offset: 3px; }
+  .dbcmtwin { position: fixed; z-index: 30; width: 340px; max-width: calc(100vw - 8px); max-height: 60vh; overflow-y: auto; padding: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); font-size: 13px; }
+  .dbcmtquote { color: var(--muted); border-left: 2px solid var(--line); padding-left: 6px; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dbcmtthread { border-bottom: 1px solid var(--line); padding: 4px 0; }
+  .dbcmtitem { position: relative; padding: 4px 0; }
+  .dbcmtat { color: var(--muted); font-size: 12px; }
+  .dbcmttext { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .dbcmtacts { position: absolute; right: 0; top: 2px; display: flex; gap: 2px; visibility: hidden; }
+  .dbcmtitem:hover .dbcmtacts, .dbcmtitem:focus-within .dbcmtacts { visibility: visible; }
+  .dbcmtwin button { border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); font: inherit; font-size: 12px; padding: 0 6px; cursor: pointer; }
+  .dbcmtwin button:hover { background: var(--hover); color: var(--text); }
+  .dbcmtwin textarea { box-sizing: border-box; width: 100%; min-height: 32px; resize: vertical; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); }
+  .dbcmtresolved { margin-top: 6px; }
+  .dblist .dbcell.dbtools1 { min-width: 34px; }
+  .dblist .dbcell.dbtools2 { min-width: 64px; }
   .dbopen { position: absolute; right: 4px; top: 4px; visibility: hidden; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); font: inherit; font-size: 12px; line-height: 18px; padding: 0 6px; cursor: pointer; }
   .dbopen::before { content: attr(aria-label); }
   .dbrow:hover .dbopen, .dbcell[aria-selected="true"] .dbopen { visibility: visible; }
@@ -458,7 +485,7 @@
   .dbrow:hover .dbgrip { opacity: 1; }
   .dbcheck, .dbcheckall { margin: 0; }
   .dbrow.dropbefore, .dbrow.dropafter { position: relative; }
-  .dbrow.dropbefore::before, .dbrow.dropafter::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); color: var(--on-accent); pointer-events: none; }
+  .dbrow.dropbefore::before, .dbrow.dropafter::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; height: 2px; background: var(--accent); color: var(--on-accent); pointer-events: none; }
   .dbrow.dropbefore::before { top: -1px; }
   .dbrow.dropafter::after { bottom: -1px; }
   .dbwait { min-height: 32px; }
@@ -752,9 +779,9 @@
 
   /* ---------- ページ本体 ---------- */
   /* 第1b2回 P-2: ページは箱を持たない（線・角丸をやめた）。#pageWrap が巻く箱で、題名ごと流れる */
-  .page { flex: 1; min-width: 0; display: block; overflow-y: auto; background: var(--bg); padding: 0 24px 48px; }
-  /* 本文の列（第1b回 N4）。見出し・会議のブロックとも、中央に最大 720px の同じ列に並べる */
-  .pcol { max-width: 720px; margin: 0 auto; }
+  /* 本文の列（第1b回 N4）は .pcol と .mblock。0.22.3（計画 docs/plans/2026-12-22-fullwidth.md）から、どのページも（録音中も）いつも窓の幅いっぱいで、幅の上限を持たない。
+     左右の余白は広い窓で 48px。中くらいの窓では 24px まで詰め、前の標準の列（最大 720px）より狭くしない */
+  .page { flex: 1; min-width: 0; display: block; overflow-y: auto; background: var(--bg); padding: 0 clamp(24px, calc(50% - 368px), 48px) 48px; }
   /* アイコンは上の帯から 96px 下。プロパティの下に線と 20px */
   .phead { padding: 96px 0 0; margin-bottom: 20px; }
   .phead > .pcol { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
@@ -787,20 +814,6 @@
   #pIcon[aria-disabled="true"] { cursor: default; }
   #pIcon[aria-disabled="true"]:hover { background: transparent; }
   #pIcon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  /* 0.15.0 PL-3（決めたこと 39〜42・F120）: ページごとの見た目。#pageWrap の組だけで効く（サイドバー・タブ・上の帯・設定・録音中のページには効かない）。
-     全幅は列の 720px を外して左右 48px・小さい文字はページの中の字を約 1 段小さく・明朝と等幅は OS の書体だけ（色と明暗の語は変えない） */
-  #pageWrap.look-wide { padding-left: 48px; padding-right: 48px; }
-  #pageWrap.look-wide .pcol, #pageWrap.look-wide .mblock { max-width: none; }
-  #pageWrap.look-small #pTitle { font-size: 32px; line-height: 40px; }
-  #pageWrap.look-small .prop { font-size: 13px; }
-  #pageWrap.look-small .blk .txt { font-size: 14px; line-height: 22px; }
-  #pageWrap.look-small .blk.heading .txt { font-size: 18px; line-height: 24px; }
-  #pageWrap.look-small .blk.heading.h1 .txt { font-size: 22px; line-height: 30px; }
-  #pageWrap.look-small .blk.heading.h3 .txt { font-size: 15px; line-height: 22px; }
-  #pageWrap.look-small .blk.heading.h4 .txt { font-size: 14px; line-height: 22px; }
-  #pageWrap.look-small .seg { font-size: 13px; line-height: 22px; }
-  #pageWrap.look-serif, #pageWrap.look-serif #pTitle { font-family: "Yu Mincho", "BIZ UDMincho", "MS Mincho", serif; }
-  #pageWrap.look-mono, #pageWrap.look-mono #pTitle { font-family: "BIZ UDGothic", "Cascadia Mono", Consolas, monospace; }
   /* プロパティは「アイコン・名前・値」の行（.k に「灰色のアイコン（.ic） 名前」、.v に値）。要約タイプの行 #pTypeRow も同じ形 */
   .pprops { margin-top: 12px; }
   .prop { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 21px; min-height: 34px; margin-bottom: 4px; padding: 0 2px; }
@@ -861,8 +874,7 @@
     text-align: left; padding: 6px 10px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
   .pmenu .mitem:hover, .pmenu .mitem:focus { background: var(--hover); }
   /* 会議のブロック（第1b2回 P-2）: AI 要約・メモ・文字起こしの丸いタブと本文を、細い線と角丸 10px で囲む（影は付けない） */
-  .mblock { max-width: 720px; margin: 0 auto; border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px 16px; }
-  .mblock .pcol { max-width: none; }
+  .mblock { border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px 16px; }
   /* 丸いタブ: 線なし・高さ 28px・角丸 14px。選んでいるものは灰色の丸い地（下線はやめた） */
   .ptabs { padding: 0 0 12px; }
   .ptabrow { display: flex; gap: 2px; flex-wrap: wrap; }
@@ -1285,7 +1297,7 @@
   .pendline button.ghost { font-size: 12px; padding: 0 10px; }
   .pendline[hidden] { display: none; }
 
-  /* 設定と音声入力の中身は中央に最大 720px の列（第1b2回 R-1。ページの本文の列と同じ幅） */
+  /* 設定と音声入力の中身は中央に最大 720px の列（第1b2回 R-1。0.22.3 からページの本文は全幅で、設定だけの幅） */
   .scroll { height: 100%; overflow-y: auto; padding-left: 24px; padding-right: 24px; }
   .scroll > * { max-width: 720px; margin-left: auto; margin-right: auto; }
 
@@ -1343,8 +1355,6 @@
     .prop .k { width: 96px; }
     .mblock { padding: 6px 8px 12px; }
     .blk .txt { overflow-wrap: anywhere; }
-    #pageWrap.look-wide { padding-left: 12px; padding-right: 12px; }   /* 0.15.0 PL-3 直し（R77）: 全幅も狭い窓の余白（#pageWrap の規則が上の .page より強いため） */
-    #pageWrap.look-small #pTitle { font-size: 24px; line-height: 30px; }   /* 小さい文字の題名は狭い窓の標準（28px）より小さく */
   }
 
   /* 狭い画面（第1b2回 R-1 の区画）: 設定と音声入力の題名と余白を詰め、トグルは左へ戻して折り返しを減らす */
@@ -1626,9 +1636,13 @@
           <button type="button" class="setnav-item" id="setNavOffline" role="tab" data-sec="offline" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="13" height="9" rx="1.5"/><path d="M1.8 15.8h16.4M8 8.5h4"/></svg><span>ローカル AI</span></button>
           <button type="button" class="setnav-item" id="setNavUpdate" role="tab" data-sec="update" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 10a6 6 0 0 1-10.6 3.9M4 10a6 6 0 0 1 10.6-3.9M14.9 3v3.2h-3.2M5.1 17v-3.2h3.2"/></svg><span>更新</span></button>
         </div>
-        <!-- 0.9.0 U-4（SP6・SP7・F15）: 下に版の文字。0.22.0 HB-1（決めたこと 7）で［ヘルプ］はサイドバーへ移し、ここは［状態をコピー］（いつも出る）と版の文字 -->
+        <!-- 0.9.0 U-4（SP6・SP7・F15）: 下に版の文字。0.22.0 HB-1（決めたこと 7）で［ヘルプ］はサイドバーへ移し、ここは［状態をコピー］（いつも出る）と版の文字。
+             0.22.3 Task D5（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 12・AQ2213-4）: ［状態をコピー］のすぐ下（版の字の上）に［診断を書き出す］。
+             0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・持ち主の答え「［バグを報告する］1 つだけにする」）: 2つを外し、同じ所に［バグを報告する］を1つ。
+             0.22.3 Task AN（計画の AN-R3。持ち主の答え「送った後、ボタンの横に「最後に送った報告: 受付 #123（時刻）」を出す（おすすめ）」）: ボタンのすぐ下に最後に送った報告の行（無ければ隠す） -->
         <div class="setfoot">
-          <button type="button" class="setnav-item" id="setStatusCopy"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="6.5" width="9" height="10.5" rx="1.5"/><path d="M13 6.5V4.5A1.5 1.5 0 0 0 11.5 3h-6A1.5 1.5 0 0 0 4 4.5v8A1.5 1.5 0 0 0 5.5 14H7"/></svg><span>状態をコピー</span></button>
+          <button type="button" class="setnav-item" id="setBugReport" title="押すとすぐ、NaTsu の版・今の状態・文字起こしの設定と記録（場所と名前を伏せたもの）とメールアドレスを NaTsu の担当に送ります。議事録の題名と中身は送りません"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.6 16.5 3.5l-3.2 13-3.6-4.6z"/><path d="M9.7 11.9 16.5 3.5"/></svg><span>バグを報告する</span></button>
+          <span class="setver" id="setReportLast" hidden></span>
           <span class="setver" id="setVer"></span>
         </div>
       </nav>
@@ -1739,7 +1753,7 @@
               <div class="setpop" id="setPopDetect" hidden>
                 <span class="setpop-arrow" aria-hidden="true"></span>
                 <div class="setpop-body">
-                  <p class="setpop-head">NaTsu は音を聞きません。Windows の「マイクを使っているアプリ」の記録だけを見ます。</p>
+                  <p class="setpop-head">NaTsu は音を聞きません。Windows の、マイクで録音しているアプリの情報だけを見ます。</p>
                   <ul>
                     <li>見るアプリ: Teams・Zoom・Webex・Slack・ブラウザ（Chrome・Edge・Firefox。Google Meet など）。</li>
                     <li>録音しているときと、NaTsu が自分でマイクを使っているときは出しません。同じ会議では1度だけです。</li>
@@ -1761,12 +1775,12 @@
               <div class="setpop" id="setPopLeave" hidden>
                 <span class="setpop-arrow" aria-hidden="true"></span>
                 <div class="setpop-body">
-                  <p class="setpop-head">会議のアプリがマイクを使わなくなったら、会議を出たとみなして、聞かずに録音を止めて議事録を作ります。止まるのは出てから 6 秒ほど後で、止めた後に Windows の知らせを 1 回出します。</p>
+                  <p class="setpop-head">会議のアプリがマイクを使わなくなったら、会議を出たとみなして、聞かずに録音を止めて議事録を作ります。止まるのは出てから 10 秒ほど後で、止めた後に Windows の知らせを 1 回出します。</p>
                   <ul>
                     <li>見るアプリ: Teams・Zoom・Chrome・Edge。ブラウザでは、会議でないタブがマイクを使って放したときにも止まることがあります。</li>
                     <li>数秒だけマイクを放したとき（会議に入るとき・マイクの機器を素早く替えたときなど）は止めません。6 秒ほどより長く放すと止まるので、そのときは新しい議事録で録り直してください。</li>
                     <li>一時停止の間は数えません。</li>
-                    <li>録音中も 2 秒ごとに、Windows の「マイクを使っているアプリ」の記録を読みます。</li>
+                    <li>録音中も 2 秒ごとに、Windows の、マイクで録音しているアプリの情報を読みます。</li>
                   </ul>
                 </div>
                 <div class="setpop-foot"><button type="button" class="setpop-help" data-help="record/meeting-detect">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
@@ -2209,7 +2223,7 @@
               <div class="field">
                 <label for="segmentSec">議事録の文字起こし間隔（秒）</label>
                 <input type="text" id="segmentSec" />
-                <div class="desc">短いほど早く画面に出ますが、文の切れ目が増えます（既定30秒。最初の1回は20秒）。</div>
+                <div class="desc">短いほど早く画面に出ますが、文の切れ目が増えます（既定30秒。最初は約8秒）。</div>
                 <div class="desc ng lockNote" hidden>記録中はローカル AI の項目を変更できません</div>
               </div>
               <div class="field">
@@ -2226,6 +2240,15 @@
                   <div class="setpop-foot"><button type="button" class="setpop-help" data-help="settings/offline">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
                 </div>
               </div>
+              <!-- 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・AQ2213-11・AQ2213-13）: 詳細設定の終わりに「電池と省エネ」の1行。記録中も変えられる
+                   （ENGINE_KEYS に入れない）。変えても動いているエンジンには効かせず、次にエンジンが起きたときから効く。Windows でないときは隠す（app:version の win） -->
+              <h3 id="engineNoThrottleHead">電池と省エネ</h3>
+              <label class="check" id="engineNoThrottleRow">
+                <input type="checkbox" id="engineNoThrottle" />
+                <span>文字起こしを省エネで遅くしない<br />
+                  <span class="d">Windows の省エネの絞りから外します。次にエンジンが起きたときから効きます。</span><br />
+                  <span class="d warn">※ 電池の減りが早くなることがあります。会議のアプリが重いときは切ってください。</span></span>
+              </label>
             </details>
           </div><div class="card" data-sec="update">
             <!-- 0.9.2 I-3: 見出しの横の ⓘ。カードの頭は1行（.setlead）、取るものと残るものの説明はカードの吹き出し -->
@@ -2720,11 +2743,27 @@
   const helpOk = () => HELP_SITE_LIVE && typeof window.koeApp.openHelp === 'function';
   $('tabBtnHelp').hidden = !helpOk();
   $('tabBtnHelp').addEventListener('click', () => { if (helpOk()) window.koeApp.openHelp(); });
-  // 0.22.0 HB-1（決めたこと 7）: 設定の左下の［状態をコピー］。字は main が作る（画面は頼むだけ）
-  $('setStatusCopy').addEventListener('click', async () => {
+  // 0.22.3 BR-3（計画 docs/plans/2026-12-14-private-report.md の R1・R5・M9）: 設定の左下の［バグを報告する］。送るのは main（画面は頼むだけ）。
+  // 送っている間は押せなくし、字を「送っています…」にする（aria-busy）。答えのトーストの字は main が作る。
+  // 0.22.3 Task AN（計画の AN-R3）: 最後に送った報告の行（#setReportLast）は main の字（appVersion と押した答えの reportLast）をそのまま出す（形の違う字・空は隠す）
+  const BUG_REPORT_LABEL = 'バグを報告する';
+  const REPORT_LAST_RE = /^最後に送った報告: 受付 #\d{1,10}（\d{1,2}\/\d{1,2} \d\d:\d\d）$/;
+  function showReportLast(t) {
+    const el = $('setReportLast');
+    const text = typeof t === 'string' && REPORT_LAST_RE.test(t) ? t : '';
+    el.textContent = text;
+    el.hidden = !text;
+  }
+  $('setBugReport').addEventListener('click', async () => {
+    const b = $('setBugReport');
+    if (b.disabled) return;
+    const label = b.querySelector('span');
+    b.disabled = true; b.setAttribute('aria-busy', 'true'); label.textContent = '送っています…';
     let r = null;
-    try { r = await window.koeApp.statusCopy(); } catch (_) { r = null; }
-    toast(r && r.ok ? 'コピーしました。Teams の NaTsu のチャンネルに貼り付けてください' : 'コピーできませんでした');
+    try { r = await window.koeApp.bugReport(); } catch (_) { r = null; }
+    b.disabled = false; b.removeAttribute('aria-busy'); label.textContent = BUG_REPORT_LABEL;
+    toast(r && typeof r.text === 'string' && r.text ? r.text : 'バグの報告を送れませんでした。');
+    if (r && typeof r.reportLast === 'string') showReportLast(r.reportLast);
   });
 
   // ---------------- 設定の説明の ⓘ と吹き出し（0.9.2 I-2。計画 docs/plans/2026-10-21-092.md の方針 1〜5・決めたこと 4〜8） ----------------
@@ -5138,49 +5177,6 @@
     }) });
   })();
   // ---- pageIconPaths の写しはここまで
-  // ---- pageLook の写し（0.15.0 PL-3。src/pageLook.js の FONTS から lookClasses まで。字は同じで、行の頭に4つの空白を足した）
-  const lookView = (() => {
-    const FONTS = Object.freeze(['serif', 'mono']);
-    const KEYS = Object.freeze(['wide', 'small', 'font']);
-
-    const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
-    const bad = (what) => { const e = new Error(`見た目の形が違う: ${what}`); e.code = 'bad-look'; return e; };
-
-    // 照らして決まった形にする → { wide?, small?, font? }（並びは wide・small・font）。外れれば投げる
-    function normalizeLook(v) {
-      if (!isObj(v)) throw bad('物でない');
-      for (const k of Object.keys(v)) if (!KEYS.includes(k)) throw bad(`知らない欄 ${k.slice(0, 20)}`);
-      const out = {};
-      for (const k of ['wide', 'small']) {
-        if (v[k] === undefined) continue;
-        if (v[k] !== true) throw bad(`${k} は true だけ`);
-        out[k] = true;
-      }
-      if (v.font !== undefined) {
-        if (!FONTS.includes(v.font)) throw bad('決まった書体でない');
-        out.font = v.font;
-      }
-      return out;
-    }
-
-    // 既定の見た目（全部無し）か（DB は欄ごと消す: 決めたこと 39・PL-2）
-    function isPlainLook(look) {
-      return isObj(look) && Object.keys(look).length === 0;
-    }
-
-    // 見た目の class（照らせない値は []）→ ['look-wide', 'look-small', 'look-serif' | 'look-mono'] の部分集合
-    function lookClasses(look) {
-      let l;
-      try { l = normalizeLook(look); } catch (_) { return []; }
-      const out = [];
-      if (l.wide) out.push('look-wide');
-      if (l.small) out.push('look-small');
-      if (l.font) out.push(`look-${l.font}`);
-      return out;
-    }
-    return { FONTS, normalizeLook, isPlainLook, lookClasses };
-  })();
-  // ---- pageLook の写しはここまで
   // ---- dbModel の写し（0.16.0 DV-1。src/dbModel.js の TYPES から cellValue まで。字は同じで、行の頭に4つの空白を足した。
   // 画面は部品を読めないので写す。セルの見せる文字（fmtCell）・列の種類の表（COLS）を表の画面が使う。test/stage160.app.test.js が字と答えを照らす）
   const dbModelView = (() => {
@@ -7930,7 +7926,6 @@
     const dbp = isDbPage(curPage);
     $('pageWrap').classList.toggle('db', dbp);
     $('pIcon').replaceChildren(iconEl(pageIconValue(curPage), ICON_HEAD));   // 0.17.0 IV-1: ページの頭のアイコン（64）
-    applyLook(curPage);   // 0.15.0 PL-3（決めたこと 41）: ページを替えたら前のページの見た目を外す
     syncIconBtn();
     if (blank) $('pTitle').setAttribute('data-ph', blankUntitled()); else if (dbp) $('pTitle').setAttribute('data-ph', dbUntitled()); else $('pTitle').removeAttribute('data-ph');
     if (!curPage) {
@@ -8053,7 +8048,6 @@
         sb.setAttribute('aria-checked', dbPageSt() && dbPageSt().id === curId && dbPageSt().info && dbPageSt().info.sub ? 'true' : 'false');
       }
       if (!rowp && !(dbp && curPage.locked === true) && !inMinutesDb(curId)) mk('移動先…', () => openMovePop(curId, { from: $('pMore') }), false, true);   // 0.17.0 LK-1: ロック中は出さない   // 0.15.0 PH-5（決めたこと 22・24）: 録音中の写しは動かせない（DV-4: 行はデータベースの外へ動かさない: R90）
-      lookMenuItems(mk);   // 0.15.0 PL-3（決めたこと 40）: 見た目（議事録にも白紙のページにも。録音中の写しには出さない: R71）
     }
     // 0.18.0 CU-1（決めたこと 50）: Claude の変更の控えがあるページ（議事録・白紙のページ・行のページ）だけ［削除］の前に（控えの無いページの「···」は今と同じ）
     if (!isLiveCopy(curPage) && snapsOf(curId).length) mk(CLAUDE_POP, () => openClaudePop(curId), false, true);
@@ -8602,82 +8596,6 @@
   }
   $('iconPop').onclick = (ev) => { if (ev && ev.target === $('iconPop')) closeIconPop(true); };   // 後ろの全面を押すと閉じる
   $('iconPop').addEventListener('mousedown', (ev) => { if (!(ev && ev.target && ev.target.tagName === 'BUTTON') && keepPopFocus(ev, [$('iconPop'), $('iconList'), $('iconSearch')])) ev.preventDefault(); });
-  // ---------------- 0.15.0 PL-3（決めたこと 39〜42・F120）: ページごとの見た目（全幅・小さい文字・書体）
-  // #pageWrap に lookView.lookClasses の組だけを付ける（ページを替えたら前の組を外す。録音中の写しと録音中のページには付けない）
-  const LOOK_FONTS = [['', '標準'], ['serif', '明朝'], ['mono', '等幅']];
-  // 巻き上がる宣言（renderPage・lockLiveTitle から呼ぶ。組の名前はこの中に持つ）
-  function applyLook(page) {
-    const w = $('pageWrap');
-    for (const c of ['look-wide', 'look-small', 'look-serif', 'look-mono']) w.classList.remove(c);
-    if (!page || isLiveCopy(page)) return;   // 録音中のタブの curPage は録音中の写し（lockLiveTitle は null で呼ぶ）
-    for (const c of lookView.lookClasses(page.look)) w.classList.add(c);
-  }
-  const lookNow = () => { try { return lookView.normalizeLook(curPage && curPage.look !== undefined ? curPage.look : {}); } catch (_) { return {}; } };
-  async function setLook(next) {
-    const id = curId;
-    if (!id || !curPage) return;
-    let r = null;
-    try { r = await window.koeApp.pageSetLook(id, next); } catch (_) { r = null; }
-    if (!r || typeof r !== 'object') { toast('見た目を変えられませんでした。'); return; }
-    if (curId !== id || !curPage) return;
-    if (r.look && typeof r.look === 'object') curPage.look = r.look; else delete curPage.look;
-    applyLook(curPage);
-    syncLookItems();
-  }
-  // 「···」の見た目の項目の aria-checked を今のページの見た目に合わせる（変えた後。項目はページを描くたびに作り直す）
-  function syncLookItems() {
-    const look = lookNow();
-    for (const b of $('pMenu').querySelectorAll('.mitem')) {
-      if (b.dataset.look) b.setAttribute('aria-checked', look[b.dataset.look] ? 'true' : 'false');
-      else if (b.dataset.font !== undefined) b.setAttribute('aria-checked', (look.font || '') === b.dataset.font ? 'true' : 'false');
-    }
-  }
-  // 「···」の［全幅］［小さい文字］（menuitemcheckbox）と［書体 ▸］（押すと下に 標準・明朝・等幅 の menuitemradio。← か Esc で［書体 ▸］へ戻る）
-  function lookMenuItems(mk) {
-    const look = lookNow();
-    const flag = (label, key) => {
-      const b = mk(label, () => setLook({ ...lookNow(), [key]: lookNow()[key] ? undefined : true }), false, true);
-      b.setAttribute('role', 'menuitemcheckbox');
-      b.dataset.look = key;
-      b.setAttribute('aria-checked', look[key] ? 'true' : 'false');
-      return b;
-    };
-    flag('全幅', 'wide');
-    flag('小さい文字', 'small');
-    const menu = $('pMenu');
-    const head = document.createElement('button');
-    head.type = 'button'; head.className = 'mitem'; head.setAttribute('role', 'menuitem'); head.tabIndex = -1;
-    head.textContent = '書体 ▸';
-    head.setAttribute('aria-haspopup', 'true'); head.setAttribute('aria-expanded', 'false');
-    // 書体の3つは［書体 ▸］を開いたときだけ置く（閉じている間はメニューに無い）
-    const radios = LOOK_FONTS.map(([v, label]) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'mitem lookfont'; b.setAttribute('role', 'menuitemradio'); b.tabIndex = -1;
-      b.textContent = label;
-      b.dataset.font = v;
-      b.setAttribute('aria-checked', (look.font || '') === v ? 'true' : 'false');
-      b.onclick = () => { setMoreOpen(false); return setLook({ ...lookNow(), font: v || undefined }); };
-      b.onkeydown = (ev) => {
-        if (imeEnter(ev)) return;
-        if (ev.key === 'ArrowLeft' || ev.key === 'Escape') { ev.preventDefault(); showFonts(false); head.focus(); return; }
-        onMenuKey(ev);
-      };
-      return b;
-    });
-    const showFonts = (on) => {
-      for (const b of radios) if (b.parentNode) b.remove();
-      if (on) { const next = head.nextSibling; for (const b of radios) head.parentNode.insertBefore(b, next); }
-      head.setAttribute('aria-expanded', on ? 'true' : 'false');
-      if (on) (radios.find((b) => b.getAttribute('aria-checked') === 'true') || radios[0]).focus();
-    };
-    head.onclick = () => showFonts(head.getAttribute('aria-expanded') !== 'true');
-    head.onkeydown = (ev) => {
-      if (imeEnter(ev)) return;
-      if (ev.key === 'ArrowRight' || ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); showFonts(true); return; }
-      onMenuKey(ev);
-    };
-    menu.append(head);
-  }
   // 何も開いていない（ページも記録中のタブも無い）ときは #pageWrap に nopage を付け、
   // ページのアイコンと丸いタブを隠して空の文だけを出す（第1b2回 P-2）
   function syncNoPage() {
@@ -12384,7 +12302,7 @@
   const DB_READ_MAX = 200;    // db.view の1回の行（src/db/commands.js の DB_VIEW_MAX と同じ）
   const DB_SEL_MAX = 2000;    // 選んだ行の命令の上限（src/db/validate.js の LIMITS.blocks と同じ: R47）
   const DB_EDIT_TYPES = ['title', 'text', 'url', 'email', 'phone', 'number'];   // 1行の文字の欄で書く種類（0.16.0 DV-2: 数値も。選択肢・ユーザー・日付・チェックの書き手は下の DV-2 の節）
-  const DB_STEP_RE = /^(?:(?:rows?|col|rel|db|tpl)\.|page\.toDb$)/;   // データベースの歩みの命令（ビューの命令は歩みにしない: 決めたこと 47。0.17.0 PD-2: データベースにした歩みも。RT-2: テンプレートも）
+  const DB_STEP_RE = /^(?:(?:rows?|col|rel|db|tpl|cmt)\.|page\.toDb$)/;   // データベースの歩みの命令（ビューの命令は歩みにしない: 決めたこと 47。0.17.0 PD-2: データベースにした歩みも。RT-2: テンプレートも。0.22.3 CM-8: セルのコメントも）
   const DB_ROWS_FULL = '1つのデータベースの行は 10,000 までです。';
   const DB_AGG_LABEL = { count: '全件', values: '値のある件数', unique: '異なる値の数', empty: '空の数', filled: '空でない数', emptyPct: '空の割合', filledPct: '空でない割合',
     sum: '合計', avg: '平均', median: '中央値', min: '最小', max: '最大', range: '範囲', earliest: '最も早い', latest: '最も遅い',
@@ -12626,6 +12544,7 @@
       if (!restart && !(unknown && st.shown >= 0)) break;   // 初めて行の数を知ったら、その数の窓でもう一度
     }
     if (fresh || !st.painted) dbPaintRows(st);
+    if (fresh && st.cmtWin && st.cmtWin.box.parentNode) await dbCmtFill(st);   // 0.22.3 C3: 行が変わったら開いているコメントの窓を読み直す（Ctrl+Z・ほかの所の変更）
   }
   // 印が変わったときに列とビューを読み直す（ほかの所・ほかの窓で変わった）。変わっていれば骨組みを描き直して真
   const dbInfoKey = (info) => JSON.stringify(info ? [info.title, info.cols, info.views, info.sub || null, info.locked === true, info.tpls || null] : null);   // 0.17.0 LK-1: ロックも・RT-2: テンプレートも
@@ -13992,7 +13911,245 @@
     return n === null ? { value: null, bad: true } : { value: n, bad: false };
   }
   // セルの中身（URL・メール・電話は値の文字を押すと開く・写す: 決めたこと 25・SEC2）
+  // 0.22.3 CC-2（計画 2026-12-17-cellcopy.md の決めたこと 2・3）: ホバーの［クリップボードにコピー］を出す列の種類（実機に合わせた。選んで入れる列・題名・チェックには出さない）
+  const DB_COPY_TYPES = new Set(['text', 'number', 'date', 'url', 'email', 'phone', 'no', 'ctime', 'mtime', 'mdate', 'msum']);
+  const DB_COPY = 'クリップボードにコピー';
+  let dbCopySvg = null;
+  // 写す字（Ctrl+C とボタンで同じ。空なら '' でボタンを出さない）。リレーションは画面のチップと同じ道（row._rel・dbRelName）で題名を読点でつなぐ（CQ-4）
+  function dbCopyText(st, row, col) {
+    const v = dbModelView.cellValue(row, col);
+    if (col.type === 'rel') return (Array.isArray(v) ? v : []).filter((id) => row._rel && Object.hasOwn(row._rel, id)).map((id) => dbRelName(row._rel[id])).join('、');
+    return dbModelView.fmtCell(col, v, { rowsById: st.known });
+  }
+  function dbCopyBtn(st, rowId, colId) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dbcopy'; b.tabIndex = -1;   // キーの人は Ctrl+C（決めたこと 9）
+    b.setAttribute('aria-label', DB_COPY); b.title = DB_COPY;
+    if (!dbCopySvg) {   // 重なった2つの四角（1回だけ組んで、セルごとには写す）
+      dbCopySvg = document.createElementNS(SVG_NS, 'svg');
+      for (const [k, v] of [['viewBox', '0 0 16 16'], ['width', '14'], ['height', '14'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.5'], ['focusable', 'false'], ['aria-hidden', 'true']]) dbCopySvg.setAttribute(k, v);
+      for (const [x, y] of [['5.5', '5.5'], ['2.5', '2.5']]) {
+        const r = document.createElementNS(SVG_NS, 'rect');
+        for (const [k, v] of [['x', x], ['y', y], ['width', '8'], ['height', '8'], ['rx', '1.5']]) r.setAttribute(k, v);
+        dbCopySvg.appendChild(r);
+      }
+    }
+    b.appendChild(dbCopySvg.cloneNode(true));
+    b.onmousedown = (ev) => { if (ev && typeof ev.preventDefault === 'function') ev.preventDefault(); };   // フォーカスと開いている書き手を動かさない
+    b.onclick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();   // セルを押した（書き手を開く）にしない
+      dbCopyCell(rowId, colId, st);   // 作ったときの表（st）を閉じ込める（表が2つのページ: 決めたこと 6）
+    };
+    return b;
+  }
+  // セルの右端のボタン（値の字を描いた後に1か所で足す: 決めたこと 4）。コメント（C2）はコピーの左
+  function dbCellTools(st, cell, col, row) {
+    cell.classList.remove('dbtools1', 'dbtools2');
+    const n = dbCmtCount(row, col.id);
+    const has = n.open + n.done > 0;
+    cell.classList.toggle('dbcmt', n.open > 0);   // 開いているコメントのある値に下線（C4）
+    const copy = DB_COPY_TYPES.has(col.type);
+    const cmt = !(st.info && st.info.minutes) && (DB_CMT_TYPES.has(col.type) || has);   // 議事録の表には出さない（C14）
+    const most = (copy ? 1 : 0) + (cmt ? 1 : 0);
+    if (most) cell.classList.add(`dbtools${most}`);   // リストの最小の幅（出しうるボタンの数: 決めたこと 8）
+    const text = copy || cmt ? dbCopyText(st, row, col) : '';
+    const bar = document.createElement('span');
+    bar.className = 'dbtools';
+    if (cmt && (has || text !== '')) bar.appendChild(dbCmtBtn(st, row.id, col.id, n.open));   // コメントのあるセルには、値が空でも出す（C2）
+    if (copy && text !== '') bar.appendChild(dbCopyBtn(st, row.id, col.id));
+    if (bar.children.length) cell.appendChild(bar);
+  }
+  // ---- 0.22.3 セルのコメント（計画 docs/plans/2026-12-17-cellcopy.md の C1〜C4・C14）
+  const DB_CMT_TYPES = new Set(['text', 'number', 'date', 'url', 'email', 'phone', 'select', 'multi', 'status', 'person', 'rel']);
+  const DB_CMT = 'コメント';
+  const dbCmtDrafts = new Map();   // 書きかけ（データベース・行・列・スレッドごと。アプリを閉じるまで: CQ-17）
+  let dbCmtSvg = null;
+  function dbCmtCount(row, colId) {
+    const c = row && row.cmt && typeof row.cmt === 'object' ? row.cmt[colId] : null;
+    return { open: c && Number.isSafeInteger(c.open) ? c.open : 0, done: c && Number.isSafeInteger(c.done) ? c.done : 0 };
+  }
+  function dbCmtBtn(st, rowId, colId, open) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dbcmtbtn'; b.tabIndex = -1;
+    const name = open > 0 ? `${DB_CMT} ${open} 件` : DB_CMT;
+    b.setAttribute('aria-label', name); b.title = name;
+    if (open > 0) b.setAttribute('data-n', String(open));   // 数は CSS の ::after（セルの字に混ぜない）
+    if (!dbCmtSvg) {   // 吹き出し（1回だけ組んで、セルごとには写す）
+      dbCmtSvg = document.createElementNS(SVG_NS, 'svg');
+      for (const [k, v] of [['viewBox', '0 0 16 16'], ['width', '14'], ['height', '14'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.5'], ['focusable', 'false'], ['aria-hidden', 'true']]) dbCmtSvg.setAttribute(k, v);
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z');
+      path.setAttribute('stroke-linejoin', 'round');
+      dbCmtSvg.appendChild(path);
+    }
+    b.appendChild(dbCmtSvg.cloneNode(true));
+    b.onmousedown = (ev) => { if (ev && typeof ev.preventDefault === 'function') ev.preventDefault(); };
+    b.onclick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();   // セルを押した（書き手を開く）にしない
+      dbCmtOpen(st, rowId, colId);
+    };
+    return b;
+  }
+  const dbCmtKey = (st, w, thread) => `${st.id}|${w.row}|${w.col}|${thread || ''}`;
+  // Esc・解決で閉じる（帳面から外し、セルへフォーカスを戻す）
+  function dbCmtShut(st, w) {
+    if (st.cmtWin !== w) return;
+    popDrop(w.box); dbCmtClose(st);
+    const cell = dbCellEl(w.row, w.col);
+    if (cell && typeof cell.focus === 'function') cell.focus();
+  }
+  function dbCmtClose(st) {
+    const w = st.cmtWin;
+    if (!w) return;
+    st.cmtWin = null;
+    if (w.box.parentNode) w.box.parentNode.removeChild(w.box);
+  }
+  // 窓を開く（帳面の窓として body に置く: C3。的は st に持つ）
+  async function dbCmtOpen(st, rowId, colId) {
+    if (st.cmtWin && st.cmtWin.box.parentNode) dbCmtClose(st);
+    const box = document.createElement('div');
+    box.className = 'dbcmtwin'; box.setAttribute('role', 'dialog');
+    const col = st.info.cols.find((c) => c.id === colId);
+    box.setAttribute('aria-label', `${DB_CMT}（${col ? col.name : ''}）`);
+    const w = { box, row: rowId, col: colId, showDone: false };
+    st.cmtWin = w;
+    document.body.appendChild(box);
+    box.onkeydown = (ev) => {
+      if (imeEnter(ev)) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); dbCmtShut(st, w); }
+    };
+    popPush(box, { close: () => { if (st.cmtWin === w) dbCmtClose(st); }, anchors: () => [dbCellEl(rowId, colId)], name: 'dbcmt' });
+    const cell = dbCellEl(rowId, colId);
+    if (cell && typeof cell.getBoundingClientRect === 'function') {
+      const r = cell.getBoundingClientRect();
+      box.style.left = `${Math.max(4, Number(r.left) || 0)}px`; box.style.top = `${(Number(r.bottom) || 0) + 4}px`;
+    }
+    await dbCmtFill(st);
+  }
+  // 書く欄（新しいスレッドか返信）。Enter で送る・Shift+Enter で改行・変換中の Enter は送らない・空は送らない（C3）
+  function dbCmtField(st, w, thread, label) {
+    const f = document.createElement('textarea');
+    f.rows = 1; f.setAttribute('aria-label', label); f.placeholder = label;
+    const key = dbCmtKey(st, w, thread);
+    f.value = dbCmtDrafts.get(key) || '';
+    f.oninput = () => { if (f.value) dbCmtDrafts.set(key, f.value); else dbCmtDrafts.delete(key); };
+    f.onkeydown = async (ev) => {
+      if (imeEnter(ev)) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); dbCmtShut(st, w); return; }
+      if (ev.key !== 'Enter' || ev.shiftKey) return;
+      ev.preventDefault();
+      const text = f.value;
+      if (!text.trim()) return;
+      const r = await dbWrite(() => window.koeApp.cmtAdd(st.id, w.row, w.col, text, ...(thread ? [thread] : [])), null, st);
+      if (!r) return;
+      dbCmtDrafts.delete(key);
+      await dbCmtFill(st);
+    };
+    return f;
+  }
+  const dbCmtAt = (iso) => dbModelView.fmtCell({ type: 'ctime' }, iso, {});
+  // 窓の中身を読み直して描く（cmt.get。窓が開いている間に表を読み直したときも: C3）
+  async function dbCmtFill(st) {
+    const w = st.cmtWin;
+    if (!w) return;
+    let r = null;
+    try { r = await window.koeApp.cmtGet(st.id, w.row, w.col); } catch (_) { r = null; }
+    if (st.cmtWin !== w) return;
+    const threads = r && Array.isArray(r.threads) ? r.threads : [];
+    const open = threads.filter((t) => !t.done);
+    const done = threads.filter((t) => t.done);
+    const keepFocus = w.box.contains && w.box.contains(document.activeElement) ? document.activeElement : null;
+    const focusKey = keepFocus && keepFocus.tagName === 'TEXTAREA' ? keepFocus.getAttribute('aria-label') : null;
+    w.box.textContent = '';
+    const row = st.known.get(w.row); const col = st.info.cols.find((c) => c.id === w.col);
+    const quoteOf = (text) => {   // 列の名前と値の引用（C4・実機 OB17-10）
+      const q = document.createElement('div');
+      q.className = 'dbcmtquote'; q.textContent = col ? `${col.name}　${text}` : text;
+      return q;
+    };
+    if (!open.length && row && col) w.box.appendChild(quoteOf(dbCopyText(st, row, col)));   // 新しいコメントを書く前は今の値
+    const draw = (t) => {
+      const th = document.createElement('div');
+      th.className = 'dbcmtthread';
+      if (typeof t.items[0].quote === 'string') th.appendChild(quoteOf(t.items[0].quote));   // スレッドは書いた時の値
+      t.items.forEach((x, i) => th.appendChild(dbCmtItem(st, w, t, x, i)));
+      if (t.done) {
+        const re = document.createElement('button');
+        re.type = 'button'; re.textContent = '開き直す';
+        re.onclick = async () => { if (await dbWrite(() => window.koeApp.cmtResolve(st.id, w.row, w.col, t.id, false), null, st)) await dbCmtFill(st); };
+        th.appendChild(re);
+      } else th.appendChild(dbCmtField(st, w, t.id, '返信…'));
+      return th;
+    };
+    for (const t of open) w.box.appendChild(draw(t));
+    if (!open.length) w.box.appendChild(dbCmtField(st, w, null, 'コメントを追加…'));
+    if (done.length) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'dbcmtresolved'; b.textContent = `解決済み ${done.length} 件`;
+      b.setAttribute('aria-expanded', w.showDone ? 'true' : 'false');
+      b.onclick = () => { w.showDone = !w.showDone; dbCmtFill(st); };
+      w.box.appendChild(b);
+      if (w.showDone) for (const t of done) w.box.appendChild(draw(t));
+    }
+    const fields = w.box.querySelectorAll('textarea');
+    const again = focusKey ? fields.find((f) => f.getAttribute('aria-label') === focusKey) : null;
+    const f = again || fields[fields.length - 1] || fields[0];
+    if (f) f.focus();
+  }
+  // 1つの項目（時刻・本文・［解決］（✓）と「…」（［編集］［削除］）: C4）
+  function dbCmtItem(st, w, t, x, i) {
+    const el = document.createElement('div');
+    el.className = 'dbcmtitem';
+    const at = document.createElement('div');
+    at.className = 'dbcmtat'; at.textContent = x.edited ? `${dbCmtAt(x.at)}（編集済み）` : dbCmtAt(x.at);
+    const body = document.createElement('div');
+    body.className = 'dbcmttext'; body.textContent = x.text;
+    const acts = document.createElement('span');
+    acts.className = 'dbcmtacts';
+    if (!t.done && i === 0) {
+      const ok = document.createElement('button');
+      ok.type = 'button'; ok.className = 'dbcmtdone'; ok.textContent = '✓';
+      ok.setAttribute('aria-label', '解決'); ok.title = '解決';
+      ok.onclick = async () => {
+        if (!await dbWrite(() => window.koeApp.cmtResolve(st.id, w.row, w.col, t.id, true), null, st)) return;
+        dbCmtShut(st, w);   // 解決すると窓が閉じる（実機と同じ: OB17-11）
+      };
+      acts.appendChild(ok);
+    }
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'dbcmtmore'; more.textContent = '…';
+    more.setAttribute('aria-label', 'その他'); more.title = 'その他';
+    more.setAttribute('aria-expanded', 'false');
+    const edit = document.createElement('button'); edit.type = 'button'; edit.textContent = '編集'; edit.hidden = true;
+    const del = document.createElement('button'); del.type = 'button'; del.textContent = '削除'; del.hidden = true;
+    more.onclick = () => { const on = edit.hidden; edit.hidden = !on; del.hidden = !on; more.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+    edit.onclick = () => {
+      const f = document.createElement('textarea');
+      f.value = x.text; f.setAttribute('aria-label', '編集');
+      f.onkeydown = async (ev) => {
+        if (imeEnter(ev)) return;
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); dbCmtFill(st); return; }
+        if (ev.key !== 'Enter' || ev.shiftKey) return;
+        ev.preventDefault();
+        if (!f.value.trim()) return;
+        if (await dbWrite(() => window.koeApp.cmtEdit(st.id, w.row, w.col, t.id, x.id, f.value), null, st)) await dbCmtFill(st);
+      };
+      body.textContent = ''; body.appendChild(f);
+      f.focus();
+    };
+    del.onclick = async () => {
+      if (!await dbWrite(() => window.koeApp.cmtRemove(st.id, w.row, w.col, t.id, x.id), null, st)) return;
+      await dbCmtFill(st);
+    };
+    acts.append(more, edit, del);
+    el.append(at, body, acts);
+    return el;
+  }
   function dbCellFill(st, cell, col, row) {
+    dbCellPaint(st, cell, col, row);
+    dbCellTools(st, cell, col, row);
+  }
+  function dbCellPaint(st, cell, col, row) {
     const v = dbModelView.cellValue(row, col);
     cell.textContent = '';
     if (col.type === 'rel') { dbRelChips(cell, v, row._rel); return; }   // 0.16.0 DR-1（決めたこと 34）: 「アイコン 題名」の並び
@@ -15268,11 +15425,11 @@
     start.focus();
   }
   // ---- 写す・貼る（決めたこと 52・DQ7 (a)）
-  async function dbCopyCell(rowId, colId) {
-    const st = dbSt;
+  async function dbCopyCell(rowId, colId, st = dbSt) {
+    if (!st) return;
     const row = st.known.get(rowId); const col = dbColOf(st, colId);
     if (!row || !col) return;
-    await window.koeApp.copy(dbModelView.fmtCell(col, dbModelView.cellValue(row, col), { rowsById: st.known }));
+    try { await window.koeApp.copy(dbCopyText(st, row, col)); } catch { toast('コピーできませんでした'); return; }   // 0.22.3 CC-7
     toast('コピーしました');
   }
   // タブ区切り・改行区切りの文字 → 行と列（表計算の引用符 "…" の中の改行とタブ・"" を読む。終わりの改行は捨てる）
@@ -18434,7 +18591,13 @@
     }
     if (!curSegs.length) {
       const d = document.createElement('div'); d.className = 'empty';
-      d.textContent = '発言を待っています…（最初の結果は開始から30秒〜1分ほどで表示されます）';
+      // 0.22.3 最初の数秒（F7）: 最初の区間は 8 秒（遅い PC は 20 秒）。0.22.3 Task AN（計画の AN-R6。点検の直し）: main の最初の区間の秒（stt.firstSec）で分ける
+      // （20 秒の会議は「30 秒〜1 分ほど」）。遅い PC で音声を残している会議は、いつ文字になるかを言わない（会議の後で文字起こしする）
+      const ss = st.stt && typeof st.stt === 'object' ? st.stt : {};
+      const slowNow = ss.slow === true && ss.route !== 'cloud';
+      d.textContent = slowNow ? '発言を待っています…'
+        : Number.isFinite(ss.firstSec) && ss.firstSec >= 20 ? '発言を待っています…（最初の結果は開始から 30 秒〜1 分ほどで表示されます）'
+          : '発言を待っています…（最初の結果は開始から 10〜30 秒ほどで表示されます）';
       box.appendChild(d);
     }
     insertPauseMarks(box, curSegs, st.pauses);
@@ -18450,7 +18613,13 @@
       t.append(at, tx);
       const sec = st.stt && Number.isFinite(st.stt.segSec) && st.stt.segSec > 0 ? Math.round(st.stt.segSec) : 0;
       if (slow) { const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = '（会議の後で文字起こしします）'; t.appendChild(sub); }
-      else if (sec) { const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = `（約 ${sec} 秒ごとに文字になります）`; t.appendChild(sub); }
+      else if (sec) {
+        // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F7）: 最初の字が来るまでは最初の区間の秒（main の stt.firstSec）も言う
+        const first = st.stt && typeof st.stt.lastTextAt !== 'number' && Number.isFinite(st.stt.firstSec) && st.stt.firstSec > 0 ? Math.round(st.stt.firstSec) : 0;
+        const sub = document.createElement('span'); sub.className = 'sub';
+        sub.textContent = first ? `（最初は約 ${first} 秒ぶん、その後は約 ${sec} 秒ぶんずつ文字になります）` : `（約 ${sec} 秒ごとに文字になります）`;   // 0.22.3 Task AN（AN-R6）: 「…秒ぶんずつ」
+        t.appendChild(sub);
+      }
       box.appendChild(t);
     }
     box.scrollTop = box.scrollHeight;
@@ -18623,7 +18792,6 @@
     t.setAttribute('contenteditable', 'false');
     $('pIcon').hidden = false;
     $('pageWrap').classList.add('live-on');
-    applyLook(null);   // 0.15.0 PL-3（決めたこと 41）: 録音中のページには見た目を効かせない
     syncIconBtn();
   }
 
@@ -18768,9 +18936,31 @@
   let sttAct = '';          // 帯のボタンの今の働き（'' | 'retry' | 'account' | 'engine' | 'signin' | 'offline'）
   let sttRetrying = false;  // ［もう一度］の返事を待っている（返事まで押せない）
   // 「文字起こし中（クラウド）・最後の文字 {n} 秒前」（60 秒からは「{m} 分前」）。まだ文字が無ければ「最初の文字を待っています」
-  function sttLineText(s) {
-    const head = `文字起こし中（${s.route === 'cloud' ? 'クラウド' : 'この PC'}）`;
-    if (typeof s.lastTextAt !== 'number' || !Number.isFinite(s.lastTextAt)) return `${head}・最初の文字を待っています`;
+  // 0.22.3 最初の数秒（計画 docs/plans/2026-12-14-private-report.md の F1）: PC の中で最初の字の前は、main の stt.eng（エンジンの準備の様子）を言う。
+  // 準備している間の秒は会議の始め（startedAt）から。GPU／CPU は main が確かな印のときだけ渡す（calc が '' なら括弧なし）
+  const ENG_FAIL_TEXT = { timeout: '起動が 90 秒で終わりません', exit: 'エンジンが止まりました', start: 'エンジンを起動できません', busy: 'ポートを別のアプリが使っています',
+    port: 'ポートの設定を確かめてください', missing: 'ローカル AI がまだありません' };
+  const ENG_CALC_TEXT = { gpu: '（GPU）', cpu: '（CPU）', cpuFail: '（CPU。GPU を使えませんでした）' };
+  // 0.22.3 Task AN（計画の AN-R5。点検の直し）: 字を短くした（「準備しています（N 秒）」「準備できました（GPU）」）。準備できないときは頭を「文字起こし（この PC）: 」にして
+  // 「準備できません（理由）。録音は続いています」（準備できなくても会議は止めず、区間の音声は残して会議の後の文字起こし待ちにする: main の区間の失敗の道）
+  function sttEngText(e, startedAt) {
+    if (e.st === 'starting') {
+      const sec = Number.isFinite(startedAt) ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0;
+      return `準備しています（${sec} 秒）`;
+    }
+    if (e.st === 'ready') return `準備できました${e.calc === 'gpu' ? ENG_CALC_TEXT.gpu : e.calc === 'cpu' ? (e.gpuFail === true ? ENG_CALC_TEXT.cpuFail : ENG_CALC_TEXT.cpu) : ''}・最初の文字を待っています`;
+    return '';
+  }
+  const engFailText = (e) => `準備できません（${Object.prototype.hasOwnProperty.call(ENG_FAIL_TEXT, e.code) ? ENG_FAIL_TEXT[e.code] : ENG_FAIL_TEXT.start}）。録音は続いています`;
+  function sttLineText(s, startedAt) {
+    const where = s.route === 'cloud' ? 'クラウド' : 'この PC';
+    const head = `文字起こし中（${where}）`;
+    if (typeof s.lastTextAt !== 'number' || !Number.isFinite(s.lastTextAt)) {
+      const e = s.route !== 'cloud' && s.eng && typeof s.eng === 'object' ? s.eng : null;
+      if (e && e.st === 'failed') return `文字起こし（${where}）: ${engFailText(e)}`;
+      const eng = e ? sttEngText(e, startedAt) : '';
+      return `${head}・${eng || '最初の文字を待っています'}`;
+    }
     const sec = Math.max(0, Math.floor((Date.now() - s.lastTextAt) / 1000));
     return `${head}・最後の文字 ${sec < 60 ? `${sec} 秒前` : `${Math.floor(sec / 60)} 分前`}`;
   }
@@ -18779,7 +18969,7 @@
     const el = $('liveStt');
     if (!el) return;
     const s = mtSt && mtSt.active && !mtSt.paused ? mtSt.stt : null;
-    const t = s && typeof s === 'object' ? sttLineText(s) : '';
+    const t = s && typeof s === 'object' ? sttLineText(s, mtSt.startedAt) : '';
     el.hidden = !t;
     if (el.textContent !== t) el.textContent = t;
   }
@@ -19172,6 +19362,7 @@
     $('useVad').checked = s.useVad !== false;
     $('suppressNst').checked = s.suppressNst !== false;
     $('engineIdleMin').value = intOr(s.engineIdleMin, 10);   // 0 は「止めない」。|| で既定に化けさせない
+    $('engineNoThrottle').checked = s.engineNoThrottle !== false;   // 0.22.3 Task Q（決めたこと 15）: false でなければ入
     $('meetingHotkey').value = s.meetingHotkey || '';
     showKeyCaps('meetingHotkey');
     $('segmentSec').value = s.segmentSec || 30;   // 0.18.1 PF-2（決めたこと 4）: 既定は 30 秒
@@ -19182,7 +19373,7 @@
     $('autoLaunch').checked = Boolean(s.autoLaunch);
     $('dictionary').value = (s.dictionary || []).join('\n');
     $('useBuiltinTerms').checked = s.useBuiltinTerms !== false;   // 既定 true
-    $('stayInTray').checked = Boolean(s.stayInTray);              // 既定 false
+    $('stayInTray').checked = Boolean(s.stayInTray);              // 既定 true（0.22.3 SU-A）
     $('themeSel').value = ['light', 'dark'].includes(s.theme) ? s.theme : 'system';
     $('useSystemAudio').checked = Boolean(s.useSystemAudio);      // 既定 false
     // 0.9.1 Q-3: 話し声が無いときに自動で止める（既定オン・10 分。選ぶ欄に無い値は 10 分を出す）
@@ -19599,6 +19790,7 @@
       useVad: $('useVad').checked,
       suppressNst: $('suppressNst').checked,
       engineIdleMin: intOr($('engineIdleMin').value, 10),
+      engineNoThrottle: $('engineNoThrottle').checked,   // 0.22.3 Task Q（決めたこと 15）
       meetingHotkey: $('meetingHotkey').value.trim() || 'Alt+M',
       segmentSec: parseInt($('segmentSec').value, 10) || 30,   // 0.18.1 PF-2: 空なら既定の 30 秒
       pillSlot: $('pillPos').value,   // 0.9.0 O-4（RP1）: 欄の id は前のまま、保存は置き場所の名前
@@ -20278,6 +20470,9 @@
       const mark = v && typeof v.build === 'string' && /^[0-9a-f]{7}$/.test(v.build) ? `（${v.build}）` : '';   // 0.21.0 BD-1（F327）: どの build か
       $('verNow').textContent = `現在のバージョン: ${v.version}${mark}`;
       if (v && typeof v.version === 'string' && v.version) $('setVer').textContent = `NaTsu ${v.version}${mark}`;   // 0.9.0 U-4（SP7）: 設定の左の列の下
+      showReportLast(v && v.reportLast);   // 0.22.3 Task AN（AN-R3）: 最後に送った報告の行（起動し直しても出る）
+      // 0.22.3 Task Q（決めたこと 15・点検 L6）: Windows でないときは「電池と省エネ」の行を隠す（win が無い答えでは出す）
+      if (v && v.win === false) { $('engineNoThrottleHead').hidden = true; $('engineNoThrottleRow').hidden = true; }
     } catch (_) { /* noop */ }
     await refreshList();
     await refreshTrash();   // 0.15.0 PH-6: ゴミ箱に何かあれば［ゴミ箱］

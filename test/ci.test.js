@@ -113,6 +113,153 @@ test('engine-smoke.js: 本物の CDN で、キャッシュがあっても毎回�
   assert.ok(!/\bchcp\b/.test(s), 'chcp は ANSI ではない');
 });
 
+// ---------------------------------------------------------------- 0.22.3 Task D0（計画 docs/plans/2026-12-13-0.22.3.md。書式と段を確かめる。コードの前）
+// Windows の engine-smoke のジョブで1回、DLL の中の書式の字・日本語の名前のフォルダで起こした標準エラーの全部（起こしてからのミリ秒つき）・
+// Windows SDK のヘッダーの数を、頭が「D0: 」の行で記録に出す。結果の OK／NG には数えず、落ちてもジョブを止めない（full=false の回でも動く）。
+const smoke = () => require('../tools/engine-smoke');
+test('D0: ci.yml の engine-smoke は --start の後に --d0 の段を持ち、その段は落ちてもジョブを止めず（continue-on-error）、--start が赤でも走り、full の印に関わらず動く', () => {
+  const j = jobsOf(read('.github/workflows/ci.yml'))['engine-smoke'];
+  const st = stepsOf(j);
+  const iStart = st.findIndex((s) => s.includes('node tools/engine-smoke.js --start'));
+  const iD0 = st.findIndex((s) => /^\s*run: node tools\/engine-smoke\.js --d0$/m.test(s));
+  assert.ok(iD0 >= 0, '--d0 の段が無い');
+  assert.ok(iStart >= 0 && iStart < iD0, '--d0 の段が --start より前');
+  const d = st[iD0];
+  assert.match(d, /^\s*name: .*Task D0/m);
+  assert.match(d, /^\s*continue-on-error: true$/m);
+  assert.match(d, /^\s*if: \$\{\{ !cancelled\(\) \}\}$/m);
+  assert.match(d, /^\s*timeout-minutes: \d+$/m);
+  assert.match(d, /^\s*shell: bash$/m);
+  assert.ok(!/inputs\.full/.test(d) && !/^    if:/m.test(j), 'full の回でしか動かない');
+});
+
+test('D0: 文字の切り出し（asciiRuns）は 0x20〜0x7E とタブ・改行の4字以上の並びを、場所と一緒に1回ずつ渡す', () => {
+  const { asciiRuns } = smoke();
+  const buf = Buffer.concat([Buffer.from([0, 1]), Buffer.from('abc'), Buffer.from([0]), Buffer.from('flash attn = %d\n'), Buffer.from([0xff]), Buffer.from('dot2')]);
+  const got = [];
+  asciiRuns(buf, 4, (off, s) => got.push([off, s]));
+  assert.deepStrictEqual(got, [[6, 'flash attn = %d\n'], [23, 'dot2']]);
+});
+
+test('D0: 書式の字の当たり（d0FormatHits）は計画の挙げた書式（装置の行・flash attn・部品・GPU の準備・モデル・誤りの行）を拾い、無い物は 0 で残す', () => {
+  const { d0FormatHits, D0_REQUIRED } = smoke();
+  const strs = [
+    'ggml_vulkan: %zu = %s (%s) | uma: %d | fp16: %s | bf16: %d | fp4: %d | warp size: %zu | shared memory: %d | int dot: %d | matrix cores: %s\n',
+    '%s: flash attn = %d\n', '%s: loaded %s backend from %s\n', 'whisper_backend_init_gpu', "%s: loading model from '%s'\n",
+    'ggml_vulkan: device lost on %s', 'ggml_vulkan: Failed to allocate pinned memory (', 'KHR_coopmat', 'GGML_VK_DISABLE_COOPMAT', 'zzzz',
+    '%s: using %s backend\n', '??$move@AEAUvad_segment_info@whisper_state@@@std@@YA$$QEAU@Z',
+  ];
+  const buf = Buffer.from(strs.join('\0'), 'latin1');
+  const r = d0FormatHits(buf);
+  const labels = new Set(r.hits.map((h) => h.label));
+  for (const l of ['装置の行', 'flash attn', '部品を読んだ行', 'GPU の準備', 'モデル', 'device lost', 'pinned memory', '装置の値', '環境の変数']) assert.ok(labels.has(l), l);
+  assert.ok(!r.hits.some((h) => h.s === 'zzzz' || h.s.startsWith('?')), '関わらない字（MSVC の飾った名前を含む）を拾った');
+  assert.strictEqual(r.hits.find((h) => h.s === '%s: using %s backend\n').label, 'GPU の準備');
+  assert.ok(r.hits.every((h) => Number.isInteger(h.off) && buf.toString('latin1', h.off, h.off + h.s.length) === h.s), '場所が字と合わない');
+  assert.ok(D0_REQUIRED.includes('device fault') && D0_REQUIRED.includes('waitForFences') && D0_REQUIRED.includes('ggml_vulkan: error'));
+  assert.strictEqual(r.count['device fault'], 0);
+  assert.strictEqual(r.count['装置の行'], 1);
+  // 同じ字は1回だけ
+  assert.strictEqual(d0FormatHits(Buffer.from(`${strs[1]}\0${strs[1]}`, 'latin1')).hits.length, 1);
+});
+
+test('D0: 標準エラーの行（d0Lines）は塊をまたぐ行を、改行が届いたときのミリ秒で1行にし、CR を外し、終わりに残った切れ端も出す。UTF-8 の字が塊で割れても化けない', () => {
+  const { d0Lines } = smoke();
+  const b = d0Lines();
+  b.push(Buffer.from('load_backend: loaded CPU'), 5);
+  b.push(Buffer.from(' backend from x\r\nwhisper_'), 9);
+  b.push(Buffer.from('init: 日本\nend'), 11);
+  b.end(20);
+  assert.deepStrictEqual(b.lines.map((l) => [l.ms, l.text]), [[9, 'load_backend: loaded CPU backend from x'], [11, 'whisper_init: 日本'], [20, 'end']]);
+  // 割れた UTF-8
+  const c = d0Lines();
+  c.push(Buffer.from([0xe6, 0x97]), 1);
+  c.push(Buffer.concat([Buffer.from([0xa5]), Buffer.from('\n')]), 2);
+  c.end(3);
+  assert.deepStrictEqual(c.lines.map((l) => l.text), ['日']);
+});
+
+test('D0: 段（d0Stages）は最初の字・最後の部品・モデル・GPU の準備・装置の行のミリ秒を拾い、順（部品 → モデル → GPU の準備 → 準備）を見る', () => {
+  const { d0Stages } = smoke();
+  const lines = [
+    { ms: 3, text: 'load_backend: loaded RPC backend from a' },
+    { ms: 7, text: 'load_backend: loaded CPU backend from b' },
+    { ms: 9, text: "whisper_init_from_file_with_params_no_state: loading model from '..\\models\\x.bin'" },
+    { ms: 15, text: 'whisper_backend_init_gpu: no GPU found' },
+  ];
+  const s = d0Stages(lines, 40);
+  assert.deepStrictEqual({ first: s.first, backend: s.backend, model: s.model, gpu: s.gpu, device: s.device }, { first: 3, backend: 7, model: 9, gpu: 15, device: null });
+  assert.strictEqual(s.order, 'その順');
+  assert.strictEqual(d0Stages([lines[2], { ms: 10, text: 'load_backend: loaded CPU backend from b' }, lines[3]], 40).order, '違う');
+  assert.strictEqual(d0Stages(lines.slice(0, 2), 40).order, '分からない');
+  assert.strictEqual(d0Stages([{ ms: 2, text: 'ggml_vulkan: 0 = Intel(R) Iris(R) Xe Graphics (Intel Corporation) | uma: 1 | fp16: 1' }], null).device, 2);
+});
+
+test('D0: SDK のヘッダーの読み（sdkEnumIndex・sdkDefine・d0SdkLines）は、注と #if を除いて並びの位置を数え、#define の値を括弧と型の印ごと読み、計画の値（4・1・0x1・0x0200・0x1000）と照らす。無ければ「読めない」', () => {
+  const { sdkEnumIndex, sdkDefine, d0SdkLines, sdkPick } = smoke();
+  const pt = [
+    'typedef enum _PROCESS_INFORMATION_CLASS {',
+    '    ProcessMemoryPriority,          // 0',
+    '    ProcessMemoryExhaustionInfo,',
+    '    /* x, y */ ProcessAppMemoryInfo,',
+    '#if (_WIN32_WINNT >= 0x0A00)',
+    '    ProcessInPrivateInfo,',
+    '#endif',
+    '    ProcessPowerThrottling,',
+    '    ProcessInformationClassMax',
+    '} PROCESS_INFORMATION_CLASS;',
+    '#define PROCESS_POWER_THROTTLING_CURRENT_VERSION 1',
+    '#define PROCESS_POWER_THROTTLING_EXECUTION_SPEED 0x1',
+    'typedef struct _PROCESS_POWER_THROTTLING_STATE {',
+    '    ULONG Version;',
+    '    ULONG ControlMask;',
+    '    ULONG StateMask;',
+    '} PROCESS_POWER_THROTTLING_STATE, *PPROCESS_POWER_THROTTLING_STATE;',
+  ].join('\r\n');
+  const winnt = '#define PROCESS_SET_INFORMATION            (0x0200)  \r\n#define PROCESS_QUERY_LIMITED_INFORMATION  (0x1000UL)  // x\r\n';
+  assert.strictEqual(sdkEnumIndex(pt, 'PROCESS_INFORMATION_CLASS', 'ProcessPowerThrottling').index, 4);
+  assert.strictEqual(sdkEnumIndex('typedef enum _E { A = 3, B, C } E;', 'E', 'C').index, 5);
+  assert.strictEqual(sdkEnumIndex('typedef enum _E { A = X, B } E;', 'E', 'B').index, null);
+  assert.strictEqual(sdkEnumIndex('', 'E', 'B'), null);
+  assert.deepStrictEqual(sdkDefine(winnt, 'PROCESS_SET_INFORMATION'), { raw: '(0x0200)', value: 0x200 });
+  assert.deepStrictEqual(sdkDefine(winnt, 'PROCESS_QUERY_LIMITED_INFORMATION'), { raw: '(0x1000UL)', value: 0x1000 });
+  assert.strictEqual(sdkDefine(winnt, 'PROCESS_SET'), null);
+  assert.deepStrictEqual(sdkPick(['10.0.19041.0', 'x', '10.0.26100.0', '10.0.22621.0']), ['10.0.26100.0', '10.0.22621.0', '10.0.19041.0']);
+  const lines = d0SdkLines({ version: '10.0.26100.0', versions: ['10.0.26100.0'], pt, winnt });
+  const has = (re) => assert.ok(lines.some((l) => re.test(l)), `${re}\n${lines.join('\n')}`);
+  has(/^SDK のヘッダー: 版 10\.0\.26100\.0/);
+  has(/^ProcessPowerThrottling の PROCESS_INFORMATION_CLASS の中の位置: 4（計画 4: 同じ）/);
+  has(/^PROCESS_POWER_THROTTLING_CURRENT_VERSION: 1 → 1（processthreadsapi\.h。計画 1: 同じ）/);
+  has(/^PROCESS_POWER_THROTTLING_EXECUTION_SPEED: 0x1 → 0x1（processthreadsapi\.h。計画 0x1: 同じ）/);
+  has(/^PROCESS_SET_INFORMATION: \(0x0200\) → 0x200（winnt\.h。計画 0x200: 同じ）/);
+  has(/^PROCESS_QUERY_LIMITED_INFORMATION: \(0x1000UL\) → 0x1000（winnt\.h。計画 0x1000: 同じ）/);
+  has(/^PROCESS_POWER_THROTTLING_STATE: ULONG Version; ULONG ControlMask; ULONG StateMask;/);
+  const off = d0SdkLines({ version: '10.0.1.0', versions: ['10.0.1.0'], pt: pt.replace('ProcessInPrivateInfo,', ''), winnt: '' });
+  assert.ok(off.some((l) => /^ProcessPowerThrottling の PROCESS_INFORMATION_CLASS の中の位置: 3（計画 4: 違う）/.test(l)), off.join('\n'));
+  assert.ok(off.some((l) => /^PROCESS_SET_INFORMATION: 読めない/.test(l)), off.join('\n'));
+  assert.deepStrictEqual(d0SdkLines({ version: null, versions: [], pt: null, winnt: null, root: 'R' }), ['SDK のヘッダー: 読めない（R の下に um\\processthreadsapi.h のある版が無い）']);
+});
+
+test('D0: d0 はどの部分が投げても止まらず、行の頭はいつも「D0: 」で、終わりの行を書いて 0 を返す（OK／NG に数えない）', async () => {
+  const { d0 } = smoke();
+  const out = [];
+  const code = await d0({ log: (l) => out.push(l), place: async () => { throw new Error('置けない'); }, platform: 'win32', sdkRoot: '/nonexistent-d0-root' });
+  assert.strictEqual(code, 0);
+  assert.ok(out.length >= 5 && out.every((l) => l.startsWith('D0: ')), out.join('\n'));
+  assert.ok(out.some((l) => l.includes('置けない')) && /終わり/.test(out[out.length - 1]), out.join('\n'));
+  assert.ok(out.some((l) => l.includes('SDK のヘッダー: 読めない')), out.join('\n'));
+  // main は --d0 を d0 に渡し、その答え（0）で終わる（OK／NG の数えに入れない）
+  const s = read('tools/engine-smoke.js');
+  assert.match(s, /if \(mode === '--d0'\) return d0\(\);/);
+});
+
+test('D0: 標準エラーの字は、置き場所・一時フォルダ・利用者名・PC の名前・合い言葉の道を伏せてから記録に出す（d0Scrub）', () => {
+  const { d0Scrub } = smoke();
+  const subs = [['D:\\a\\_temp\\Jé 日本語ユーザー𠮷', '<置き場所>'], ['D:\\a\\_temp', '<TEMP>'], ['/secretpath', '<道>'], ['runneradmin', '<利用者>']];
+  assert.strictEqual(d0Scrub('load_backend: loaded CPU backend from D:\\a\\_temp\\Jé 日本語ユーザー𠮷\\AppData\\x.dll', subs), 'load_backend: loaded CPU backend from <置き場所>\\AppData\\x.dll');
+  assert.strictEqual(d0Scrub('x D:/a/_temp/y /secretpath/health C:\\Users\\runneradmin\\z C:\\Users\\Someone\\q', subs), 'x <TEMP>/y <道>/health C:\\Users\\<利用者>\\z C:\\Users\\<利用者>\\q');
+});
+
 // ---------------------------------------------------------------- release.yml（第0a回 G1-2）
 // タグは natsu-v<x.y.z>。古い v* では動かさない。リリースは ci（Linux と Windows）が緑のときだけ。
 const rel = () => read('.github/workflows/release.yml');
@@ -391,8 +538,8 @@ test('CI-1（F318）: Run workflow と呼び出しの入力 full は真か偽で
     if (/^    if: \$\{\{ inputs\.full \}\}$/m.test(body)) gated.push(name);
     for (const st of stepsOf(body)) if (/^\s+if: \$\{\{ inputs\.full \}\}$/m.test(st)) gated.push(`${name}: ${(st.match(/name: ([^\n]+)/) || [])[1]}`);
   }
-  assert.deepStrictEqual(gated, ['electron-smoke: テスト全部を Electron の Node（ELECTRON_RUN_AS_NODE=1）でも回す', 'mutate-1', 'mutate-2', 'mutate-3']);
-  assert.strictEqual((ci.match(/inputs\.full/g) || []).length, 4, 'full を見る所が決めた4か所でない');
+  assert.deepStrictEqual(gated, ['electron-smoke: テスト全部を Electron の Node（ELECTRON_RUN_AS_NODE=1）でも回す', 'mutate-1', 'mutate-2', 'mutate-3', 'mutate-4']);  // 0.22.3 で意図して変えた: mutate-4 を足した
+  assert.strictEqual((ci.match(/inputs\.full/g) || []).length, 5, 'full を見る所が決めた5か所でない');  // 0.22.3 で意図して変えた: mutate-4
   assert.ok(!/github\.event\.inputs/.test(ci), 'github.event.inputs を使っている（Run workflow では字、呼び出しでは呼んだ側の入力になる）');
 });
 
