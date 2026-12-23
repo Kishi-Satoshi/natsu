@@ -36,7 +36,7 @@
 //                                同じ一覧なら並びが違っても同じ分け方。形の違う part は投げる
 //
 // node tools/mutate.js [--only id,id | --part k/n] [--jobs N]
-//   --part は CI の mutate-1・mutate-2・mutate-3 が使う（0.11.0 から 3 つ: --part k/3。--only と一緒には使わない）。元のままの確かめは、その組のテストで見る。
+//   --part は CI の mutate-1〜mutate-4 が使う（0.11.0 から 3 つ: --part k/3。0.22.3 から 4 つ: --part k/4。--only と一緒には使わない）。元のままの確かめは、その組のテストで見る。
 //   結果を 1 行ずつ（killed／SURVIVED／TIMEOUT／STALE／BASELINE-RED）出し、最後に数をまとめ、exitCodeOf で終わる。
 
 const fs = require('fs');

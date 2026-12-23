@@ -159,19 +159,20 @@ test('G3・F10: 元のテストが赤なら、変異を試さずに止める（�
 
 // 0.10.0 G-1（決めたこと 117）で意図して変えた: mutate を mutate-1・mutate-2 の2つのジョブに分け、それぞれが --part 1/2・--part 2/2 を回す
 // 0.11.0（計画 R22）で意図して変えた: 2/2 のジョブが runner の shutdown signal に当たり続けたので、3つのジョブ（--part k/3）に分けた
-test('ci.yml: mutate-1・mutate-2・mutate-3 のジョブ（Linux）が node tools/mutate.js --part k/3 を回す（release.yml は ci.yml を呼ぶので、生き残りがあればリリースも止まる）', { timeout: 5000 }, () => {
+// 0.22.3（下書きの通しの CI run 51198643721 で mutate-1 が shutdown signal・mutate-3 が 40 分の時間切れ）で意図して変えた: 4つのジョブ（--part k/4）に分けた
+test('ci.yml: mutate-1〜mutate-4 のジョブ（Linux）が node tools/mutate.js --part k/4 を回す（release.yml は ci.yml を呼ぶので、生き残りがあればリリースも止まる）', { timeout: 5000 }, () => {
   const ci = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   const jobs = jobsOf(ci);
   assert.ok(!jobs.mutate, '1つの mutate のジョブが残っている');
-  for (const k of [1, 2, 3]) {
+  for (const k of [1, 2, 3, 4]) {
     const j = jobs[`mutate-${k}`];
     assert.ok(j, `mutate-${k} のジョブが無い`);
     assert.match(j, /^    runs-on: ubuntu-latest$/m);
-    assert.ok(stepsOf(j).some((s) => new RegExp(`^\\s*run: node tools/mutate\\.js --jobs 2 --part ${k}/3$`, 'm').test(s)), `mutate-${k} が --part ${k}/3 を回さない`);
+    assert.ok(stepsOf(j).some((s) => new RegExp(`^\\s*run: node tools/mutate\\.js --jobs 2 --part ${k}/4$`, 'm').test(s)), `mutate-${k} が --part ${k}/4 を回さない`);
     // CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の決めたこと 2・F318）で意図して変えた: 変異確認は full のとき（リリース・頼んだとき）だけ
     assert.match(j, /^    if: \$\{\{ inputs\.full \}\}$/m, `mutate-${k} が full のときだけになっていない`);
   }
-  assert.ok(!jobs['mutate-4'], '4つ目の mutate のジョブがある');
+  assert.ok(!jobs['mutate-5'], '5つ目の mutate のジョブがある');
   assert.match(fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8'), /^    uses: \.\/\.github\/workflows\/ci\.yml$/m);
 });
 
@@ -711,12 +712,13 @@ test('PG1: 変異 perf-recheck-any・perf-recheck-all・perf-recheck-skip・perf
 });
 
 // 0.10.0 G-1（決めたこと 117）で意図して変えた: 2つのジョブのどちらも 40 分・写しは2つ。0.11.0（R22）で3つのジョブに（どれも 40 分・写しは2つ）
-test('CI: mutate-1・mutate-2・mutate-3 のジョブの timeout-minutes は 40（0.9.0 の約 99 の変異で 20 分を越える見込み。PG1・決めたこと 37・117）', { timeout: 5000 }, () => {
+// 0.22.3 で意図して変えた: 4つのジョブ（どれも 40 分・写しは2つ）
+test('CI: mutate-1〜mutate-4 のジョブの timeout-minutes は 40（0.9.0 の約 99 の変異で 20 分を越える見込み。PG1・決めたこと 37・117）', { timeout: 5000 }, () => {
   const jobs = jobsOf(fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'));
-  for (const k of [1, 2, 3]) {
+  for (const k of [1, 2, 3, 4]) {
     const j = jobs[`mutate-${k}`];
     assert.match(j, /^    timeout-minutes: 40$/m);
-    assert.ok(stepsOf(j).some((s) => /^\s*run: node tools\/mutate\.js --jobs 2 --part [123]\/3$/m.test(s)), '変異確認の写しの数を変えた');
+    assert.ok(stepsOf(j).some((s) => /^\s*run: node tools\/mutate\.js --jobs 2 --part [1234]\/4$/m.test(s)), '変異確認の写しの数を変えた');
   }
 });
 
