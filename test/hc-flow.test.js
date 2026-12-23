@@ -189,3 +189,268 @@ test('HC-T5: 記録には符号と数だけ。題名・ページの印・文を�
   assert.ok(r.logs.length && !r.logs.join('\n').includes('page-secret'));
   assert.ok(!fs.readFileSync(path.join(r.root, 'hc.log'), 'utf8').includes('page-secret'));
 });
+
+// ---- タスク 6a: 会議の後のふつうの道
+
+const H = 60 * MIN;
+const line = (m, text = `発言${m}`, o = {}) => ({ id: `s${m}`, atMs: m * MIN, src: 'mic', text, ...o });
+const found = (...ns) => ({ ok: true, text: JSON.stringify({ items: ns.map((n) => ({ n, code: 'P2' })) }) });
+const none = () => ({ ok: true, text: '{"items":[]}' });
+/** mins 分の会議を録って締める。1 分に1つの発言。行の番号は分+1 */
+async function meeting(r, mins = 60, { pageId = 'p', hand = [] } = {}) {
+  const id = r.flow.start({ pageId, startedAt: r.e.t });
+  feed(r.flow, id, 0, mins);
+  for (const at of hand) await r.flow.mark(id, at * MIN);
+  r.e.t += mins * MIN;
+  await r.flow.end(id, { endMs: mins * MIN, pauses: [] });
+  r.e.lines = range(0, mins - 1).map((m) => line(m));
+  return id;
+}
+const see = (r, id) => r.flow.results().find((x) => x.id === id);
+const go = async (r, ms = MIN) => { r.e.t += ms; await r.flow.sweep(); };
+
+test('HC-T6a: 会議の後の見回りで判定し、候補の前後 5 分と手で残した所のほかを消す', async () => {
+  const r = await rig({ answer: () => found(31) }); const id = await meeting(r, 60, { hand: [10] });
+  assert.strictEqual(r.store.numbers(id).length, 60);
+  await go(r);
+  assert.deepStrictEqual(r.store.numbers(id), [...range(6, 15), ...range(26, 35)]);
+  const x = see(r, id);
+  assert.deepStrictEqual([x.state, x.partial, x.more, x.rest, x.pageId], ['done', false, false, false, 'p']);
+  assert.deepStrictEqual(x.marks.map((m) => [m.atMs, m.by, m.code, m.seen, m.audio]), [[10 * MIN, 'hand', '', true, true], [30 * MIN, 'ai', 'P2', false, true]]);
+  assert.deepStrictEqual(x.marks[1].lines.map((l) => l.text), range(25, 35).map((m) => `発言${m}`));
+  assert.strictEqual(x.marks[0].lines.length, 11, '手で残した所にも、前後の文を付ける');
+  assert.match(r.asked[0].system, /^会議の文字起こしを読み/); assert.match(r.asked[0].input, /^1\t00:00\tマイク\t発言0\n/);
+  assert.deepStrictEqual(r.told.map((t) => [t.kind, t.pageId]), [['found', 'p']]);
+  await go(r); assert.strictEqual(r.asked.length, 1, '済んだ会議をもう一度頼んだ');
+});
+
+test('HC-T6a: 候補が無ければ音声を全部消し、知らせない。結果には「調べた・候補なし」として残る', async () => {
+  const r = await rig(); const id = await meeting(r); await go(r);
+  assert.deepStrictEqual(r.store.numbers(id), []);
+  assert.deepStrictEqual([see(r, id).state, see(r, id).marks, r.told], ['done', [], []]);
+});
+
+test('HC-T6a: 自動で文字にする区間が残る間・要約の間・録音の間は判定しない。要約が走らない会議でも判定する', async () => {
+  for (const [on, off] of [[{ pending: { auto: 1, held: 0 } }, { pending: { auto: 0, held: 0 } }], [{ summary: true }, { summary: false }], [{ recording: true }, { recording: false }]]) {
+    const r = await rig(); await meeting(r); Object.assign(r.e, on);
+    await go(r); assert.strictEqual(r.asked.length, 0, JSON.stringify(on));
+    Object.assign(r.e, off); await go(r); assert.strictEqual(r.asked.length, 1);
+  }
+});
+
+test('HC-T6a: 長い会議を分けて頼む途中で録音が始まったら、そこで止め、後で続きから頼む', async () => {
+  const r = await rig(); r.e.lines = [];
+  const id = await meeting(r, 60); r.e.lines = range(0, 59).map((m) => line(m, 'あ'.repeat(2000)));
+  const at = []; const base = r.asked;
+  const s = await rig({ root: r.root, env: { t: r.e.t, lines: r.e.lines }, answer: (q) => { at.push(Number(q.input.split('\t')[0])); if (at.length === 1) s.e.recording = true; return found(at.at(-1)); } });
+  await go(s); assert.strictEqual(at.length, 1);
+  s.e.recording = false; await go(s);
+  assert.ok(at.length >= 3 && new Set(at).size === at.length, `同じ所を2度頼んだ: ${at}`);
+  assert.strictEqual(see(s, id).marks.length, at.length); assert.strictEqual(base.length, 0);
+});
+
+test('HC-T6a: 判定の途中で落ちても、起動し直して続きをする', async () => {
+  const r = await rig({ answer: () => new Promise(() => {}) }); const id = await meeting(r);
+  r.flow.sweep(); await new Promise((ok) => { setTimeout(ok, 50); });
+  assert.strictEqual(r.flow.busy(), true);
+  const s = await rig({ root: r.root, env: { t: r.e.t, lines: r.e.lines }, answer: () => found(5) }); await go(s);
+  assert.deepStrictEqual([see(s, id).state, see(s, id).marks.length, s.flow.busy()], ['done', 1, false]);
+});
+
+test('HC-T6a: 録音の途中で落ちた会議は、最後に書いた時を終わりとみなして、終わった時と同じに扱う', async () => {
+  const r = await rig(); const full = r.flow.start({ pageId: 'a', startedAt: T0 }); feed(r.flow, full, 0, 20); await r.flow.flush(full);
+  const roll = r.flow.start({ pageId: 'b', localOnly: true }); feed(r.flow, roll, 0, 20); await r.flow.flush(roll); await r.flow.mark(roll, 3 * MIN); feed(r.flow, roll, 20, 30); await r.flow.flush(roll);
+  r.store.dropSegs(full, [4]);
+  const s = await rig({ root: r.root, env: { t: T0 + H, lines: range(0, 19).map((m) => line(m)) }, answer: () => found(10) });
+  await go(s);
+  const a = see(s, full);
+  assert.deepStrictEqual([a.state, a.endMs, a.marks.length], ['done', 20 * MIN, 1]);
+  assert.deepStrictEqual(s.store.numbers(full), range(5, 14));
+  assert.deepStrictEqual([see(s, roll).state, s.store.numbers(roll)], ['done', []], '3 分の所は、持ち回りで消えた後に押した');
+});
+
+test('HC-T6a: 候補が会議の半分を超えても、前後 5 分だけを残す。音声の無い候補には、そう付ける', async () => {
+  const r = await rig({ answer: () => found(...range(1, 40).map((n) => n)) }); const id = await meeting(r, 60);
+  await go(r); assert.deepStrictEqual(r.store.numbers(id), range(1, 44));
+  const s = await rig({ answer: () => found(20) }); const b = s.flow.start({ pageId: 'p' }); feed(s.flow, b, 0, 5); await s.flow.flush(b);
+  s.e.free = 1 * GB; feed(s.flow, b, 5, 40); await s.flow.end(b, { endMs: 40 * MIN }); s.e.lines = range(0, 39).map((m) => line(m)); await go(s);
+  assert.deepStrictEqual([see(s, b).marks[0].audio, s.store.numbers(b)], [false, []]);
+});
+
+// ---- タスク 6b: 待つ・やめる
+
+const fail = (code) => ({ ok: false, code });
+
+test('HC-T6b: 上限・つながらない・ログインが要る間は 15 分おきに頼み直し、戻れば読む', async () => {
+  for (const code of ['limit', 'offline', 'not-logged-in']) {
+    let ok = false; const r = await rig({ answer: () => (ok ? found(3) : fail(code)) }); const id = await meeting(r);
+    await go(r); await go(r, 5 * MIN); assert.strictEqual(r.asked.length, 1, '15 分たつ前に頼んだ');
+    await go(r, 11 * MIN); assert.strictEqual(r.asked.length, 2);
+    ok = true; await go(r, 16 * MIN);
+    assert.deepStrictEqual([see(r, id).state, see(r, id).marks.length], ['done', 1]);
+  }
+});
+
+test('HC-T6b: 24 時間で頼み直しをやめても、音声は1つも消えない。「候補なし」にもしない。時計が戻っても進んでも同じ', async () => {
+  const r = await rig({ answer: () => fail('limit') }); const id = await meeting(r);
+  for (let i = 0; i < 30; i++) await go(r, H);
+  assert.deepStrictEqual([see(r, id).state, see(r, id).why, see(r, id).rest], ['unread', 'failed', true]);
+  assert.strictEqual(r.store.numbers(id).length, 60);
+  const n = r.asked.length; await go(r, 5 * H); assert.strictEqual(r.asked.length, n, 'やめた後に頼んだ');
+  r.e.t -= 400 * 24 * H; await go(r); r.e.t += 4000 * 24 * H; await go(r);
+  assert.strictEqual(r.store.numbers(id).length, 60);
+});
+
+test('HC-T6b: 時計が戻って、次に頼む時刻がずっと先になったら、今頼む', async () => {
+  let ok = false; const r = await rig({ answer: () => (ok ? none() : fail('limit')) }); const id = await meeting(r); await go(r);
+  ok = true; r.e.t -= 3 * H; await r.flow.sweep();
+  assert.strictEqual(see(r, id).state, 'done');
+});
+
+test('HC-T6b: 2 日閉じていても、次に開いてつながった後に1回は頼む', async () => {
+  const r = await rig({ answer: () => fail('offline') }); const id = await meeting(r); await go(r);
+  let on = false; const s = await rig({ root: r.root, env: { t: r.e.t + 48 * H, lines: r.e.lines }, answer: () => (on ? found(2) : fail('offline')) });
+  await go(s); assert.strictEqual(see(s, id).state, 'wait', 'つながる前にやめた');
+  on = true; await go(s, 16 * MIN); assert.strictEqual(see(s, id).state, 'done');
+  const u = await rig({ answer: () => fail('limit') }); const b = await meeting(u);
+  u.e.t += 48 * H; await go(u); assert.deepStrictEqual([u.asked.length, see(u, b).state], [1, 'unread']);
+});
+
+test('HC-T6b: 使ってよい AI でなくなったら頼まず、勝手に替えない。24 時間でやめ、音声は残る', async () => {
+  const r = await rig(); const id = await meeting(r); r.e.ai = 'codex';
+  await go(r); assert.deepStrictEqual([r.asked.length, see(r, id).state], [0, 'wait']);
+  await go(r, 25 * H); assert.deepStrictEqual([r.asked.length, see(r, id).state, see(r, id).why, r.store.numbers(id).length], [0, 'unread', 'ai', 60]);
+});
+
+test('HC-T6b: 文字にならない区間があれば 20 時間待ち、ある文字だけで判定する。一部だけなので全部残る', async () => {
+  const r = await rig({ answer: () => found(2) }); const id = await meeting(r);
+  r.e.pending = { auto: 2, held: 0 }; r.e.lines[5] = line(5, '', { pending: true });
+  await go(r, 19 * H); assert.strictEqual(r.asked.length, 0);
+  await go(r, 61 * MIN);
+  assert.deepStrictEqual([see(r, id).state, see(r, id).partial, see(r, id).rest, see(r, id).marks.length, r.store.numbers(id).length], ['done', true, true, 1, 60]);
+});
+
+test('HC-T6b: 自動でやり直さない区間だけが残った時は、待たずに判定し、一部だけと付ける', async () => {
+  const r = await rig(); const id = await meeting(r); r.e.pending = { auto: 0, held: 1 }; r.e.lines[5] = line(5, '文字にできませんでした', { failed: true });
+  await go(r); assert.deepStrictEqual([r.asked.length, see(r, id).partial, r.store.numbers(id).length], [1, true, 60]);
+  assert.ok(!r.asked[0].input.includes('文字にできませんでした'));
+});
+
+test('HC-T6b: 全部の区間が文字にならなかった会議を「候補なし」にしない。音声も残る', async () => {
+  for (const lines of [range(0, 59).map((m) => line(m, '', { failed: true })), []]) {
+    const r = await rig(); const id = await meeting(r); r.e.lines = lines; r.e.pending = { auto: 0, held: lines.length };
+    await go(r);
+    assert.deepStrictEqual([r.asked.length, see(r, id).state, see(r, id).why, r.store.numbers(id).length], [0, 'unread', 'no-text', 60]);
+  }
+});
+
+test('HC-T6b: 答えの形が違えば3回まで頼み、だめならやめる。一部だけだめなら、読めた候補を出して全部残す', async () => {
+  const r = await rig({ answer: () => ({ ok: true, text: 'わかりません' }) }); const id = await meeting(r);
+  for (let i = 0; i < 6; i++) await go(r, 16 * MIN);
+  assert.deepStrictEqual([r.asked.length, see(r, id).state, see(r, id).why, r.store.numbers(id).length], [3, 'unread', 'failed', 60]);
+
+  const s = await rig({ answer: (q) => { const n = Number(q.input.split('\t')[0]); return n === 1 ? found(1) : fail('bad-reply'); } }); const b = await meeting(s);
+  s.e.lines = range(0, 59).map((m) => line(m, 'あ'.repeat(1500)));
+  for (let i = 0; i < 6; i++) await go(s, 16 * MIN);
+  assert.deepStrictEqual([see(s, b).state, see(s, b).partial, see(s, b).marks.length, s.store.numbers(b).length], ['done', true, 1, 60]);
+  assert.strictEqual(s.asked.filter((q) => q.input.startsWith('1\t')).length, 1, '読めた所をもう一度頼んだ');
+});
+
+test('HC-T6b: 1回分が長すぎたら、半分に分けて頼み直す。それでもだめならやめる', async () => {
+  const r = await rig({ answer: (q) => (q.input.split('\n').length > 50 ? fail('too-large') : found(Number(q.input.split('\t')[0]))) }); const id = await meeting(r);
+  await go(r);
+  assert.deepStrictEqual([r.asked.length, see(r, id).state, see(r, id).partial, see(r, id).marks.length], [3, 'done', false, 2]);
+  const s = await rig({ answer: () => fail('too-long') }); const b = await meeting(s); await go(s);
+  assert.deepStrictEqual([s.asked.length, see(s, b).state, s.store.numbers(b).length], [3, 'unread', 60]);
+});
+
+test('HC-T6b: 候補が 40 件を超えたら頭の 40 件を出し、全部残す', async () => {
+  const r = await rig({ answer: () => found(...range(1, 45)) }); const id = await meeting(r); await go(r);
+  assert.deepStrictEqual([see(r, id).marks.length, see(r, id).more, see(r, id).rest, r.store.numbers(id).length], [40, true, true, 60]);
+});
+
+// ---- タスク 6c: 条件の変化とやり直し
+
+test('HC-T6c: ［もう一度調べる］で、前の候補は消えず、消した候補は戻らない。全部読めたら前後 5 分に縮む', async () => {
+  const say = [found(2, 10), found(10, 30)]; const r = await rig({ answer: () => say.shift() }); const id = await meeting(r);
+  r.e.lines[59] = line(59, '', { failed: true }); await go(r);
+  assert.strictEqual(see(r, id).rest, true);
+  const nine = see(r, id).marks.find((m) => m.atMs === 9 * MIN); assert.strictEqual(await r.flow.drop(id, nine.id), true);
+  assert.strictEqual(r.store.numbers(id).length, 60, '一部だけの会議で候補を消しても、録音の全部はまだ残る');
+  r.e.lines[59] = line(59); assert.deepStrictEqual(await r.flow.retry(id), { ok: true });
+  assert.strictEqual(r.asked.length, 2);
+  assert.deepStrictEqual(see(r, id).marks.map((m) => m.atMs), [MIN, 29 * MIN]);
+  assert.deepStrictEqual([see(r, id).rest, r.store.numbers(id)], [false, [...range(1, 6), ...range(25, 34)]]);
+});
+
+test('HC-T6c: ［もう一度調べる］がだめでも、前の候補も音声も残る。24 時間過ぎた会議でも頼む', async () => {
+  const say = [found(2)]; const r = await rig({ answer: () => say.shift() || fail('limit') }); const id = await meeting(r); r.e.lines[59] = line(59, '', { failed: true });
+  await go(r); r.e.t += 90 * 24 * H;
+  await r.flow.retry(id); assert.deepStrictEqual([r.asked.length, see(r, id).state, see(r, id).marks.length], [2, 'wait', 1]);
+  await go(r, 25 * H);
+  assert.deepStrictEqual([see(r, id).state, see(r, id).marks.length, r.store.numbers(id).length], ['unread', 1, 60]);
+});
+
+test('HC-T6c: オフラインモードにした会議・使えない AI・読み終えた会議は、［もう一度調べる］を断る', async () => {
+  const r = await rig(); const a = r.flow.start({ pageId: 'a' }); feed(r.flow, a, 0, 5); r.flow.setMode(a, { to: 'rolling', why: 'local', atMs: 5 * MIN }); await r.flow.end(a, { endMs: 5 * MIN });
+  await go(r); assert.deepStrictEqual([see(r, a).canRetry, await r.flow.retry(a), r.asked.length], [false, { ok: false, code: 'no' }, 0]);
+  const b = await meeting(r); await go(r); assert.strictEqual((await r.flow.retry(b)).ok, false);
+  assert.deepStrictEqual(await r.flow.retry('nope'), { ok: false, code: 'no' });
+});
+
+test('HC-T6c: 機能をオフにしたら判定待ちをやめ、音声は残す。契約が切れても、終わった会議の判定は最後までする', async () => {
+  const r = await rig(); const id = await meeting(r); r.e.on = false; await go(r);
+  assert.deepStrictEqual([r.asked.length, see(r, id).state, see(r, id).why, r.store.numbers(id).length], [0, 'unread', 'off', 60]);
+  const s = await rig(); const b = await meeting(s); s.e.allowed = false; await go(s);
+  assert.strictEqual(see(s, b).state, 'done');
+});
+
+test('HC-T6c: 議事録がゴミ箱なら続ける。完全に消えたら判定をやめて残す。分からない時は待つ', async () => {
+  for (const [page, want, asked] of [['trash', 'done', 1], ['purged', 'unread', 0], ['gone', 'wait', 0]]) {
+    const r = await rig(); const id = await meeting(r); r.e.page = page; await go(r);
+    assert.deepStrictEqual([see(r, id).state, r.asked.length], [want, asked], page);
+    if (page === 'purged') assert.deepStrictEqual([see(r, id).why, r.store.numbers(id).length], ['purged', 60]);
+  }
+});
+
+test('HC-T6c: 終わった会議を捨てる・全部の録音から縮める・［ここを残す］・見た印', async () => {
+  const r = await rig({ answer: () => fail('too-long') }); const id = await meeting(r); await go(r);
+  assert.deepStrictEqual(await r.flow.mark(id, 40 * MIN), { ok: true });
+  assert.strictEqual(see(r, id).marks[0].lines.length, 11);
+  assert.strictEqual(await r.flow.shrink(id), true);
+  assert.deepStrictEqual([r.store.numbers(id), see(r, id).rest, see(r, id).canRetry], [range(36, 45), false, true]);
+  assert.strictEqual(await r.flow.discard(id), true); assert.deepStrictEqual([r.store.list(), see(r, id)], [[], undefined]);
+  const s = await rig({ answer: () => found(5) }); const b = await meeting(s); await go(s);
+  assert.strictEqual(see(s, b).marks[0].seen, false); s.flow.seen(b);
+  const t = await rig({ root: s.root }); await go(t); assert.strictEqual(see(t, b).marks[0].seen, true);
+});
+
+test('HC-T6c: 候補を消すと、その前後の音声も消える（ほかの候補と重なる所は残る）', async () => {
+  const r = await rig({ answer: () => found(10, 14, 40) }); const id = await meeting(r); await go(r);
+  const [a, , c] = see(r, id).marks;
+  await r.flow.drop(id, c.id); assert.deepStrictEqual(r.store.numbers(id), range(5, 18));
+  await r.flow.drop(id, a.id); assert.deepStrictEqual(r.store.numbers(id), range(9, 18));
+  assert.strictEqual(await r.flow.drop(id, 'nope'), false);
+});
+
+test('HC-T6c: 判定の間に会議を捨てたら、答えが来ても何も書き戻さない', async () => {
+  let done; const r = await rig({ answer: () => new Promise((ok) => { done = () => ok(found(3)); }) }); const id = await meeting(r);
+  const p = go(r); await new Promise((ok) => { setTimeout(ok, 30); });
+  await r.flow.discard(id); done(); await p;
+  assert.deepStrictEqual([r.store.list(), r.flow.results(), r.told], [[], [], []]);
+});
+
+test('HC-T6c: 消すと決めた会議を消せなければ、起動し直した後でも消し切る。それまで一覧に出さない', async () => {
+  const f = [{ op: 'rename', match: /\.gone$/, code: 'EPERM', times: Infinity }]; const r = await rig({ fsx: faultyFs(f) }); const id = await meeting(r);
+  assert.strictEqual(await r.flow.discard(id), false); assert.deepStrictEqual(r.flow.results(), []);
+  const s = await rig({ root: r.root }); await s.flow.sweep();
+  assert.deepStrictEqual([s.store.list(), s.asked.length], [[], 0]);
+});
+
+test('HC-T6a: 片付けは、録音中・つながらない時・オフの時・契約が切れた後も動く。見回りは重ねない', async () => {
+  for (const env of [{ recording: true }, { offline: true }, { on: false }, { allowed: false }]) {
+    const r = await rig(); const id = r.flow.start({ pageId: 'p', localOnly: true }); feed(r.flow, id, 0, 10); await r.flow.flush(id); await r.flow.mark(id, 0);
+    const s = await rig({ root: r.root, env }); await Promise.all([s.flow.sweep(), s.flow.sweep()]);
+    assert.deepStrictEqual(s.store.numbers(id), [], JSON.stringify(env));
+  }
+});
