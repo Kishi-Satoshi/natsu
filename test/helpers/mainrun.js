@@ -3860,6 +3860,7 @@ process.on('exit', () => {
       else if (k === 'pause') { out.ipc.push(['pause', await handlers['meeting:set-paused']({}, Boolean(a[0]))]); await sleep(40); }
       else if (k === 'click-notice') { const n = noticeObjs[a[0]]; if (n) n.emit('click', {}); await sleep(30); }
       else if (k === 'dialog-answer') dialogAnswer = a[0];
+      else if (k === 'hc-key') { const on = registered.has('Alt+K'); (out.hcKeys = out.hcKeys || []).push(on); if (on) { shortcuts['Alt+K'](); await sleep(60); } }   // 近道のキー（登録していれば押す）
       else if (k === 'hc-tick') { for (const t of hcTicks) await t(); }
       else if (k === 'ipc-later-hc') { for (const t of hcTicks) t(); await sleep(600); }   // 見回りを起こし、待たずに進む
       else if (k === 'hc-wait') { if (!await waitFor(() => hcWaits[a[0]](a[1]), 15000)) out.hcTimeout = a; await sleep(30); }

@@ -523,6 +523,19 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     return meta.trimmedAt > 0;
   }
 
+  /** 会議を1つ丸ごと消す（録音中の会議は消さない）→ 消せたか */
+  const remove = async (id) => !live.has(id) && discard(id);
+
+  /** 会議の時計で from から to までの区間 → { from, to, segs }。会議の外は切る */
+  function clip(id, from, to) {
+    const meta = metas.get(id);
+    if (!meta || live.has(id)) return null;
+    const range = { from: Math.max(0, from), to: Math.min(to, Math.max(meta.endMs, lastMsOf(meta))) };
+    if (!(range.to > range.from)) return null;
+    const rows = meta.table.filter((r) => fin(r.atMs) && r.atMs < range.to && r.atMs + r.ms > range.from);
+    return { ...range, segs: rows.map((r) => ({ n: r.n, atMs: r.atMs, src: r.src })) };
+  }
+
   function seen(id) {
     const meta = metas.get(id);
     if (!meta || meta.marks.every((m) => m.seen)) return;
@@ -533,18 +546,18 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
   /** 画面に出す一覧。新しい会議から。開けない会議は state: 'locked' */
   function results() {
     const out = [...metas].filter(([id, m]) => !live.has(id) && m.state !== 'drop').map(([id, m]) => ({
-      id, pageId: m.pageId, startedAt: m.startedAt, endMs: m.endMs, state: m.state, why: m.why, judge: m.judge,
+      id, pageId: m.pageId, startedAt: m.startedAt, endMs: m.endMs, state: m.state, why: m.why, judge: m.judge, asked: m.askedAt > 0,
       partial: m.partial, more: m.more, lost: m.noAudio.length > 0, canRetry: Boolean(canRetry(m)),
       rest: dropsOf({ segs: segsOf(m.table), marks: m.marks, done: true }).length > 0,
       marks: m.marks.map((k) => ({ ...k, audio: hasAudio(m, k.atMs) })).sort((a, b) => a.atMs - b.atMs),
     }));
-    for (const [id, code] of locked) out.push({ id, pageId: '', startedAt: 0, endMs: 0, state: 'locked', why: code, judge: false, partial: false, more: false, lost: false, canRetry: false, rest: false, marks: [] });
+    for (const [id, code] of locked) out.push({ id, pageId: '', startedAt: 0, endMs: 0, state: 'locked', why: code, judge: false, asked: false, partial: false, more: false, lost: false, canRetry: false, rest: false, marks: [] });
     return out.sort((a, b) => b.startedAt - a.startedAt);
   }
   /** 判定を頼んでいる最中か（更新の再起動を待たせる） */
   const busy = () => asking;
 
-  return { start, setMode, segment, mark, handMarks, end, flush, flushAll, discard, forget, sweep, retry, drop, shrink, seen, results, busy };
+  return { start, setMode, segment, mark, handMarks, end, flush, flushAll, discard, forget, sweep, retry, drop, remove, clip, shrink, seen, results, busy };
 }
 
 module.exports = { makeHcFlow, holdOf, QUEUE_MAX };

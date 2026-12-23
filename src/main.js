@@ -56,6 +56,7 @@ const { makeOnline, decideStt, decideSummary } = require('./online');
 const sttCloud = require('./stt-cloud');
 const { makeHcHost } = require('./hc/host');
 const { makeAsk } = require('./hc/ask');
+const { makeHcDesk } = require('./hc/desk');
 const { classifyNetError } = require('./engine-fetch');   // ログインの窓の did-fail-load の分け方（第1d回 A-11）
 // 議事録の保存（第2a1回 ST1・ST2）。main の議事録の読み書きは await db.call(cmd, args) を通る。中身は議事録の DB のプロセス
 // （utilityProcess・NaTsu DB。src/db/server.js）で、main は客（src/db/client.js）と自分用の口（役 main）で頼む。
@@ -3213,6 +3214,7 @@ async function warmWhisper() {
 // 中身は src/hc/。ここは main の物を渡すだけ。使わない時は、置き場も作らず、DB にも外にも聞かない（host.js）。
 // engine.log には何も書かない（末尾が診断とバグの報告に入り、使っていることが中継へ届くため）
 let hc = null;
+let hcDesk = null;                // 画面の裏側（一覧・再生・消す・知らせ）
 let startupDone = false;          // 起動の片付け（取り消し・下書きの復旧・写しの片付け）が済んだか
 /** この機能を使えるか。読むのはここの1か所。有料版の印ができるまでは、試し版の口だけ（決めたこと 22・23） */
 const hcAllowed = () => hcTrial.open();
@@ -3241,7 +3243,7 @@ function makeHc() {
       spawn, cwd: claudeRunDir, configured: () => settings.claudeExe, online: async () => { const r = await online.isUp(ANTHROPIC_REACH); return Boolean(r && r.up === true); },
     }),
     freeBytes: () => engineInstall.freeBytesOf(root),
-    tell: (kind) => { if (HC_NOTICE[kind]) sendToMainWin('app:notice', HC_NOTICE[kind]); },
+    tell: (kind) => { if (HC_NOTICE[kind]) sendToMainWin('app:notice', HC_NOTICE[kind]); else if (hcDesk) hcDesk.tell(kind); },
     facts: {
       on: hcOn, allowed: hcAllowed, ai: summaryAiOf,
       // 録音中は判定しない。終了中と、設定を読めない間（オフと取り違える）も同じ
@@ -3259,7 +3261,75 @@ function makeHc() {
 }
 // 起動の片付けの後と 60 秒ごと。ほかの見回りと違い、録音中・つながらない時・ログアウト中・オフの時も片付ける（判定は flow が止める）
 async function hcSweep() {
-  if (hc && !quitting) await hc.sweep();
+  if (!hc || quitting) return;
+  await hc.sweep();
+  await hcDesk.afterSweep();
+}
+function makeDesk() {
+  const { store: files, flow, used } = hc;
+  return makeHcDesk({
+    store: files, flow, used, allowed: hcAllowed, isOn: hcOn, ai: summaryAiOf, checkClaude: hcClaudeTrouble, saveOn: hcSaveOn,
+    recording: recordingNow, notify: hcNotify, changed: () => sendToMainWin('hc:changed'),
+    titleOf: async (pageId) => { try { return (await db.call('page.lines', { id: pageId })).title; } catch (_) { return ''; } },
+  });
+}
+// 設定に書けた時だけ真。オフにした時は、いまの会議もそこで残すのをやめる
+function hcSaveOn(on) {
+  if (settingsState === 'unreadable') return false;
+  const before = settings;
+  settings = { ...settings, hcOn: on };
+  if (!settingsWriter.now(settings).ok) { settings = before; return false; }
+  if (!on && meeting) { hc.off(meeting); meeting.hcOff = true; }   // この会議では、もう戻らない（続きを残すのは次の会議から）
+  hcLive();
+  return true;
+}
+let claudeTrouble = async () => '';   // 設定の［Claude Code を確かめる］と同じ確かめ（setupIpc が入れる）→ 使えない訳の文か ''
+const hcClaudeTrouble = () => claudeTrouble();
+// 機能の名前も件数も入れない文（desk.js）。押すと、設定のその画面を開く
+function hcNotify(body) {
+  try {
+    if (!Notification.isSupported()) return;
+    const n = new Notification({ title: APP_TITLE, body });
+    n.on('click', () => openSettingsAt({ sec: 'hc' }));
+    n.show();
+    lastWinNotice = n;
+  } catch (_) { /* 出せない PC。設定の画面には印が出る */ }
+}
+// ［今の所を残す］。画面のボタンと近道のキー
+async function hcMark() {
+  const r = hc ? await hc.mark(meeting) : { ok: false, code: 'off' };
+  if (r.ok) sendToMainWin('meeting:update', meetingStatus());
+  return r;
+}
+// 近道のキーは、残している会議の録音中だけ登録する。ほかのアプリが使っていれば、何も言わず、画面のボタンだけにする
+const HC_KEY = 'Alt+K';
+let hcKeyOn = false;
+function hcLive() {
+  const want = state === 'meeting' && Boolean(meeting && meeting.hc && !meeting.hcOff);
+  if (want === hcKeyOn) return;
+  if (!want) { globalShortcut.unregister(HC_KEY); hcKeyOn = false; return; }
+  try {
+    hcKeyOn = globalShortcut.register(HC_KEY, () => {
+      hcMark().then((r) => sendToMainWin('app:notice', r.ok ? '今の所を残しました。' : '今の所を残せませんでした。'), () => {});
+    }) === true;
+  } catch (_) { hcKeyOn = false; }
+}
+// ［この会議の音声は残さない］。取っておいた音声も消えるので、いつも1回聞く。画面の共有で見えるので、機能の名前は出さない
+async function hcOptOut() {
+  const m = meeting;
+  if (!hc || !m || !m.hc) return { ok: false };
+  const n = hc.marks(m);
+  const r = await dialog.showMessageBox({
+    type: 'question', title: APP_TITLE, noLink: true, detail: '録音と文字起こしは続きます。',
+    message: n ? `この会議の音声を残しません。残した所が ${n} か所あります。その音声は取っておきますか？` : 'この会議の音声を残しません。ここまでの音声も消します。',
+    ...(n ? { buttons: ['取っておく', '全部消す', 'やめる'], defaultId: 0, cancelId: 2 } : { buttons: ['残さない', 'やめる'], defaultId: 0, cancelId: 1 }),
+  });
+  if (meeting !== m || !m.hc || r.response === (n ? 2 : 1)) return { ok: false };
+  hc.optOut(m, n > 0 && r.response === 0);
+  m.hcOut = true;
+  hcLive();
+  sendToMainWin('meeting:update', meetingStatus());
+  return { ok: true };
 }
 
 // 今の会議の［この会議は PC の中だけ］（第1c回 OL4・RF28）。下書きにも書く（落ちて復旧した会議の送り直しも手元）
@@ -4013,10 +4083,13 @@ function muteFromNudge() {
 function settingsFromNudge() {
   if (!nudgeShown) return;
   nudgeEvent({ type: 'closed' });
+  openSettingsAt({ sec: 'record', row: '会議の検出の通知' });
+}
+// 本体の窓を前に出し、設定のその項目を開く（窓の読み込み中なら、済んでから）
+function openSettingsAt(p) {
   createMainWindow();
   if (!mainWin || mainWin.isDestroyed()) return;
   if (mainWin.isMinimized()) mainWin.restore();
-  const p = { sec: 'record', row: '会議の検出の通知' };
   if (mainWin.webContents.isLoading()) mainWin.webContents.once('did-finish-load', () => sendToMainWin('app:open-settings', p));
   else sendToMainWin('app:open-settings', p);
 }
@@ -4971,6 +5044,8 @@ function meetingStatus() {
     panelHidden: panelHidden && panelRecording(),
     // 0.9.1 Q-4: 話し声が無いので聞いている（録音中のページの帯。文は main が作る）。止めた後・作成中は null
     quiet: meeting && state === 'meeting' && meeting.quiet && meeting.quiet.askedAt !== null ? { text: quietAskText(meeting.quiet.askMin) } : null,
+    // 音声を取っておいている会議だけ（ハラスメントチェック）。画面に出るので、機能の名前は入れない
+    ...(meeting && !meeting.hcOff && (meeting.hc || meeting.hcOut) ? { keep: { n: hc.marks(meeting), out: meeting.hcOut === true } } : {}),
   };
 }
 
@@ -6042,7 +6117,7 @@ async function startMeeting() {
   engineLog(`文字起こしの状態: 最初の区間 ${meeting.firstSec} 秒`);
   segChain = Promise.resolve(); pendingSegs = 0;
   state = 'meeting';
-  if (hc) hc.begin(meeting);
+  if (hc) { hc.begin(meeting); hcLive(); }
   cutRecoveryForRecording();   // 0.18.1 PF-4（決めたこと 8）: 会議の後の PC の文字起こしの頼みを切る（エンジンの先読みより先）
   writeDraft();
   // DB の写しを始める（返事を待たない。失敗しても録音は続け、締め・復旧が下書きから作る）
@@ -6147,6 +6222,7 @@ function discardMeeting() {
   media.discardImages(images, { pending: mediaPending(), purge: () => purging, dir: mediaDirOf(), used: mediaUsed, log: engineLog }).catch((e) => engineLog(`画像の片付けに失敗: ${errCode(e)}`));
   segChain = Promise.resolve(); pendingSegs = 0;
   state = 'idle'; updateTray();
+  hcLive();
   sendToMainWin('meeting:update', meetingStatus());
   runDraftRetryAfterMeeting();
   return { ok: true };
@@ -6513,7 +6589,7 @@ async function maybeFinalizeMeeting() {
   if (!meeting.finalSeen) return;
   const m = meeting;
   meeting = null;
-  if (hc) hc.end(m);
+  if (hc) { hc.end(m); hcLive(); }
   if (m.finalTimer) { clearTimeout(m.finalTimer); m.finalTimer = null; }   // 0.22.0 AUDIT AU-1
   // 0.12.0 SP-3a（決めたこと 136）: 2つの流れの会議は数だけを記録に（札の字・文は書かない）
   if (m.two && m.two.on) {
@@ -6965,9 +7041,12 @@ let activeHotkeys = { meetingHotkey: '' };
 // 戻り値 { ok, failed: ['議事録'] }（mainlib.registerHotkeys）。0.15.1 ND-1 で部品を1つの側にしたので、引数は議事録のキーの1つ
 function applyHotkeys(mhk) {
   globalShortcut.unregisterAll();
-  return registerHotkeys([
+  hcKeyOn = false;
+  const r = registerHotkeys([
     { label: '議事録', accel: mhk, handler: () => toggleMeetingByHotkey().catch((e) => engineLog(`議事録のホットキーを処理できません: ${errCode(e)}`)) },
   ], (accel, handler) => globalShortcut.register(accel, handler));
+  hcLive();
+  return r;
 }
 
 /*
@@ -7464,8 +7543,26 @@ function setupIpc() {
     if (state === 'meeting') return stopMeetingBy('page');
     return { ok: false, error: '処理中です' };
   });
-  // ［今の所を残す］。機能を使っていなければ { ok: false }
-  ipcMain.handle('hc:mark', () => (hc ? hc.mark(meeting) : { ok: false, code: 'off' }));
+  // ハラスメントチェック（src/hc/desk.js）。本体の窓からだけ受ける。残した音声と文が出る口なので
+  const hcOnly = (job) => async (e, o) => {
+    if (!hcDesk || !fromMainWin(e)) return { ok: false, error: '' };
+    try { return await job(o); } catch (_) { return { ok: false, error: 'うまくいきませんでした。もう一度押してください。' }; }
+  };
+  ipcMain.handle('hc:mark', hcOnly(hcMark));
+  ipcMain.handle('hc:opt-out', hcOnly(hcOptOut));
+  ipcMain.handle('hc:status', hcOnly(hcDesk.status));
+  ipcMain.handle('hc:set-on', hcOnly(hcDesk.setOn));
+  ipcMain.handle('hc:new-key', hcOnly(hcDesk.newKey));
+  ipcMain.handle('hc:list', hcOnly(hcDesk.list));
+  ipcMain.handle('hc:play', hcOnly(hcDesk.play));
+  ipcMain.handle('hc:mark-at', hcOnly(hcDesk.markAt));
+  ipcMain.handle('hc:retry', hcOnly(hcDesk.retry));
+  ipcMain.handle('hc:shrink', hcOnly(hcDesk.shrink));
+  ipcMain.handle('hc:drop-mark', hcOnly(hcDesk.dropMark));
+  ipcMain.handle('hc:drop', hcOnly(hcDesk.drop));
+  ipcMain.handle('hc:drop-all', hcOnly(hcDesk.dropAll));
+  ipcMain.handle('hc:seen', hcOnly(hcDesk.seen));
+  ipcMain.handle('hc:reviewed', hcOnly(hcDesk.reviewed));
   ipcMain.handle('meeting:discard', () => askDiscardMeeting());
   // 0.13.0 RDY-1（RD1・RD2・RD14）: 録音の前のページを開く・閉じる・始めるだけ
   ipcMain.handle('meeting:prepare', () => prepareMeeting());
@@ -7772,6 +7869,7 @@ function setupIpc() {
     if (!claudeChecking) claudeChecking = claudeStatusNow().finally(() => { claudeChecking = null; });
     return claudeChecking;
   };
+  claudeTrouble = async () => (await claudeStatus()).message;
   let claudeTesting = null;
   async function claudeTestNow() {
     const s = await claudeStatus();
@@ -8178,6 +8276,7 @@ if (!gotLock) {
     secrets = makeSecrets({ file: path.join(app.getPath('userData'), 'secrets.json'), safeStorage, J, log: engineLog });
     secrets.purgeOld();
     hc = makeHc();
+    hcDesk = makeDesk();
     // しまった Access のログイン（cookie）をメモリの partition へ戻す（第1d回 A-11。待たない: 経路の判断が accessReady を待つ）
     accessReady = restoreAccessCookies().catch((e) => engineLog(`アカウント: しまったログインを戻せません（${errCode(e)}）`));
     // 取り込んだエンジンの候補を記録から読む（読むだけ。フォルダは作らない）。照らし終えるまで managed は空なので、

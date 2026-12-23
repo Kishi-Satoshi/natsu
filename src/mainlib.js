@@ -3818,7 +3818,7 @@ module.exports = {
   // 0.9.0 レーン O（録音バー）
   PANEL_EDGE, PANEL_FIRST, slotForm, slotOrigin, nearestSlot, PANEL_PAD, PANEL_MAX, PANEL_QUIET_MS, panelBounds, snapsOnQuiet, keyLabel,
   // 0.9.1 Q-1（話し声の無い区間）
-  QUIET_WIN_MS, QUIET_HOP_MS, SILENT_DBFS, SPEECH_DBFS, wavLoudestDbfs, HINT_TAIL_MIN, hintFold, hintEcho, QUIET_GRACE_MS, quietStep, quietTrimEnd, clockText,
+  QUIET_WIN_MS, QUIET_HOP_MS, SILENT_DBFS, SPEECH_DBFS, wavLoudestDbfs, pcmOf, HINT_TAIL_MIN, hintFold, hintEcho, QUIET_GRACE_MS, quietStep, quietTrimEnd, clockText,
   // 0.9.2 I-1（ヘルプセンターの記事）
   HELP_ARTICLES, helpPath,
   // 0.9.3 M-1（会議の検出と音の波）

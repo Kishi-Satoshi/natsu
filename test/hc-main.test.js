@@ -26,7 +26,7 @@ const quiet = (o) => assert.ok(!o.engineLog.some((l) => /ハラス|hc:|hc\.|\/hc
 const home = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-hcm-')), 'natsu-hc-trial');
 
 test('オフの時・使えない版では、置き場も、DB への問いも、判定の頼みも無い', T, async () => {
-  const steps = [['wait-settled'], ['start'], ['seg', 2], ['ipc', 'hc:mark'], ['stop'], ['wait-pages', 1], ['hc-tick'], ['sleep', 300], ['hc-tick']];
+  const steps = [['wait-settled'], ['start'], ['seg', 2], ['ipc-from', 'main', 'hc:mark'], ['stop'], ['wait-pages', 1], ['hc-tick'], ['sleep', 300], ['hc-tick']];
   const all = await Promise.all([
     run(steps, { set: {} }),                                                    // 試し版でオフ
     run(steps, { trial: false }),                                               // ふだんの起動。設定にオンと書いてあっても
@@ -75,8 +75,8 @@ test('破棄: 残した所が無ければ聞かずに全部消え、あれば画
   const begin = [['wait-settled'], ['start'], ['seg', 2], ['hc-wait', 'segs', 1]];
   const [none, keep, wipe] = await Promise.all([
     run([...begin, ['discard'], ['hc-wait', 'meetings', 0]]),
-    run([...begin, ['ipc', 'hc:mark'], ['dialog-answer', 2], ['discard'], ['snap', 'still'], ['dialog-answer', 0], ['discard'], ['sleep', 300], ['hc-tick']]),
-    run([...begin, ['ipc', 'hc:mark'], ['dialog-answer', 1], ['tray-discard'], ['hc-wait', 'meetings', 0]]),
+    run([...begin, ['ipc-from', 'main', 'hc:mark'], ['dialog-answer', 2], ['discard'], ['snap', 'still'], ['dialog-answer', 0], ['discard'], ['sleep', 300], ['hc-tick']]),
+    run([...begin, ['ipc-from', 'main', 'hc:mark'], ['dialog-answer', 1], ['tray-discard'], ['hc-wait', 'meetings', 0]]),
   ]);
   assert.deepStrictEqual([none.dialogs, none.hc.files, none.active], [[], [], false]);
   assert.strictEqual(keep.snaps.still.active, true);
@@ -125,9 +125,99 @@ test('page.lines は main だけが読み、ゴミ箱の議事録の区間も渡
     const lines = () => call('page.lines', { id: d.ids[0] }).result;
     assert.strictEqual(call('page.lines', { id: d.ids[0] }, 'app').code, 'forbidden');
     const live = lines();
-    assert.strictEqual(live.state, 'live'); assert.ok(live.segments.length > 0 && live.segments[0].text);
+    assert.strictEqual(live.state, 'live'); assert.ok(live.title && live.segments.length > 0 && live.segments[0].text);
     assert.strictEqual(call('page.delete', { id: d.ids[0] }, 'app').ok, true);
-    assert.deepStrictEqual(lines(), { state: 'trash', segments: live.segments });
-    assert.deepStrictEqual(call('page.lines', { id: 'pnone0000001' }).result, { state: 'none', segments: [] });
+    assert.deepStrictEqual(lines(), { ...live, state: 'trash' });
+    assert.deepStrictEqual(call('page.lines', { id: 'pnone0000001' }).result, { state: 'none', title: '', segments: [] });
   } finally { d.done(); }
+});
+
+// ---------------------------------------------------------------- タスク 9〜12: 設定・録音中の道・結果・知らせ
+const FOUND = { FAKE_CLAUDE_HC: '{"items":[{"n":1,"code":"P2"}]}' };
+const main = (ch, ...a) => ['ipc-from', 'main', ch, ...a];
+const got = (o, ch) => o.ipc.filter(([c]) => c === ch).map(([, r]) => r);
+const MEETING = [['start'], ['seg', 2], ['hc-wait', 'segs', 1], ['stop'], ['wait-pages', 1], ['sleep', 600], ['hc-tick'], ['hc-tick']];
+
+test('オンにできるのは hc:set-on だけ。設定の保存・録音バー・使えない版からはならない。オンにすると次の会議から残る', T, async () => {
+  const [on, bar, shut] = await Promise.all([
+    run([['wait-settled'], ['save', { hcOn: true }], main('hc:status'), main('hc:set-on', true), main('hc:status'), ...MEETING, main('hc:list')], { set: {} }),
+    run([['wait-settled'], ['ipc-from', 'overlay', 'hc:set-on', true], ['ipc-from', 'overlay', 'hc:list'], main('hc:status')], { set: {} }),
+    run([['wait-settled'], main('hc:set-on', true), main('hc:status')], { set: {}, trial: false }),
+  ]);
+  assert.deepStrictEqual(got(on, 'hc:status').map((s) => [s.show, s.on]), [[true, false], [true, true]]);
+  assert.deepStrictEqual(got(on, 'hc:set-on'), [{ ok: true, warn: '' }]);
+  assert.strictEqual(JSON.parse(on.settingsText).hcOn, true);
+  assert.deepStrictEqual(got(on, 'hc:list')[0].rows.map((r) => [r.state, Boolean(r.title)]), [['done', true]]);
+  quiet(on);
+  assert.deepStrictEqual([got(bar, 'hc:set-on')[0].ok, got(bar, 'hc:list')[0].ok, got(bar, 'hc:status')[0].on, bar.hc.root], [false, false, false, null]);
+  assert.deepStrictEqual([got(shut, 'hc:set-on')[0].ok, got(shut, 'hc:status')[0], shut.hc.root], [false, { show: false, allowed: false, on: false, pages: [] }, null]);
+});
+
+test('オンにする時、Claude にログインしていなければその場で知らせる', T, async () => {
+  const o = await run([['wait-settled'], main('hc:set-on', true)], { set: {}, env: { FAKE_CLAUDE_AUTH: 'none' } });
+  const [r] = got(o, 'hc:set-on');
+  assert.strictEqual(r.ok, true);
+  assert.match(r.warn, /ログイン.*残り続けます/);
+});
+
+test('録音中にオフにすると、その場で残すのをやめ、近道のキーも外れる。取った音声は残る', T, async () => {
+  const o = await run([['wait-settled'], ['hc-key'], ['start'], ['seg', 2], ['hc-wait', 'segs', 1], ['hc-key'], ['snap', 'mid'], main('hc:set-on', false), ['hc-key'], ['seg', 2], ['stop'], ['wait-pages', 1], ['sleep', 300], ['hc-tick'], ['hc-key'], main('hc:list')]);
+  assert.deepStrictEqual(o.hcKeys, [false, true, false, false]);
+  assert.ok(o.notices.includes('今の所を残しました。'));
+  assert.deepStrictEqual([o.hc.files.map((m) => m.segs), asked(o)], [[1], []]);
+  assert.match(got(o, 'hc:list')[0].rows[0].line, /オフにしたので、調べていません/);
+});
+
+test('［この会議の音声は残さない］: いつも1回聞き、残さず、判定せず、録音は続く。やめれば何も変わらない', T, async () => {
+  const begin = [['wait-settled'], ['start'], ['seg', 2], ['hc-wait', 'segs', 1]];
+  const rest = [['ipc', 'meeting:status'], ['hc-key'], ['seg', 2], ['stop'], ['wait-pages', 1], ['sleep', 400], ['hc-tick'], ['hc-tick']];
+  const [out, stay, keep] = await Promise.all([
+    run([...begin, ['dialog-answer', 0], main('hc:opt-out'), ...rest]),
+    run([...begin, ['dialog-answer', 1], main('hc:opt-out'), ...rest]),
+    run([...begin, main('hc:mark'), ['dialog-answer', 0], main('hc:opt-out'), ...rest]),
+  ]);
+  assert.deepStrictEqual([out, stay, keep].map((o) => [got(o, 'meeting:status')[0].keep, asked(o).length, o.pageSegs[0].length]),
+    [[{ n: 0, out: true }, 0, 2], [{ n: 0, out: false }, 1, 2], [{ n: 0, out: true }, 0, 2]]);
+  assert.deepStrictEqual([out.hc.files, out.hcKeys, keep.hc.files.map((m) => m.segs)], [[], [false], [1]]);
+  for (const o of [out, stay, keep]) assert.ok(o.dialogs.length === 1 && !/ハラス|候補|チェック/.test(o.dialogs[0].message + o.dialogs[0].detail));
+});
+
+test('使っていない会議の状態には、この機能の欄が無い', T, async () => {
+  const o = await run([['wait-settled'], ['start'], ['ipc', 'meeting:status'], ['hc-key']], { trial: false });
+  assert.ok(!('keep' in got(o, 'meeting:status')[0]));
+  assert.deepStrictEqual(o.hcKeys, [false]);
+});
+
+test('候補が出たら、機能の名前も件数も無い知らせを1回。押すと設定のその画面。ほかの所には、候補も、使っていることも出ない', T, async () => {
+  const o = await run([['wait-settled'], ...MEETING, ['hc-tick'], ['click-notice', 0], main('hc:list'), ['ipc', 'meeting:status'], ['ipc', 'app:copy-diag'], ['ipc', 'settings:get']], { env: FOUND });
+  assert.deepStrictEqual(o.notifications.map((n) => n.body), ['確かめていない項目があります。']);
+  assert.ok(!/ハラス|チェック|\d/.test(o.notifications[0].body + o.notifications[0].title));
+  assert.ok(o.mainSentAll.some(([ch, p]) => ch === 'app:open-settings' && p.sec === 'hc'));
+  const row = got(o, 'hc:list')[0].rows[0];
+  assert.strictEqual(row.marks.length, 1);
+  quiet(o);
+  // 議事録・下書き・DB・画面の覚え書き。置き場と設定のオンの印（hcOn）のほかには、何も無い
+  assert.ok(!JSON.stringify(o.pageSegs).includes(row.marks[0].kind));
+});
+
+test('平文で置くファイル（議事録の DB・設定・記録・控え）に、候補の印も種類も無い', T, async () => {
+  const dir = home();
+  await run([['wait-settled'], ...MEETING, ['hc-tick']], { env: FOUND, more: [`--keep-user-data=${dir}`] });
+  const all = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+  assert.ok(all.some((f) => f.endsWith('natsu.db')) && all.some((f) => f.endsWith('meta.hc')), all.join('\n'));
+  for (const f of all.filter((x) => !x.endsWith('hc.log'))) {
+    const t = fs.readFileSync(f, 'utf8');
+    assert.ok(!/ハラスメント|かもしれません|"code":"P2"|判定 done/.test(t), path.relative(dir, f));
+    if (!f.endsWith('settings.json')) assert.ok(!t.includes('hcOn'), path.relative(dir, f));
+  }
+});
+
+test('この機能の口は、Claude・ChatGPT が読む道とバグの報告の材料のどこからも呼ばれない', () => {
+  const src = path.join(__dirname, '..', 'src');
+  const files = fs.readdirSync(src, { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !f.startsWith('hc') && !['main.js', 'preload.js', 'settings.js'].includes(f));
+  assert.ok(files.length > 40);
+  for (const f of files) {
+    const t = fs.readFileSync(path.join(src, f), 'utf8');
+    assert.ok(!/hc\/(desk|flow|store|host)|data\/hc|hcOn|page\.lines/.test(t) || (f === path.join('db', 'commands.js') && !/hcOn|data\/hc/.test(t)), f);
+  }
 });

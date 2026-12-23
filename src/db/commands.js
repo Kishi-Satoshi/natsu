@@ -4016,9 +4016,9 @@ const DEFS = {
   'page.lines': { roles: ['main'], write: false, args: { id: 'id' },
     run: (db, a) => {
       const l = loadPage(db, a.id, { trashed: true });
-      if (!l) return { result: { state: 'none', segments: [] } };
+      if (!l) return { result: { state: 'none', title: '', segments: [] } };
       const row = db.prepare(HOT_QUERIES.pageRow).get(a.id);
-      return { result: { state: row && row.trashed_at !== null && row.trashed_at !== undefined ? 'trash' : 'live', segments: readSegments(db, a.id) } };
+      return { result: { state: row && row.trashed_at !== null && row.trashed_at !== undefined ? 'trash' : 'live', title: l.page.title, segments: readSegments(db, a.id) } };
     } },
   'pages.summaryWaits': { roles: ['main'], write: false, args: {},
     run: (db) => ({ result: listedRows(db).filter((r) => r.attrs.summaryWait === true).map((r) => ({ id: r.id, createdAt: r.createdAt || '', summaryWait: true })) }) },

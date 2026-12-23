@@ -1758,7 +1758,9 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.22.3 SU（計画 docs/plans/2026-12-22-startup-on.md）で意図して変えた: <script> の中の注（stayInTray の既定）だけ。見た目は変わらない。値を今の app.html に合わせた（前の値は 356a2151…）
   // 0.22.3 会議の検出（計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 11）: 設定の「録音」の吹き出し2つ（#setPopDetect・#setPopLeave）の文だけを変えた。
   // どちらも開いた画面は撮っていない（閉じている間は hidden）ので見た目は変わらない。値を今の app.html に合わせた（前の値は cf9db3b4…）
-  assert.strictEqual(sha, '68c115ac9a4e61fb6e1eba9756a1317093541c69f13ab200c3ef54fd1d0cdff1',
+  // ハラスメントチェック（計画 docs/plans/2026-12-22-harassment-check-plan.md のタスク 9〜12）: 設定の項目・録音中の行・「···」の項目は、使える版か、残した物がある時だけ
+  // 画面が作る。撮る画面ではどれも作られず、足した CSS もその中だけなので、見た目は変わらない見込み（Windows の CI の比べで確かめる）。値を今の app.html に合わせた（前の値は 68c115ac…）
+  assert.strictEqual(sha, 'd176ea85808fac0bf04f2e0884f892a972a2d08d0535aac5d7ca93d4ef2818e1',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

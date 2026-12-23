@@ -349,7 +349,17 @@ async function load(htmlPath, opt = {}) {
     for (const b of bs) { out.set(b, off); off += b.length; }
     return out;
   }
+  // 鳴らす側（残した録音の再生）: 始めた音・止めた音・左右の大きさを log.audioLog に残す。時計は advance で進める
+  const played = { starts: [], live: new Set(), split: null, ctx: null };
+  log.audioLog = { starts: played.starts, playing: () => played.live.size, gains: () => played.split.outs.map((n) => n.gain.value), advance: (sec) => { played.ctx.currentTime += sec; } };
   class FakeAudioContext {
+    createBuffer(ch, frames, rate) { const data = Array.from({ length: ch }, () => new Float32Array(frames)); return { numberOfChannels: ch, length: frames, sampleRate: rate, duration: frames / rate, getChannelData: (i) => data[i] }; }
+    createChannelSplitter() { const n = { outs: [], connect: (to, i) => { n.outs[i] = to; return to; }, disconnect: noop }; played.split = n; played.ctx = this; return n; }
+    createBufferSource() {
+      const src = { buffer: null, onended: null, connect: (x) => x, disconnect: noop, stop: () => { played.live.delete(src); },
+        start: (_when, offset = 0) => { const b = src.buffer; played.live.add(src); played.starts.push({ offset, channels: b.numberOfChannels, first: [...Array(b.numberOfChannels).keys()].map((i) => b.getChannelData(i)[0]) }); } };
+      return src;
+    }
     constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; this.sampleRate = 48000; }
     createOscillator() { return { type: '', frequency: { value: 0 }, connect: () => ({ connect: noop }), start: noop, stop: noop }; }
     createGain() { return { gain: { value: 1, setValueAtTime: noop, exponentialRampToValueAtTime: noop, linearRampToValueAtTime: noop }, connect: (x) => x || { connect: noop }, disconnect: noop }; }
