@@ -713,11 +713,12 @@ test('PG1: 変異 perf-recheck-any・perf-recheck-all・perf-recheck-skip・perf
 
 // 0.10.0 G-1（決めたこと 117）で意図して変えた: 2つのジョブのどちらも 40 分・写しは2つ。0.11.0（R22）で3つのジョブに（どれも 40 分・写しは2つ）
 // 0.22.3 で意図して変えた: 4つのジョブ（どれも 40 分・写しは2つ）
-test('CI: mutate-1〜mutate-4 のジョブの timeout-minutes は 40（0.9.0 の約 99 の変異で 20 分を越える見込み。PG1・決めたこと 37・117）', { timeout: 5000 }, () => {
+// 0.22.3（CI run 51207534735 で mutate-3 が 40 分を越えた）で意図して変えた: どれも 60 分
+test('CI: mutate-1〜mutate-4 のジョブの timeout-minutes は 60（0.9.0 の約 99 の変異で 20 分を越える見込み。PG1・決めたこと 37・117。0.22.3 で 60）', { timeout: 5000 }, () => {
   const jobs = jobsOf(fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'));
   for (const k of [1, 2, 3, 4]) {
     const j = jobs[`mutate-${k}`];
-    assert.match(j, /^    timeout-minutes: 40$/m);
+    assert.match(j, /^    timeout-minutes: 60$/m);
     assert.ok(stepsOf(j).some((s) => /^\s*run: node tools\/mutate\.js --jobs 2 --part [1234]\/4$/m.test(s)), '変異確認の写しの数を変えた');
   }
 });
