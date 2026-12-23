@@ -149,6 +149,8 @@ test('CC-2: コピーのボタンを出す列の種類は計画のとおり（TY
   assert.deepStrictEqual(m[1].split(',').map((s) => s.trim().replace(/'/g, '')).filter(Boolean).sort(), [...COPY_ON].sort());
 });
 
+// 0.22.3 の下書きの通し（CI run 51217479579 の mutate-3 が runner の shutdown signal）で意図して変えた: 偽の DOM の要素を strictEqual で null と比べない。
+// 赤のときに報告が要素をまるごと書き出し、9〜14 GB を使って機械を止めた（変異 cc-types で手元で確かめた）。stage220.hb の hb-settings と同じ直し
 test('CC-1〜4: 値のあるセルにだけ［クリップボードにコピー］が出る（題名・チェック・選ぶ列・作成者・リレーション・空のセルには無い）。名前は aria-label と title。セルの字は変わらない', T, async () => {
   const l = await openDb({ before: withTypes });
   try {
@@ -163,9 +165,9 @@ test('CC-1〜4: 値のあるセルにだけ［クリップボードにコピー�
       assert.strictEqual(b.tabIndex, -1, 'ボタンが Tab で止まる');
       assert.strictEqual(b.textContent, '', 'ボタンに字が入った（セルの字に混ざる）');
     }
-    for (const c of off) assert.strictEqual(copyBtn(cellOf(l, r0, c)), null, `列 ${c} にボタンが出た`);
+    for (const c of off) assert.ok(copyBtn(cellOf(l, r0, c)) === null, `列 ${c} にボタンが出た`);
     // 2行目の空のセル（テキスト以外の値なし）には出ない
-    for (const c of [l.c8, l.c10, l.c11, l.c12]) assert.strictEqual(copyBtn(cellOf(l, l.rows[1], c)), null, `空のセル ${c} にボタンが出た`);
+    for (const c of [l.c8, l.c10, l.c11, l.c12]) assert.ok(copyBtn(cellOf(l, l.rows[1], c)) === null, `空のセル ${c} にボタンが出た`);
     // セルの字はボタンを足す前と同じ（見せる字だけ）
     assert.strictEqual(cellOf(l, r0, l.c1).textContent, 'メモ 0');
     assert.strictEqual(cellOf(l, r0, l.c2).textContent, '100');
@@ -202,13 +204,13 @@ test('CC-3: 値を書くとボタンが出て、消すと消える。書き手�
   const l = await openDb({ before: withTypes });
   try {
     const r1 = l.rows[1];
-    assert.strictEqual(copyBtn(cellOf(l, r1, l.c12)), null);
+    assert.ok(copyBtn(cellOf(l, r1, l.c12)) === null, '値の無いセルにボタンが出た');
     l.call('row.setCell', { db: l.id, id: r1, col: l.c12, value: '06-0000-0000' });
     l.fire('onPagesUpdated'); await l.drain(60);
     assert.ok(copyBtn(cellOf(l, r1, l.c12)), '値を書いてもボタンが出ない');
     l.call('row.setCell', { db: l.id, id: r1, col: l.c12, value: null });
     l.fire('onPagesUpdated'); await l.drain(60);
-    assert.strictEqual(copyBtn(cellOf(l, r1, l.c12)), null, '値を消してもボタンが残る');
+    assert.ok(copyBtn(cellOf(l, r1, l.c12)) === null, '値を消してもボタンが残る');
     await clickEl(l, cellOf(l, r1, l.c1), 60);
     assert.ok(editor(l), '書き手が開かない');
     await press(l, editor(l), { key: 'Escape' });

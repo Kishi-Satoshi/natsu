@@ -168,8 +168,8 @@ test('CM-2: 値のある人が書く列のセルにコメントのボタン（�
     }
     const tools = cellOf(l, r0, l.c1).querySelector('.dbtools');
     assert.deepStrictEqual(tools.children.map((x) => x.className), ['dbcmtbtn', 'dbcopy'], 'コメントがコピーの左に無い');
-    for (const c of ['title', l.c3, l.c4, l.c13, l.c14, l.c15, l.c16]) assert.strictEqual(cmtBtn(cellOf(l, r0, c)), null, `列 ${c} にコメントのボタンが出た`);
-    for (const c of [l.c5, l.c8, l.c12]) assert.strictEqual(cmtBtn(cellOf(l, l.rows[1], c)), null, `空のセル ${c} に出た`);
+    for (const c of ['title', l.c3, l.c4, l.c13, l.c14, l.c15, l.c16]) assert.ok(cmtBtn(cellOf(l, r0, c)) === null, `列 ${c} にコメントのボタンが出た`);
+    for (const c of [l.c5, l.c8, l.c12]) assert.ok(cmtBtn(cellOf(l, l.rows[1], c)) === null, `空のセル ${c} に出た`);
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });
@@ -221,7 +221,7 @@ test('CM-3: Esc と外の押しで窓が閉じる。書きかけはセルごと�
     await clickEl(l, cmtBtn(cellOf(l, r0, l.c1)), 120);
     await type(l, 'かきかけ');
     await press(l, field(l), { key: 'Escape' });
-    assert.strictEqual(win(l), null, 'Esc で閉じない');
+    assert.ok(win(l) === null, 'Esc で閉じない');
     await clickEl(l, cmtBtn(cellOf(l, r0, l.c2)), 120);
     assert.strictEqual(field(l).value, '', '別のセルに書きかけが出た');
     await press(l, field(l), { key: 'Escape' });
@@ -258,7 +258,7 @@ test('CM-4: 返信・編集・削除・解決（窓が閉じ、下線と数が�
     const ok1 = win(l).querySelector('.dbcmtdone');
     assert.strictEqual(ok1.getAttribute('aria-label'), '解決');
     await clickEl(l, ok1, 200);
-    assert.strictEqual(win(l), null, '解決しても窓が閉じない');
+    assert.ok(win(l) === null, '解決しても窓が閉じない');
     assert.ok(!cellOf(l, r0, l.c1).classList.contains('dbcmt'), '解決しても下線が残る');
     assert.strictEqual(btn().getAttribute('data-n'), null, '解決しても数が残る');
     assert.strictEqual(threadsIn(l, r0, l.c1)[0].done, true);

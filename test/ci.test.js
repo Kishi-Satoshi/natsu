@@ -538,8 +538,8 @@ test('CI-1（F318）: Run workflow と呼び出しの入力 full は真か偽で
     if (/^    if: \$\{\{ inputs\.full \}\}$/m.test(body)) gated.push(name);
     for (const st of stepsOf(body)) if (/^\s+if: \$\{\{ inputs\.full \}\}$/m.test(st)) gated.push(`${name}: ${(st.match(/name: ([^\n]+)/) || [])[1]}`);
   }
-  assert.deepStrictEqual(gated, ['electron-smoke: テスト全部を Electron の Node（ELECTRON_RUN_AS_NODE=1）でも回す', 'mutate-1', 'mutate-2', 'mutate-3']);
-  assert.strictEqual((ci.match(/inputs\.full/g) || []).length, 4, 'full を見る所が決めた4か所でない');
+  assert.deepStrictEqual(gated, ['electron-smoke: テスト全部を Electron の Node（ELECTRON_RUN_AS_NODE=1）でも回す', 'mutate-1', 'mutate-2', 'mutate-3', 'mutate-4']);  // 0.22.3 で意図して変えた: mutate-4 を足した
+  assert.strictEqual((ci.match(/inputs\.full/g) || []).length, 5, 'full を見る所が決めた5か所でない');  // 0.22.3 で意図して変えた: mutate-4
   assert.ok(!/github\.event\.inputs/.test(ci), 'github.event.inputs を使っている（Run workflow では字、呼び出しでは呼んだ側の入力になる）');
 });
 
