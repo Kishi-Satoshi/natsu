@@ -1,12 +1,14 @@
 /*
  * judge.js — ハラスメントチェックの判定: AI へ渡す形と、答えの読み取り（計画 docs/plans/2026-12-22-harassment-check-plan.md のタスク 3）
  *
- * 純粋な計算だけ。AI を呼ぶのは ask.js。
+ * 純粋な計算だけ。AI を呼ぶのは ask.js、いつ呼ぶかは flow.js。
  *  - SYSTEM は 2026-12-22 に測った字のまま。1字でも直したら、当たり具合を測り直してからテストのハッシュを替える。
  *  - AI からは行の番号と決めた符号だけを受ける。文・名前・重さは受けない（断定や名指しを画面に出さないため）。
  *  - 迷ったら「候補なし」にしない。読めない答えは { ok: false } で返し、呼ぶ側が頼み直す。
  */
 'use strict';
+
+const { WINDOW_MS } = require('./policy');
 
 const SYSTEM = `会議の文字起こしを読み、ハラスメントが疑われる所を、後で本人が音声で確かめるための候補として挙げます。認定ではありません。
 
@@ -53,10 +55,10 @@ function linesOf(segments) {
   return out;
 }
 
-/** 会議の区間 → 1回ずつ渡す文 [{ text, ids }]。ids は行の番号 → 区間の印。番号は会議を通して1つ */
+/** 会議の区間 → 1回ずつ渡す文 [{ text, ids }]。ids は行の番号 → その発言の { segId, atMs }。番号は会議を通して1つ */
 function partsOf(segments, { max = PART_CHARS } = {}) {
   // 流れの分からない区間（1本で録った会議）は「不明」。マイクと書くと、相手の発言を本人の物にしてしまう
-  const rows = linesOf(segments).map((l, i) => ({ n: i + 1, segId: l.segId, row: `${i + 1}\t${clock(l.atMs)}\t${LANE[l.src] || '不明'}\t${l.text}\n` }));
+  const rows = linesOf(segments).map((l, i) => ({ n: i + 1, segId: l.segId, atMs: l.atMs, row: `${i + 1}\t${clock(l.atMs)}\t${LANE[l.src] || '不明'}\t${l.text}\n` }));
   const out = [];
   let from = 0;
   while (from < rows.length) {
@@ -64,32 +66,47 @@ function partsOf(segments, { max = PART_CHARS } = {}) {
     let size = 0;
     while (to < rows.length && (to === from || size + rows[to].row.length <= max)) { size += rows[to].row.length; to += 1; }
     const part = rows.slice(from, to);
-    out.push({ text: part.map((r) => r.row).join(''), ids: new Map(part.map((r) => [r.n, r.segId])) });
+    out.push({ text: part.map((r) => r.row).join(''), ids: new Map(part.map((r) => [r.n, { segId: r.segId, atMs: r.atMs }])) });
     if (to >= rows.length) break;
     from = to - Math.min(OVERLAP, Math.floor(part.length / 2));   // 少ない行しか入らない時も、必ず前へ進む
   }
   return out;
 }
 
+/** 長すぎると断られた1回分を、つなぎ目を重ねて2つに分ける。1行しか無ければ null */
+function halve(part) {
+  const rows = part.text.split('\n').slice(0, -1);
+  const ids = [...part.ids];
+  if (rows.length < 2) return null;
+  const mid = Math.ceil(rows.length / 2);
+  const cut = (from, to) => ({ text: rows.slice(from, to).map((r) => `${r}\n`).join(''), ids: new Map(ids.slice(from, to)) });
+  const over = Math.min(OVERLAP, Math.floor(mid / 2));
+  return [cut(0, mid), cut(mid - over, rows.length)];
+}
+
+/** 候補の前後 5 分の文の写し [{ atMs, src, text }]。後で議事録を直しても消しても変わらないよう、判定した時に持つ */
+const linesAround = (segments, atMs) => linesOf(segments).filter((l) => Math.abs(l.atMs - atMs) <= WINDOW_MS).map(({ atMs: t, src, text }) => ({ atMs: t, src: src || '', text }));
+
 function parseObject(text) {
   const t = String(text || '').trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
   try { const v = JSON.parse(t); return v && typeof v === 'object' ? v : null; } catch (_) { return null; }
 }
 
-/** AI の答え → { ok: true, items: [{ segId, code }] } | { ok: false } */
+/** AI の答え → { ok: true, items: [{ segId, atMs, code }] } | { ok: false } */
 function parseReply(text, ids) {
   const v = parseObject(text);
   if (!v || !Array.isArray(v.items)) return { ok: false };
   const good = v.items.filter((i) => i && ids.has(i.n) && CODES.includes(i.code)).sort((a, b) => a.n - b.n);
   if (v.items.length && !good.length) return { ok: false };   // 挙げたのに1件も使えない答えを「候補なし」にしない
-  return { ok: true, items: good.map((i) => ({ segId: ids.get(i.n), code: i.code })) };
+  return { ok: true, items: good.map((i) => ({ ...ids.get(i.n), code: i.code })) };
 }
 
-/** 分けた回の候補を1つにまとめる → { items, more }。同じ区間は初めの1つだけ。more は上限で切った印 */
+/** 分けた回の候補を1つにまとめる → { items, more }。同じ発言は初めの1つだけ（長い区間には発言がいくつもあるので、時刻も見る）。more は上限で切った印 */
 function mergeItems(lists) {
   const seen = new Set();
-  const all = lists.flat().filter((i) => !seen.has(i.segId) && seen.add(i.segId));
+  const key = (i) => `${i.segId}@${i.atMs}`;
+  const all = lists.flat().filter((i) => !seen.has(key(i)) && seen.add(key(i)));
   return { items: all.slice(0, ITEMS_MAX), more: all.length > ITEMS_MAX };
 }
 
-module.exports = { SYSTEM, ASK, CODES, PART_CHARS, ITEMS_MAX, partsOf, parseReply, mergeItems };
+module.exports = { SYSTEM, ASK, CODES, PART_CHARS, ITEMS_MAX, partsOf, halve, linesAround, parseReply, mergeItems };

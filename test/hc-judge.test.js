@@ -31,7 +31,7 @@ test('HC-T3: 渡す形は、測りと同じ「番号・時刻・マイクか PC�
   const parts = G.partsOf([seg(1, '始めます。'), seg(2, 'お願いします。'), seg(400, '終わります。', { src: '' })]);
   assert.strictEqual(parts.length, 1);
   assert.strictEqual(parts[0].text, '1\t00:10\tマイク\t始めます。\n2\t00:20\tPC\tお願いします。\n3\t66:40\t不明\t終わります。\n');
-  assert.deepStrictEqual([...parts[0].ids], [[1, 's1'], [2, 's2'], [3, 's400']]);
+  assert.deepStrictEqual([...parts[0].ids], [[1, { segId: 's1', atMs: 10000 }], [2, { segId: 's2', atMs: 20000 }], [3, { segId: 's400', atMs: 4000000 }]]);
   assert.deepStrictEqual(G.partsOf([]), []);
 });
 
@@ -39,12 +39,12 @@ test('HC-T3: 文の頭（parts）を持つ長い区間は、文ごとの行に�
   const text = '進み具合です。この仕事、向いてないんじゃない。';
   const parts = G.partsOf([seg(1, text, { parts: [{ ms: 0, at: 0 }, { ms: 4000, at: text.indexOf('この') }] })]);
   assert.strictEqual(parts[0].text, '1\t00:10\tマイク\t進み具合です。\n2\t00:14\tマイク\tこの仕事、向いてないんじゃない。\n');
-  assert.deepStrictEqual([...parts[0].ids.values()], ['s1', 's1']);
+  assert.deepStrictEqual([...parts[0].ids.values()], [{ segId: 's1', atMs: 10000 }, { segId: 's1', atMs: 14000 }]);
 });
 
 test('HC-T3: 失敗・待ち・空の区間は渡さない（失敗の案内の文を発言として読ませない）', () => {
   const parts = G.partsOf([seg(1, 'はい。'), seg(2, '（文字起こしを打ち切り）', { failed: true }), seg(3, '', { pending: true }), seg(4, '  '), seg(5, 'では次に。')]);
-  assert.deepStrictEqual([...parts[0].ids.values()], ['s1', 's5']);
+  assert.deepStrictEqual([...parts[0].ids.values()].map((v) => v.segId), ['s1', 's5']);
   assert.ok(!parts[0].text.includes('打ち切り'));
 });
 
@@ -62,18 +62,18 @@ test('HC-T3: 長い会議は分けて渡す。つなぎ目は 20 行を重ね、
   const ns = parts.map((p) => [...p.ids.keys()]);
   for (let i = 1; i < ns.length; i++) assert.strictEqual(ns[i][0], ns[i - 1][ns[i - 1].length - 1] - 19, 'つなぎ目の重なり');
   assert.deepStrictEqual([...new Set(ns.flat())], list.map((_, i) => i + 1));
-  for (const p of parts) for (const [n, id] of p.ids) assert.strictEqual(id, `s${n}`);
+  for (const p of parts) for (const [n, v] of p.ids) assert.strictEqual(v.segId, `s${n}`);
   // 1行が上限より長くても進む。上限を渡せば、もっと細かく分けられる（長すぎると断られた時）
   assert.strictEqual(G.partsOf([seg(1, 'い'.repeat(50)), seg(2, 'う'.repeat(50))], { max: 10 }).length, 2);
   assert.ok(G.partsOf(list, { max: G.PART_CHARS / 2 }).length > parts.length);
 });
 
-const IDS = new Map([[1, 's1'], [2, 's2'], [3, 's3']]);
+const IDS = new Map([1, 2, 3].map((n) => [n, { segId: `s${n}`, atMs: n * 1000 }]));
 test('HC-T3: 答えは決めた形だけを受ける。無い番号・知らない符号は、その1件だけを捨てる', () => {
   const p = (t) => G.parseReply(t, IDS);
-  assert.deepStrictEqual(p('{"items":[{"n":2,"code":"P2"}]}'), { ok: true, items: [{ segId: 's2', code: 'P2' }] });
+  assert.deepStrictEqual(p('{"items":[{"n":2,"code":"P2"}]}'), { ok: true, items: [{ segId: 's2', atMs: 2000, code: 'P2' }] });
   assert.deepStrictEqual(p('```json\n{"items":[]}\n```\n'), { ok: true, items: [] });
-  assert.deepStrictEqual(p('{"items":[{"n":9,"code":"P2"},{"n":1,"code":"Z9"},{"n":"3","code":"C1"},{"n":3,"code":"C1","name":"誰か"},null]}'), { ok: true, items: [{ segId: 's3', code: 'C1' }] });
+  assert.deepStrictEqual(p('{"items":[{"n":9,"code":"P2"},{"n":1,"code":"Z9"},{"n":"3","code":"C1"},{"n":3,"code":"C1","name":"誰か"},null]}'), { ok: true, items: [{ segId: 's3', atMs: 3000, code: 'C1' }] });
   for (const bad of ['', '候補はありませんでした。', '{"items":', '{"items":{}}', '[]', 'null', '{"result":[]}', undefined]) assert.deepStrictEqual(p(bad), { ok: false }, String(bad));
 });
 
@@ -87,9 +87,11 @@ test('HC-T3: 候補は会議の順に並べる（頭の 40 件が、会議の頭
 });
 
 test('HC-T3: 分けた答えを1つにまとめる。つなぎ目の同じ区間は1つに数え、40 件を超えたら頭の 40 件と印', () => {
-  const it = (n, code = 'P2') => ({ segId: `s${n}`, code });
+  const it = (n, code = 'P2') => ({ segId: `s${n}`, atMs: n * 1000, code });
   assert.deepStrictEqual(G.mergeItems([[it(1), it(2)], [it(2), it(3)]]), { items: [it(1), it(2), it(3)], more: false });
-  assert.deepStrictEqual(G.mergeItems([[it(2)], [it(2, 'S1')]]).items, [it(2)], '同じ区間は1つの候補');
+  assert.deepStrictEqual(G.mergeItems([[it(2)], [it(2, 'S1')]]).items, [it(2)], '同じ発言は1つの候補');
+  const later = { ...it(2), atMs: 250000 };
+  assert.deepStrictEqual(G.mergeItems([[it(2), later]]).items, [it(2), later], '長い区間の中の、別の発言をまとめた');
   const many = Array.from({ length: 41 }, (_, i) => it(i + 1));
   assert.strictEqual(G.mergeItems([many.slice(0, 40), many.slice(20, 40)]).more, false, '重なりを除く前に数えた');
   const r = G.mergeItems([many.slice(0, 30), many.slice(25)]);
@@ -150,4 +152,22 @@ test('HC-T3: 要約の頼みは今と1字も変わらない', () => {
   assert.strictEqual(K.ASK, '標準入力の指示に従い、会議の文字起こしから議事録を作成してください。本文だけを出力してください。');
   assert.deepStrictEqual(K.summaryArgs('S').slice(0, 2), ['-p', K.ASK]);
   assert.deepStrictEqual(K.summaryArgs('S', { ask: undefined }), K.summaryArgs('S'));
+});
+
+test('HC-T6: 長すぎると断られた回を、つなぎ目を重ねて半分に分ける。1行は分けられない', () => {
+  const segs = Array.from({ length: 100 }, (_, i) => ({ id: `s${i + 1}`, atMs: i * 1000, src: 'mic', text: `発言${i + 1}` }));
+  const [whole] = G.partsOf(segs);
+  const [a, b] = G.halve(whole);
+  assert.strictEqual([...a.ids.keys()][0], 1); assert.strictEqual([...b.ids.keys()].at(-1), 100);
+  assert.deepStrictEqual([...new Set([...a.ids.keys(), ...b.ids.keys()])].length, 100, '行が抜けた');
+  assert.strictEqual(a.ids.size + b.ids.size, 120, 'つなぎ目を重ねていない');
+  for (const p of [a, b]) assert.deepStrictEqual(p.text.trim().split('\n').map((l) => Number(l.split('\t')[0])), [...p.ids.keys()]);
+  assert.strictEqual(G.halve(G.partsOf(segs.slice(0, 1))[0]), null);
+  const two = G.halve(G.partsOf(segs.slice(0, 2))[0]); assert.deepStrictEqual(two.map((p) => p.ids.size), [1, 1]);
+});
+
+test('HC-T6: 候補の前後 5 分の文の写しを作る。文字になっていない区間は入れない', () => {
+  const segs = [{ id: 'a', atMs: 0, src: 'mic', text: '前' }, { id: 'b', atMs: 400000, src: 'loopback', text: '中' }, { id: 'c', atMs: 500000, src: 'mic', text: '', pending: true }, { id: 'd', atMs: 900000, src: 'mic', text: '後' }];
+  assert.deepStrictEqual(G.linesAround(segs, 450000), [{ atMs: 400000, src: 'loopback', text: '中' }]);
+  assert.strictEqual(G.linesAround(segs, 300000).length, 2);
 });

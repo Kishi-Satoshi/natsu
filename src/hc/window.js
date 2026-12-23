@@ -37,17 +37,18 @@ function keepSeg(seg, windows) {
  * 消してよい区間の番号。marks は残す候補（手で残した所も）。
  *  時刻の読めない候補が1つでもあれば、どこを残すか分からないので何も消さない
  *  done   会議の全部を読めた → 残し方に関わらず、範囲の外を消す
- *  fullTo 途中で rolling に替わった時の境目。この番号までは、読めるまで消さない
+ *  fullToMs 途中で rolling に替わった時の境目（会議の時計）。それより前に始まった区間は、読めるまで消さない。
+ *           番号で区切ると、替える前に始まり、替えた後に届いたもう片方の流れの区間が消える
  *  ended  会議が終わった → rolling の直近 5 分も消す
  */
-function dropsOf({ segs, marks, nowMs, mode, fullTo, ended = false, done = false }) {
+function dropsOf({ segs, marks, nowMs, mode, fullToMs, ended = false, done = false }) {
   if (!Array.isArray(marks) || !marks.every((m) => m && fin(m.atMs))) return [];
   const windows = windowsOf(marks);
   const outside = segs.filter((s) => !keepSeg(s, windows));
   if (done) return outside.map((s) => s.n);
-  if (mode !== 'rolling' || !Number.isInteger(fullTo)) return [];
+  if (mode !== 'rolling' || !fin(fullToMs)) return [];
   return outside
-    .filter((s) => s.n > fullTo && (ended || s.atMs + s.durationMs <= nowMs - WINDOW_MS))
+    .filter((s) => s.atMs >= fullToMs && (ended || s.atMs + s.durationMs <= nowMs - WINDOW_MS))
     .map((s) => s.n);
 }
 

@@ -5,6 +5,9 @@
  *   <root>/<16字>/<番号>.hc     区間（時刻・長さ・流れと WAV を一緒に暗号にする。台帳を別に持たない）
  *   <root>/<16字>/meta.hc      会議のようす（候補・前後の文・状態）
  *   <root>/<16字>/hold.json    平文の印。鍵が無くても直近だけの会議を片付けるため。時刻と番号のほかは書かない
+ *   <root>/<16字>.gone/        消す途中の会議。名前を替えてから消すので、途中で止まっても一覧に戻らない
+ *   <root>/state.json          平文。見直しの時刻と、1回だけ出す知らせを出したか
+ *   <root>/hc.log              記録。符号と数だけ（engine.log の末はバグの報告に入るので、あちらには書かない）
  *
  * .hc の形: 'NHC1'（印と版 4）・鍵の印 4・その回だけの値 12・改ざんの印 16・暗号の中身（AES-256-GCM）。
  * 頭の 8 バイトと「会議/ファイルの名前」も改ざんの照らしに入れ、別の会議・別の番号との入れ替えを見破る。
@@ -12,8 +15,8 @@
  * 決まり:
  *  - 鍵を読めない・壊れている・無くなった時、黙って新しい鍵を作らない（作ると、残した音声が開けない理由が分からなくなる）。
  *    足すのは newKey（本人が［新しく始める］を押した時）だけで、古い鍵も古い音声も消さない。
- *  - 開けない・壊れたファイルを、ここの判断では消さない。消すのは dropSegs・drop・sweepHeld だけ。
- *  - 録音の道から呼ぶので、putSeg は投げない（失敗は符号で返す）。
+ *  - 開けない・壊れたファイルを、ここの判断では消さない。消すのは dropSegs・drop・sweepHeld・sweepGone だけ。
+ *  - putSeg は裏で書く（止まる形の fs を使わない）。投げずに符号で返す。
  *  - 記録（log）には符号と数だけを書く。secrets.json には触らない（知らない鍵を落とすため。計画の F4）。
  *  - Electron は読み込まない。safeStorage と J（src/jsonfile.js）を呼ぶ側からもらう。非同期の形だけを使う。
  */
@@ -28,6 +31,7 @@ const NONCE = 12;
 const TAG = 16;
 const ID_RE = /^[0-9a-f]{16}$/;
 const SEG_RE = /^([1-9]\d{0,8})\.hc$/;
+const GONE_RE = /^[0-9a-f]{16}\.gone$/;
 const TEMP_RE = /^(\d+|meta)\.hc\.\d+-[0-9a-f]+\.tmp$/;
 const KID_RE = /^[0-9a-f]{8}$/;
 
@@ -40,6 +44,25 @@ const okId = (id) => typeof id === 'string' && ID_RE.test(id);
 const okN = (n) => Number.isInteger(n) && n > 0 && n < 1e9;
 const codeOf = (e) => (e && typeof e.code === 'string' ? e.code : 'UNKNOWN');
 const no = (code) => ({ ok: false, code });
+
+const LOG_MAX = 256 * 1024;
+
+/** 記録を <root>/hc.log に足す関数。置き場がまだ無ければ書かない。大きくなったら後ろの半分だけを残す */
+function makeHcLog({ root, fs = require('node:fs'), now = Date.now, max = LOG_MAX }) {
+  const file = path.join(root, 'hc.log');
+  return (line) => {
+    try {
+      if (!fs.existsSync(root)) return;
+      const row = `${new Date(now()).toISOString()} ${line}\n`;
+      if (fs.existsSync(file) && fs.statSync(file).size + Buffer.byteLength(row) > max) {
+        const old = fs.readFileSync(file, 'utf8');
+        const tail = old.slice(-Math.floor(max / 4));                 // 日本語は 1 字 3 バイトなので、字の数は控えめに
+        fs.writeFileSync(file, tail.slice(tail.indexOf('\n') + 1));
+      }
+      fs.appendFileSync(file, row);
+    } catch (_) { /* 記録の失敗では止めない */ }
+  };
+}
 
 function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform = process.platform, log = () => {} }) {
   const keyFile = path.join(root, 'key.json');
@@ -140,17 +163,54 @@ function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform =
     } finally { fs.closeSync(fd); }
   }
 
+  // 同じ事を、録音の道を止めずにする（区間の音声だけ。10MB 近い物もある）
+  async function writeThroughLater(file, data) {
+    const h = await fs.promises.open(file, 'wx');
+    try {
+      await h.writeFile(data);
+      try { await h.sync(); } catch (e) { if (!J.FSYNC_UNSUPPORTED.has(codeOf(e))) throw e; }
+    } finally { await h.close(); }
+  }
+  async function patientLater(job, waits) {
+    for (let i = 0; ; i++) {
+      try { return await job(); } catch (e) {
+        if (!J.BUSY.has(codeOf(e)) || i >= waits.length) throw e;
+        await new Promise((ok) => { setTimeout(ok, waits[i]); });
+      }
+    }
+  }
+
+  function seal(id, name, plain) {
+    const head = Buffer.concat([MAGIC, Buffer.from(cur, 'hex')]);
+    const nonce = crypto.randomBytes(NONCE);
+    const c = crypto.createCipheriv('aes-256-gcm', keys.get(cur), nonce);
+    c.setAAD(aad(head, id, name));
+    const body = [c.update(plain), c.final()];
+    return Buffer.concat([head, nonce, c.getAuthTag(), ...body]);
+  }
+  const tempOf = (file) => `${file}.${process.pid}-${crypto.randomBytes(4).toString('hex')}.tmp`;
+
+  async function writeSealedLater(id, name, plain) {
+    if (!cur) return no('no-key');
+    const file = path.join(dirOf(id), name);
+    const tmp = tempOf(file);
+    try {
+      await writeThroughLater(tmp, seal(id, name, plain));
+      await patientLater(() => fs.promises.rename(tmp, file), J.RENAME_WAITS);
+      return { ok: true };
+    } catch (e) {
+      try { await fs.promises.unlink(tmp); } catch (_) { /* 作る前に失敗した */ }
+      say(`書けません（${codeOf(e)}）`);
+      return no(codeOf(e));
+    }
+  }
+
   function writeSealed(id, name, plain) {
     if (!cur) return no('no-key');
     const file = path.join(dirOf(id), name);
-    const tmp = `${file}.${process.pid}-${crypto.randomBytes(4).toString('hex')}.tmp`;
+    const tmp = tempOf(file);
     try {
-      const head = Buffer.concat([MAGIC, Buffer.from(cur, 'hex')]);
-      const nonce = crypto.randomBytes(NONCE);
-      const c = crypto.createCipheriv('aes-256-gcm', keys.get(cur), nonce);
-      c.setAAD(aad(head, id, name));
-      const body = Buffer.concat([c.update(plain), c.final()]);
-      writeThrough(tmp, Buffer.concat([head, nonce, c.getAuthTag(), body]));
+      writeThrough(tmp, seal(id, name, plain));
       patient(() => fs.renameSync(tmp, file), J.RENAME_WAITS);
       return { ok: true };
     } catch (e) {
@@ -192,10 +252,11 @@ function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform =
     return all && all.map((n) => SEG_RE.exec(n)).filter(Boolean).map((m) => Number(m[1])).sort((a, b) => a - b);
   }
 
+  const newId = () => crypto.randomBytes(8).toString('hex');
   /** 会議を1つ始める。hold は平文の印（mode・fullTo・startedAt・lastAt・keep） */
-  function create(meta, hold) {
+  function create(meta, hold, id = newId()) {
+    if (!okId(id)) return no('bad-id');
     if (!cur) return no('no-key');
-    const id = crypto.randomBytes(8).toString('hex');
     try { fs.mkdirSync(dirOf(id), { recursive: true }); } catch (e) { return no(codeOf(e)); }
     for (const r of [writeHold(id, hold), writeMeta(id, meta)]) if (!r.ok) { drop(id); return r; }
     return { ok: true, id };
@@ -209,14 +270,14 @@ function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform =
     try { return { ok: true, meta: JSON.parse(r.plain.toString('utf8')) }; } catch (_) { return no('broken'); }
   }
 
-  /** 区間を1つ書く。同じ番号をもう一度書いても1つ。seg は { n, atMs, durationMs, src } */
-  function putSeg(id, seg, wav) {
+  /** 区間を1つ、裏で書く。同じ番号をもう一度書いても1つ。seg は { n, atMs, durationMs, src, wall }。wall は始まりの実時刻 */
+  async function putSeg(id, seg, wav) {
     if (!okId(id) || !seg || !okN(seg.n)) return no('bad-id');
     if (!(wav instanceof Uint8Array)) return no('bad-wav');
-    const head = Buffer.from(JSON.stringify({ n: seg.n, atMs: seg.atMs, durationMs: seg.durationMs, src: seg.src || '' }));
+    const head = Buffer.from(JSON.stringify({ n: seg.n, atMs: seg.atMs, durationMs: seg.durationMs, src: seg.src || '', wall: seg.wall }));
     const size = Buffer.alloc(4);
     size.writeUInt32LE(head.length);
-    return writeSealed(id, `${seg.n}.hc`, Buffer.concat([size, head, Buffer.from(wav)]));
+    return writeSealedLater(id, `${seg.n}.hc`, Buffer.concat([size, head, Buffer.from(wav)]));
   }
   function readSeg(id, n) {
     if (!okId(id) || !okN(n)) return no('bad-id');
@@ -228,11 +289,15 @@ function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform =
     } catch (_) { return no('broken'); }
   }
   /** 区間の一覧を作り直す（全部を開ける）。開けない番号は bad に [{ n, code }] で入れる。一覧を読めなければ code: 'unlisted' */
-  function segs(id) {
+  async function segs(id) {
     const out = { segs: [], bad: [] };
     const all = numbers(id);
     if (!all) return { ...out, code: 'unlisted' };
-    for (const n of all) { const r = readSeg(id, n); if (r.ok) out.segs.push(r.seg); else out.bad.push({ n, code: r.code }); }
+    for (const n of all) {
+      const r = readSeg(id, n);
+      if (r.ok) out.segs.push(r.seg); else out.bad.push({ n, code: r.code });
+      await new Promise((ok) => { setImmediate(ok); });   // 何百もの区間を開ける間、ほかの仕事を通す
+    }
     return out;
   }
 
@@ -259,10 +324,37 @@ function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform =
     if (!okId(id)) return [];
     return ns.filter((n) => { if (!okN(n)) return false; try { fs.unlinkSync(path.join(dirOf(id), `${n}.hc`)); return true; } catch (_) { return false; } });
   }
-  /** 会議を丸ごと消す */
+  const remove = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true }); return true; } catch (e) { say(`消しきれません（${codeOf(e)}）`); return false; } };
+  /** 会議を丸ごと消す。名前を替えられたら消えたとみなし、残りは sweepGone に任せる */
   function drop(id) {
     if (!okId(id)) return false;
-    try { fs.rmSync(dirOf(id), { recursive: true, force: true }); return true; } catch (e) { say(`消せません（${codeOf(e)}）`); return false; }
+    const gone = `${dirOf(id)}.gone`;
+    remove(gone);
+    try { patient(() => fs.renameSync(dirOf(id), gone), READ_WAITS); } catch (e) {
+      if (codeOf(e) === 'ENOENT') return true;
+      say(`消せません（${codeOf(e)}）`);
+      return false;
+    }
+    remove(gone);
+    return true;
+  }
+  /** 消す途中で止まった会議を消す → 消した数 */
+  const sweepGone = () => (names(root) || []).filter((n) => GONE_RE.test(n) && remove(path.join(root, n))).length;
+  /** 平文の印を消す（片付けの済んだ会議）。無ければ済んでいる */
+  function clearHold(id) {
+    if (!okId(id)) return false;
+    try { fs.unlinkSync(path.join(dirOf(id), 'hold.json')); return true; } catch (e) { return codeOf(e) === 'ENOENT'; }
+  }
+
+  // ---- 平文の覚え書き。時刻と真偽のほかは、渡されても書かない（使っていることの中身を漏らさないため）
+  const stateFile = path.join(root, 'state.json');
+  const plainOnly = (v) => Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'boolean' || Number.isFinite(x)));
+  function readState() {
+    const r = J.readJsonFile(stateFile, { shape: isObj, maxBytes: J.SMALL_MAX, fs });
+    return r.state === 'ok' ? plainOnly(r.value) : {};
+  }
+  function writeState(v) {
+    try { fs.mkdirSync(root, { recursive: true }); J.writeJsonFile(stateFile, plainOnly(v), { fs }); return { ok: true }; } catch (e) { say(`覚え書きを書けません（${codeOf(e)}）`); return no(codeOf(e)); }
   }
   /**
    * もう録っていない会議を、平文の印だけで片付ける（鍵が無くても動く）→ 消した番号。
@@ -275,7 +367,7 @@ function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform =
     if (!all) return [];                   // 一覧を読めない。印は残し、次の見回りで
     const want = all.filter((n) => n > h.fullTo && !h.keep.includes(n));
     const gone = dropSegs(id, want);
-    if (gone.length === want.length) { try { fs.unlinkSync(path.join(dirOf(id), 'hold.json')); } catch (_) { /* 次の見回りで */ } }
+    if (gone.length === want.length) clearHold(id);   // 消せなければ、次の見回りで
     return gone;
   }
 
@@ -297,7 +389,7 @@ function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform =
     return gone;
   }
 
-  return { ready, newKey, create, putSeg, readSeg, segs, numbers, readMeta, writeMeta, hold, writeHold, dropSegs, drop, sweepHeld, list, usage, cleanTemps };
+  return { ready, newKey, newId, create, putSeg, readSeg, segs, numbers, readMeta, writeMeta, hold, writeHold, dropSegs, drop, sweepHeld, sweepGone, clearHold, readState, writeState, list, usage, cleanTemps };
 }
 
-module.exports = { makeHcStore };
+module.exports = { makeHcStore, makeHcLog };
