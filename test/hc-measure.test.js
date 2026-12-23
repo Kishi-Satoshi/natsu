@@ -70,7 +70,7 @@ test('HC-T4: 偽の答えで数える: 見つけた・見落とした・余計�
   assert.deepStrictEqual(c.cats.P2, { found: 1, all: 1 });
   assert.deepStrictEqual(c.cats.S1, { found: 0, all: 1 });
   assert.deepStrictEqual(c.missed, ['p2']); assert.deepStrictEqual(c.extras, ['o2']);
-  assert.strictEqual(c.extraPerHour, 0.5);
+  assert.strictEqual(c.extraPerHour, 1, '余計 1 件と、場面の外 1 件。台本は 2 時間');
 
   const un = M.score(s, [{ m: 1, ok: false, code: 'timeout', items: [] }, r.runs[1]]);
   assert.deepStrictEqual([un.found, un.want, un.clean, un.unread], [0, 0, 1, [{ m: 1, code: 'timeout' }]]);
@@ -138,4 +138,15 @@ test('HC-T4: 続きの途中でまた止まっても、前に読めた会議の�
   assert.deepStrictEqual(runs.map((r) => [r.m, r.ok]), [[1, false], [2, true]]);
   assert.strictEqual(await M.main([d, `--out=${file}`, '--yes'], io([lim])), 1);
   assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).rounds[0].length, 2);
+});
+
+test('HC-T4: 1 時間あたりの余計は、場面の数でなく候補の件数で出す（長い会議を1つの場面にしても、少なく見えない）', async () => {
+  const s = M.readSet(set({ mark: { sec: 3600, key: [{ m: 1, a: 1, b: 5, id: 'long', cat: 'O普通', hit: [] }] } }));
+  const c = M.score(s, [{ m: 1, ok: true, items: [1, 2, 3, 6].map((n) => ({ n, code: 'P2' })) }, { m: 2, ok: true, items: [] }]);
+  assert.deepStrictEqual([c.extra, c.extraItems, c.stray, c.extraPerHour], [1, 3, 1, 4]);
+});
+
+test('HC-T4: 結果を台本のフォルダの中には置かせない（次から台本と認められなくなる）', async () => {
+  const d = set();
+  assert.strictEqual(await M.main([d, `--out=${path.join(d, 'r.json')}`, '--yes'], { say: () => {}, makeAsk: () => { throw new Error('探した'); } }), 2);
 });

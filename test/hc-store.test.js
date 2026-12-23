@@ -16,14 +16,14 @@ const { faultyFs } = require('./helpers/faulty-fs');
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-hc-日本語𠮷-'));
 // pc が違えば復号できない（別の PC・Windows の初期化の代わり）。down の間は一時的に使えない
 const fakeSafe = ({ avail = true, backend = 'dpapi', pc = 'A' } = {}) => ({
-  down: false, reEncrypt: false, encs: 0,
+  down: false, reEncrypt: false, encs: 0, salt: 0, wait: () => null,
   isAsyncEncryptionAvailable: async () => avail,
   getSelectedStorageBackend: () => backend,
-  encryptStringAsync: async function (s) { this.encs += 1; return Buffer.from(`ENC-${pc}:${Buffer.from(s, 'utf8').toString('hex')}`); },
+  encryptStringAsync: async function (s) { this.encs += 1; await this.wait(this.encs); return Buffer.from(`ENC-${pc}:${Buffer.from(s, 'utf8').toString('hex')}${'  '.slice(0, this.salt)}`); },
   decryptStringAsync: async function (b) {
     const t = String(b);
     if (this.down || !t.startsWith(`ENC-${pc}:`)) throw new Error('decrypt');
-    return { result: Buffer.from(t.slice(6), 'hex').toString('utf8'), shouldReEncrypt: this.reEncrypt };
+    return { result: Buffer.from(t.slice(6).trim(), 'hex').toString('utf8'), shouldReEncrypt: this.reEncrypt };
   },
 });
 const make = (root, safeStorage = fakeSafe(), o = {}) => {
@@ -76,8 +76,12 @@ test('HC-T2: 同じ番号をもう一度書いても1つ。同じ中身でも、
 test('HC-T2: ディスクのどのファイルにも、平文の音声・文・ページの印・鍵が無い', async () => {
   const root = dir(); const safe = fakeSafe(); const { s, id } = await one(root, make(root, safe));
   s.putSeg(id, seg(1), WAV);
+  const box = JSON.parse(fs.readFileSync(path.join(root, 'key.json'), 'utf8'));
+  const key = (await safe.decryptStringAsync(Buffer.from(box.keys[box.cur], 'base64'))).result;
+  assert.strictEqual(Buffer.from(key, 'base64').length, 32);
   for (const f of files(root)) {
     const raw = fs.readFileSync(path.join(root, f));
+    assert.ok(!raw.includes(Buffer.from(key, 'base64')) && !raw.includes(Buffer.from(key)), `${f} に鍵`);
     for (const w of ['RIFF', 'WAVE', 'ああ', '向いてない', 'p-1', 'loopback', '"mic"']) assert.ok(!raw.includes(Buffer.from(w)), `${f} に ${w}`);
   }
   assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(root, id, 'hold.json'), 'utf8'))).sort(), ['fullTo', 'keep', 'lastAt', 'mode', 'schema', 'startedAt'], '平文の印に余計な物を書いた');
@@ -96,7 +100,7 @@ test('HC-T2: 1バイト変わった・途中で切れたファイルは開かな
     fs.writeFileSync(f, raw.subarray(0, len));
     assert.deepStrictEqual(s.readSeg(id, 1), { ok: false, code: 'broken' }, `${len} バイト`);
   }
-  assert.deepStrictEqual(s.segs(id), { segs: [seg(2)], bad: [1] });
+  assert.deepStrictEqual(s.segs(id), { segs: [seg(2)], bad: [{ n: 1, code: 'broken' }] });
   assert.ok(fs.existsSync(f));
 });
 
@@ -239,9 +243,16 @@ test('HC-T2: 書けない時は投げずに符号を返し、一時ファイル�
 
 test('HC-T2: 鍵の包み直しを求められたら包み直す。書けなくても今の鍵で続ける', async () => {
   const root = dir(); const { s, id } = await one(root); s.putSeg(id, seg(1), WAV);
-  const safe = fakeSafe(); safe.reEncrypt = true; const t = make(root, safe);
+  const keyFile = path.join(root, 'key.json'); const before = fs.readFileSync(keyFile, 'utf8');
+  const locked = fakeSafe(); locked.reEncrypt = true; locked.salt = 1;
+  const w = make(root, locked, { fs: faultyFs([{ op: 'open', match: /key\.json/, code: 'EACCES', times: Infinity }]) });
+  assert.deepStrictEqual(await w.ready(), { ok: true }, '書き戻せない');
+  assert.strictEqual(w.readSeg(id, 1).ok, true);
+  assert.strictEqual(fs.readFileSync(keyFile, 'utf8'), before);
+  const safe = fakeSafe(); safe.reEncrypt = true; safe.salt = 1; const t = make(root, safe);
   assert.deepStrictEqual(await t.ready(), { ok: true });
   assert.strictEqual(safe.encs, 1);
+  assert.notStrictEqual(fs.readFileSync(keyFile, 'utf8'), before, '包み直した鍵を書いていない');
   assert.strictEqual(t.readSeg(id, 1).ok, true);
   const u = make(root); await u.ready(); assert.strictEqual(u.readSeg(id, 1).ok, true);
 });
@@ -257,4 +268,69 @@ test('HC-T2: 名前の変更をウイルス対策に掴まれたら待ってや�
   assert.deepStrictEqual(b.putSeg(id, seg(2), WAV), { ok: false, code: 'EBUSY' });
   assert.ok(!files(root).some((f) => f.endsWith('.tmp')), files(root).join());
   assert.deepStrictEqual(b.numbers(id), [1]);
+});
+
+test('HC-T2: ［新しく始める］を続けて2度押しても、間に書いた音声は、起動し直しても開ける', async () => {
+  const root = dir(); await one(root);
+  const safe = fakeSafe(); let first; const gate = new Promise((ok) => { first = ok; });
+  safe.wait = (n) => (n === 2 ? gate : null);
+  const s = make(root, safe); await s.ready();
+  const two = [s.newKey(), s.newKey()];
+  await new Promise((ok) => { setTimeout(ok, 30); });
+  const id = s.create(META, HOLD()).id; assert.deepStrictEqual(s.putSeg(id, seg(1), WAV), { ok: true });
+  first(); assert.deepStrictEqual(await Promise.all(two), [{ ok: true }, { ok: true }]);
+  assert.deepStrictEqual(s.putSeg(id, seg(2), WAV), { ok: true });
+  const t = make(root); await t.ready();
+  assert.deepStrictEqual(t.segs(id), { segs: [seg(1), seg(2)], bad: [] });
+});
+
+test('HC-T2: 一時的に開けなかった古い鍵は、開けるようになれば、起動し直さなくても使う', async () => {
+  const root = dir(); const { id } = await one(root); const { s: w } = { s: make(root) }; await w.ready(); w.putSeg(id, seg(1), WAV);
+  const safe = fakeSafe(); safe.down = true; const s = make(root, safe);
+  assert.deepStrictEqual(await s.ready(), { ok: false, code: 'key-unreadable' });
+  assert.deepStrictEqual(await s.newKey(), { ok: true });
+  assert.deepStrictEqual(await s.ready(), { ok: true }, '今の鍵は使える');
+  assert.deepStrictEqual(s.readSeg(id, 1), { ok: false, code: 'no-key' });
+  safe.down = false;
+  assert.deepStrictEqual(await s.ready(), { ok: true });
+  assert.strictEqual(s.readSeg(id, 1).ok, true);
+});
+
+test('HC-T2: 一覧を読めない時を「何も無い」にしない。印を消さず、新しい鍵も作らない', async (t) => {
+  t.mock.method(J, 'sleepSync', () => {});
+  const root = dir(); const { s, id } = await one(root); s.putSeg(id, seg(1), WAV); s.writeHold(id, HOLD({ mode: 'rolling' }));
+  const blind = new Proxy(fs, { get: (o, k) => (k === 'readdirSync' ? () => { throw Object.assign(new Error('x'), { code: 'EPERM' }); } : (typeof o[k] === 'function' ? o[k].bind(o) : o[k])) });
+  const b = make(root, fakeSafe(), { fs: blind }); await b.ready();
+  assert.strictEqual(b.list(), null); assert.strictEqual(b.numbers(id), null); assert.strictEqual(b.usage(), null);
+  assert.deepStrictEqual(b.segs(id), { segs: [], bad: [], code: 'unlisted' });
+  assert.deepStrictEqual(b.sweepHeld(id), []);
+  assert.ok(s.hold(id), '印を消した');
+  assert.deepStrictEqual(s.sweepHeld(id), [1]);
+  fs.unlinkSync(path.join(root, 'key.json'));
+  assert.deepStrictEqual(await make(root, fakeSafe(), { fs: blind }).ready(), { ok: false, code: 'key-lost' });
+  assert.ok(!fs.existsSync(path.join(root, 'key.json')));
+});
+
+test('HC-T2: 読む時に一度掴まれても読める。ディスクまで書く合図は必ず出し、断る置き場でも書ける', async (t) => {
+  t.mock.method(J, 'sleepSync', () => {});
+  const root = dir(); const { id } = await one(root);
+  let syncs = 0;
+  const f = faultyFs([{ op: 'read', match: /1\.hc$/, code: 'EBUSY', times: 1 }, { op: 'fsync', match: /./, code: 'EPERM', times: Infinity }]);
+  const s = make(root, fakeSafe(), { fs: new Proxy(f, { get: (o, k) => (k === 'fsyncSync' ? (fd) => { syncs += 1; return o.fsyncSync(fd); } : o[k]) }) });
+  await s.ready();
+  assert.deepStrictEqual(s.putSeg(id, seg(1), WAV), { ok: true });
+  assert.strictEqual(syncs, 1);
+  assert.strictEqual(s.readSeg(id, 1).ok, true);
+  const io = make(root, fakeSafe(), { fs: faultyFs([{ op: 'fsync', match: /./, code: 'EIO', times: Infinity }]) }); await io.ready();
+  assert.deepStrictEqual(io.putSeg(id, seg(2), WAV), { ok: false, code: 'EIO' }, '書けていないのに ok にした');
+});
+
+test('HC-T2: 音声でない物・読めない形の印は、投げずに断る', async () => {
+  const { s, id } = await one(dir());
+  for (const wav of [undefined, null, 5, 'RIFF', new Int16Array([1000, 2000])]) assert.deepStrictEqual(s.putSeg(id, seg(1), wav), { ok: false, code: 'bad-wav' });
+  assert.deepStrictEqual(s.putSeg(id, null, WAV), { ok: false, code: 'bad-id' });
+  assert.deepStrictEqual(s.putSeg(id, seg(1), new Uint8Array(WAV)), { ok: true });
+  const before = s.hold(id);
+  for (const h of [{ mode: 'rolling' }, { ...HOLD(), keep: null }, null]) assert.deepStrictEqual(s.writeHold(id, h), { ok: false, code: 'bad-hold' });
+  assert.deepStrictEqual(s.hold(id), before);
 });

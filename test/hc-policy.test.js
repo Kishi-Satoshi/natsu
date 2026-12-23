@@ -71,27 +71,36 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 test('HC-T1: 直近だけの会議は、直近 5 分を過ぎた区間だけを消し、手で残した所は消さない。終わったら直近 5 分も消す', () => {
   const list = segs(30);
-  const base = { segs: list, windows: [], nowMs: 30 * MIN, mode: 'rolling', fullTo: 0, ended: false, done: false };
+  const base = { segs: list, marks: [], nowMs: 30 * MIN, mode: 'rolling', fullTo: 0, ended: false, done: false };
   assert.deepStrictEqual(W.dropsOf(base), range(1, 25), '25 分ちょうどに始まる区間から残る');
-  const windows = W.windowsOf([{ atMs: 10 * MIN }]);
-  assert.deepStrictEqual(W.dropsOf({ ...base, windows }), [...range(1, 5), ...range(16, 25)]);
-  assert.deepStrictEqual(W.dropsOf({ ...base, windows, ended: true }), [...range(1, 5), ...range(16, 30)]);
+  const marks = [{ atMs: 10 * MIN }];
+  assert.deepStrictEqual(W.dropsOf({ ...base, marks }), [...range(1, 5), ...range(16, 25)]);
+  assert.deepStrictEqual(W.dropsOf({ ...base, marks, ended: true }), [...range(1, 5), ...range(16, 30)]);
   assert.deepStrictEqual(W.dropsOf({ ...base, segs: segs(3), nowMs: 3 * MIN }), []);
 });
 
 test('HC-T1: 途中で直近だけに替わった会議は、境目（fullTo）より前を消さない。終わっても消さない', () => {
-  const base = { segs: segs(30), windows: [], nowMs: 30 * MIN, mode: 'rolling', fullTo: 12, ended: false, done: false };
+  const base = { segs: segs(30), marks: [], nowMs: 30 * MIN, mode: 'rolling', fullTo: 12, ended: false, done: false };
   assert.deepStrictEqual(W.dropsOf(base), range(13, 25));
   assert.deepStrictEqual(W.dropsOf({ ...base, ended: true }), range(13, 30));
 });
 
 test('HC-T1: 全部残す会議は、全部を読めた（done）時だけ範囲の外を消す。読めていない間は、終わっても何も消さない', () => {
-  const windows = W.windowsOf([{ atMs: 10 * MIN }], 30 * MIN);
-  const base = { segs: segs(30), windows, nowMs: 30 * MIN, mode: 'full', fullTo: 0, ended: false, done: false };
+  const marks = [{ atMs: 10 * MIN }];
+  const base = { segs: segs(30), marks, nowMs: 30 * MIN, mode: 'full', fullTo: 0, ended: false, done: false };
   assert.deepStrictEqual(W.dropsOf(base), []);
   assert.deepStrictEqual(W.dropsOf({ ...base, ended: true, nowMs: 90 * 24 * 60 * MIN }), [], '時間だけを理由に消さない');
   assert.deepStrictEqual(W.dropsOf({ ...base, ended: true, done: true }), [...range(1, 5), ...range(16, 30)]);
   // 空きが減って途中から直近だけになった会議も、文字で全部を読めたら縮める
   assert.deepStrictEqual(W.dropsOf({ ...base, mode: 'rolling', fullTo: 20, ended: true, done: true }), [...range(1, 5), ...range(16, 30)]);
   assert.deepStrictEqual(W.dropsOf({ ...base, mode: 'なにか', ended: true, done: false }), [], '知らない残し方で消さない');
+});
+
+test('HC-T1: 候補の時刻・境目が読めない時は、1つも消さない。会議の終わりの時刻がおかしくても、候補の前後は残る', () => {
+  const base = { segs: segs(30), marks: [{ atMs: 10 * MIN }], nowMs: 60 * MIN, mode: 'rolling', fullTo: 0, ended: true, done: false };
+  for (const done of [true, false]) {
+    for (const marks of [[{ atMs: null }], [{ atMs: 10 * MIN }, { atMs: NaN }], [null], null, undefined]) assert.deepStrictEqual(W.dropsOf({ ...base, done, marks }), [], JSON.stringify(marks));
+  }
+  for (const fullTo of [null, undefined, NaN, '3']) assert.deepStrictEqual(W.dropsOf({ ...base, fullTo }), [], String(fullTo));
+  for (const end of [NaN, null, 14 * MIN]) assert.deepStrictEqual(W.windowsOf([{ atMs: 20 * MIN }], end), [{ from: 15 * MIN, to: 25 * MIN }], String(end));
 });

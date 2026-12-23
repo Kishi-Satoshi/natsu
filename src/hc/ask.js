@@ -12,7 +12,7 @@ const yes = () => true;
 function makeAsk({ findClaude, claudeAuthStatus, claudeSummarize, spawn, cwd, configured = () => '', online = yes }) {
   return async function ask({ system, ask: request, input }) {
     try {
-      if (!online()) return { ok: false, code: 'offline' };
+      if (!(await online())) return { ok: false, code: 'offline' };
       const found = findClaude({ configured: configured() });
       if (!found.ok) return found;
       const run = { cmd: found.cmd, spawn, cwd: cwd() };

@@ -16,7 +16,7 @@ function windowsOf(marks, endMs = Infinity) {
   const out = [];
   for (const t of at) {
     const from = Math.max(0, t - WINDOW_MS);
-    const to = Math.min(endMs, t + WINDOW_MS);
+    const to = Math.min(fin(endMs) && endMs >= t ? endMs : Infinity, t + WINDOW_MS);   // 候補より前の終わりは信じない
     const last = out[out.length - 1];
     if (last && from <= last.to) last.to = Math.max(last.to, to);
     else out.push({ from, to });
@@ -34,15 +34,18 @@ function keepSeg(seg, windows) {
 }
 
 /**
- * 消してよい区間の番号。
+ * 消してよい区間の番号。marks は残す候補（手で残した所も）。
+ *  時刻の読めない候補が1つでもあれば、どこを残すか分からないので何も消さない
  *  done   会議の全部を読めた → 残し方に関わらず、範囲の外を消す
  *  fullTo 途中で rolling に替わった時の境目。この番号までは、読めるまで消さない
  *  ended  会議が終わった → rolling の直近 5 分も消す
  */
-function dropsOf({ segs, windows, nowMs, mode, fullTo = 0, ended = false, done = false }) {
+function dropsOf({ segs, marks, nowMs, mode, fullTo, ended = false, done = false }) {
+  if (!Array.isArray(marks) || !marks.every((m) => m && fin(m.atMs))) return [];
+  const windows = windowsOf(marks);
   const outside = segs.filter((s) => !keepSeg(s, windows));
   if (done) return outside.map((s) => s.n);
-  if (mode !== 'rolling') return [];
+  if (mode !== 'rolling' || !Number.isInteger(fullTo)) return [];
   return outside
     .filter((s) => s.n > fullTo && (ended || s.atMs + s.durationMs <= nowMs - WINDOW_MS))
     .map((s) => s.n);

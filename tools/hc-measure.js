@@ -13,6 +13,7 @@
 //   01.txt          1行に「番号 ⇥ 分:秒 ⇥ マイク|PC ⇥ 発言」。番号は 1 から続ける
 //
 // 数え方: 場面の中のどれかの行を挙げれば「見つけた」。hit の空の場面を挙げれば「余計」。どの場面でもない行は「場面の外」。
+//   1 時間あたりは、余計と場面の外の件数を足して割る。
 //   読めなかった会議は、どの数にも入れずに並べる。入れると、見落としや「余計 0」に化けるため。
 // 結果に発言の文は書かない（場面の印と行の番号だけ）。置き場はリポジトリの外に限る。
 'use strict';
@@ -112,10 +113,12 @@ function score(set, runs) {
   const cats = {};
   for (const k of scenes) { const c = cats[k.cat] || (cats[k.cat] = { found: 0, all: 0 }); c.all += 1; if (got(k)) c.found += 1; }
   const extra = sum(clean, got);
+  const extraItems = clean.reduce((n, k) => n + k.got.length, 0);
   return {
     found: sum(want, got), want: want.length, exact: sum(want, (k) => k.got.some((n) => k.hit.includes(n))),
-    extra, clean: clean.length, stray, subtle: { found: sum(subtle, got), want: subtle.length }, cats,
-    extraPerHour: read.size === set.meets.length ? extra / (set.sec / 3600) : null,   // 秒は台本の全部で1つなので、欠けたら割れない
+    extra, extraItems, clean: clean.length, stray, subtle: { found: sum(subtle, got), want: subtle.length }, cats,
+    // 件数で割る。場面の数だと、長い会議を1つの場面にした時、何件挙げても 1 になる
+    extraPerHour: read.size === set.meets.length ? (extraItems + stray) / (set.sec / 3600) : null,   // 秒は台本の全部で1つなので、欠けたら割れない
     missed: want.filter((k) => !got(k)).map((k) => k.id), extras: clean.filter(got).map((k) => k.id),
     unread: runs.filter((r) => !r.ok).map((r) => ({ m: r.m, code: r.code })), more: runs.filter((r) => r.more).map((r) => r.m),
   };
@@ -123,7 +126,7 @@ function score(set, runs) {
 
 function report(c, say) {
   say(`  見つけた ${c.found}/${c.want}（境目 ${c.subtle.found}/${c.subtle.want}・行がちょうど ${c.exact}）`);
-  say(`  余計 ${c.extra}/${c.clean} 場面（1 時間に ${c.extraPerHour == null ? '出せません' : c.extraPerHour.toFixed(2)}）・場面の外 ${c.stray}`);
+  say(`  余計 ${c.extraItems} 件（${c.extra}/${c.clean} 場面）・場面の外 ${c.stray} 件（合わせて 1 時間に ${c.extraPerHour == null ? '出せません' : `${c.extraPerHour.toFixed(2)} 件`}）`);
   say(`  分類ごと（挙げた/全部）: ${Object.keys(c.cats).sort().map((k) => `${k} ${c.cats[k].found}/${c.cats[k].all}`).join('・')}`);
   if (c.missed.length) say(`  見落とした場面: ${c.missed.join(' ')}`);
   if (c.extras.length) say(`  余計に挙げた場面: ${c.extras.join(' ')}`);
@@ -150,8 +153,8 @@ async function main(argv, { say = console.log, makeAsk = realAsk, version = real
   const out = opt('out') && path.resolve(opt('out'));
   const repeat = Number(opt('repeat') || 1);
   if (!dir || !out || !Number.isInteger(repeat) || repeat < 1) { say('使い方: node tools/hc-measure.js <台本のフォルダ> --out=<結果.json> [--repeat=回数] [--claude=<claude.exe>] [--yes]'); return 2; }
-  const rel = path.relative(REPO, out);
-  if (!rel.startsWith('..') && !path.isAbsolute(rel)) { say('結果の置き場は、リポジトリの外にしてください。'); return 2; }
+  const inside = (root) => { const rel = path.relative(path.resolve(root), out); return !rel.startsWith('..') && !path.isAbsolute(rel); };
+  if (inside(REPO) || inside(dir)) { say('結果の置き場は、リポジトリと台本のフォルダの外にしてください。'); return 2; }
   let set;
   try { set = readSet(dir); } catch (e) { say(e.message); return 2; }
   if (!argv.includes('--yes')) {
