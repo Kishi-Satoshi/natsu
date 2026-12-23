@@ -76,6 +76,9 @@ test('RL7: logEvent は決まった欄と形の値だけを書く（メール・
   const { logEvent } = await R.load('log.mjs');
   const lines = R.captureConsole(() => logEvent('stt', { st: 200, ms: 12, sec: 75, email: R.mail('a'), r: 'Hello World', text: '会議', token: 'nt1_x', ip: '192.0.2.1' }));
   assert.deepStrictEqual(lines.map((l) => JSON.parse(l)), [{ ev: 'stt', st: 200, ms: 12, sec: 75 }]);
+  // 2026-12-23 モデルの交換: m（モデルの名前）だけ「.」と 64 字までを許す。ほかの欄の形は広げない
+  const m = R.captureConsole(() => { logEvent('stt', { m: 'gpt-4.5-transcribe-' + 'a'.repeat(40), p: 'response-format', c: 'invalid-value' }); logEvent('stt', { m: 'a'.repeat(65), p: 'a.b', c: 'a_b' }); logEvent('stt', { m: R.mail('a'), r: 'a.b' }); });
+  assert.deepStrictEqual(m.map((l) => JSON.parse(l)), [{ ev: 'stt', m: 'gpt-4.5-transcribe-' + 'a'.repeat(40), p: 'response-format', c: 'invalid-value' }, { ev: 'stt' }, { ev: 'stt' }]);
   // 値の形が合っていても、決まった名前のほかの欄は捨てる（確認コード・ハッシュ・時刻は数や短い符号の形をしている）
   const more = R.captureConsole(() => logEvent('auth.verify', { r: 'ok', left: 4, code: '483920', emailHash: 'ab12cd', at: 1700, n2: 3, scope: 'user' }));
   assert.deepStrictEqual(more.map((l) => JSON.parse(l)), [{ ev: 'auth.verify', r: 'ok', left: 4, scope: 'user' }]);
@@ -90,8 +93,11 @@ test('RL2: 試しの宛先は 127.0.0.1 の http だけ。ほかの値は本物�
     'https://127.0.0.1:4010/v1', 'http://127.0.0.1:4010/v1?x=1', ' http://127.0.0.1:4010/v1', undefined, 4010]) {
     assert.strictEqual(readConfig({ ...base, OPENAI_BASE: v }).openaiBase, 'https://api.openai.com/v1', String(v));
   }
+  // 2026-12-23 モデルの交換で意図して変えた: 既定は gpt-transcribe。秘密 STT_MODEL で古い名前に戻せる
   const c = readConfig({ ...base, STT_MODEL: 'gpt-4o-transcribe; drop' });
-  assert.strictEqual(c.model, 'gpt-4o-transcribe');
+  assert.strictEqual(c.model, 'gpt-transcribe');
+  assert.strictEqual(readConfig(base).model, 'gpt-transcribe');
+  assert.strictEqual(readConfig({ ...base, STT_MODEL: ' gpt-4o-transcribe ' }).model, 'gpt-4o-transcribe');
   assert.deepStrictEqual([...c.domains].sort(), ['example.com', 'example.org']);
   assert.strictEqual(c.dailyUserSec, 14400);
   assert.strictEqual(readConfig({ ...base, DAILY_USER_SEC: '-5' }).dailyUserSec, 14400);

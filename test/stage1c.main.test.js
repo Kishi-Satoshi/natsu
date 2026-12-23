@@ -50,7 +50,7 @@ const noTokenAnywhere = (o) => {
 test('OL2・RL11: オンラインでログインしていれば、区間は中継の先のクラウド（OpenAI）で文字起こしされ、手元の whisper は起動しない。ページに経路が残る', { timeout: sceneTimeout(20000) }, async () => {
   const o = await run(['text', '--relay=text', '--segs=2']);
   assert.strictEqual(sttPosts(o).length, 2);
-  assert.ok(sttPosts(o).every((r) => r.authOk && r.wavOk && r.fields.language === 'ja' && r.fields.model === 'gpt-4o-transcribe'));
+  assert.ok(sttPosts(o).every((r) => r.authOk && r.wavOk && r.fields['languages[]'] === 'ja' && r.fields.model === 'gpt-transcribe'));
   assert.match(sttPosts(o)[1].fields.prompt, /確認です。区間1$/, '2つ目の区間の認識ヒントの終わりに、直前の区間の尻尾が無い（#15）');
   assert.strictEqual(whisperSpawned(o), false, 'オンラインなのに手元の whisper を起動した');
   assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 2, local: 0, provider: 'openai' });
@@ -72,12 +72,12 @@ test('D1: オフライン（isOnline が false）なら手元の whisper で文�
 });
 
 // 0.7.0 U-1（設計書 D5・D7）で意図して変えた: 同意の選択を外した。前の版が保存した同意（ask・off）と送り先（groq・そのほかの URL・モデル）は読まない。
-// 第1d回 A-3: ログインしていれば中継（その先の OpenAI の gpt-4o-transcribe は中継が決める）。前の版の「そのほか」の URL へは送らない
+// 第1d回 A-3: ログインしていれば中継（その先の OpenAI の gpt-transcribe（2026-12-23 に交換）は中継が決める）。前の版の「そのほか」の URL へは送らない
 for (const consent of ['ask', 'off']) {
-  test(`U-1・RL11: 保存の値が ${consent}・そのほかの URL でも、ログインしていれば中継（gpt-4o-transcribe）で文字起こしし、そのほかの URL へは送らない`, { timeout: sceneTimeout(20000) }, async () => {
+  test(`U-1・RL11: 保存の値が ${consent}・そのほかの URL でも、ログインしていれば中継（gpt-transcribe）で文字起こしし、そのほかの URL へは送らない`, { timeout: sceneTimeout(20000) }, async () => {
     const o = await run(['text', '--relay=text', `--consent=${consent}`, '--legacy-provider', '--segs=1']);
     assert.strictEqual(sttPosts(o).length, 1, consent);
-    assert.ok(sttPosts(o).every((r) => r.authOk && r.fields.model === 'gpt-4o-transcribe'), `${consent}: 前の版のモデルの名前で送った`);
+    assert.ok(sttPosts(o).every((r) => r.authOk && r.fields.model === 'gpt-transcribe'), `${consent}: 前の版のモデルの名前で送った`);
     assert.deepStrictEqual(sttHosts(o), [HOST], `${consent}: 前の版の「そのほか」の URL へ直に送った`);
     assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 1, local: 0, provider: 'openai' }, consent);
     assert.strictEqual(o.statusCloud, true, consent);

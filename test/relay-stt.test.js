@@ -18,8 +18,9 @@ const S = 1000;
 const H = 3600 * S;
 const DAY = 24 * H;
 const TO_DAY_END = 14 * 3600;
-const KEYS = new Set(['ev', 'st', 'r', 'ms', 'sec', 'n', 'left', 'scope', 'v']);
-const STT_KEYS = new Set(['ev', 'st', 'r', 'ms', 'sec', 'scope', 'v']);   // 0.9.4 S-6 で v（stream・buf）を足した
+// 2026-12-23 モデルの交換（計画 docs/plans/2026-12-23-stt-model.md の決めたこと 4）で意図して変えた: m（使ったモデル）・p（断られた欄）・c（断りの符号）を足した
+const KEYS = new Set(['ev', 'st', 'r', 'ms', 'sec', 'n', 'left', 'scope', 'v', 'm', 'p', 'c']);
+const STT_KEYS = new Set(['ev', 'st', 'r', 'ms', 'sec', 'scope', 'v', 'm', 'p', 'c']);   // 0.9.4 S-6 で v（stream・buf）を足した
 const COUNTER_KEY = /^(?:a:u:[0-9a-f]{32}|a:all)$/;
 const TABLES = ['meta', 'blocked_emails', 'counters'];
 const PATH = '/v1/audio/transcriptions';
@@ -103,7 +104,7 @@ async function scene({ env = {}, mode = 'text', stt: sttOpts = {}, start = T0 } 
       };
       await fn({ ...ctx, stt, fa, key, ...api });
       // 場面の中で落ちたときは、ここに来ない（下の照らしで元の誤りを隠さない）
-      for (const r of stt.requests) for (const v of Object.values(r.fields)) if (v.length > 4) secrets.add(v);
+      for (const r of stt.requests) for (const [k, v] of Object.entries(r.fields)) if (k !== 'model' && v.length > 4) secrets.add(v);   // モデルの名前は記録の m に出る（2026-12-23）
       for (const t of TABLES) for (const row of await rowsOf(ctx.db, `SELECT * FROM ${t}`)) ALL.rows.push(JSON.stringify(row));
       const parsed = ctx.logs.map((l) => JSON.parse(l));
       for (const p of parsed) {
@@ -139,7 +140,8 @@ test('RL7: ログインした JWT で WAV を送ると、中継は会社の鍵�
     assert.strictEqual(q.method, 'POST');
     assert.strictEqual(q.path, '/openai/v1/audio/transcriptions');
     assert.strictEqual(q.authOk, true, 'Authorization が Bearer <会社の鍵> でない・ほかの見出しに鍵');
-    assert.deepStrictEqual(q.fields, { model: 'gpt-4o-transcribe', language: 'ja', prompt: HINT, response_format: 'json', temperature: '0' });
+    // 2026-12-23 モデルの交換で意図して変えた: 既定は gpt-transcribe。言語は languages[]、temperature は送らない
+    assert.deepStrictEqual(q.fields, { model: 'gpt-transcribe', 'languages[]': 'ja', prompt: HINT, response_format: 'json' });
     assert.strictEqual(q.wavOk, true);
     assert.strictEqual(q.fileName, 'segment.wav');
     assert.strictEqual(q.fileType, 'audio/wav');
@@ -149,7 +151,7 @@ test('RL7: ログインした JWT で WAV を送ると、中継は会社の鍵�
     // ヒントと言語が無ければ、その欄を送らない（言語は自動）
     const b = await send(a.token, R.wav(1), { language: null, prompt: null });
     assert.strictEqual(b.status, 200);
-    assert.deepStrictEqual(stt.requests[1].fields, { model: 'gpt-4o-transcribe', response_format: 'json', temperature: '0' });
+    assert.deepStrictEqual(stt.requests[1].fields, { model: 'gpt-transcribe', response_format: 'json' });
     // Content-Type の後ろに付けた値は受ける（audio/wav で始まる）
     assert.strictEqual((await send(a.token, R.wav(1), { type: 'audio/wav; codecs=1' })).status, 200);
   });
@@ -171,13 +173,12 @@ test('RF34: 客はモデルも欄も差し込めない（見出し・問い合�
     ];
     for (const t of tries) assert.strictEqual((await send(a.token, R.wav(1), t)).status, 200, JSON.stringify(t));
     assert.strictEqual(stt.requests.length, tries.length);
-    const langs = stt.requests.map((q) => q.fields.language);
+    const langs = stt.requests.map((q) => q.fields['languages[]']);
     assert.deepStrictEqual(langs, ['ja', 'ja', undefined, undefined, undefined, undefined, undefined, 'en']);
     for (const q of stt.requests) {
-      assert.strictEqual(q.fields.model, 'gpt-4o-transcribe');
+      assert.strictEqual(q.fields.model, 'gpt-transcribe');
       assert.strictEqual(q.fields.response_format, 'json');
-      assert.strictEqual(q.fields.temperature, '0');
-      assert.deepStrictEqual(Object.keys(q.fields).filter((k) => !['model', 'language', 'prompt', 'response_format', 'temperature'].includes(k)), []);
+      assert.deepStrictEqual(Object.keys(q.fields).filter((k) => !['model', 'languages[]', 'prompt', 'response_format'].includes(k)), []);
     }
   });
   await scene({ env: { STT_MODEL: 'gpt-4o-mini-transcribe' } }, async ({ login, send, stt }) => {
@@ -730,7 +731,7 @@ test('FixedLengthStream があれば使う（globalThis に偽の FixedLengthStr
       try {
         const w = R.wav(2);
         assert.strictEqual((await send(a.token, w, { stream: true, length: true })).status, 200);
-        const { head, tail } = formParts({ model: 'gpt-4o-transcribe', language: 'ja', prompt: HINT, boundary: 'natsu-' + '0'.repeat(36) });
+        const { head, tail } = formParts({ model: 'gpt-transcribe', language: 'ja', prompt: HINT, boundary: 'natsu-' + '0'.repeat(36) });
         assert.deepStrictEqual(made, [head.byteLength + w.byteLength + tail.byteLength]);
         assert.strictEqual(inits.length, 1);
         assert.strictEqual('duplex' in inits[0], false, 'Workers の FixedLengthStream に duplex を付けた');
@@ -751,6 +752,175 @@ test('字面: 流す道（streamUpstream）に readCapped(・buildForm(・arrayB
     const t = require('node:fs').readFileSync(require('node:path').join(R.RELAY_DIR, f), 'utf8');
     assert.ok(!/from 'node:|require\(|\bBuffer\b/.test(t), f);
   }
+});
+
+// ---------------------------------------------------------------- 2026-12-23 モデルの交換（計画 docs/plans/2026-12-23-stt-model.md）
+const OLD_MODELS = ['gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1'];
+// 交換の前の中継が送った頭（1バイトも変えない。戻し方の土台）
+const oldHead = (model, language, prompt, b) => {
+  const f = (n, v) => `--${b}\r\nContent-Disposition: form-data; name="${n}"\r\n\r\n${v}\r\n`;
+  return f('model', model) + (language ? f('language', language) : '') + (prompt ? f('prompt', prompt) : '') + f('response_format', 'json') + f('temperature', '0')
+    + `--${b}\r\nContent-Disposition: form-data; name="file"; filename="segment.wav"\r\nContent-Type: audio/wav\r\n\r\n`;
+};
+
+test('SM-A: 古い名前（gpt-4o-transcribe・gpt-4o-mini-transcribe・whisper-1）の頭と終わりは、交換の前と1バイトも違わない', { timeout: 5000 }, async () => {
+  const { formParts } = await R.load('stt.mjs');
+  const text = (u8) => Buffer.from(u8).toString('utf8');
+  for (const model of OLD_MODELS) for (const language of ['ja', '']) for (const prompt of [HINT, '']) {
+    const { head, tail } = formParts({ model, language, prompt, boundary: 'natsu-b' });
+    assert.strictEqual(text(head), oldHead(model, language, prompt, 'natsu-b'), `${model} ${language} ${prompt}`);
+    assert.strictEqual(text(tail), '\r\n--natsu-b--\r\n');
+  }
+});
+
+test('SM-A: gpt-transcribe と知らない名前（日付付き・次のモデル）は新しい形: languages[] が1つ・language と temperature は無い。自動なら言語の欄を送らない。流す道と貯める道で欄と並びが同じ', { timeout: 5000 }, async () => {
+  for (const model of ['gpt-transcribe', 'gpt-transcribe-2026-12-01', 'gpt-4o-transcribe-2027-01-01', 'next-model']) {
+    await scene({ env: { STT_MODEL: model } }, async ({ login, send, stt, logs }) => {
+      const a = await login();
+      for (const [language, fields, order] of [
+        ['ja', { model, 'languages[]': 'ja', prompt: HINT, response_format: 'json' }, ['model', 'languages[]', 'prompt', 'response_format', 'file']],
+        [null, { model, prompt: HINT, response_format: 'json' }, ['model', 'prompt', 'response_format', 'file']],
+      ]) {
+        const at = stt.requests.length;
+        assert.strictEqual((await send(a.token, R.wav(1), { language, stream: true, length: true })).status, 200, model);
+        assert.strictEqual((await send(a.token, R.wav(1), { language, length: false })).status, 200, model);
+        for (const q of stt.requests.slice(at)) {
+          assert.deepStrictEqual(q.fields, fields, model);
+          assert.deepStrictEqual(q.fieldOrder, order, model);
+          assert.strictEqual(q.wavOk, true);
+        }
+      }
+      assert.deepStrictEqual(sttLog(logs).map((l) => [l.v, l.m]), [['stream', model], ['buf', model], ['stream', model], ['buf', model]]);
+    });
+  }
+});
+
+test('SM-C: 秘密 STT_MODEL=gpt-4o-transcribe で戻すと、送る本文は交換の前と1バイトも違わない（両方の道）。記録の m も古い名前', { timeout: 5000 }, async () => {
+  await scene({ env: { STT_MODEL: 'gpt-4o-transcribe' } }, async ({ login, send, logs }) => {
+    const a = await login();
+    const w = R.wav(1);
+    const f = globalThis.fetch;
+    const sent = [];
+    globalThis.fetch = async (u, init) => {
+      if (!String(u).endsWith('/audio/transcriptions')) return f(u, init);
+      const body = Buffer.from(await new Response(init.body).arrayBuffer());
+      sent.push({ body, type: init.headers['content-type'] });
+      const { duplex, ...rest } = init;
+      return f(u, { ...rest, body });
+    };
+    try {
+      assert.strictEqual((await send(a.token, w, { stream: true, length: true })).status, 200);
+      assert.strictEqual((await send(a.token, w, { length: false })).status, 200);
+    } finally { globalThis.fetch = f; }
+    assert.strictEqual(sent.length, 2);
+    for (const { body, type } of sent) {
+      const b = type.split('boundary=')[1];
+      assert.ok(body.equals(Buffer.concat([Buffer.from(oldHead('gpt-4o-transcribe', 'ja', HINT, b)), Buffer.from(w), Buffer.from(`\r\n--${b}--\r\n`)])), '前と違う本文を送った');
+    }
+    assert.deepStrictEqual(sttLog(logs).map((l) => l.m), ['gpt-4o-transcribe', 'gpt-4o-transcribe']);
+  });
+});
+
+test('SM-B: OpenAI の 400 は、決まった一覧の欄の名前 p と符号 c だけを記録に残す（両方の道）。知らない値・長い文・メール・ヒントは残さない。アプリへの答えは bad-request のまま', { timeout: 10000 }, async () => {
+  const E = (param, code) => ({ error: { message: `断り ${HINT} ${R.mail('leak')}`, type: 'invalid_request_error', param, code } });
+  const table = [
+    [E('language', 'unsupported_parameter'), 'language', 'unsupported-parameter'],
+    [E('languages', 'invalid_value'), 'languages', 'invalid-value'],
+    [E('languages[]', null), 'languages', undefined],
+    [E('languages[0]', null), 'languages', undefined],
+    [E('response_format', 'unsupported_value'), 'response-format', 'unsupported-value'],
+    [E('prompt', 'made_up_code'), 'prompt', undefined],
+    [E('model', 'model_not_found'), 'model', 'model-not-found'],
+    [E('temperature', 5), 'temperature', undefined],
+    [E('file', {}), 'file', undefined],
+    [E(R.mail('leak'), R.mail('leak')), undefined, undefined],
+    [E('prompt ' + HINT, 'x'.repeat(400)), undefined, undefined],
+    [E('secretword', 'secretword'), undefined, undefined],
+    [E('constructor', '__proto__'), undefined, undefined],
+    [E(null, null), undefined, undefined],
+    [{ error: { message: 'x' } }, undefined, undefined],
+    [{ error: 'language' }, undefined, undefined],
+    [[], undefined, undefined],
+    ['null', undefined, undefined],
+    ['<html>language</html>', undefined, undefined],
+  ];
+  for (const [error400, p, c] of table) {
+    await scene({ mode: '400', stt: { error400 } }, async ({ login, send, logs, db }) => {
+      const a = await login();
+      for (const opts of [{ stream: true, length: true }, { length: false }]) {
+        const r = await send(a.token, R.wav(1), opts);
+        assert.deepStrictEqual([r.status, r.body], [400, { error: 'bad-request' }], JSON.stringify(error400));
+      }
+      for (const l of sttLog(logs)) assert.deepStrictEqual([l.r, l.m, l.p, l.c], ['bad-request', 'gpt-transcribe', p, c], JSON.stringify(error400));
+      assert.ok(!/leak|secretword|xxxx|断り|made/.test(logs.join('\n')), logs.join('\n'));
+      assert.strictEqual(await used(db, 'a:all'), 0, '断られた区間の秒を数えた');
+    });
+  }
+});
+
+test('SM-B: OpenAI が本文を読み終える前に 400 を返しても、欄の名前 p が記録に残る（流す道。止めるのは答えを読んだ後）', { timeout: 8000 }, async () => {
+  const early = http.createServer((req, res) => {
+    req.on('error', () => {});
+    req.once('data', () => {
+      req.pause();
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.write('{"error":{"message":"m","param":"prompt",');
+      setTimeout(() => res.end('"code":"invalid_value"}}'), 100);   // 答えの本文は頭より遅れて届く
+    });
+  });
+  await new Promise((r) => early.listen(0, '127.0.0.1', r));
+  try {
+    await scene({ env: { OPENAI_BASE: `http://127.0.0.1:${early.address().port}/openai/v1` } }, async ({ login, send, logs }) => {
+      const a = await login();
+      const r = await send(a.token, R.wav(131), { stream: true, length: true });
+      assert.deepStrictEqual([r.status, r.body], [400, { error: 'bad-request' }]);
+      assert.deepStrictEqual(sttLog(logs).map((l) => [l.p, l.c]), [['prompt', 'invalid-value']]);
+    });
+  } finally { early.closeAllConnections(); await new Promise((r) => early.close(r)); }
+});
+
+test('SM-B: 400 の答えの本文が大きくても 64KB で読むのをやめる（p・c は残さず、答えは bad-request）', { timeout: 8000 }, async () => {
+  let wrote = 0;
+  const big = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.write('{"error":{"param":"prompt","code":"invalid_value","message":"');
+      const chunk = 'a'.repeat(64 * 1024);
+      const go = () => {
+        if (res.destroyed) return;
+        if (wrote >= 64 * 1024 * 1024) { res.end('"}}'); return; }
+        wrote += chunk.length;
+        if (res.write(chunk)) setImmediate(go); else res.once('drain', go);
+      };
+      go();
+    });
+  });
+  await new Promise((r) => big.listen(0, '127.0.0.1', r));
+  try {
+    await scene({ env: { OPENAI_BASE: `http://127.0.0.1:${big.address().port}/openai/v1` } }, async ({ login, send, logs }) => {
+      const a = await login();
+      const r = await send(a.token, R.wav(1));
+      assert.deepStrictEqual([r.status, r.body], [400, { error: 'bad-request' }]);
+      const [l] = sttLog(logs);
+      assert.deepStrictEqual([l.m, 'p' in l, 'c' in l], ['gpt-transcribe', false, false]);
+    });
+    assert.ok(wrote < 32 * 1024 * 1024, `400 の本文を ${wrote} バイトも読んだ`);
+  } finally { big.closeAllConnections(); await new Promise((r) => big.close(r)); }
+});
+
+test('SM-B: m は OpenAI へ送った行にだけ付く（ログイン切れ・形の違う音声・1日の上限には無い）。429 と 5xx には付き、p・c は 400 だけ', { timeout: 5000 }, async () => {
+  await scene({ env: { DAILY_USER_SEC: '3' } }, async ({ login, send, stt, logs }) => {
+    const a = await login();
+    await send(undefined, R.wav(1));
+    await send(a.token, wavWith(1, { rate: 8000 }));
+    stt.setMode('500'); await send(a.token, R.wav(1));
+    stt.setMode('429-long'); await send(a.token, R.wav(1));
+    stt.setMode('text'); await send(a.token, R.wav(2));
+    await send(a.token, R.wav(9));
+    assert.deepStrictEqual(sttLog(logs).map((l) => [l.st, l.m, 'p' in l || 'c' in l]), [[401, undefined, false], [415, undefined, false],
+      [502, 'gpt-transcribe', false], [429, 'gpt-transcribe', false], [200, 'gpt-transcribe', false], [429, undefined, false]]);
+  });
 });
 
 test('F9・RL7: 記録は { ev: stt, st, r, ms, sec } の形だけで、ヒント・文字・札・メール・鍵が無い。D1 のどの行にもヒントと文字が無い（上の全部の場面を合わせて）', { timeout: 5000 }, () => {
