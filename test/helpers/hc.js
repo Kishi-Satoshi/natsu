@@ -38,7 +38,9 @@ async function rig({ root = path.join(dir(), 'hc'), env = {}, safe = fakeSafe(),
     ask: async (q) => { asked.push(q); return reply(q, asked.length); },
     facts: {
       on: () => e.on, allowed: () => e.allowed, ai: () => e.ai, offline: () => e.offline, recording: () => e.recording,
-      pendingOf: () => e.pending, summaryBusy: () => e.summary, pageState: () => e.page, linesFor: () => e.lines,
+      summaryBusy: () => e.summary,
+      // 本物は議事録の DB に聞くので、答えを待つ形で渡す
+      pendingOf: async () => e.pending, pageState: async () => e.page, linesFor: async () => e.lines,
     },
   });
   return { e, flow, store, root, told, asked, logs, safe };

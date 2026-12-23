@@ -85,6 +85,12 @@ if (args[0] === 'auth' && args[1] === 'status') {
   process.stdin.on('end', () => {
     const stdin = Buffer.concat(chunks);
     const text = stdin.toString('utf8');
+    // ハラスメントチェックの判定（src/hc/judge.js の ASK）。FAKE_CLAUDE_HC の文をそのまま答える（無ければ候補なし）。文は記録に書かない
+    if (args.some((a) => a.includes('答えの JSON だけを出力してください'))) {
+      note({ kind: 'hc', lines: text.split('\n').filter(Boolean).length, envKeys });
+      setTimeout(() => finish(mode === 'ok' ? { out: `${result(false, env.FAKE_CLAUDE_HC || '{"items":[]}')}\n`, code: 0 } : ANSWERS[mode]()), Number(env.FAKE_CLAUDE_HC_DELAY || 0));
+      return;
+    }
     const expect = env.FAKE_CLAUDE_EXPECT || '';
     const expectAsk = env.FAKE_CLAUDE_EXPECT_ASK || '';
     if (!args.includes('--input-format')) note({ kind: 'p', args, cwd: process.cwd(), envKeys, stdinBytes: stdin.length,   // 0.20.0 IM-5: 画像の形は下の stream の記録だけ

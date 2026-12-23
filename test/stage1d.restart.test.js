@@ -107,8 +107,8 @@ test('RF41: checkUpdateFromTray は updater.apply の前と relaunchAndExit の�
   assert.ok(looks.some((i) => i < apply), '取り込みの前に録音中を見ていない');
   assert.ok(looks.some((i) => i > apply && i < relaunch), '再起動の直前（取り込みの後）に録音中を見直していない');
   assert.ok(tray.includes('lateBlockText(late)') && fnBody(m, 'function lateBlockText(why)', '\n}').includes('RESTART_BLOCK_TEXT.late'), '取り込みの後に断るとき U3 の文を出していない');
-  // 断る理由は mainlib.restartBlock で決め、main の状態の4つだけを渡す
-  assert.ok(m.includes('restartBlock({ state, finalizing: finalizingPageIds.size, pendingSegs, summarizing: isSummarizing() })'));
+  // 断る理由は mainlib.restartBlock で決め、main の状態の5つだけを渡す（5つ目はハラスメントチェックの判定中。計画 2026-12-22-harassment-check のタスク 8）
+  assert.ok(m.includes('restartBlock({ state, finalizing: finalizingPageIds.size, pendingSegs, summarizing: isSummarizing(), checking: Boolean(hc) && hc.busy() })'));
   for (const t of [U1, U2, U3]) assert.ok(m.includes(t), `文が無い: ${t}`);
   // 設定の口も同じ関数で見る（要約中の文は今のまま）
   assert.ok(fnBody(m, "ipcMain.handle('app:restart'", '\n  });').includes('restartBlockNow()'));

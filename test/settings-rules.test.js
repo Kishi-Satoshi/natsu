@@ -67,13 +67,15 @@ Object.assign(UI, { summaryAi: 'codex', codexExe: 'C:\\c\\codex.exe' });
 // 表の最後に足した（34 のキー）。画面は［設定］→［ローカル AI］→［詳細設定］の「電池と省エネ」から送る（既定でない値で往復することを見る）
 Object.assign(TODAY, { engineNoThrottle: true });
 Object.assign(UI, { engineNoThrottle: false });
+// ハラスメントチェック（計画 docs/plans/2026-12-22-harassment-check-plan.md の「意図して変えるテスト」）で意図して変えた: hcOn（既定 false）を足した（35 のキー）。画面の保存では送らない（main の hc:set-on だけが替える）
+Object.assign(TODAY, { hcOn: false });
 const legacy = (raw) => S.normalizeSettings({ ...D, ...raw }, D);
 const ON = (key, v) => (key === 'useBuiltinTerms' ? v !== false : Boolean(v));
 const BOOLS = ['useVad', 'suppressNst', 'removeFillers', 'soundFeedback', 'autoLaunch', 'stayInTray', 'useBuiltinTerms', 'useSystemAudio'];
 
 test('JS6: 決まりの表のキーは既定の 30 のキーとちょうど同じ。どれにも画面の名前がある', { timeout: 5000 }, () => {
   assert.deepStrictEqual(D, TODAY);
-  assert.strictEqual(S.SETTING_KEYS.length, 34);   // 0.22.3 Task Q で engineNoThrottle を足した（34。意図して変えた）。0.22.0 CX-1 で summaryAi・codexExe・codexNoticeShown を足した（33。意図して変えた）。0.10.0 LS-3 で要約の5つを外し（35 → 30）、LS-4 で retiredSumNotified を足した（31）。0.11.0 Q-2 で qualityScore を足した（32。意図して変えた）。0.12.1 LV-2 で autoStopLeave を足した（33。意図して変えた）。0.14.0 DQ-3 で aiTidy を足した（34。意図して変えた）。0.15.1 ND-1 で音声入力の4つを外した（30。意図して変えた）
+  assert.strictEqual(S.SETTING_KEYS.length, 35);   // 0.22.3 Task Q で engineNoThrottle を足した（34。意図して変えた）。0.22.0 CX-1 で summaryAi・codexExe・codexNoticeShown を足した（33。意図して変えた）。0.10.0 LS-3 で要約の5つを外し（35 → 30）、LS-4 で retiredSumNotified を足した（31）。0.11.0 Q-2 で qualityScore を足した（32。意図して変えた）。0.12.1 LV-2 で autoStopLeave を足した（33。意図して変えた）。0.14.0 DQ-3 で aiTidy を足した（34。意図して変えた）。0.15.1 ND-1 で音声入力の4つを外した（30。意図して変えた）
   assert.deepStrictEqual([...S.SETTING_KEYS].sort(), Object.keys(TODAY).sort());
   for (const k of S.SETTING_KEYS) assert.ok(typeof S.SETTING_RULES[k].label === 'string' && S.SETTING_RULES[k].label.length > 1, k);
   assert.strictEqual(S.defaultSettings(2).localThreads, 2);   // 0.18.1 PF-1 で意図して変えた（論理 CPU 4 以下は max(2, floor(n / 2))。前は 4 より少なくしなかった）

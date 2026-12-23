@@ -26,6 +26,8 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const net = require('net');
 globalThis.fetch = require('./mainlib').loopbackOnlyFetch(globalThis.fetch);
+// 試し版の口（計画 docs/plans/2026-12-22-harassment-check-plan.md の決めたこと 23）。置き場を分けるので、最初の記録と起動の鍵より前に見る
+const hcTrial = require('./hc/trial').enter({ app, argv: process.argv, env: process.env, fs });
 // 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・AQ2212-8「入れる。窓を出さずに終わり、記録に 1 行残す」）: ELECTRON_RUN_AS_NODE=1 の無い
 // MCP の登録が、NaTsu.exe を src\mcp\server.js 付きで窓のあるアプリとして起こした。鍵（requestSingleInstanceLock）より前・ほかの部品と設定と DB に触る前に見分け、
 // engine.log に符号だけの1行（引数・場所・利用者名・環境の変数の値を書かない。印 NATSU_MCP=1 の有る無しだけ）を書いて、窓もトレイも作らずに 0 で終わる。
@@ -46,11 +48,14 @@ const memoDoc = require('./memoDoc');   // 0.14.0 MB-3: メモの行（照らし
 const media = require('./media');   // 0.20.0 IM-2: メモの画像のファイル（<userData>/data/media/）
 const dictTidy = require('./dictTidy');   // 0.14.0 DQ-1。0.15.1 ND-2 から会議の区間の文のつなぎ言葉の決まり（dropFillers）だけを使う
 const quality = require('./quality');
-const updater = require('./updater');
+// 試し版では、更新を確かめない（当てる物は確かめた更新だけなので、当ても起きない）
+const updater = hcTrial.on ? { ...require('./updater'), check: async () => ({ ok: false, error: '試し版では、更新を確かめません' }) } : require('./updater');
 const { chooseDisplayMedia } = require('./loopback');
 // オンラインの文字起こし（第1c回 OL1〜OL4）: オンラインかの判定と経路・OpenAI と同じ形の口・鍵の保管
 const { makeOnline, decideStt, decideSummary } = require('./online');
 const sttCloud = require('./stt-cloud');
+const { makeHcHost } = require('./hc/host');
+const { makeAsk } = require('./hc/ask');
 const { classifyNetError } = require('./engine-fetch');   // ログインの窓の did-fail-load の分け方（第1d回 A-11）
 // 議事録の保存（第2a1回 ST1・ST2）。main の議事録の読み書きは await db.call(cmd, args) を通る。中身は議事録の DB のプロセス
 // （utilityProcess・NaTsu DB。src/db/server.js）で、main は客（src/db/client.js）と自分用の口（役 main）で頼む。
@@ -129,6 +134,7 @@ const HELP_URL = `${natsulink.LINK_ORIGIN}/`;
 // package.json の build.appId の写し。配る package.json から build は消えるので、ここに持つ
 // （identity.test.js が食い違いを見る）。インストーラーが付けるショートカットの AppUserModelID と同じ
 const APP_ID = 'local.natsu.app';
+const APP_ID_NOW = hcTrial.on ? `${APP_ID}.hc-trial` : APP_ID;   // 試し版は、タスクバーのまとまりと通知を分ける
 // メッセージの窓の見出し。渡さないと Windows は app.name（小文字の natsu）を出す
 const APP_TITLE = 'NaTsu';
 
@@ -150,6 +156,7 @@ const READY_SCALE = (() => {
 
 // 既定の設定（31 のキー。第1c回で5つ足し、0.7.0 U-1 で送り先と同意の4つを外した）は settings.js の defaultSettings。スレッド数は CPU の数から決まる（第1a回 Task 2-2 で移した）
 const DEFAULT_SETTINGS = defaultSettings(os.cpus().length);
+if (hcTrial.on) DEFAULT_SETTINGS.localPort += 1;   // ふだんの NaTsu と同時に開いても、エンジンの口がぶつからない
 
 // ---------------------------------------------------------------- 状態
 let settings = { ...DEFAULT_SETTINGS };
@@ -3202,6 +3209,59 @@ async function warmWhisper() {
   ensureEngineReady(whisperEng).catch((e) => engineLog(`文字起こしエンジンの先読みに失敗: ${logReason(e)}`));
   return true;
 }
+// ---- ハラスメントチェックのつなぎ（計画 docs/plans/2026-12-22-harassment-check-plan.md のタスク 7〜9）
+// 中身は src/hc/。ここは main の物を渡すだけ。使わない時は、置き場も作らず、DB にも外にも聞かない（host.js）。
+// engine.log には何も書かない（末尾が診断とバグの報告に入り、使っていることが中継へ届くため）
+let hc = null;
+let startupDone = false;          // 起動の片付け（取り消し・下書きの復旧・写しの片付け）が済んだか
+/** この機能を使えるか。読むのはここの1か所。有料版の印ができるまでは、試し版の口だけ（決めたこと 22・23） */
+const hcAllowed = () => hcTrial.open();
+const hcOn = () => Boolean(settings) && settings.hcOn === true;
+const HC_NOTICE = {
+  lost: '音声を残せなかった所があります。議事録の作成は続けています。',
+  space: '空きが少ないので、ここからの音声は手で残した所だけになります。',
+};
+// 議事録の今の形 → { state: 'live' | 'trash' | 'purged' | 'gone', segments }。'gone' は今は分からない（後でもう一度聞く）
+async function hcPage(pageId) {
+  const unsure = { state: 'gone', segments: null };
+  if (!startupDone || db.state() !== 'ready' || finalizingPageIds.has(pageId) || purgePending.has(pageId)) return unsure;
+  // 下書きがまだあれば、これから議事録になるかもしれない
+  for (const name of store.draftFiles()) { const d = store.readDraftFile(name); if (d.state !== 'ok' || d.value.pageId === pageId) return unsure; }
+  try {
+    const r = await db.call('page.lines', { id: pageId });
+    return r.state === 'none' ? { state: 'purged', segments: null } : r;
+  } catch (_) { return unsure; }
+}
+function makeHc() {
+  const root = path.join(app.getPath('userData'), 'data', 'hc');
+  return makeHcHost({
+    root, fs, J, safeStorage,
+    ask: makeAsk({
+      findClaude: claudeCli.findClaude, claudeAuthStatus: claudeCli.claudeAuthStatus, claudeSummarize: claudeCli.claudeSummarize,
+      spawn, cwd: claudeRunDir, configured: () => settings.claudeExe, online: async () => { const r = await online.isUp(ANTHROPIC_REACH); return Boolean(r && r.up === true); },
+    }),
+    freeBytes: () => engineInstall.freeBytesOf(root),
+    tell: (kind) => { if (HC_NOTICE[kind]) sendToMainWin('app:notice', HC_NOTICE[kind]); },
+    facts: {
+      on: hcOn, allowed: hcAllowed, ai: summaryAiOf,
+      // 録音中は判定しない。終了中と、設定を読めない間（オフと取り違える）も同じ
+      recording: () => recordingNow() || quitting || settingsState === 'unreadable',
+      pendingOf: async (pageId) => {
+        const items = recoveryQueuesOf(pageId).flatMap((q) => q.items).filter((it) => it.wav && fs.existsSync(it.wav));
+        const held = items.filter((it) => it.held === true).length;
+        return { auto: items.length - held, held };
+      },
+      summaryBusy: (pageId) => runSummary.running().includes(pageId),
+      pageState: async (pageId) => (await hcPage(pageId)).state,
+      linesFor: async (pageId) => (await hcPage(pageId)).segments,
+    },
+  });
+}
+// 起動の片付けの後と 60 秒ごと。ほかの見回りと違い、録音中・つながらない時・ログアウト中・オフの時も片付ける（判定は flow が止める）
+async function hcSweep() {
+  if (hc && !quitting) await hc.sweep();
+}
+
 // 今の会議の［この会議は PC の中だけ］（第1c回 OL4・RF28）。下書きにも書く（落ちて復旧した会議の送り直しも手元）
 // 第1d2回 M-4（OF4・D21・決めたこと 2）: PC の中の文字起こしが使えなくても断らずに受け（断ると音声がクラウドへ送られ続ける）、押した瞬間から
 // 何も送らない（押す前に残した区間も: 並べ直し・会議の後の待ち行列・見回りは会議の印を見る）。答えの needsSetup は手元が使えないか（真のときだけ）。準備を選んで
@@ -3209,6 +3269,7 @@ async function warmWhisper() {
 function setMeetingLocalOnly(on) {
   if (!meeting) return { ok: false };
   meeting.localOnly = Boolean(on);
+  if (hc) hc.localOnly(meeting);
   engineLog(`文字起こしの経路: この会議は PC の中だけ: ${meeting.localOnly ? 'on' : 'off'}`);
   // その場で設定の長さへ（次の区間から。手元の whisper を短い区間で細切れにしない。戻すボタンは無い: RF28。第1d回 A-5）
   if (meeting.localOnly) applySegmentLength(meeting, 0, 'local-only');
@@ -5165,6 +5226,7 @@ async function purgeMeeting(pageId) {
     engineLog(`取り消した会議の写しを消せませんでした（${errCode(e)}）。次の起動でもう一度消します`);
     return false;
   }
+  if (hc && !(await hc.forget(pageId))) return false;   // 残した音声が消えるまで、控えに持っておく（次の起動でもう一度）
   loadPurgePending();
   purgePending.delete(pageId);
   savePurgePending();
@@ -5980,6 +6042,7 @@ async function startMeeting() {
   engineLog(`文字起こしの状態: 最初の区間 ${meeting.firstSec} 秒`);
   segChain = Promise.resolve(); pendingSegs = 0;
   state = 'meeting';
+  if (hc) hc.begin(meeting);
   cutRecoveryForRecording();   // 0.18.1 PF-4（決めたこと 8）: 会議の後の PC の文字起こしの頼みを切る（エンジンの先読みより先）
   writeDraft();
   // DB の写しを始める（返事を待たない。失敗しても録音は続け、締め・復旧が下書きから作る）
@@ -6052,6 +6115,20 @@ function stopMeeting() {
   return { ok: true };
 }
 
+// 破棄の入口（画面とトレイ）。［今の所を残す］で残した所があれば、取っておくかを先に1回聞く。画面の共有で見えるので、機能の名前は出さない
+async function askDiscardMeeting() {
+  const m = meeting;
+  const n = hc ? hc.marks(m) : 0;
+  if (!n) return discardMeeting();
+  const r = await dialog.showMessageBox({
+    type: 'question', title: APP_TITLE, message: `残した所が ${n} か所あります。その音声は取っておきますか？`,
+    detail: '議事録と、ほかの音声は消えます。', buttons: ['取っておいて破棄する', '全部消して破棄する', 'やめる'], defaultId: 0, cancelId: 2, noLink: true,
+  });
+  if (meeting !== m || r.response === 2) return { ok: false };
+  m.hcKeep = r.response === 0;
+  return discardMeeting();
+}
+
 function discardMeeting() {
   if (state !== 'meeting' && state !== 'meeting-finalizing') return { ok: false };
   sendToOverlay('overlay:cancel', {});
@@ -6060,6 +6137,7 @@ function discardMeeting() {
   m.cut.abort('discard');   // 0.22.0 AUDIT A4-9: PC のエンジンでこの会議の区間を文字起こししていれば切る（エンジンを空ける）
   if (m.finalTimer) { clearTimeout(m.finalTimer); m.finalTimer = null; }   // 0.22.0 AUDIT AU-1
   cleanupSegbuf(m);
+  if (hc) hc.discard(m, m.hcKeep === true);   // 取り消しの印より先（残す所の印を書いてから、消す頼みを出す）
   // 写しの発言を DB に残さない（第2a1回 RF16）。取り消しの印（purge-pending.json）を先に書いてから下書きを消し、DB の purge は裏で待つ
   const images = media.imageNamesOf(m.memoDoc);   // 0.20.0 IM-4（F292・F305）: この会議のメモの画像
   const purging = startPurge(m.pageId);
@@ -6112,6 +6190,7 @@ function onMeetingSegment(buffer, durationMs, isFinal, metaIn) {
       if (wav) m.segments.push({ id: `s${++m.seq}`, atMs: segOffset, durationMs, text: lib.SKIP_KEPT_TEXT, failed: true, kept: true, wav });
       else m.segments.push({ id: `s${++m.seq}`, atMs: segOffset, durationMs, text: '（文字起こしを打ち切り）', failed: true });
       m.skipped++;
+      if (hc) hc.segment(m, { ...m.segments[m.segments.length - 1], src: lane }, buffer, isFinal);
       if (lane) tagSeg(m.segments[m.segments.length - 1], lane, meta);   // 0.12.0 SP-3a: 打ち切りの後の区間も入口を持つ
       writeDraft();
     }
@@ -6130,6 +6209,7 @@ function onMeetingSegment(buffer, durationMs, isFinal, metaIn) {
     seg.wav = spoolSegment(segbufDir(m.startedAt), m.seq, buffer);
     m.segments.push(seg);
     writeDraft();
+    if (hc) hc.segment(m, { ...seg, src: lane }, buffer, isFinal);
   }
   // 打ち切り（meeting:skipPending）で世代が進んだら、進行中・待ち行列の結果は捨てる
   const gen = m.gen;
@@ -6272,6 +6352,7 @@ function armFinalWait(m) {
     if (meeting !== m || m.finalSeen) return;
     engineLog(`締めの待ち: 録音バーの最後の区間が 60 秒届かなかったので締めました（${twoMeeting(m) ? '2つの流れ' : 'マイクだけ'}）`);
     m.finalSeen = true;
+    m.finalTimedOut = true;   // 遅れて届いた区間を、次の会議の物とみなさないため
     if (pendingSegs === 0) maybeFinalizeMeeting().catch((e) => engineLog(`finalize failed: ${logReason(e)}`));
   }, FINAL_WAIT_MS);
 }
@@ -6432,6 +6513,7 @@ async function maybeFinalizeMeeting() {
   if (!meeting.finalSeen) return;
   const m = meeting;
   meeting = null;
+  if (hc) hc.end(m);
   if (m.finalTimer) { clearTimeout(m.finalTimer); m.finalTimer = null; }   // 0.22.0 AUDIT AU-1
   // 0.12.0 SP-3a（決めたこと 136）: 2つの流れの会議は数だけを記録に（札の字・文は書かない）
   if (m.two && m.two.on) {
@@ -6596,14 +6678,18 @@ const RESTART_BLOCK_TEXT = {
   late: '録音中のため、再起動しませんでした。更新は次に NaTsu を起動したときに使われます。録音を終えてから、NaTsu を終了して起動し直してください。',
   // 0.22.0 AUDIT A3-7（計画 docs/plans/2026-12-09-0.22.0.md の総点検の結果）: 当てた後に要約が始まっていたとき（late と同じ形）
   lateSummary: '要約を作成中のため、再起動しませんでした。更新は次に NaTsu を起動したときに使われます。要約が終わってから、NaTsu を終了して起動し直してください。',
+  // 判定の途中。機能の名前は出さない
+  checking: '会議の後の仕事をしています。数分待ってから、もう一度［更新して再起動］を押してください。',
+  lateChecking: '会議の後の仕事をしているため、再起動しませんでした。更新は次に NaTsu を起動したときに使われます。数分待ってから、NaTsu を終了して起動し直してください。',
 };
 // 0.22.0 AUDIT A3-4・A3-7: 当て終えた後に再起動を断るときの字（更新は次の起動で使われる）。要約中は lateSummary、録音中・保存の間は late（トレイと同じ）
 function lateBlockText(why) {
+  if (why === 'checking') return RESTART_BLOCK_TEXT.lateChecking;
   return why === 'summary' ? RESTART_BLOCK_TEXT.lateSummary : RESTART_BLOCK_TEXT.late;
 }
 function restartBlockNow() {
-  const why = restartBlock({ state, finalizing: finalizingPageIds.size, pendingSegs, summarizing: isSummarizing() });
-  if (why) engineLog(`更新の再起動: 断った（${why}）`);
+  const why = restartBlock({ state, finalizing: finalizingPageIds.size, pendingSegs, summarizing: isSummarizing(), checking: Boolean(hc) && hc.busy() });
+  if (why && why !== 'checking') engineLog(`更新の再起動: 断った（${why}）`);
   return why;
 }
 
@@ -7190,7 +7276,7 @@ function updateTray() {
   const items = [];
   if (state === 'meeting') {
     items.push({ label: '■ 議事録を終了して作成', click: stopMeeting });
-    items.push({ label: '議事録を破棄', click: discardMeeting });
+    items.push({ label: '議事録を破棄', click: () => { askDiscardMeeting().catch((e) => engineLog(`破棄できません: ${errCode(e)}`)); } });
   } else if (state === 'meeting-finalizing') {
     items.push({ label: '議事録を作成中…', enabled: false });
   } else {
@@ -7284,6 +7370,7 @@ function setupIpc() {
     const merged = readSettings({ ...settings, ...pickSavable(next), accountEmail: settings.accountEmail }, DEFAULT_SETTINGS).settings;
     // 0.22.0 CX-1（AQ220-7）: Codex を選んだときの知らせの印（codexNoticeShown）も main だけが書く（画面の値で消したり立てたりさせない）
     merged.codexNoticeShown = settings.codexNoticeShown === true;
+    merged.hcOn = hcOn();   // ハラスメントチェックは hc:set-on だけが替える（1枚の説明を読まずにオンにならない）
     // 記録中はエンジンに関わる設定を前の値に留める（#57。判断は mainlib.guardEngineSettings）。
     // 保存のたびにエンジンが再起動すると、文字起こし中の区間が失われる。留めた値は
     // applied で画面へ戻し、warning で伝える。
@@ -7377,7 +7464,9 @@ function setupIpc() {
     if (state === 'meeting') return stopMeetingBy('page');
     return { ok: false, error: '処理中です' };
   });
-  ipcMain.handle('meeting:discard', () => discardMeeting());
+  // ［今の所を残す］。機能を使っていなければ { ok: false }
+  ipcMain.handle('hc:mark', () => (hc ? hc.mark(meeting) : { ok: false, code: 'off' }));
+  ipcMain.handle('meeting:discard', () => askDiscardMeeting());
   // 0.13.0 RDY-1（RD1・RD2・RD14）: 録音の前のページを開く・閉じる・始めるだけ
   ipcMain.handle('meeting:prepare', () => prepareMeeting());
   ipcMain.handle('meeting:unprepare', () => unprepareMeeting());
@@ -8033,7 +8122,7 @@ function setupIpc() {
 const LAUNCH_SHAPE_TEXT = Object.freeze({ none: '引数なし', link: 'リンク', login: 'サインイン', other: 'そのほか' });
 // タスクバーのまとまりと通知の名前を、ショートカットと同じ APP_ID にする。呼ばないと app.name
 // （小文字の natsu）から作られる。窓とトレイより先に呼ぶ。Windows だけの関数なので win32 のときだけ
-if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
+if (process.platform === 'win32') app.setAppUserModelId(APP_ID_NOW);
 const gotLock = app.requestSingleInstanceLock();
 // 0.22.0 AUDIT A2-2: 起動の守りを付け終えたか・その前に来た2つ目の起動の引数
 let guardsReady = false;
@@ -8088,6 +8177,7 @@ if (!gotLock) {
     // OpenAI の鍵が入りうる）と退けた控えを消す（第1d回 A-4・K2・F11。記録の1行は purgeOld が書く。投げない）
     secrets = makeSecrets({ file: path.join(app.getPath('userData'), 'secrets.json'), safeStorage, J, log: engineLog });
     secrets.purgeOld();
+    hc = makeHc();
     // しまった Access のログイン（cookie）をメモリの partition へ戻す（第1d回 A-11。待たない: 経路の判断が accessReady を待つ）
     accessReady = restoreAccessCookies().catch((e) => engineLog(`アカウント: しまったログインを戻せません（${errCode(e)}）`));
     // 取り込んだエンジンの候補を記録から読む（読むだけ。フォルダは作らない）。照らし終えるまで managed は空なので、
@@ -8117,6 +8207,7 @@ if (!gotLock) {
       if (!recoveryQueue) recoveryQueue = loadSavedRecoveryQueue();   // 前回エンジンが無くて残した分
       cleanOrphanSegbuf(recoveryQueue ? recoveryQueue.dir : '');   // 復旧の後で（復旧中のフォルダは残す。7 日より新しい今の会議のフォルダも消さない）
     })();
+    startupWork.then(() => { startupDone = true; return hcSweep(); }).catch(() => {});
     startupWork.catch((e) => engineLog(`起動の片付けに失敗: ${errCode(e)}`));
     await Promise.race([startupWork.catch(() => {}), dbNeedsUser, new Promise((r) => { setTimeout(r, STARTUP_DB_WAIT_MS); })]);
     applyTheme();
@@ -8172,6 +8263,7 @@ if (!gotLock) {
     setTimeout(gpuInfoProbe, GPU_INFO_AFTER_MS);   // 0.22.3 Task D3（決めたこと 10）: 起動から 60 秒たってから1回
     // 文字起こし待ちの見回り（第1d2回 M-3）: 中継が戻った・オンラインに戻ったら、残した音声を文字起こしする
     setInterval(retryKeptWhenBack, KEPT_CHECK_MS);
+    setInterval(hcSweep, KEPT_CHECK_MS);
     // 復旧ページに文字起こし待ちの音声が残っていれば、エンジンの用意を待って順に片付ける（起動の片付けが済んでから。下の startupWork）
     startupWork.then(() => { recoveryTriggerAsk = 'boot'; return transcribeRecovered(); }).catch((e) => engineLog(`復旧の文字起こしに失敗: ${logReason(e)}`));   // 0.13.2 LN-2（LR11）
     // 0.13.2 LN-4（LA1）: 起動の仕事が済んだら、ログインしていなければログインの窓を自動で開く（準備を選んでいない PC は今どおり画面が「アカウント」を開く: LR3）
@@ -8231,6 +8323,7 @@ if (!gotLock) {
       const marks = running.map((id) => saveIfExists(db, id, (p) => { p.summaryError = '要約が中断されました。「要約を生成」で作り直せます'; })
         .catch((err) => engineLog(`終了のときに要約の中断を書けませんでした: ${errCode(err)}`)));
       let timer = null;
+      if (hc) marks.push(hc.flushAll());
       Promise.race([Promise.all(marks), new Promise((r) => { timer = setTimeout(r, QUIT_MARK_MS); })])
         .then(() => { if (timer) clearTimeout(timer); return db.close({ timeoutMs: DB_CLOSE_MS }); })
         .catch((err) => engineLog(`終了のときに議事録の DB を閉じられませんでした: ${errCode(err)}`))

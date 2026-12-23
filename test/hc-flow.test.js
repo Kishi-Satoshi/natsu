@@ -454,3 +454,45 @@ test('HC-T6a: 片付けは、録音中・つながらない時・オフの時・
     assert.deepStrictEqual(s.store.numbers(id), [], JSON.stringify(env));
   }
 });
+
+test('破棄した議事録の会議は forget で消え、手で残した所だけを残した会議とほかの会議は残る', async () => {
+  const r = await rig();
+  const [a, b, c] = ['p1', 'p1', 'p2'].map((pageId) => r.flow.start({ pageId, startedAt: r.e.t }));
+  for (const id of [a, b, c]) { feed(r.flow, id, 0, 20); await r.flow.flush(id); }
+  await r.flow.mark(b, 10 * MIN);
+  const p = r.flow.discard(b, true, [{ id: 's11', atMs: 10 * MIN, durationMs: MIN, text: '残した所の文' }]);
+  assert.strictEqual(r.store.readMeta(b).meta.why, 'only');    // 裏の仕事を待たずに書いてある
+  await p; await r.flow.end(b, { endMs: 20 * MIN });
+  assert.strictEqual(await r.flow.forget('p1'), true);
+  assert.deepStrictEqual(r.store.list(), [b, c].sort());
+  assert.deepStrictEqual(r.flow.results().map((x) => [x.id, x.state, x.marks[0].lines.map((l) => l.text)]), [[b, 'done', ['残した所の文']]]);
+});
+
+test('破棄の途中で落ちた会議は、次の起動の forget で消える。消せなければ偽を返す', async () => {
+  const r = await rig();
+  const id = r.flow.start({ pageId: 'p1', startedAt: r.e.t });
+  feed(r.flow, id, 0, 5); await r.flow.flush(id);
+  const next = await rig({ root: r.root, safe: r.safe });
+  const real = next.store.drop; let fail = true;
+  next.store.drop = (x) => (fail ? false : real(x));
+  assert.strictEqual(await next.flow.forget('p1'), false); assert.deepStrictEqual(next.store.list(), [id]);
+  fail = false;
+  assert.strictEqual(await next.flow.forget('p1'), true); assert.deepStrictEqual(next.store.list(), []);
+});
+
+test('開けない会議がある間は、forget は「消し終えた」と言わない', async () => {
+  const r = await rig();
+  const id = r.flow.start({ pageId: 'p1', startedAt: r.e.t });
+  feed(r.flow, id, 0, 2); await r.flow.flush(id);
+  const next = await rig({ root: r.root, safe: r.safe, ready: false }); next.safe.down = true;
+  assert.strictEqual(await next.flow.forget('p1'), false); assert.deepStrictEqual(next.store.list(), [id]);
+});
+
+test('捨てている途中の forget は、済むのを待ってから答える', async () => {
+  const r = await rig();
+  const id = r.flow.start({ pageId: 'p1', startedAt: r.e.t });
+  feed(r.flow, id, 0, 3);
+  r.store.drop = () => false;
+  r.flow.discard(id);
+  assert.strictEqual(await r.flow.forget('p1'), false);
+});

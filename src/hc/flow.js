@@ -14,6 +14,7 @@
  *  - 迷ったら消さない。消す番号を決めるのは window.js の dropsOf だけ。
  *  - 記録には符号と数だけ。題名・ページの印・文は書かない。
  *  - Electron は読み込まない。時計・空き・AI・今の値（facts）は、もらった関数で毎回聞く。
+ *    議事録と待ちの数（pageState・linesFor・pendingOf）は、答えを待つ形でもよい。待つ間に会議が消えることがあるので、後で確かめる。
  */
 'use strict';
 
@@ -188,7 +189,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
   /** ［今の所を残す］・［ここを残す］。会議の時計で atMs の前後 5 分を残す */
   function mark(id, atMs) {
     const L = live.get(id);
-    if (!L && metas.has(id) && fin(atMs)) return Promise.resolve(markLater(id, metas.get(id), atMs));
+    if (!L && metas.has(id) && fin(atMs)) return markLater(id, metas.get(id), atMs);
     if (!L || L.closed || !fin(atMs)) return Promise.resolve(no('off'));
     L.meta.marks.push(handMark(atMs));
     return chain(L, async () => {
@@ -201,9 +202,11 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
   }
 
   // 録音の終わった会議で、残っている録音を聞きながら残す
-  function markLater(id, meta, atMs) {
+  async function markLater(id, meta, atMs) {
     if (!hasAudio(meta, atMs)) return no('no-audio');
-    meta.marks.push(handMark(atMs, G.linesAround(textOf(meta) || [], atMs)));
+    const lines = G.linesAround(await textOf(meta) || [], atMs);
+    if (!hasAudio(meta, atMs) || !here(id, meta)) return no('no-audio');   // 待つ間に片付いた
+    meta.marks.push(handMark(atMs, lines));
     return save(id);
   }
 
@@ -255,8 +258,8 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     return false;
   }
 
-  /** 会議の音声を捨てる。keepMarks なら、手で残した所の前後 5 分だけを残す。判定はしない → 消せたか */
-  function discard(id, keepMarks = false) {
+  /** 会議の音声を捨てる。keepMarks なら、手で残した所の前後 5 分だけを残す。判定はしない。segments は、消える議事録の文 → 消せたか */
+  function discard(id, keepMarks = false, segments = null) {
     const L = live.get(id);
     const meta = metas.get(id);
     if (!meta) { locked.delete(id); return Promise.resolve(store.drop(id)); }
@@ -272,13 +275,37 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
       return true;
     };
     Object.assign(meta, { judge: false, why: 'only' });
+    if (keep && segments) {
+      for (const m of meta.marks) if (!m.lines.length) m.lines = G.linesAround(segments, m.atMs);
+      meta.linesAt = now();
+    }
+    if (keep && (!L || L.made)) save(id);                      // 途中で落ちても、forget が残す所まで消さないように
     if (!L) return Promise.resolve(job());
     Object.assign(L, { closed: true, dropped: !keep });
     return chain(L, job);
   }
 
+  const tidy = () => {
+    if (!cleaning) cleaning = clean().catch((e) => { say(`片付けが止まりました（${(e && e.code) || 'UNKNOWN'}）`); }).finally(() => { cleaning = null; });
+    return cleaning;
+  };
+  /** 破棄した議事録の会議を消す。手で残した所を残すと答えた会議は消さない → 消し終えたか */
+  async function forget(pageId) {
+    await tidy();
+    let ok = !locked.size && store.list() !== null;            // 開けない会議は、どの議事録の物か分からない
+    for (const [id, meta] of [...metas]) {
+      if (meta.pageId !== pageId) continue;
+      await flush(id);                                         // いま捨てている途中なら、済んでから見る
+      if (here(id, meta) && !(meta.why === 'only' && meta.state !== 'drop') && !(await discard(id))) ok = false;
+    }
+    return ok;
+  }
+
   /** 列に残った書き込みが終わるまで待つ */
   const flush = (id) => (live.has(id) ? live.get(id).tail : Promise.resolve());
+  const flushAll = () => Promise.all([...live.keys()].map(flush));
+  /** 手で残した所の数 */
+  const handMarks = (id) => (metas.has(id) ? metas.get(id).marks.filter((m) => m.by === 'hand').length : 0);
 
   // ---- 会議の後: 片付け（録音中・つながらない時・オフの時・契約が切れた後も、いつも初めにする）
   async function clean() {
@@ -306,7 +333,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     if (meta.state === 'rec') { await rebuild(id, meta); return; }
     if (dirty.has(id)) save(id);
     trim(id, meta);
-    if (!meta.linesAt && !meta.judge) fillLines(id, meta);
+    if (!meta.linesAt && !meta.judge) await fillLines(id, meta);
   }
 
   // 録音の途中で落ちた会議。音声を全部開けて台帳を作り直し、最後に書いた時を会議の終わりとみなす
@@ -321,17 +348,18 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
   }
 
   // ---- 会議の後: 判定
-  function textOf(meta) {
-    const state = facts.pageState(meta.pageId);
+  const here = (id, meta) => metas.get(id) === meta;           // 待つ間に捨てられていないか
+  async function textOf(meta) {
+    const state = await facts.pageState(meta.pageId);
     if (state !== 'live' && state !== 'trash') return null;
-    const all = facts.linesFor(meta.pageId);
+    const all = await facts.linesFor(meta.pageId);
     return Array.isArray(all) ? all : null;
   }
   // 手で残した所の前後の文。文字がそろってから1回だけ入れる
-  function fillLines(id, meta, segments) {
-    if (!segments && facts.pendingOf(meta.pageId).auto > 0 && now() - meta.endedAt < P.PARTIAL_MS) return;
-    const all = segments || textOf(meta);
-    if (!all) return;
+  async function fillLines(id, meta, segments) {
+    if (!segments && (await facts.pendingOf(meta.pageId)).auto > 0 && now() - meta.endedAt < P.PARTIAL_MS) return;
+    const all = segments || await textOf(meta);
+    if (!all || !here(id, meta)) return;
     for (const m of meta.marks) if (!m.lines.length) m.lines = G.linesAround(all, m.atMs);
     meta.linesAt = now();
     save(id);
@@ -364,7 +392,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     if (row.ok || row.dead) return 'ok';
     if (!row.split) {
       const r = await ask({ system: G.SYSTEM, ask: G.ASK, input: part.text });
-      if (metas.get(id) !== meta || meta.state !== 'wait') return 'gone';
+      if (!waiting(id, meta)) return 'gone';
       const got = r.ok ? G.parseReply(r.text, part.ids) : r;
       if (got.ok) {
         row.ok = true;
@@ -392,8 +420,10 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     return all;
   }
 
+  const waiting = (id, meta) => here(id, meta) && meta.state === 'wait';
   async function judgeOne(id, meta) {
-    const page = facts.pageState(meta.pageId);
+    const page = await facts.pageState(meta.pageId);
+    if (!waiting(id, meta)) return;
     if (page === 'purged') { finish(id, meta, 'unread', { why: 'purged', judge: false }); return; }
     if (!facts.on()) { finish(id, meta, 'unread', { why: 'off' }); return; }
     const base = Math.max(meta.endedAt, meta.askedAt || 0);
@@ -402,11 +432,11 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     if (late() && tried.has(id)) { giveUp(id, meta); return; }
     const wait = meta.nextAt - now();
     if (wait > 0 && wait <= P.RETRY_MS) return;                // それより先なら、時計が戻った。今頼む
-    const pend = facts.pendingOf(meta.pageId);
+    const pend = await facts.pendingOf(meta.pageId);
     const early = now() - base < P.PARTIAL_MS && !meta.askedAt;   // 本人が押した時は、ある文字だけで調べる
     if (early && (pend.auto > 0 || facts.summaryBusy(meta.pageId))) return;
-    const segments = textOf(meta);
-    if (!segments) return;
+    const segments = await textOf(meta);
+    if (!segments || !waiting(id, meta)) return;
     const parts = G.partsOf(segments);
     meta.partial = pend.auto + pend.held > 0 || segments.some((s) => s.pending || s.failed);
     if (!parts.length) {                                       // 読む文字が無い。音声があるのに「候補なし」と言わない
@@ -422,7 +452,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
       if (r !== 'ok') again = true;
       if (r === 'pause') break;
     }
-    fillLines(id, meta, segments);
+    await fillLines(id, meta, segments);
     if (!again) { giveUp(id, meta); return; }
     Object.assign(meta, { lastTryAt: now(), nextAt: now() + P.RETRY_MS });
     save(id);
@@ -447,8 +477,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
 
   /** 見回り。片付けてから判定する。判定が長引いても、片付けは次の見回りで動く */
   async function sweep() {
-    if (!cleaning) cleaning = clean().catch((e) => { say(`片付けが止まりました（${(e && e.code) || 'UNKNOWN'}）`); }).finally(() => { cleaning = null; });
-    await cleaning;
+    await tidy();
     if (!judging) judging = judgeAll().finally(() => { judging = null; });
     await judging;
   }
@@ -515,7 +544,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
   /** 判定を頼んでいる最中か（更新の再起動を待たせる） */
   const busy = () => asking;
 
-  return { start, setMode, segment, mark, end, flush, discard, sweep, retry, drop, shrink, seen, results, busy };
+  return { start, setMode, segment, mark, handMarks, end, flush, flushAll, discard, forget, sweep, retry, drop, shrink, seen, results, busy };
 }
 
 module.exports = { makeHcFlow, holdOf, QUEUE_MAX };
