@@ -306,6 +306,7 @@ test('HC-T2: 読む時に一度掴まれても読める。ディスクまで書�
   await s.ready();
   assert.deepStrictEqual(await s.putSeg(id, seg(1), WAV), { ok: true });
   assert.strictEqual(f.hits('fsync'), 1);
+  assert.deepStrictEqual(s.writeMeta(id, META), { ok: true }); assert.strictEqual(f.hits('fsync'), 2, '会議のようす');
   assert.strictEqual(s.readSeg(id, 1).ok, true);
   const io = make(root, fakeSafe(), { fs: faultyFs([{ op: 'fsync', match: /./, code: 'EIO', times: Infinity }]) }); await io.ready();
   assert.deepStrictEqual(await io.putSeg(id, seg(2), WAV), { ok: false, code: 'EIO' }, '書けていないのに ok にした');

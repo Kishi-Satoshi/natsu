@@ -18,4 +18,35 @@ const fakeSafe = ({ avail = true, backend = 'dpapi', pc = 'A' } = {}) => ({
   },
 });
 
-module.exports = { dir, fakeSafe };
+const MIN = 60 * 1000;
+const GB = 1024 ** 3;
+const T0 = Date.parse('2026-12-24T01:00:00Z');
+const WAV = Buffer.alloc(3000, 7);
+
+/** 本物の置き場と、偽物の時計・空き・議事録・AI で動く流れ。o.env で今の値を替える */
+async function rig({ root = path.join(dir(), 'hc'), env = {}, safe = fakeSafe(), fsx = fs, answer, ready = true } = {}) {
+  const J = require('../../src/jsonfile');
+  const { makeHcStore, makeHcLog } = require('../../src/hc/store');
+  const { makeHcFlow } = require('../../src/hc/flow');
+  const e = { t: T0, free: 100 * GB, on: true, allowed: true, ai: 'claude', offline: false, recording: false, pending: { auto: 0, held: 0 }, summary: false, page: 'live', lines: [], ...env };
+  const told = []; const asked = []; const logs = [];
+  const store = makeHcStore({ root, safeStorage: safe, J, fs: fsx, platform: 'win32', log: (l) => { logs.push(l); makeHcLog({ root })(l); } });
+  if (ready) await store.ready();
+  const reply = answer || (() => ({ ok: true, text: '{"items":[]}' }));
+  const flow = makeHcFlow({
+    store, now: () => e.t, freeBytes: () => e.free, log: (l) => logs.push(l), tell: (kind, o) => told.push({ kind, ...o }),
+    ask: async (q) => { asked.push(q); return reply(q, asked.length); },
+    facts: {
+      on: () => e.on, allowed: () => e.allowed, ai: () => e.ai, offline: () => e.offline, recording: () => e.recording,
+      pendingOf: () => e.pending, summaryBusy: () => e.summary, pageState: () => e.page, linesFor: () => e.lines,
+    },
+  });
+  return { e, flow, store, root, told, asked, logs, safe };
+}
+
+/** 1 分ずつの区間を from 分から to 分まで届ける。番号は会議を通して1つ */
+function feed(flow, id, from, to, { ms = MIN, src = 'mic', n0 = 1 } = {}) {
+  for (let at = from * MIN, n = n0 + from; at < to * MIN; at += ms, n += 1) flow.segment(id, { n, atMs: at, durationMs: ms, src, wall: T0 + at }, WAV);
+}
+
+module.exports = { dir, fakeSafe, rig, feed, MIN, GB, T0, WAV };
