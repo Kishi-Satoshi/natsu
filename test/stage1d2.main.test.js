@@ -189,6 +189,16 @@ test('F2・決めたこと 12: 中継が断った区間は残さず今の失敗�
   assert.deepStrictEqual(saysLocal(o), []);
 });
 
+// 2026-12-23 モデルの交換（計画 docs/plans/2026-12-23-stt-model.md の F5）: 新しいモデルが全部の要求を断っても（OpenAI の 400）、ローカル AI の無い PC に音声と待ち行列が残る。
+// 残った音声を［もう一度文字起こし］で文字にするのは stage132.main.test.js の LN-5（失敗した区間・held の区間も試す）が見る
+test('SM: OpenAI が 400 を返し続けても、ローカル AI の無い PC に全部の区間の音声が残る（ヒントを外した送り直しは区間ごとに1回）', T, async () => {
+  const o = await run(['text', '--relay=400', '--no-engine=fetchable', '--segs=2']);
+  assert.ok(o.pages[0].segments.length === 2 && o.pages[0].segments.every((x) => x.failed), JSON.stringify(o.pages[0].segments));
+  assert.strictEqual(o.recoveryKept, true, JSON.stringify(o.files));
+  assert.strictEqual(segFiles(o).length, 2, JSON.stringify(o.files));
+  assert.deepStrictEqual(o.spawns, []);
+});
+
 test('F5: エンジンのある PC では、中継が止まっても kept の帯も K の知らせも出ない', T, async () => {
   const o = await run(['text', '--relay-seq=cnc']);
   assert.ok(!problems(o).some((c) => c.startsWith('kept-')), dump(o));

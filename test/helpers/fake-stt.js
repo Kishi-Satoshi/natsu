@@ -10,6 +10,7 @@
 //   429        … 最初の times 回だけ 429 と retry-after、その後は文
 //   429-long   … いつも 429 と retry-after: 3600（1日の上限）
 //   500 / 400  … その状態
+//                （error400 を渡せば、その値をそのまま答えの本文にする。文字なら JSON にしない。2026-12-23 モデルの交換）
 //   403 / 413  … その状態（鍵の権限が無い・大きすぎる。計画の外の分け方を守る試験用）
 //   400-prompt … prompt の欄があれば 400、無ければ文（ヒントがトークンの上限を越えた場合: F15）
 //   drop       … 返事をせずに切る
@@ -23,6 +24,8 @@
 //   fixA・fixB … 0.9.1 Q-2: いつも同じ文（A・B。7 字以上の、ヒントに無い作り話）
 //   tagged     … 0.12.0 SP-3a: textOf(WAV) の答えの文（null なら text と同じ）。2つの流れの場面で区間ごとの文を決める（mainrun の --two-streams）
 // 0.12.0 SP-3a: 受けた文字起こしの要求に wavMs（WAV の中身の長さ）と leadMs（頭の無音の長さ。|標本| が 100 より小さい頭の長さ）を足した
+// 2026-12-23 モデルの交換（計画 docs/plans/2026-12-23-stt-model.md）: 資料に合わせ、model が gpt-transcribe で始まるのに language の欄が来たら、mode に
+// 関わらず 400（languages を使う。error.param に language）。response_format が json でなくても 400。欄の名前の重なりは fieldOrder で見える
 // setMode(mode) … 答え方を途中で替える（第1d回 A-5。区間ごとに中継の後ろの答えを替える場面: mainrun の --relay-seq）。今の答え方は変えない
 // models（第1b回の続き Lane F-e。GET …/models の答え方。鍵が合うときだけ効く。鍵が違えばいつも 401 invalid_api_key）:
 //   ok         … 200 の一覧（既定）
@@ -81,7 +84,7 @@ const pcmInfo = (b) => {
   while (lead < n && Math.abs(b.readInt16LE(44 + lead * 2)) < 100) lead++;
   return { wavMs: Math.round(n / 16), leadMs: Math.round(lead / 16) };
 };
-function startFakeStt({ mode = 'text', key = 'gsk_test_0123', text = '本日の議題は進捗の確認です。', times = 1, retryAfter = '1', models = 'ok', textOf = null } = {}) {
+function startFakeStt({ mode = 'text', key = 'gsk_test_0123', text = '本日の議題は進捗の確認です。', times = 1, retryAfter = '1', models = 'ok', textOf = null, error400 = { error: { message: 'bad request' } } } = {}) {
   const requests = [];
   const timers = new Set();
   let n = 0;
@@ -123,6 +126,10 @@ function startFakeStt({ mode = 'text', key = 'gsk_test_0123', text = '本日の�
       n += 1;
       const reply = () => json(res, 200, { text: `${text}区間${n}` });
       if (!authOk || mode === '401') { json(res, 401, { error: { message: 'Invalid API Key', code: 'invalid_api_key' } }); return; }
+      if (/^gpt-transcribe/.test(form.fields.model || '')) {
+        const bad = 'language' in form.fields ? 'language' : form.fields.response_format !== 'json' ? 'response_format' : '';
+        if (bad) { json(res, 400, { error: { message: `Unsupported parameter: ${bad}`, type: 'invalid_request_error', param: bad, code: 'unsupported_parameter' } }); return; }
+      }
       if (mode === 'drop' || (mode === 'drop-first' && n === 1)) { req.socket.destroy(); return; }
       if (mode === '429' && n <= times) { json(res, 429, { error: { message: 'Rate limit reached' } }, { 'retry-after': String(retryAfter) }); return; }
       if (mode === 'quota') {
@@ -132,7 +139,7 @@ function startFakeStt({ mode = 'text', key = 'gsk_test_0123', text = '本日の�
       if (mode === '429-long') { json(res, 429, { error: { message: 'Rate limit reached (per day)' } }, { 'retry-after': '3600' }); return; }
       if (mode === '500') { json(res, 500, { error: { message: 'internal' } }); return; }
       if (mode === '403' || mode === '413') { json(res, Number(mode), { error: { message: mode === '403' ? 'forbidden' : 'too large' } }); return; }
-      if (mode === '400' || (mode === '400-prompt' && 'prompt' in form.fields)) { json(res, 400, { error: { message: 'bad request' } }); return; }
+      if (mode === '400' || (mode === '400-prompt' && 'prompt' in form.fields)) { json(res, 400, error400); return; }
       if (mode === 'badjson') { json(res, 200, '<html>not json</html>'); return; }
       if (mode === 'empty') { json(res, 200, { text: '' }); return; }
       if (mode === 'parrot') {
