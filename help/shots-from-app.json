@@ -15,7 +15,7 @@
     {
       "name": "ready",
       "from": "test/shots/win32/live-ready-light.png",
-      "fromSha256": "fUicYMwvEwmfJmGEwkRH1xIBWcu6DSOreHcT_H048Sw",
+      "fromSha256": "r3nD5mNUAITQyiat81SUOR9LWu2iWd2JqpMriWk4mpM",
       "crop": [278, 250, 824, 320]
     },
     {
@@ -45,8 +45,8 @@
     {
       "name": "offline",
       "from": "test/shots/win32/live-offline-light.png",
-      "fromSha256": "b02VJg-5t8N_T_8xskD3rKuSK70Ukux02Oq1g38N1Kc",
-      "crop": [288, 388, 800, 90]
+      "fromSha256": "FIWSkaX4g86jR7kVuHM0yIQU9QaFL7VJsN_XcAc07Jc",
+      "crop": [288, 388, 800, 112]
     },
     {
       "name": "login",
@@ -69,14 +69,14 @@
     {
       "name": "settings-record",
       "from": "test/shots/win32/settings-record-light.png",
-      "fromSha256": "76qB9Mow2MxsXIAu6GnGOBOkTIt86PMj48OKOf8r8Gc",
-      "crop": [50, 118, 1020, 512]
+      "fromSha256": "zW-YKBRSdDV1xKuu10uhj-MrVAyKn4fBu-rflu75YHo",
+      "crop": [50, 118, 1020, 556]
     },
     {
       "name": "ready-page",
       "from": "test/shots/win32/live-ready-light.png",
-      "fromSha256": "fUicYMwvEwmfJmGEwkRH1xIBWcu6DSOreHcT_H048Sw",
-      "crop": [0, 0, 1084, 480]
+      "fromSha256": "r3nD5mNUAITQyiat81SUOR9LWu2iWd2JqpMriWk4mpM",
+      "crop": [0, 0, 1084, 498]
     }
   ],
   "figures": [
@@ -257,7 +257,7 @@
         },
         {
           "at": [-22, 66],
-          "box": [32, 46, 405, 40],
+          "box": [32, 46, 495, 62],
           "to": [32, 66]
         }
       ]
@@ -335,12 +335,12 @@
           "to": [10, 49]
         },
         {
-          "at": [892, 475],
-          "box": [922, 462, 42, 26]
+          "at": [215, 530],
+          "box": [239, 514, 525, 32]
         },
         {
-          "at": [582, 493],
-          "box": [234, 482, 326, 22]
+          "at": [530, 498],
+          "box": [234, 488, 274, 20]
         }
       ],
       "pad": [0, 0, 0, 44]
@@ -360,7 +360,7 @@
         },
         {
           "at": [284, 462],
-          "box": [314, 452, 534, 20]
+          "box": [314, 452, 730, 32]
         }
       ]
     }
