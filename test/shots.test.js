@@ -1772,7 +1772,7 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 画面が作る。撮る画面ではどれも作られず、足した CSS もその中だけなので、見た目は変わらない見込み（Windows の CI の比べで確かめる）。値を今の app.html に合わせた（前の値は 68c115ac…）
   // 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）: 説明の1枚と始める前の案内の文は、使える版の時だけ出る。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は 6449b9b6…）
   // lane/220（D239）を取り込んだ後の値
-  assert.strictEqual(sha, '74001573900c3fd85d7c824674fb0d54a1670a4d9b3c127b6bc94770e481eb3b',
+  assert.strictEqual(sha, '598f520e3590986f2aed6dfa217c3cd2f1656e5121fc757fbb400b1b586ea5c4',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

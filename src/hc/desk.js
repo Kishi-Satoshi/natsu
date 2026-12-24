@@ -98,6 +98,7 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, stopped, isOn,
   };
   function lineOf(r) {
     const n = r.marks.length;
+    if (r.state === 'locked' && r.why === 'missing') return '開けません。読み込みが途中で止まったのなら、同じファイルをもう一度読み込んでください';
     if (r.state === 'locked') return '開けません。この PC の鍵では開けない録音です';
     if (r.state === 'wait') return r.asked ? '調べています。つながらない時は、後でもう一度頼みます' : 'まだ調べていません。会議の後に調べます';
     if (r.state === 'unread') return `${LEFT[r.why] || '調べられませんでした'}。${leftOf(r)}`;
@@ -119,7 +120,7 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, stopped, isOn,
   }
   const markOf = (m) => {
     const line = m.lines.find((l) => l.atMs === m.atMs) || m.lines.find((l) => l.segId && l.segId === m.segId);
-    return { id: m.id, atMs: m.atMs, by: m.by, kind: m.by === 'ai' ? KINDS[m.code] || '' : '', src: line ? line.src || '' : '', seen: m.seen, audio: m.audio, lines: m.lines };
+    return { id: m.id, atMs: m.atMs, by: m.by, kind: m.by === 'ai' ? KINDS[m.code] || '' : '', src: line ? line.src || '' : '', seen: m.seen, audio: m.audio, held: m.held, lines: m.lines };
   };
   async function rowOf(r) {
     const title = r.pageId ? await titleOf(r.pageId) : '';

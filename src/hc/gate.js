@@ -29,24 +29,24 @@ const isOpen = (until, now) => until > now && until <= now + LOGIN_MS + GRACE_MS
  * changed は、使えるか・止められているかが変わった時だけ呼ぶ
  */
 function makeHcGate({ get, set, login, ask, changed, now = Date.now }) {
-  let owed = false;                    // 設定に書けていない値がある（メモリでは替わっている）
+  let owed = null;                     // 設定に書けていない値。読めなかった設定が読み直されて、メモリの値が前に戻っても、これを書く
   let next = 0;
   let asking = false;
   const stopped = () => get() === STOPPED;
   const open = () => isOpen(get(), now());
   function put(v) {
-    if (v === null || (v === get() && !owed)) return;
+    if (v === null || (v === get() && owed === null)) return;
     const before = `${open()}${stopped()}`;
-    owed = !set(v);
+    owed = set(v) ? null : v;
     if (`${open()}${stopped()}` !== before) changed();
   }
   /** ログインした・見回りで聞けた */
   function heard(me) { next = now() + ASK_MS; put(untilOf(me, now())); }
-  /** ログアウトした・中継が断ったメール */
-  const clear = () => put(0);
+  /** ログアウトした・中継が断ったメール。中継が止めている間は、止めたまま（0 にすると、待っている判定が動き出す） */
+  const clear = () => { if ((owed === null ? get() : owed) !== STOPPED) put(0); };
   /** 起動の後と、60 秒ごとに呼ぶ。1 日に1回だけ聞く。待つ間にログインが替わったら、答えを捨てる */
   async function tick() {
-    if (owed) put(get());
+    if (owed !== null) put(owed);
     const sent = login();
     if (!sent || asking || (now() < next && next <= now() + ASK_MS)) return;
     asking = true;

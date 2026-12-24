@@ -151,3 +151,63 @@ test('PC を替える: 残した物が無い・やめた・書けない時', asy
   assert.match((await r.carry.moveOut()).error, /書けません/);
   assert.deepStrictEqual(await r.carry.moveIn('2222-2222-2222-2222'), { ok: false, error: '' });
 });
+
+// ---- 点検の直し（2026-12-25）
+test('PC を替える: 読めない音声は数えて知らせる。一覧を取れない会議は、そろった物として入れない', async () => {
+  const a = await setup();
+  const id = await met(a);
+  a.d.save = path.join(a.d.out, 'm.natsu-hc');
+  const { readSeg, numbers } = a.store;
+  a.store.readSeg = (i, n) => (n === numbers(id)[0] ? { ok: false, code: 'EBUSY' } : readSeg(i, n));
+  const x = await a.carry.moveOut();
+  assert.deepStrictEqual([x.ok, x.left, x.bad], [true, 0, 1]);
+  Object.assign(a.store, { readSeg, numbers: () => null });
+  const y = await a.carry.moveOut();
+  assert.deepStrictEqual([y.ok, y.left, y.bad], [true, 1, 0]);
+  const b = await setup({ safe: fakeSafe({ pc: 'B' }) });
+  b.d.open = a.d.save;
+  assert.deepStrictEqual(await b.carry.moveIn(y.pass), { ok: true, added: 0, same: 0 });
+});
+
+test('PC を替える: 確かめた後にファイルが切れても、そろっていない会議を足したことにしない。次に読み込めば続きが入る', async () => {
+  const a = await setup();
+  const id = await met(a);
+  a.d.save = path.join(a.d.out, 'm.natsu-hc');
+  const x = await a.carry.moveOut();
+  const b = await setup({ safe: fakeSafe({ pc: 'B' }) });
+  b.d.open = a.d.save;
+  const put = b.store.putSeg;
+  const all = fs.readFileSync(a.d.save);
+  let n = 0;
+  b.store.putSeg = async (...q) => { n += 1; if (n === 2) fs.truncateSync(a.d.save, 200000); return put(...q); };
+  const r = await b.carry.moveIn(x.pass);
+  assert.deepStrictEqual([r.ok, b.store.readMeta(id).ok], [false, false]);
+  assert.match(r.error, /途中で止まりました/);
+  b.store.putSeg = put;
+  fs.writeFileSync(a.d.save, all);
+  assert.deepStrictEqual(await b.carry.moveIn(x.pass), { ok: true, added: 1, same: 0 });
+  assert.deepStrictEqual(b.store.numbers(id), a.store.numbers(id));
+});
+
+test('PC を替える: 形のおかしい会議は入れず、一覧も壊さない', async () => {
+  const a = await setup();
+  const pass = P.makePass();
+  const parts = [];
+  const w = await P.moveWriter({ pass, write: async (b) => { parts.push(Buffer.from(b)); } });
+  await w.put({ t: 'meta', id: 'abcdefghijklmnop', meta: { pageId: 'p1', state: 'done' } });
+  await w.close();
+  a.d.open = path.join(a.d.out, 'odd.natsu-hc');
+  fs.writeFileSync(a.d.open, Buffer.concat(parts));
+  assert.match((await a.carry.moveIn(pass)).error, /壊れている/);
+  assert.deepStrictEqual([a.store.list() || [], a.flow.results()], [[], []]);
+});
+
+test('相談用のファイル: 途切れた音声の数を、作った人にも返す', async () => {
+  const r = await setup();
+  const id = await met(r);
+  const picks = [{ markId: r.flow.results()[0].marks[0].id }];
+  assert.strictEqual((await r.carry.pack({ id, picks })).bad, 0);
+  const { readSeg } = r.store;
+  r.store.readSeg = (i, n) => (n === 20 ? { ok: false, code: 'EBUSY' } : readSeg(i, n));
+  assert.strictEqual((await r.carry.pack({ id, picks })).bad, 1);
+});

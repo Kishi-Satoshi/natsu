@@ -13,6 +13,7 @@ const path = require('node:path');
 const { WINDOW_MS } = require('./policy');
 const { stitch, bytesOf } = require('./audio');
 const P = require('./pack');
+const { isMeta } = require('./flow');
 
 const SIDE_MIN = 30 * 1000;            // 前と後ろは、縮めてもここまで
 const NOTE_MAX = 2000;
@@ -54,7 +55,7 @@ function makeHcCarry({ store, flow, now = Date.now, recording, titleOf, kindOf, 
   }
 
   // ---- 相談用のファイル
-  /** o は { id, picks: [{ markId, before, after }], note } → { ok, pass, files } */
+  /** o は { id, picks: [{ markId, before, after }], note } → { ok, pass, files, bad }。bad は、開けずに途切れた区間の数 */
   const pack = (o) => once(async () => {
     const { id, picks, note } = o || {};
     const r = flow.results().find((x) => x.id === id && x.state !== 'locked');
@@ -77,11 +78,13 @@ function makeHcCarry({ store, flow, now = Date.now, recording, titleOf, kindOf, 
     const title = (r.pageId && await titleOf(r.pageId)) || '（題名の分からない議事録）';
     const pass = P.makePass();
     const done = [];
+    let bad = 0;
     try {
       for (const [i, group] of groups.entries()) {
         const items = [];
         for (const { m, bytes, ...range } of group) {
           const sound = bytes ? await soundOf(id, range.from, range.to) : { wav: null, bad: 0 };
+          bad += sound.bad;
           items.push({
             title, startedAt: r.startedAt, atMs: m.atMs, by: m.by, kind: m.by === 'ai' ? kindOf(m.code) : '', ...range,
             cut: range.from > range.fullFrom || range.to < range.fullTo, bad: sound.bad, wav: sound.wav,
@@ -93,12 +96,13 @@ function makeHcCarry({ store, flow, now = Date.now, recording, titleOf, kindOf, 
         await fs.promises.writeFile(files[i], html);
       }
     } catch (_) { wipe(done); return no(WRITE); }
-    return { ok: true, pass, files: files.map((f) => path.basename(f)) };
+    return { ok: true, pass, files: files.map((f) => path.basename(f)), bad };
   });
 
   // ---- PC を替える時
-  /** 残した物の全部を1つのファイルにする → { ok, pass, files, left }。left は、開けないので入れなかった会議の数 */
+  /** 残した物の全部を1つのファイルにする → { ok, pass, files, left, bad }。left は開けないので入れなかった会議、bad は読めずに抜けた音声の数 */
   const moveOut = () => once(async () => {
+    await flow.tidy();                                         // 起動の直後でも、残した会議の全部を数える
     const all = flow.results();
     const rows = all.filter((r) => r.state !== 'locked');
     if (!rows.length) return no('移せる音声がありません。');
@@ -108,16 +112,18 @@ function makeHcCarry({ store, flow, now = Date.now, recording, titleOf, kindOf, 
     const temp = `${file}.part`;
     let h = null;
     let left = all.length - rows.length;
+    let bad = 0;
     try {
       h = await fs.promises.open(temp, 'w');
       const w = await P.moveWriter({ pass, write: (b) => h.writeFile(b) });
       for (const { id } of rows) {
         const r = store.readMeta(id);
-        if (!r.ok) { left += 1; continue; }
+        const list = store.numbers(id);
+        if (!r.ok || !list) { left += 1; continue; }
         await w.put({ t: 'meta', id, meta: r.meta });
-        for (const n of store.numbers(id) || []) {
+        for (const n of list) {
           const s = store.readSeg(id, n);
-          if (s.ok) await w.put({ t: 'seg', id, seg: s.seg }, s.wav);
+          if (s.ok) await w.put({ t: 'seg', id, seg: s.seg }, s.wav); else bad += 1;
         }
       }
       await w.close();
@@ -130,7 +136,7 @@ function makeHcCarry({ store, flow, now = Date.now, recording, titleOf, kindOf, 
       wipe([temp]);
       return no(WRITE);
     }
-    return { ok: true, pass, files: [path.basename(file)], left };
+    return { ok: true, pass, files: [path.basename(file)], left, bad };
   });
 
   /** 移すファイルを読み込む → { ok, added, same }。初めに終わりまで確かめ、壊れていれば何も足さない */
@@ -149,9 +155,10 @@ function makeHcCarry({ store, flow, now = Date.now, recording, titleOf, kindOf, 
     try {
       h = await fs.promises.open(file, 'r');
       const read = async (at, len) => { const b = Buffer.alloc(len); const { bytesRead } = await h.read(b, 0, len, at); return b.subarray(0, bytesRead); };
-      const ok = await P.readMove({ pass, read, each: async () => {} });
-      if (!ok.ok) return no(READ[ok.code]);
-      await P.readMove({ pass, read, each: async (row, wav) => {
+      let odd = false;
+      const ok = await P.readMove({ pass, read, each: async (row) => { if (row.t === 'meta' && !isMeta(row.meta)) odd = true; } });
+      if (!ok.ok || odd) return no(READ[ok.code || 'broken']);
+      const end = await P.readMove({ pass, read, each: async (row, wav) => {
         if (row.t === 'meta') {
           finish();
           if (store.readMeta(row.id).code !== 'missing') { same += 1; return; }   // 開けない物も含めて、もうある会議には触らない
@@ -159,6 +166,7 @@ function makeHcCarry({ store, flow, now = Date.now, recording, titleOf, kindOf, 
           now1 = { id: row.id, meta: row.meta };
         } else if (row.t === 'seg' && now1 && row.id === now1.id) must(await store.putSeg(row.id, row.seg, wav));
       } });
+      must(end);                                               // 確かめた後にファイルが切れた。最後の会議は、そろった物と見せない
       finish();
     } catch (_) {
       return no(added || now1 ? `途中で止まりました（${added} つの会議を読み込みました）。空きを確かめて、同じファイルをもう一度読み込んでください。続きから入ります。` : 'ファイルを読めませんでした。');

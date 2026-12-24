@@ -109,11 +109,11 @@ test('一覧: 残している量・いちばん古い日・まだ見ていない
   assert.strictEqual(card().querySelectorAll('.hcdot').length, 1);
   await click(l, btn(card(), 'このまま残す'));
   assert.strictEqual(l.called('hcReviewed').length, 1);
-  s.confirm = false; await click(l, btn(card(), 'チェックの結果と録音をすべて消す'));
+  s.confirm = false; await click(l, btn(card(), 'チェックの結果と録音をすべて削除する'));
   assert.strictEqual(l.called('hcDropAll').length, 0);
-  s.confirm = true; await click(l, btn(card(), 'チェックの結果と録音をすべて消す'));
+  s.confirm = true; await click(l, btn(card(), 'チェックの結果と録音をすべて削除する'));
   assert.strictEqual(l.called('hcDropAll').length, 1);
-  assert.match(s.asks.pop(), /議事録は消えません/);
+  assert.match(s.asks.pop(), /議事録は残ります/);
 });
 
 test('結果: 候補の言い方・前後の文・断り書きが出て、開いたら見た印が付く。文の中の印は働かない', T, async () => {
@@ -147,7 +147,7 @@ test('結果: 候補が無い・マイクの声・音声なし・鍵が開かな
   }
   assert.ok(seen[0].includes('無かったという意味ではありません'));
   assert.ok(seen[1].includes('ご自身か、同じ部屋の人の声です') && seen[1].includes('音声なし'));
-  assert.ok(seen[2].includes('開けません。') && seen[2].includes('議事録は残して、チェックの結果と録音を消す'));
+  assert.ok(seen[2].includes('開けません。') && seen[2].includes('議事録は残して、チェックの結果と録音を削除する'));
 });
 
 test('聞く: 前後 5 分を受けて鳴らす。左右の切り替え・途中から・止める・ほかを鳴らすと前は止まる。blob: は使わない', T, async () => {
@@ -190,18 +190,18 @@ test('聞く: 設定のほかの項目へ移る・窓を隠すと止まる。終
 });
 
 // 持ち主の頼み（2026-12-24）: 2つの消すボタンの違いと、議事録が消えないことを、字だけで分かるように
-test('消すボタン: 1か所だけの会議には1つだけ。2か所あれば［この所だけ消す］も出る。どちらの問いも、議事録は残ると言う', T, async () => {
+test('消すボタン: 1か所だけの会議には1つだけ。2か所あれば［この音声を削除する］も出る。どちらの問いも、議事録は残ると言う', T, async () => {
   const two = { ...ROW, id: 'cccccccccccccccc', marks: [MARK, { ...MARK, id: 'k2', atMs: 30 * MIN }] };
   const { l, s, card } = await open({ on: true, list: { ...LIST, rows: [ROW, two] }, returns: { hcDrop: () => ({ ok: true }) } });
   const dels = () => card().querySelectorAll('.hcdel').map(norm);
   await s.go(); await click(l, card().querySelectorAll('button').filter((b) => norm(b) === '開く')[0]);
-  assert.deepStrictEqual(dels(), ['議事録は残して、チェックの結果と録音を消す']);
-  await click(l, btn(card(), '議事録は残して、チェックの結果と録音を消す'));
-  assert.match(s.asks.pop(), /議事録（.*）は消えません/);
+  assert.deepStrictEqual(dels(), ['議事録は残して、チェックの結果と録音を削除する']);
+  await click(l, btn(card(), '議事録は残して、チェックの結果と録音を削除する'));
+  assert.match(s.asks.pop(), /議事録（.*）は残ります/);
   assert.deepStrictEqual(l.called('hcDrop').map((c) => c.args), [[ROW.id]]);
   await click(l, card().querySelectorAll('button').filter((b) => norm(b) === '開く')[1]);
-  assert.deepStrictEqual(dels(), ['この所だけ消す', 'この所だけ消す', '議事録は残して、チェックの結果と録音を消す']);
-  await click(l, btn(card(), 'この所だけ消す'));
+  assert.deepStrictEqual(dels(), ['この音声を削除する', 'この音声を削除する', '議事録は残して、チェックの結果と録音を削除する']);
+  await click(l, btn(card(), 'この音声を削除する'));
   assert.match(s.asks.pop(), /議事録は残ります/);
   assert.deepStrictEqual(l.called('hcDropMark').map((c) => c.args), [[{ id: two.id, markId: 'k1' }]]);
 });
@@ -231,10 +231,10 @@ test('題名に会議の日が入っていれば、日付を2回出さない。�
   assert.ok(card().querySelectorAll('.schead').map(norm).includes(ROW.title));
 });
 
-test('［この所だけ消す］の問いは、録音がまだ残る会議では、そう言う', T, async () => {
-  for (const [holds, want] of [[false, /前後の録音を消します.*議事録は残ります/], [true, /会議の録音と議事録は残ります/]]) {
-    const { l, s, card } = await open({ on: true, confirm: false, list: { ...LIST, rows: [{ ...ROW, holds, marks: [MARK, { ...MARK, id: 'k2' }] }] } });
-    await s.go(); await click(l, btn(card(), '開く')); await click(l, btn(card(), 'この所だけ消す'));
+test('［この音声を削除する］の問いは、録音がまだ残る会議では、そう言う', T, async () => {
+  for (const [held, want] of [[false, /前後の音声を削除します.*議事録は残ります/], [true, /会議の録音と議事録は残ります/]]) {
+    const { l, s, card } = await open({ on: true, confirm: false, list: { ...LIST, rows: [{ ...ROW, holds: true, marks: [{ ...MARK, held }, { ...MARK, id: 'k2', held }] }] } });
+    await s.go(); await click(l, btn(card(), '開く')); await click(l, btn(card(), held ? 'この結果を削除する' : 'この音声を削除する'));
     assert.match(s.asks.pop(), want);
   }
 });
@@ -267,9 +267,9 @@ test('丸ごと残った録音: 10 分ずつ聞き、［ここを残す］で候
   assert.strictEqual(card().querySelector('#hcWhole').querySelectorAll('select')[0].value, '3');                // 選んだ所のまま
   await click(l, btn(card(), 'もう一度調べる'));
   assert.ok(norm(card()).includes('オンにしてから'));
-  await click(l, btn(card(), '残した所のほかの録音を消す'));
+  await click(l, btn(card(), '残した所のほかの録音を削除する'));
   assert.deepStrictEqual(l.called('hcShrink').map((c) => c.args), [[ROW.id]]);
-  await click(l, btn(card(), '議事録は残して、チェックの結果と録音を消す'));
+  await click(l, btn(card(), '議事録は残して、チェックの結果と録音を削除する'));
   assert.deepStrictEqual(l.called('hcDrop').map((c) => c.args), [[ROW.id]]);
 });
 
@@ -457,8 +457,8 @@ const openResult = async (o) => {
 };
 const PASS = 'ABCD-EFGH-JKLM-NPQR';
 
-test('相談用のファイル: 選んだ所と縮めた範囲だけを頼み、合い言葉は伏せて出し、写せる。画面を離れたら、もう出ない', T, async () => {
-  const x = await openResult({ returns: { hcPack: () => ({ ok: true, pass: PASS, files: ['a.html', 'a (2).html'] }) } });
+test('相談用のファイル: 選んだ所と縮めた範囲だけを頼み、合い言葉は伏せて出し、写せる。［控えました］を押すまでは、離れて戻っても出る', T, async () => {
+  const x = await openResult({ returns: { hcPack: () => ({ ok: true, pass: PASS, files: ['a.html', 'a (2).html'], bad: 2 }) } });
   const { l, card } = x;
   await click(l, btn(card(), '相談用のファイルを作る'));
   await click(l, btn(card(), 'ファイルを作る'));
@@ -469,17 +469,23 @@ test('相談用のファイル: 選んだ所と縮めた範囲だけを頼み、
   boxes[0].checked = true; boxes[0].dispatchEvent({ type: 'change', target: boxes[0] });
   const sel = card().querySelectorAll('select')[0];
   sel.value = '60000'; sel.dispatchEvent({ type: 'change', target: sel });
+  const words = () => card().querySelectorAll('.hcline').map((e) => (norm(e).includes('直します') ? '19 分' : '20 分'));
+  assert.deepStrictEqual(words(), ['19 分', '20 分']);
+  for (const [v, want] of [['30000', ['20 分']], ['60000', ['19 分', '20 分']]]) { sel.value = v; sel.dispatchEvent({ type: 'change', target: sel }); assert.deepStrictEqual(words(), want, '入る文だけを見せる'); }
   l.fire('onHcChanged'); await l.drain();
   assert.strictEqual(card().querySelectorAll('input').filter((e) => e.type === 'checkbox')[0].checked, true, '知らせが来ても、選んだ物が消えない');
   await click(l, btn(card(), 'ファイルを作る'));
   assert.deepStrictEqual(JSON.parse(JSON.stringify(l.called('hcPack')[0].args[0])), { id: ROW.id, picks: [{ markId: 'k1', before: 60000, after: 300000 }], note: '' });
   const t = norm(card());
-  for (const w of ['a.html・a (2).html', '2 つに分けました', '口頭で知らせ', 'もう出せません']) assert.ok(t.includes(w), w);
+  for (const w of ['a.html・a (2).html', '2 つに分けました', '口頭で知らせ', 'もう出せません', '2 か所']) assert.ok(t.includes(w), w);
   assert.ok(!t.includes(PASS));
   await click(l, btn(card(), '表示'));
   assert.ok(norm(card()).includes(PASS));
   await click(l, btn(card(), '写す'));
   assert.deepStrictEqual(l.called('copy').pop().args, [PASS]);
+  await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'record'));
+  await x.s.go();
+  assert.ok(btn(card(), '控えました'), '離れて戻ったら、合い言葉が消えた');
   await click(l, btn(card(), '控えました'));
   assert.ok(!norm(card()).includes(PASS) && btn(card(), '開く'));
 });
@@ -515,11 +521,11 @@ test('作っている間に画面を離れても、合い言葉を失わない�
 });
 
 test('PC を替える時: 移すファイルを作る・読み込む。残した物が無い PC では読み込みだけ。使えない版では出ない', T, async () => {
-  const returns = { hcMoveOut: () => ({ ok: true, pass: PASS, files: ['m.natsu-hc'], left: 1 }), hcMoveIn: () => ({ ok: true, added: 2, same: 1 }) };
+  const returns = { hcMoveOut: () => ({ ok: true, pass: PASS, files: ['m.natsu-hc'], left: 1, bad: 3 }), hcMoveIn: () => ({ ok: true, added: 2, same: 1 }) };
   const a = await open({ on: true, list: LIST, returns });
   await a.s.go();
   await click(a.l, btn(a.card(), '移すファイルを作る'));
-  for (const w of ['m.natsu-hc', '新しい PC の NaTsu', '開けない 1 つの会議']) assert.ok(norm(a.card()).includes(w), w);
+  for (const w of ['m.natsu-hc', '新しい PC の NaTsu', '開けない 1 つの会議', '読めなかった音声が 3 か所', 'もう一度作って']) assert.ok(norm(a.card()).includes(w), w);
   const b = await open({ returns });
   await b.s.go();
   assert.ok(!btn(b.card(), '移すファイルを作る'));
@@ -548,4 +554,29 @@ test('使えなくなって、残した物も無くなったら、起動し直�
   Object.assign(s, { allowed: false, full: false, list: LIST }); l.fire('onHcChanged'); await l.drain();
   await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'hc'));
   assert.ok(card().querySelector('#hcOn') === null && btn(card(), '開く'));
+});
+
+test('作っている間に閉じ、議事録の「···」から開いても、合い言葉を先に見せる', T, async () => {
+  let done;
+  const { l, s, card } = await open({ on: true, pages: ['p1'], list: LIST, returns: { hcPack: () => new Promise((ok) => { done = ok; }) } }, { page: true });
+  l.fire('onPageOpen', 'p1'); await l.drain();
+  await s.go(); await click(l, btn(card(), '開く'));
+  await click(l, btn(card(), '相談用のファイルを作る'));
+  const box = card().querySelectorAll('input').find((e) => e.type === 'checkbox');
+  box.checked = true; box.dispatchEvent({ type: 'change', target: box });
+  await click(l, btn(card(), 'ファイルを作る'));
+  await click(l, $(l, 'setClose'));
+  done({ ok: true, pass: PASS, files: ['a.html'], bad: 0 });
+  await l.drain();
+  await click(l, $(l, 'pMenu').querySelectorAll('.mitem').find((b) => norm(b) === 'ハラスメントチェックの結果'));
+  await click(l, btn(card(), '表示'));
+  assert.ok(norm(card()).includes(PASS));
+});
+
+test('この項目を開いている間も、Tab は見えている部品だけを回る（隠した［データ保存先を開く］で止まらない）', T, async () => {
+  const { l, s } = await open({ on: true, list: LIST });
+  await s.go();
+  $(l, 'setSearch').focus();
+  l.key({ key: 'Tab', shiftKey: true }, $(l, 'setSearch')); await l.drain();
+  assert.ok(l.document.activeElement.id !== 'openDataBtn' && l.document.activeElement.id !== 'setSearch', l.document.activeElement.id);
 });

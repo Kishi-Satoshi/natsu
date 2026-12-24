@@ -578,9 +578,9 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
       id, pageId: m.pageId, startedAt: m.startedAt, endMs: m.endMs, state: m.state, why: m.why, judge: m.judge, asked: m.askedAt > 0,
       partial: m.partial, more: m.more, lost: m.noAudio.length > 0, canRetry: Boolean(canRetry(m)),
       audio: m.table.length > 0, shrunk: m.shrunk === true, emptied: m.gone.length > 0,
-      holds: !m.shrunk && !whole(m) && (m.mode === 'full' || m.fullToMs > 0),   // 候補を消しても、録音は残る会議
+      holds: !m.shrunk && !whole(m) && (m.mode === 'full' || m.fullToMs > 0),   // 候補を全部消しても、録音が残る会議。候補ごとの held は、その候補を消しても、そこの音声が残るか
       rest: dropsOf({ segs: segsOf(m.table), marks: m.marks, done: true }).length > 0,
-      marks: m.marks.map((k) => ({ ...k, audio: hasAudio(m, k.atMs) })).sort((a, b) => a.atMs - b.atMs),
+      marks: m.marks.map((k) => ({ ...k, audio: hasAudio(m, k.atMs), held: !m.shrunk && !whole(m) && (m.mode === 'full' || k.atMs + P.WINDOW_MS <= m.fullToMs) })).sort((a, b) => a.atMs - b.atMs),
     }));
     for (const [id, code] of locked) out.push({ id, pageId: '', startedAt: 0, endMs: 0, state: 'locked', why: code, judge: false, asked: false, partial: false, more: false, lost: false, canRetry: false, audio: true, shrunk: false, emptied: false, holds: false, rest: false, marks: [] });
     return out.sort((a, b) => b.startedAt - a.startedAt);
@@ -591,4 +591,12 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
   return { start, setMode, segment, mark, handMarks, end, flush, flushAll, discard, orphan, forget, sweep, retry, drop, remove, clip, shrink, seen, results, tidy, busy };
 }
 
-module.exports = { makeHcFlow, holdOf, QUEUE_MAX };
+/** 移すファイルから来た会議の形。一覧と片付けが読む所だけを見る */
+const isMeta = (m) => {
+  const rows = (v, ok) => Array.isArray(v) && v.every((x) => x && typeof x === 'object' && ok(x));
+  return Boolean(m) && typeof m === 'object' && typeof m.pageId === 'string' && ['wait', 'done', 'unread', 'drop'].includes(m.state) && ['full', 'rolling'].includes(m.mode)
+    && [m.startedAt, m.endMs, m.fullToMs].every(fin) && Array.isArray(m.noAudio) && Array.isArray(m.gone) && Array.isArray(m.parts) && rows(m.table, (r) => Number.isInteger(r.n))
+    && rows(m.marks, (k) => typeof k.id === 'string' && fin(k.atMs) && rows(k.lines, (l) => fin(l.atMs) && typeof l.text === 'string'));
+};
+
+module.exports = { isMeta, makeHcFlow, holdOf, QUEUE_MAX };

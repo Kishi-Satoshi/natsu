@@ -89,3 +89,23 @@ test('答えの期限が先すぎる・過ぎている時も、31 日と 7 日�
   assert.strictEqual(e.v, T0 + 7 * DAY);
   for (const v of [T0 + 39 * DAY, NaN, null, 'x', -5]) { e.v = v; assert.strictEqual(g.open(), false, String(v)); }
 });
+
+test('中継が止めた後は、ログアウトしても止めたまま（待っている会議を AI へ送らない）。入の答えで戻る', async () => {
+  const { e, g } = rig({ answer: { ok: true, exp: sec(T0 + 30 * DAY), hc: false } });
+  await g.tick();
+  g.clear();
+  assert.deepStrictEqual([e.v, g.stopped(), g.open()], [STOPPED, true, false]);
+  g.heard({ ok: true, exp: sec(T0 + 30 * DAY), hc: true });
+  assert.deepStrictEqual([g.stopped(), g.open()], [false, true]);
+});
+
+test('設定を書けない間にログアウトし、前の設定が読み直されても、使えないに戻す', async () => {
+  const { e, g } = rig();
+  await g.tick();
+  const was = e.v;
+  Object.assign(e, { write: false, login: '' });
+  g.clear();
+  Object.assign(e, { v: was, write: true });                   // 読めなかった設定が読め、前の値に戻った
+  await g.tick();
+  assert.deepStrictEqual([e.v, e.saved, g.open()], [0, 0, false]);
+});

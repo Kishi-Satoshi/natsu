@@ -543,3 +543,22 @@ test('開けない会議があっても、捨てた会議の forget は「消し
   assert.deepStrictEqual([await r.flow.forget('p1'), await r.flow.forget('p9')], [true, false]);
   assert.deepStrictEqual(r.store.list(), [old]);
 });
+
+test('候補を消すと音声も消えるか（held）は、候補ごとに決まる。途中でオフラインモードにした会議では、替えた後の所だけが消える', async () => {
+  const r = await rig();
+  const id = r.flow.start({ pageId: 'p1', startedAt: r.e.t });
+  feed(r.flow, id, 0, 15);
+  await r.flow.mark(id, 5 * MIN);
+  r.flow.setMode(id, { to: 'rolling', why: 'local', atMs: 15 * MIN });
+  feed(r.flow, id, 15, 30); await r.flow.mark(id, 30 * MIN); feed(r.flow, id, 30, 45);
+  await r.flow.end(id, { endMs: 45 * MIN });
+  await r.flow.sweep();
+  const [row] = r.flow.results();
+  assert.deepStrictEqual(row.marks.map((m) => [m.atMs / MIN, m.held]), [[5, true], [30, false]]);
+  const count = () => r.store.numbers(id).length;
+  const all = count();
+  await r.flow.drop(id, row.marks[0].id);
+  assert.strictEqual(count(), all);
+  await r.flow.drop(id, row.marks[1].id);
+  assert.ok(count() < all);
+});

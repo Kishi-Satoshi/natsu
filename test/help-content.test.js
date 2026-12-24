@@ -2456,7 +2456,7 @@ test('0.19.0 Task G: 設計書の版の表の 0.19.0 の欄に計画と D102〜D
 // ハラスメントチェック（計画 docs/plans/2026-12-25-hc-inhouse.md・もとの計画のタスク 15・16）: 「音声は文字にしたら消す」「議事録だけが残る」と読める所に、例外を書く
 test('ハラスメントチェック: 記事に、認定でない・伝える役目・残るもの・送るもの・議事録は消えない・渡し方がある。約束の文のある記事と README にも例外がある', { timeout: 5000 }, () => {
   const t = read(fileOf('record/harassment-check'));
-  for (const w of ['認定ではありません', '無かったという意味ではありません', '参加者へ伝えるのは、録音する人の役目', '1 時間で約 230 MB', '全文をもう一度 Claude（Anthropic', '消すまで残ります', '議事録（要約・メモ・文字起こし）は消えません', '合い言葉は後から出せません', 'NaTsu は、どこへも送りません']) assert.ok(t.includes(w), `「${w}」が無い`);
+  for (const w of ['認定ではありません', '無かったという意味ではありません', '参加者へ伝えるのは、録音する人の役目', '1 時間で約 230 MB', '全文をもう一度 Claude（Anthropic', '消すまで残ります', '議事録（要約・メモ・文字起こし）は消えません', '合い言葉は後から出せません', '［この音声を削除する］', 'NaTsu は、どこへも送りません']) assert.ok(t.includes(w), `「${w}」が無い`);
   assert.ok(!/総合労働相談|法テラス|人権110番/.test(t), '社外の相談先の一覧は載せない（持ち主の答え 2026-12-24）');
   for (const ref of ['start/overview', 'start/getting-started', 'start/what-natsu-does', 'start/claude-mcp', 'find/delete-and-backups', 'record/start-stop', 'record/pc-only', 'trouble/slow-pc']) assert.ok(read(fileOf(ref)).includes('](record/harassment-check.md'), `${ref} に例外が無い`);
   assert.ok(read('docs/guides/tester-guide.md').includes('ハラスメントチェック'));
