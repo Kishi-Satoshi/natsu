@@ -2033,7 +2033,7 @@ function keyLabel(accel) {
 // 一覧にちょうどある文字だけ「<記事>/」を返し、ほか（文字でない・空・住所・../・#・前後の空白・大文字）は ''（ヘルプのホーム）
 const HELP_ARTICLES = Object.freeze([
   'start/overview', 'start/getting-started', 'start/what-natsu-does', 'start/install-update', 'start/login', 'start/claude-code', 'start/claude-mcp', 'start/tester-guide',
-  'record/start-stop', 'record/pause', 'record/pc-only', 'record/status-line', 'record/meeting-detect',
+  'record/start-stop', 'record/pause', 'record/pc-only', 'record/status-line', 'record/meeting-detect', 'record/harassment-check',
   'summary/how-summaries', 'summary/summary-types', 'summary/meeting-quality', 'summary/citations', 'summary/edit-summary',
   'dictation/dictation',
   'find/search', 'find/page-tree', 'find/database', 'find/minutes-db', 'find/tasks', 'find/page-look', 'find/delete-and-backups',

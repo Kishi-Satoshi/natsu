@@ -1,7 +1,7 @@
 ---
 title: 録音を始める・止める
 description: ［新しい議事録］で開く録音の前のページの［文字起こしを始める］・ホットキー・トレイで録音を始め、［■ 終了して作成］で止める。自動で止めること、録音バー、録音を捨てるとき
-updated: 2026-12-24
+updated: 2026-12-25
 sources: src/renderer/app.html, src/renderer/overlay.html, src/main.js, src/mainlib.js, src/settings.js, README.md, INSTALL.md, docs/plans/2026-10-24-130.md
 related: record/pause, record/status-line, record/pc-only
 ---
@@ -111,6 +111,11 @@ NaTsu は、マイクの声と、PC から流れた相手の声をいつも一�
 Teams・Zoom・Chrome・Edge の会議を出ると、10 秒ほどで録音を止めて議事録を作ります（[会議を出たとき](record/meeting-detect.md#leave)）。
 
 音がほとんど無い区間は、文字起こしに送りません（文字起こしに何も出ません）。小さな声でも、話した所は文字にします。
+
+## 録音した音声が残るとき {#audio}
+
+会議の音声は、文字にするために一時的に PC に置き、文字になったら消します。まだ文字になっていない音声は残します（[文字起こしが止まる](trouble/transcription-stops.md)）。
+ハラスメントチェックを使っている会議では、気になる所の前後の音声を、消すまで残します（[ハラスメントチェック](record/harassment-check.md)）。
 
 ## 録音を捨てる {#discard}
 

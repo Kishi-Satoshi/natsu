@@ -1,7 +1,7 @@
 ---
 title: NaTsu の全体像
 description: 画面のどこに何があるか、1回の会議で何が起きるか、音声と文字がどこへ行きどこに保存されるかを、画面の写真と図で説明する
-updated: 2026-12-24
+updated: 2026-12-25
 sources: README.md, src/renderer/app.html, src/renderer/overlay.html, src/main.js, src/mcp-config.js, tools/help-appshots.js, docs/plans/2026-10-24-130.md
 related: start/what-natsu-does, record/start-stop, record/pc-only
 ---
@@ -95,6 +95,7 @@ NaTsu は、会議を録音して文字起こしし、要約まで作る Windows
 
 - 議事録（題名・要約・メモ・文字起こし）と白紙のページとデータベースは、この PC の中の1つの保存のファイルにまとめて保存し、毎日1回、控えを取ります（[ページを消す・戻す・毎日の控え](find/delete-and-backups.md)）。
 - 中継は、音声も文字も保存しません。
+- ハラスメントチェックを使っている人の PC には、気になる所の前後の音声も、消すまで残ります。会議の文字起こしは、要約とは別にもう一度 Claude（Anthropic）へ送られます（[ハラスメントチェック](record/harassment-check.md#kept)）。
 - OpenAI と Anthropic での扱いは、それぞれの規約のとおりです。
 
 ## Claude とのつながり {#claude}
