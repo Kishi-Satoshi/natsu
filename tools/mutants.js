@@ -4646,4 +4646,7 @@ module.exports = [
   {"id": "hc-p-order", "file": "src/hc/pack.js", "from": "placeOf(salt, n));\n    n += 1;", "to": "placeOf(salt, 0));\n    n += 1;", "tests": ["test/hc-pack.test.js"], "why": "ハラスメントチェックを社内だけ先に（計画 docs/plans/2026-12-25-hc-inhouse.md）: 並べ替え・抜きを見破る"},
   {"id": "hc-p-text", "file": "src/hc/pack.js", "from": "if(x!==undefined)e.textContent=x;", "to": "if(x!==undefined)e.innerHTML=x;", "tests": ["test/hc-pack.test.js"], "why": "ハラスメントチェックを社内だけ先に（計画 docs/plans/2026-12-25-hc-inhouse.md）: 題名や文を HTML として読ませない"},
   {"id": "hc-p-held", "file": "src/renderer/app.html", "from": "if (!hcHeld()) hcDraw(); }", "to": "hcDraw(); }", "tests": ["test/hc-ui.test.js"], "why": "ハラスメントチェックを社内だけ先に（計画 docs/plans/2026-12-25-hc-inhouse.md）: 選んでいる途中の画面を消さない"},
+  {"id": "hc-u-one", "file": "src/renderer/app.html", "from": "    if (r.marks.length > 1 || r.rest || r.holds || r.canRetry) box.append(", "to": "    box.append(", "tests": ["test/hc-ui.test.js"], "why": "ハラスメントチェックの画面の直し（持ち主の頼み 2026-12-24）: 1か所だけの会議に、働きの同じ消すボタンを2つ出さない"},
+  {"id": "hc-u-day", "file": "src/renderer/app.html", "from": "(r.title.startsWith(`${hcDay(r.startedAt)} `) ? r.title :", "to": "(false ? r.title :", "tests": ["test/hc-ui.test.js"], "why": "ハラスメントチェックの画面の直し（持ち主の頼み 2026-12-24）: 題名の日付を2回出さない"},
+  {"id": "hc-u-folder", "file": "src/renderer/app.html", "from": "classList.toggle('set-miss', hit.sec === 'hc')", "to": "classList.toggle('set-miss', false)", "tests": ["test/hc-ui.test.js"], "why": "ハラスメントチェックの画面の直し（持ち主の頼み 2026-12-24）: この項目では保存先のボタンを出さない"},
 ];

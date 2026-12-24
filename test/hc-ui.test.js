@@ -109,10 +109,11 @@ test('一覧: 残している量・いちばん古い日・まだ見ていない
   assert.strictEqual(card().querySelectorAll('.hcdot').length, 1);
   await click(l, btn(card(), 'このまま残す'));
   assert.strictEqual(l.called('hcReviewed').length, 1);
-  s.confirm = false; await click(l, btn(card(), 'すべて消す'));
+  s.confirm = false; await click(l, btn(card(), 'チェックの結果と録音をすべて消す'));
   assert.strictEqual(l.called('hcDropAll').length, 0);
-  s.confirm = true; await click(l, btn(card(), 'すべて消す'));
+  s.confirm = true; await click(l, btn(card(), 'チェックの結果と録音をすべて消す'));
   assert.strictEqual(l.called('hcDropAll').length, 1);
+  assert.match(s.asks.pop(), /議事録は消えません/);
 });
 
 test('結果: 候補の言い方・前後の文・断り書きが出て、開いたら見た印が付く。文の中の印は働かない', T, async () => {
@@ -125,8 +126,6 @@ test('結果: 候補の言い方・前後の文・断り書きが出て、開い
   assert.strictEqual(card().querySelectorAll('.hcline.on').length, 1);
   assert.ok(!t.includes('ご自身か'));
   assert.ok(!t.includes('相談先'));   // 持ち主の決め（2026-12-24）: 社外の相談先は画面に出さない
-  await click(l, btn(card(), '消す'));
-  assert.deepStrictEqual(l.called('hcDropMark').map((c) => c.args), [[{ id: ROW.id, markId: 'k1' }]]);
   await click(l, btn(card(), '‹ 一覧へ'));
   assert.ok(card().querySelector('#hcOn'));
 });
@@ -148,7 +147,7 @@ test('結果: 候補が無い・マイクの声・音声なし・鍵が開かな
   }
   assert.ok(seen[0].includes('無かったという意味ではありません'));
   assert.ok(seen[1].includes('ご自身か、同じ部屋の人の声です') && seen[1].includes('音声なし'));
-  assert.ok(seen[2].includes('開けません。') && seen[2].includes('この会議の分を消す'));
+  assert.ok(seen[2].includes('開けません。') && seen[2].includes('議事録は残して、チェックの結果と録音を消す'));
 });
 
 test('聞く: 前後 5 分を受けて鳴らす。左右の切り替え・途中から・止める・ほかを鳴らすと前は止まる。blob: は使わない', T, async () => {
@@ -190,10 +189,52 @@ test('聞く: 設定のほかの項目へ移る・窓を隠すと止まる。終
   assert.ok(norm(card()).includes('新しい字'));
 });
 
-test('［消す］の問いは、録音がまだ残る会議では、そう言う', T, async () => {
-  for (const [holds, want] of [[false, /前後の音声を消します/], [true, /録音は.*残ります/]]) {
-    const { l, s, card } = await open({ on: true, confirm: false, list: { ...LIST, rows: [{ ...ROW, holds }] } });
-    await s.go(); await click(l, btn(card(), '開く')); await click(l, btn(card(), '消す'));
+// 持ち主の頼み（2026-12-24）: 2つの消すボタンの違いと、議事録が消えないことを、字だけで分かるように
+test('消すボタン: 1か所だけの会議には1つだけ。2か所あれば［この所だけ消す］も出る。どちらの問いも、議事録は残ると言う', T, async () => {
+  const two = { ...ROW, id: 'cccccccccccccccc', marks: [MARK, { ...MARK, id: 'k2', atMs: 30 * MIN }] };
+  const { l, s, card } = await open({ on: true, list: { ...LIST, rows: [ROW, two] }, returns: { hcDrop: () => ({ ok: true }) } });
+  const dels = () => card().querySelectorAll('.hcdel').map(norm);
+  await s.go(); await click(l, card().querySelectorAll('button').filter((b) => norm(b) === '開く')[0]);
+  assert.deepStrictEqual(dels(), ['議事録は残して、チェックの結果と録音を消す']);
+  await click(l, btn(card(), '議事録は残して、チェックの結果と録音を消す'));
+  assert.match(s.asks.pop(), /議事録（.*）は消えません/);
+  assert.deepStrictEqual(l.called('hcDrop').map((c) => c.args), [[ROW.id]]);
+  await click(l, card().querySelectorAll('button').filter((b) => norm(b) === '開く')[1]);
+  assert.deepStrictEqual(dels(), ['この所だけ消す', 'この所だけ消す', '議事録は残して、チェックの結果と録音を消す']);
+  await click(l, btn(card(), 'この所だけ消す'));
+  assert.match(s.asks.pop(), /議事録は残ります/);
+  assert.deepStrictEqual(l.called('hcDropMark').map((c) => c.args), [[{ id: two.id, markId: 'k1' }]]);
+});
+
+// 持ち主の指摘（2026-12-24）: 保存先を開いても、どれが音声か分からない（暗号なので、開いても鳴らない）
+test('音声の聞き方と渡し方を画面で言い、この項目では［データ保存先を開く］を出さない。ほかの項目では出す', T, async () => {
+  const { l, s, card } = await open({ on: true, list: LIST });
+  const seen = () => !$(l, 'openDataBtn').classList.contains('set-miss');
+  await s.go();
+  for (const w of ['暗号', 'フォルダのファイルを開いても聞けません', '［開く］', '［再生］', '［相談用のファイルを作る］']) assert.ok(norm(card()).includes(w), w);
+  assert.strictEqual(seen(), false);
+  await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'record'));
+  assert.strictEqual(seen(), true);
+  await s.go();
+  assert.strictEqual(seen(), false);
+  const none = await open({ on: true });
+  await none.s.go();
+  assert.ok(!norm(none.card()).includes('［再生］'));   // 残した物が無い間は言わない
+});
+
+test('題名に会議の日が入っていれば、日付を2回出さない。題名を付けた会議には日付を添える', T, async () => {
+  const named = { ...ROW, id: 'bbbbbbbbbbbbbbbb', title: '定例' };
+  const { l, s, card } = await open({ on: true, list: { ...LIST, rows: [ROW, named] } });
+  await s.go();
+  assert.deepStrictEqual(card().querySelectorAll('.hcrow').map((r) => norm(r.children[0].children[0]).replace('●', '').trim()), [ROW.title, '2026/10/16 定例']);
+  await click(l, btn(card(), '開く'));
+  assert.ok(card().querySelectorAll('.schead').map(norm).includes(ROW.title));
+});
+
+test('［この所だけ消す］の問いは、録音がまだ残る会議では、そう言う', T, async () => {
+  for (const [holds, want] of [[false, /前後の録音を消します.*議事録は残ります/], [true, /会議の録音と議事録は残ります/]]) {
+    const { l, s, card } = await open({ on: true, confirm: false, list: { ...LIST, rows: [{ ...ROW, holds, marks: [MARK, { ...MARK, id: 'k2' }] }] } });
+    await s.go(); await click(l, btn(card(), '開く')); await click(l, btn(card(), 'この所だけ消す'));
     assert.match(s.asks.pop(), want);
   }
 });
@@ -226,9 +267,9 @@ test('丸ごと残った録音: 10 分ずつ聞き、［ここを残す］で候
   assert.strictEqual(card().querySelector('#hcWhole').querySelectorAll('select')[0].value, '3');                // 選んだ所のまま
   await click(l, btn(card(), 'もう一度調べる'));
   assert.ok(norm(card()).includes('オンにしてから'));
-  await click(l, btn(card(), '残りの録音を消す'));
+  await click(l, btn(card(), '残した所のほかの録音を消す'));
   assert.deepStrictEqual(l.called('hcShrink').map((c) => c.args), [[ROW.id]]);
-  await click(l, btn(card(), 'この会議の分を消す'));
+  await click(l, btn(card(), '議事録は残して、チェックの結果と録音を消す'));
   assert.deepStrictEqual(l.called('hcDrop').map((c) => c.args), [[ROW.id]]);
 });
 

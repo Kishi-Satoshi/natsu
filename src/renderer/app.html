@@ -2598,6 +2598,7 @@
     }
     $('setTitle').textContent = hit.name;
     if (hit.sec !== 'hc') { hcStop(); hcLeave(false); } else if (!hcFirst) hcOpen();   // 見えない所で鳴らし続けない。初めの説明は、同じ項目を押し直しても替えない
+    $('openDataBtn').classList.toggle('set-miss', hit.sec === 'hc');   // 残した音声は暗号で、フォルダを開いても聞けない。聞き方はカードの中で言う
   }
   // 検索（0.9.0 U-2・SP5・決めたこと 18）: 行（data-row）の名前で絞る。全角と半角・大文字と小文字は同じ（NFKC と小文字）。
   // 0.9.2 I-2（決めたこと 8）で意図して広げた: 行の名前に加えて、行の見える説明（.desc・.d・.lhint）と ⓘ の吹き出しの文も見る（長い文を吹き出しへ
@@ -19266,6 +19267,8 @@
   // 文字はすべて textContent で入れる。音は IPC で受けた物を Web Audio で直に鳴らす（blob: はディスクへ逃げることがある）
   const HC_RESULT = 'ハラスメントチェックの結果';
   const HC_TELL = 'この会議は録音し、文字起こしします。後で AI が文字を読み、要約と、ハラスメントに当たるかもしれない発言の確認に使います。';
+  // 付けたままの題名には会議の日が入っているので、日付を重ねない
+  const hcName = (r) => (r.title.startsWith(`${hcDay(r.startedAt)} `) ? r.title : `${hcDay(r.startedAt)} ${r.title}`);
   const HC_WINDOW = 5 * 60000, HC_PART = 10 * 60000;
   // 始める前の案内に足す文。音声を全部残す時だけ。画面の共有で見えるので、機能の名前は出さない
   const HC_READY = ' 会議の後、AI が文字起こしをもう一度読みます。音声は、読み終えるまでこの PC に残ります（オフラインモードの会議を除く）。';
@@ -19432,12 +19435,13 @@
     const fact = (k, v) => hcAdd(hcEl('div', 'hcfact'), hcEl('b', '', k), hcEl('span', '', v));
     hcAdd(hcCard, hcEl('div', 'schead', '残している音声'),
       fact('数', `${d.spots} か所（${d.meetings} つの会議）`), fact('使っている容量', hcSize(d.bytes)), d.oldest ? fact('いちばん古い日', hcDay(d.oldest)) : null);
+    hcCard.append(hcEl('div', 'hcsub', '聞く時は、下の会議の［開く］を押し、［再生］を押します。人に渡す時は、同じ画面の［相談用のファイルを作る］を押します。音声は暗号にして残しているので、フォルダのファイルを開いても聞けません。'));
     for (const r of d.rows) {
-      const name = hcEl('div', '', r.state === 'locked' ? '開けない録音' : `${hcDay(r.startedAt)} ${r.title}`);
+      const name = hcEl('div', '', r.state === 'locked' ? '開けない録音' : hcName(r));
       if (r.unseen) { const dot = hcEl('span', 'hcdot', '●'); dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', 'まだ見ていません'); name.prepend(dot); }
       hcCard.append(hcAdd(hcEl('div', 'hcrow'), hcAdd(hcEl('div'), name, hcEl('div', 'hcsub', r.line)), hcBtn('開く', () => hcOpen(r.id))));
     }
-    hcAdd(hcCard, hcAdd(hcEl('div', 'hcacts'), hcBtn('すべて消す', hcWipe, 'ghost hcdel')));
+    hcAdd(hcCard, hcAdd(hcEl('div', 'hcacts'), hcBtn('チェックの結果と録音をすべて消す', hcWipe, 'ghost hcdel')));
     hcMove(true);
   }
 
@@ -19529,11 +19533,11 @@
       hcAdd(hcEl('div', 'hcacts'), go, say));
   }
   function hcWipe() {
-    if (window.confirm('残している音声と結果を、すべて消します。元には戻せません。')) hcDo(window.koeApp.hcDropAll());
+    if (window.confirm('チェックの結果と、そのために残した録音を、すべての会議の分消します。議事録は消えません。元には戻せません。')) hcDo(window.koeApp.hcDropAll());
   }
   async function hcTurnOff() {
     if (!(await hcDo(window.koeApp.hcSetOn(false))) || !hcData || !hcData.rows.length) return;
-    hcNote = { text: 'オフにしました。残っている録音も消しますか？', acts: [hcBtn('残しておく', () => { hcNote = null; hcDraw(); }), hcBtn('すべて消す', hcWipe, 'ghost hcdel')] };
+    hcNote = { text: 'オフにしました。残っている録音も消しますか？', acts: [hcBtn('残しておく', () => { hcNote = null; hcDraw(); }), hcBtn('チェックの結果と録音をすべて消す', hcWipe, 'ghost hcdel')] };
     hcDraw();
   }
 
@@ -19575,7 +19579,7 @@
   function hcResult(r) {
     const locked = r.state === 'locked';
     hcAdd(hcCard, hcBtn('‹ 一覧へ', () => hcOpen(), 'hclink'),
-      hcEl('div', 'schead', locked ? '開けない録音' : `${hcDay(r.startedAt)} ${r.title}`), hcEl('div', 'hcsub', r.line.replace('・まだ見ていません', '')),
+      hcEl('div', 'schead', locked ? '開けない録音' : hcName(r)), hcEl('div', 'hcsub', r.line.replace('・まだ見ていません', '')),
       ...r.notes.map((t) => hcSay(t)), hcNote ? hcSay(hcNote.text, hcNote) : null,
       r.marks.length ? hcEl('div', 'hcsub', 'AI が挙げた候補と、手で残した所です。ハラスメントと決めたものではありません。聞く時はイヤホンをお勧めします。') : null);
     for (const m of r.marks) hcCard.append(hcMark(r, m));
@@ -19583,8 +19587,8 @@
     hcAdd(hcCard, hcAdd(hcEl('div', 'hcacts'),
       r.marks.length ? hcBtn('相談用のファイルを作る', () => { hcAt = 'pack'; hcPackOf = r.id; hcNote = null; hcDraw(); }) : null,
       r.canRetry ? hcBtn('もう一度調べる', () => hcDo(window.koeApp.hcRetry(r.id))) : null,
-      hcBtn('この会議の分を消す', async () => {
-        if (window.confirm('この会議の音声と結果を消します。元には戻せません。') && await hcDo(window.koeApp.hcDrop(r.id))) hcOpen();
+      hcBtn('議事録は残して、チェックの結果と録音を消す', async () => {
+        if (window.confirm('この会議の、チェックの結果と、そのために残した録音を消します。議事録（要約・メモ・文字起こし）は消えません。元には戻せません。') && await hcDo(window.koeApp.hcDrop(r.id))) hcOpen();
       }, 'ghost hcdel')));
   }
   function hcMark(r, m) {
@@ -19597,8 +19601,9 @@
     }
     if (m.audio) box.append(hcPlay({ id: r.id, from: Math.max(0, m.atMs - HC_WINDOW), to: Math.min(r.endMs, m.atMs + HC_WINDOW), mark: m.atMs }));
     else box.append(hcEl('div', 'hcsub', '音声なし'));
-    box.append(hcAdd(hcEl('div', 'hcacts'), hcBtn('消す', () => {
-      if (window.confirm(r.holds ? 'この所の結果を消します。元には戻せません。会議の録音は、まだ残ります。' : 'この所の結果と、前後の音声を消します。ほかの所と重なる音声は残ります。元には戻せません。')) hcDo(window.koeApp.hcDropMark({ id: r.id, markId: m.id }));
+    // 1か所だけで、ほかに残る物が無い会議では、下の会議ごとのボタンと同じ働きになるので出さない
+    if (r.marks.length > 1 || r.rest || r.holds || r.canRetry) box.append(hcAdd(hcEl('div', 'hcacts'), hcBtn('この所だけ消す', () => {
+      if (window.confirm(r.holds ? 'この所の結果だけを消します。会議の録音と議事録は残ります。元には戻せません。' : 'この所の結果と、前後の録音を消します。ほかの所と重なる録音と、議事録は残ります。元には戻せません。')) hcDo(window.koeApp.hcDropMark({ id: r.id, markId: m.id }));
     }, 'ghost hcdel')));
     return box;
   }
@@ -19634,8 +19639,8 @@
     }
     return hcAdd(box, hcEl('h3', '', '残っている録音'), hcEl('div', 'hcsub', '聞きながら［ここを残す］を押すと、その前後およそ 5 分が残ります。'), pick, place,
       hcAdd(hcEl('div', 'hcacts'), hcBtn('ここを残す', keep), said,
-        hcBtn('残りの録音を消す', () => {
-          if (window.confirm('上に出ている所の前後およそ 5 分のほかの録音を消します。元には戻せません。')) hcDo(window.koeApp.hcShrink(r.id));
+        hcBtn('残した所のほかの録音を消す', () => {
+          if (window.confirm('上に出ている所の前後およそ 5 分を残して、ほかの録音を消します。議事録は消えません。元には戻せません。')) hcDo(window.koeApp.hcShrink(r.id));
         }, 'ghost hcdel')));
   }
 
