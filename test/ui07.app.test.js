@@ -16,7 +16,7 @@ const settingsWith = (theme) => () => ({
   localServerExe: '', localModelPath: '', localThreads: 4, localPort: 8990, vadModelPath: '', useVad: true, suppressNst: true,
   sumServerExe: '', sumModelPath: '', sumThreads: 4, sumPort: 8991, hotkey: 'Control+Shift+Space', meetingHotkey: 'Alt+M', segmentSec: 75,
   pillPos: 'bottom', language: 'ja', autoPaste: true, removeFillers: true, soundFeedback: true, autoLaunch: false, dictionary: [],
-  useBuiltinTerms: true, stayInTray: false, theme, useSystemAudio: false, micId: '',
+  useBuiltinTerms: true, stayInTray: false, theme, micId: '',
 });
 // 今見えている配色（prefers-color-scheme）を偽る。main の nativeTheme.themeSource が Windows の設定かアプリの設定でこれを決める
 const scheme = (dark) => (q) => ({ matches: /prefers-color-scheme:\s*dark/.test(q) ? dark : !dark, media: q, addEventListener() {}, addListener() {} });

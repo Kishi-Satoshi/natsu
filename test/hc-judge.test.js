@@ -42,6 +42,16 @@ test('HC-T3: 文の頭（parts）を持つ長い区間は、文ごとの行に�
   assert.deepStrictEqual([...parts[0].ids.values()], [{ segId: 's1', atMs: 10000 }, { segId: 's1', atMs: 14000 }]);
 });
 
+test('HC-T3: 文の時刻が無い区間（クラウドの文字起こし）も文ごとの行に分け、時刻は字の割合で見積もる。短い返事は次の文に付ける', () => {
+  const text = 'はい。君は本当に使えないな。終わるまで帰らないでください。';
+  const parts = G.partsOf([seg(1, text, { durationMs: 29000 }), seg(4, '終わりです。')]);
+  assert.strictEqual(parts[0].text, '1\t00:10\tマイク\tはい。君は本当に使えないな。\n2\t00:24\tマイク\t終わるまで帰らないでください。\n3\t00:40\tPC\t終わりです。\n');
+  const ids = [...parts[0].ids.values()];
+  assert.ok(ids[0].segId === 's1' && ids[1].segId === 's1' && ids[1].atMs > ids[0].atMs && ids[1].atMs < 39000);
+  assert.strictEqual(G.mergeItems([G.parseReply('{"items":[{"n":1,"code":"P2"},{"n":2,"code":"P4"}]}', parts[0].ids).items]).items.length, 2, '同じ区間の2つの発言は、2つの候補になる');
+  assert.strictEqual(G.partsOf([seg(1, text, { durationMs: undefined })])[0].text.split('\n').length, 3, '長さが分からなくても落ちない');
+});
+
 test('HC-T3: 失敗・待ち・空の区間は渡さない（失敗の案内の文を発言として読ませない）', () => {
   const parts = G.partsOf([seg(1, 'はい。'), seg(2, '（文字起こしを打ち切り）', { failed: true }), seg(3, '', { pending: true }), seg(4, '  '), seg(5, 'では次に。')]);
   assert.deepStrictEqual([...parts[0].ids.values()].map((v) => v.segId), ['s1', 's5']);

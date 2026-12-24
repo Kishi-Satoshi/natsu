@@ -396,7 +396,8 @@ const CARDS = [
   // 0.12.1 LV-4（計画 docs/plans/2026-10-24-121.md の決めたこと L15）で意図して変えた: カード「会議の検出」の2行目に「会議を出たら自動で止める」
   ['record', '会議の検出', ['会議の検出の通知', '会議を出たら自動で止める', '通知を出さないアプリ']],
   ['record', '録音バー', ['録音バーの置き場所']],
-  ['record', 'マイクと相手の声', ['使用するマイク', '議事録で相手の声も録る', '録音されるスピーカー']],
+  // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 「議事録で相手の声も録る」の行を外した
+  ['record', 'マイクと相手の声', ['使用するマイク', '録音されるスピーカー']],
   // 0.9.1 Q-3（D29）で意図して変えた: 「話し声が無いとき」のカード
   ['record', '話し声が無いとき', ['話し声が無いときに自動で止める', '知らせるまでの時間']],
   // 0.14.0 DQ-3（計画 docs/plans/2026-10-26-140.md の決めたこと 56・BQ27 (a)）で意図して変えた: 「フィラー除去」のすぐ下に「口述の文を AI で整える」
@@ -420,7 +421,7 @@ const ROW_IDS = {
   会議の検出の通知: ['meetingDetect'], 通知を出さないアプリ: ['meetingDetectMuteList'],   // 0.9.3 M-4 で意図して足した
   会議を出たら自動で止める: ['autoStopLeave'],   // 0.12.1 LV-4 で意図して足した
   Windowsサインイン時に自動起動: ['autoLaunch'], ウィンドウを閉じてもタスクトレイに残す: ['stayInTray'], 効果音: ['soundFeedback'], 録音バーの置き場所: ['pillPos'],
-  使用するマイク: ['micSelect', 'micReloadBtn'], 議事録で相手の声も録る: ['useSystemAudio'], 録音されるスピーカー: ['spkNow', 'spkReloadBtn', 'spkSettingsBtn'], 認識言語: ['language'],
+  使用するマイク: ['micSelect', 'micReloadBtn'], 録音されるスピーカー: ['spkNow', 'spkReloadBtn', 'spkSettingsBtn'], 認識言語: ['language'],
   話し声が無いときに自動で止める: ['autoStopQuiet'], 知らせるまでの時間: ['autoStopMin'],
   フィラー除去: ['removeFillers'],   // 0.15.1 ND-3 で自動貼り付けの行を外した
   ユーザー辞書: ['dictionary', 'dictWarn'], 業務でよく使う言葉のヒントも渡す: ['useBuiltinTerms'],
@@ -495,7 +496,9 @@ test('SP4: カードの data-sec と見出しの並びが「設定の項目と�
 // 説明は .check の中の .d なので 24 のまま。前の値は e6c5e898…）
 // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R6。持ち主の答え AQ2213-18「「最初は約 8 秒」に直す（おすすめ）」）で意図して変えた: 「議事録の文字起こし間隔（秒）」の説明を
 // 「（既定30秒。最初は約8秒）」に（説明の数は 24 のまま。前の値は 3486c314…）
-const TEXTS_080 = { labels: [39, '62a8d1ddd2e5e79a2f094db363d252d1ff333b51c0e35aba78715d338950bb41'], descs: [24, 'e90c2b3012b4c46556d01c7113f8cf7a23573990ffed2599ab3cb07864179b75'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
+// 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 「議事録で相手の声も録る」の行の label を2つ外した（39 → 37。前の値は 62a8d1dd…）。
+// 「録音されるスピーカー」の説明を「会議の相手の声を残すため、…」に替え、注意の1行を足した（24 → 25。前の値は e90c2b30…）
+const TEXTS_080 = { labels: [37, '4e83543519e1858caa1bb3881348e6ba1edf81ba28093bb20b5f131c18304407'], descs: [25, '256ff2b042fb241fd537da19d11b107c94692e2b6718833bb0e8aba58ba9f5ea'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
 test('SP4: 動かした入力の id が全部あり、その行の中にある。文が 0.8.0 と同じ（label の文・.check の文・説明の文）', T, () => {
   const sec = doc.querySelector('#tabSettings');
   for (const [name, ids] of Object.entries(ROW_IDS)) {
@@ -553,9 +556,10 @@ test('SP5: 『マイク』で使用するマイクの行だけ、『ﾏｲｸ』
   // 0.9.2 I-2（決めたこと 8）で意図して変えた: 検索は行の名前に加えて、見える説明と ⓘ の吹き出しの文も見る（相手の声の行は吹き出しの「マイクと一緒に録ります」で当たる）
   for (const q of ['マイク', 'ﾏｲｸ']) {
     await search(l, q);
+    // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 「議事録で相手の声も録る」の行は無い
     // 0.9.3 M-4 で意図して変えた: 「会議の検出の通知」の行も説明（「会議のアプリがマイクを使い始めたら…」）で当たる
     // 0.12.1 LV-4 で意図して変えた: 「会議を出たら自動で止める」の行も説明（「会議のアプリがマイクを使わなくなったら…」）で当たる
-    assert.deepStrictEqual(shownRows(l), ['会議の検出の通知', '会議を出たら自動で止める', '使用するマイク', '議事録で相手の声も録る'], q);
+    assert.deepStrictEqual(shownRows(l), ['会議の検出の通知', '会議を出たら自動で止める', '使用するマイク'], q);
     assert.deepStrictEqual(shownCards(l), ['会議の検出', 'マイクと相手の声'], q);
     assert.deepStrictEqual(groups(), ['録音'], q);
     assert.strictEqual($(l, 'setTitle').textContent, '検索の結果');
@@ -695,7 +699,7 @@ const SAVED_080 = { localServerExe: 'C:\\srv\\whisper.exe', localModelPath: 'C:\
   // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 音声入力のホットキー・自動貼り付け・口述の整え（下の aiTidy）は送らない
   meetingHotkey: 'Alt+M',
   segmentSec: 75, pillSlot: 'bottom-center', micId: '', language: 'ja', removeFillers: true, soundFeedback: true, autoLaunch: false, dictionary: ['固有名詞'],
-  useBuiltinTerms: true, stayInTray: false, theme: 'system', useSystemAudio: false, claudeExe: '',
+  useBuiltinTerms: true, stayInTray: false, theme: 'system', claudeExe: '',
   // 0.9.1 Q-3（D29）で意図して変えた: 話し声が無いときに自動で止める（読んだ設定に無ければ既定のオン・10 分で送る）
   autoStopQuiet: true, autoStopMin: 10,
   // 0.9.3 M-4 で意図して変えた: 会議の検出の通知（読んだ設定に無ければ既定のオン）と、通知を出さないアプリ（無ければ []）
@@ -713,19 +717,20 @@ test('SP4: 選んだ項目でない欄を変えても、自動保存が今と同
   await l.drain();
   await click(l, 'tabBtnSettings');
   await pick(l, 'account');   // 録音の欄は隠れている
-  // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 自動貼り付けの欄は無いので、同じ［録音］の「議事録で相手の声も録る」で見る
-  $(l, 'useSystemAudio').checked = true;
-  l.byId.get('tabSettings').dispatchEvent({ type: 'change', target: $(l, 'useSystemAudio') });
+  // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 自動貼り付けの欄は無いので、同じ［録音］のほかの欄で見る
+  // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 「話し声が無いときに自動で止める」の欄で見る
+  $(l, 'autoStopQuiet').checked = false;
+  l.byId.get('tabSettings').dispatchEvent({ type: 'change', target: $(l, 'autoStopQuiet') });
   await l.drain();
   const saved = l.called('saveSettings');
   assert.strictEqual(saved.length, 1, '自動保存が走らない（結線が切れた）');
-  assert.deepStrictEqual(saved[0].args[0], { ...SAVED_080, useSystemAudio: true });
+  assert.deepStrictEqual(saved[0].args[0], { ...SAVED_080, autoStopQuiet: false });
   // 検索の間も同じ
   await search(l, 'フィラー');
   $(l, 'removeFillers').checked = false;
   l.byId.get('tabSettings').dispatchEvent({ type: 'change', target: $(l, 'removeFillers') });
   await l.drain();
-  assert.deepStrictEqual(l.called('saveSettings')[1].args[0], { ...SAVED_080, useSystemAudio: true, removeFillers: false });
+  assert.deepStrictEqual(l.called('saveSettings')[1].args[0], { ...SAVED_080, autoStopQuiet: false, removeFillers: false });
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 

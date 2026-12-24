@@ -285,7 +285,7 @@ test('0.12.0 SP-4: record/start-stop の節「文字起こしの「自分」「�
   const t = read(fileOf('record/start-stop'));
   const sec = t.slice(t.indexOf('## 文字起こしの「自分」「相手」 {#speakers}'), t.indexOf('## 録音バー {#bar}'));
   assert.ok(sec.length > 100, '節が無い');
-  for (const w of ['「自分」', '「相手」', 'ヘッドホン', '同じ部屋', '取り込みが途中で切れた', '経過', '直せません', '［コピー］', 'ToDo の担当', 'Claude', '話した時刻の順', '両方の行', '議事録で相手の声も録る']) {
+  for (const w of ['「自分」', '「相手」', 'ヘッドホン', '同じ部屋', '取り込みが途中で切れた', '経過', '直せません', '［コピー］', 'ToDo の担当', 'Claude', '話した時刻の順', '両方の行', 'いつも一緒に録り', '「自分」の印が外れます']) {
     assert.ok(sec.includes(w), `「${w}」が無い`);
   }
   const mcp = read(fileOf('start/claude-mcp'));
@@ -338,7 +338,7 @@ test('0.12.1 点検の直し 2: 「誤って止まったとき」の録り直し
 test('0.13.0 RDY-5: record/start-stop の頭の NOTE は録音の前のページの文（「同意したものとみなされます」・送り先）と「始める前に参加者へ伝えてください」の1文（EQ23 (a)）。「始める」は録音の前のページ・［文字起こしを始める］・［オフラインモードで始める］・何も残らないこと、ホットキー・パネル・トレイはすぐ始まること', { timeout: 5000 }, () => {
   const t = read(fileOf('record/start-stop'));
   const head = t.slice(0, t.indexOf('\n## '));
-  for (const w of ['［文字起こしを始める］', '『始めると、録音と文字起こしに参加者全員が同意したものとみなされます。』', '音声の送り先', '録音することは、始める前に参加者へ伝えてください。']) assert.ok(head.includes(w), `頭の NOTE に「${w}」が無い`);
+  for (const w of ['［文字起こしを始める］', '『マイクと、パソコンから出ている音（会議の相手の声）を録ります。』', '『始めると、録音と文字起こしに参加者全員が同意したものとみなされます。』', '音声の送り先', '録音することは、始める前に参加者へ伝えてください。']) assert.ok(head.includes(w), `頭の NOTE に「${w}」が無い`);
   assert.ok(!head.includes('録音していることは、会議の参加者へ伝えてください。'), '前の NOTE の文が残っている');
   const s = sectionOf('record/start-stop', 'start');
   for (const w of ['録音の前のページ', 'まだ録音しません', '［メモ］', '［文字起こしを始める］', '［オフラインモードで始める］', '何も残りません', '確かめます', '[[Alt+M]]', '会議の知らせのパネル', '［議事録の記録を開始］', 'すぐ録音を始めます', 'そのページのメモと種類のまま']) assert.ok(s.includes(w), `「始める」に「${w}」が無い`);
@@ -346,7 +346,7 @@ test('0.13.0 RDY-5: record/start-stop の頭の NOTE は録音の前のページ
   assert.ok(!t.includes('- サイドバーの ［新しい議事録］ を押す\n'), '［新しい議事録］で始まる前の箇条が残っている');
   assert.ok(!/description: ［新しい議事録］・ホットキー・トレイから録音を始め/.test(t), 'description が前の形');
   // 0.17.0 IH-1（計画 docs/plans/2026-11-13-170.md の Task IH-1）で意図して変えた: 締めた議事録の置き場の1文を足して updated を直した（2026-10-26 より後なら通す）
-  assert.ok(/updated: 2026-(10-2[6-9]|10-3\d|11-\d\d)/.test(t), 'updated を直していない');
+  assert.ok(/updated: 2026-(10-2[6-9]|10-3\d|11-\d\d|12-\d\d)/.test(t), 'updated を直していない');
   assert.ok(t.includes('docs/plans/2026-10-24-130.md'), 'sources に計画が無い');
   // ほかの記事と README も同じ中身
   assert.ok(read(fileOf('start/what-natsu-does')).includes('録音の前のページ'), 'start/what-natsu-does が前の形');
@@ -700,7 +700,7 @@ test('HO-7: start/getting-started に、用意するもの → 手順1〜4（イ
     assert.ok(i > at, `見出し ${h} が無いか、順が違う`);
     at = i;
   }
-  for (const w of ['［設定］', '［アカウント］', '［ログイン］', '［要約］', '［Claude Code を入れる］', '［Claude Code にログイン］', '［Claude Code を確かめる］', '［録音］', '「議事録で相手の声も録る」',
+  for (const w of ['［設定］', '［アカウント］', '［ログイン］', '［要約］', '［Claude Code を入れる］', '［Claude Code にログイン］', '［Claude Code を確かめる］', '［録音］', '「録音されるスピーカー」', 'いつも録ります',   // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 前は「議事録で相手の声も録る」
     '［＋ 新しい議事録］', '録音の前のページ', 'まだ録音しません', '［文字起こしを始める］', '参加者に録音と文字起こしの了承を取ってください', '[[Alt+M]]', '［⏸ 一時停止］', '［■ 終了して作成］',
     // 0.15.1 ND-4（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 節 #dictation は Windows の音声入力の一言（[[Win+H]]）
     '［AI 要約］', '［メモ］', '［文字起こし］', '[[Win+H]]', '音声も文字も保存しません', 'この PC の中にだけ保存', '［ローカル AI］', '［更新して再起動］', '守秘のためのボタンではありません', '［ヘルプ］',

@@ -34,6 +34,7 @@ const ASK = '標準入力の文字起こしを、指示のとおりに読んで�
 const CODES = Object.freeze(['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'S1', 'C1']);
 const PART_CHARS = 60000;     // 1回に渡す字の数。測っていない（タスク 4 で確かめる）
 const OVERLAP = 20;           // つなぎ目で重ねる行の数
+const SHORT_CHARS = 6;        // これより短い文は、1行にせず次の文に付ける
 const ITEMS_MAX = 40;         // 会議1つの候補の上限
 
 const LANE = { mic: 'マイク', loopback: 'PC' };
@@ -41,12 +42,26 @@ const two = (n) => String(n).padStart(2, '0');
 const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${two(Math.floor(s / 60))}:${two(s % 60)}`; };
 const flat = (t) => String(t || '').replace(/\s+/g, ' ').trim();   // 改行・タブで偽の行を作らせない
 
-/** 区間 → 行 [{ segId, atMs, src, text }]。文の頭（parts）があれば文ごと。失敗・待ち・空は除く */
+/**
+ * 文の頭（parts）の無い区間を、文の終わりの字で分けた頭 [{ ms, at }]。時刻は字の割合で見積もる。短い返事（「はい。」など）は次の文に付ける。
+ * 分けないと、30 秒の区間の別々の発言が同じ1行になり、候補が1つにまとまって、印も区間の頭に付く（2026-12-24 の試し版で見た）
+ */
+function headsOf(s) {
+  const text = String(s.text || '');
+  const heads = [{ ms: 0, at: 0 }];
+  for (const m of text.matchAll(/[。！？!?]+/g)) {
+    const at = m.index + m[0].length;
+    if (at < text.length && at - heads[heads.length - 1].at >= SHORT_CHARS) heads.push({ ms: Math.round((Number(s.durationMs) || 0) * at / text.length), at });
+  }
+  return heads;
+}
+
+/** 区間 → 行 [{ segId, atMs, src, text }]。文ごとに1行。失敗・待ち・空は除く */
 function linesOf(segments) {
   const out = [];
   for (const s of segments) {
     if (s.pending || s.failed) continue;
-    const heads = Array.isArray(s.parts) && s.parts.length ? s.parts : [{ ms: 0, at: 0 }];
+    const heads = Array.isArray(s.parts) && s.parts.length ? s.parts : headsOf(s);
     heads.forEach((h, i) => {
       const text = flat(String(s.text || '').slice(h.at, i + 1 < heads.length ? heads[i + 1].at : undefined));
       if (text) out.push({ segId: s.id, atMs: s.atMs + h.ms, src: s.src, text });

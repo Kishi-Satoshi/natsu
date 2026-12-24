@@ -1076,6 +1076,14 @@ function publicSegments(segments) {
 function settledSegments(segments) {
   return publicSegments((segments || []).filter((s) => s && !s.pending));
 }
+// 相手の声が一度も入らなかった会議（対面など）の札を外す（D239。計画 docs/plans/2026-12-24-sysaudio-on.md の決めたこと 6）。
+// 相手の声はいつも録るので、外さないと対面の会議の全員の発言に「自分」が付く。相手の流れに文が1つでもあれば、また後で文にする
+// 音声（失敗・後回しで残した wav）があれば外さない。会議を締めるときに、wav を外す前（settledSegments の前）に通す。入力は書き換えない
+function dropLoneSrc(segments) {
+  const list = segments || [];
+  const spoke = (s) => s && s.src === 'loopback' && (Boolean(s.wav) || (!s.failed && !s.kept && Boolean(String(s.text || '').trim())));
+  return list.some(spoke) ? list : list.map((s) => { const { src, ...rest } = s || {}; return s ? rest : s; });
+}
 // 文字起こし待ちの区間の長さの合計（残り時間の見積もりの材料）
 function pendingDurationMs(segments) {
   let sum = 0;
@@ -3801,7 +3809,7 @@ module.exports = {
   ENGINE_SETTING_KEYS, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason, logPaths,
   PICK_KEYS, pickDefaultPath,
   truncationMessage, buildPromptParts,
-  publicSegments, settledSegments, pendingDurationMs, recoverSegments, staleSegbufDirs,
+  publicSegments, settledSegments, dropLoneSrc, pendingDurationMs, recoverSegments, staleSegbufDirs,
   nextSegmentMs, EtaTracker, skipPendingSegments, SKIP_KEPT_TEXT,
   ONLINE_SEGMENT_SEC, OVERLAY_SEG_MIN_MS, SEG_SWITCH_AFTER, STICKY_LOCAL, startSegmentMode, segmentModeNext, segmentBaseMs, liveSegmentMs, nextLiveSegmentMs,
   cloudLikely, offlineChosen, startPlan, KEPT_CODES, keptCodeFor, KEPT_SUMMARY_TEXT,

@@ -45,6 +45,9 @@
  * 「知らないキー」として読まず・直さず・消さない（repaired にも falseLike にも入れない）。画面からは保存させない（pickSavable が捨てる）が、
  * ファイルにあった値は保存のたびに書き戻す（0.15.0 に戻すと前の音声入力のキーと設定が戻る）。REMOVED_KEYS には入れない（入れると消える）。
  * 履歴の件数の直し方（history の kind）と、aiTidy を removeFillers から読む枝も消した。
+ *
+ * 相手の声をいつも録る（設計書 D239。計画 docs/plans/2026-12-24-sysaudio-on.md の決めたこと 1・2）で、議事録で相手の声も録るかの useSystemAudio（既定オフ）を
+ * 表と既定から外した（33 のキー）。スイッチは無く、値によらず録る。前の版が書いた値は 0.15.1 のキーと同じく「知らないキー」として残す（前の版に戻すと前の選択が戻る）。
  */
 'use strict';
 
@@ -127,9 +130,6 @@ function defaultSettings(cpuCount) {
     // 業務日本語の既定語彙をエンジンへ渡すか。dictionary の既定を非空にすると、
     // 既に [] を保存済みの環境には既定値が届かないので、別のキーで持つ。
     useBuiltinTerms: true,
-    // 議事録のときだけ、パソコンから出ている音（Web会議の相手の声）も録る。
-    // 既定は false。同席者の声を残すかどうかは、その場で人が決めること。
-    useSystemAudio: false,
     // 0.18.1 PF-2（決めたこと 4）: PC の中で文字起こしする会議の区切り。既定 30 秒（whisper の窓1つ分。前は 75 秒）。クラウドの会議は設定に関わらず 15 秒
     segmentSec: 30,
     // 使われないエンジンを止めるまでの分。0 = 止めない（#58。releaseIdleEngines）
@@ -183,6 +183,7 @@ function defaultSettings(cpuCount) {
 // 保存に残っていれば、知らないキーとして値のまま読み書きで残す（JS6。前の版に戻したときに困らない）
 // 0.15.1 ND-1（D114・決めたこと 4）: 音声入力のキー（hotkey）・自動貼り付け（autoPaste）・口述の整え（aiTidy）・履歴の件数（maxHistory）を表と既定から外した。
 // 同じく知らないキーとして値のまま残す（0.15.0 に戻すと音声入力の設定が戻る）
+// D239: 議事録で相手の声も録る（useSystemAudio）を表と既定から外した（いつも録る）。同じく値のまま残す
 const SETTING_RULES = {
   localServerExe: { label: 'whisper-server.exe のパス', kind: 'string' },
   localModelPath: { label: '文字起こしのモデルファイルのパス', kind: 'string' },
@@ -202,7 +203,6 @@ const SETTING_RULES = {
   stayInTray: { label: 'ウィンドウを閉じてもタスクトレイに残す', kind: 'bool' },
   dictionary: { label: 'ユーザー辞書', kind: 'words' },
   useBuiltinTerms: { label: '業務でよく使う言葉のヒントも渡す', kind: 'bool', notFalse: true },
-  useSystemAudio: { label: '議事録で相手の声も録る', kind: 'bool' },
   segmentSec: { label: '議事録の文字起こし間隔（秒）', kind: 'int' },
   engineIdleMin: { label: '使わないエンジンを止めるまで（分）', kind: 'int' },
   // 第1c回（OL7）

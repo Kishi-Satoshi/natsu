@@ -27,7 +27,7 @@ const BASE = {
   localServerExe: 'C:\\srv\\whisper.exe', localModelPath: 'C:\\m\\ggml.bin', localThreads: 4, localPort: 8990, vadModelPath: '', useVad: true, suppressNst: true,
   sumServerExe: 'C:\\srv\\sum.exe', sumModelPath: 'C:\\m\\sum.gguf', sumThreads: 4, sumPort: 8991, hotkey: 'Control+Shift+Space', meetingHotkey: 'Alt+M',
   segmentSec: 75, pillSlot: 'bottom-center', language: 'ja', autoPaste: true, removeFillers: true, soundFeedback: true, autoLaunch: false,
-  dictionary: ['固有名詞'], useBuiltinTerms: true, stayInTray: false, theme: 'system', useSystemAudio: false, micId: '',
+  dictionary: ['固有名詞'], useBuiltinTerms: true, stayInTray: false, theme: 'system', micId: '',
 };
 const open = (settings = {}, o = {}) => load(APP, { preloadSrc: P, returns: { uiState: UI, getSettings: () => ({ ...BASE, ...settings }), ...o } });
 const cardsOf = (l) => l.root.querySelector('#tabSettings').querySelector('.scroll').children.filter((c) => c.classList.contains('card'));
