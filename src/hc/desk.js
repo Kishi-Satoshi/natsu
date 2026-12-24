@@ -39,6 +39,7 @@ const KEY_LOST = '残した音声の鍵を開けません。PC を替えたか�
 const NO_CRYPT = 'この PC では音声を暗号にできないので、使えません。';
 const AI_OTHER = '要約の AI に Claude を選んでいる会議だけを調べます。今のままでは調べられず、会議の音声は、手で残した所だけになります。';
 const NOTICE = '確かめていない項目があります。';
+const NOTICE_BIG = '残している音声が増えています。';
 const NOTICE_OLD = '見直していない古い項目があります。';
 
 const no = (error, o) => ({ ok: false, error, ...o });
@@ -48,7 +49,7 @@ const minutes = (ms) => {
   return m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 時間${m % 60 ? ` ${m % 60} 分` : ''}`;
 };
 
-function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, saveOn, ai, checkClaude, recording, titleOf, notify, changed }) {
+function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, waiting, canTell, saveOn, ai, checkClaude, recording, titleOf, notify, changed }) {
   let last = '[]';                     // 前の見回りの後の結果の形。変わった時だけ画面へ合図する
   let due = false;                     // 出していない知らせがある（録音中に来た・まだ見回りの途中）
 
@@ -56,16 +57,21 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, saveOn, 
   /** 画面が開いた時に聞く。使っていない人の PC では、置き場の有無を見るだけ */
   function status() {
     const pages = used() ? [...new Set(flow.results().map((r) => r.pageId).filter(Boolean))] : [];
-    return { show: show(), allowed: allowed(), on: isOn(), pages };
+    const tell = allowed() && canTell();
+    const fits = JUDGE_AIS.includes(ai());
+    return { show: show(), allowed: allowed(), on: isOn(), tell, full: allowed() && isOn() && fits, aiNote: allowed() && !fits ? AI_OTHER : '', wait: allowed() && waiting(), pages };
   }
 
   // ---- オン・オフ
-  /** オンにする（1枚の［使う］を押した時だけ）・オフにする → { ok, warn } か { ok: false, error, newKey } */
+  /** オンにする（1枚の［使う］を押した時と、初めの説明が済んだ時だけ）・オフにする → { ok, warn } か { ok: false, error, newKey } */
   async function setOn(v) {
     if (v !== true) return saveOn(false) ? { ok: true, warn: '' } : no('設定を保存できませんでした。もう一度押してください。');
     if (!allowed()) return no('この版では使えません。');
     const key = await store.ready();
-    if (!key.ok) return no(key.code === 'unavailable' ? NO_CRYPT : KEY_LOST, { newKey: key.code !== 'unavailable' });
+    if (!key.ok) {
+      if (key.code === 'unavailable') saveOn(false);          // この PC では使えない。説明を何度も出さない
+      return no(key.code === 'unavailable' ? NO_CRYPT : KEY_LOST, { newKey: key.code !== 'unavailable' });
+    }
     if (!saveOn(true)) return no('設定を保存できませんでした。もう一度押してください。');
     if (!JUDGE_AIS.includes(ai())) return { ok: true, warn: AI_OTHER };
     const bad = await checkClaude();
@@ -182,6 +188,8 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, saveOn, 
     if (shape !== last) { last = shape; changed(); }
     if (recording()) return;
     if (due) { due = false; notify(NOTICE); }
+    const big = (store.usage() || 0) > BIG;
+    if (big !== (store.readState().big === true) && store.writeState({ ...store.readState(), big }).ok && big) notify(NOTICE_BIG);
     const st = store.readState();
     if (!old(flow.results(), Math.max(st.reviewedAt || 0, st.toldAt || 0))) return;
     if (store.writeState({ ...st, toldAt: now() }).ok) notify(NOTICE_OLD);

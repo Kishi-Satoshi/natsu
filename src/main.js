@@ -3218,7 +3218,13 @@ let hcDesk = null;                // 画面の裏側（一覧・再生・消す�
 let startupDone = false;          // 起動の片付け（取り消し・下書きの復旧・写しの片付け）が済んだか
 /** この機能を使えるか。読むのはここの1か所。有料版の印ができるまでは、試し版の口だけ（決めたこと 22・23） */
 const hcAllowed = () => hcTrial.open();
-const hcOn = () => Boolean(settings) && settings.hcOn === true;
+// 初めからオン。ただし、説明を1回出すまでは働かない（計画 docs/plans/2026-12-24-hc-default-on.md の決めたこと 2）
+const hcOn = () => Boolean(settings) && settings.hcOn === true && settings.hcTold === true;
+const hcWaiting = () => Boolean(settings) && settings.hcOn === true && settings.hcTold !== true;   // 説明を待っている
+// 説明の1枚を、今出してよいか（決めたこと 4）。起動の途中・窓が前に無い時・録音の前後・ログインの窓・会議アプリの通話の間は出さない
+const hcCanTell = () => startupDone && !quitting && settingsState !== 'unreadable' && hcWaiting()
+  && Boolean(mainWin) && !mainWin.isDestroyed() && mainWin.isVisible() && mainWin.isFocused()
+  && state === 'idle' && meetingStarting === 0 && !prep && !loginOpen && !nudgeShown && !nudgeWhyLast;
 const HC_NOTICE = {
   lost: '音声を残せなかった所があります。議事録の作成は続けています。',
   space: '空きが少ないので、ここからの音声は手で残した所だけになります。',
@@ -3268,7 +3274,7 @@ async function hcSweep() {
 function makeDesk() {
   const { store: files, flow, used } = hc;
   return makeHcDesk({
-    store: files, flow, used, allowed: hcAllowed, isOn: hcOn, ai: summaryAiOf, checkClaude: hcClaudeTrouble, saveOn: hcSaveOn,
+    store: files, flow, used, allowed: hcAllowed, isOn: hcOn, waiting: hcWaiting, canTell: hcCanTell, ai: summaryAiOf, checkClaude: hcClaudeTrouble, saveOn: hcSaveOn,
     recording: recordingNow, notify: hcNotify, changed: () => sendToMainWin('hc:changed'),
     titleOf: async (pageId) => { try { return (await db.call('page.lines', { id: pageId })).title; } catch (_) { return ''; } },
   });
@@ -3277,7 +3283,7 @@ function makeDesk() {
 function hcSaveOn(on) {
   if (settingsState === 'unreadable') return false;
   const before = settings;
-  settings = { ...settings, hcOn: on };
+  settings = { ...settings, hcOn: on, hcTold: true };
   if (!settingsWriter.now(settings).ok) { settings = before; return false; }
   if (!on && meeting) { hc.off(meeting); meeting.hcOff = true; }   // この会議では、もう戻らない（続きを残すのは次の会議から）
   hcLive();
@@ -7455,7 +7461,9 @@ function setupIpc() {
     const merged = readSettings({ ...settings, ...pickSavable(next), accountEmail: settings.accountEmail }, DEFAULT_SETTINGS).settings;
     // 0.22.0 CX-1（AQ220-7）: Codex を選んだときの知らせの印（codexNoticeShown）も main だけが書く（画面の値で消したり立てたりさせない）
     merged.codexNoticeShown = settings.codexNoticeShown === true;
-    merged.hcOn = hcOn();   // ハラスメントチェックは hc:set-on だけが替える（1枚の説明を読まずにオンにならない）
+    // ハラスメントチェックの2つは hc:set-on だけが替える。ここは生の値を写す（hcOn() だと、説明の前の人のオンが消える）
+    merged.hcOn = settings.hcOn === true;
+    merged.hcTold = settings.hcTold === true;
     // 記録中はエンジンに関わる設定を前の値に留める（#57。判断は mainlib.guardEngineSettings）。
     // 保存のたびにエンジンが再起動すると、文字起こし中の区間が失われる。留めた値は
     // applied で画面へ戻し、warning で伝える。
@@ -8373,6 +8381,7 @@ if (!gotLock) {
     startupWork.then(() => { recoveryTriggerAsk = 'boot'; return transcribeRecovered(); }).catch((e) => engineLog(`復旧の文字起こしに失敗: ${logReason(e)}`));   // 0.13.2 LN-2（LR11）
     // 0.13.2 LN-4（LA1）: 起動の仕事が済んだら、ログインしていなければログインの窓を自動で開く（準備を選んでいない PC は今どおり画面が「アカウント」を開く: LR3）
     startupWork.then(() => askLogin('boot')).catch(() => {});
+    startupWork.then(() => sendToMainWin('hc:changed')).catch(() => {});   // ログインの窓の後。ハラスメントチェックの説明を出せるか、画面に聞き直させる
     ensurePaster();
     createMainWindow({ quiet: lib.isAutostart(process.argv) && settings.stayInTray });   // 0.22.3 SU-C: サインインで起きたときは、出さずにタスクトレイで待つ
     syncLoginItem({ changed: startupLoginChanged });   // 0.22.3 SU-B

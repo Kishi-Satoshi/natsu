@@ -1760,7 +1760,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // どちらも開いた画面は撮っていない（閉じている間は hidden）ので見た目は変わらない。値を今の app.html に合わせた（前の値は cf9db3b4…）
   // ハラスメントチェック（計画 docs/plans/2026-12-22-harassment-check-plan.md のタスク 9〜12）: 設定の項目・録音中の行・「···」の項目は、使える版か、残した物がある時だけ
   // 画面が作る。撮る画面ではどれも作られず、足した CSS もその中だけなので、見た目は変わらない見込み（Windows の CI の比べで確かめる）。値を今の app.html に合わせた（前の値は 68c115ac…）
-  assert.strictEqual(sha, '6449b9b686a63268bd50b30ef0a48b8b114ba0b7ad19b6c86ebb7782b30b0fc9',
+  // 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）: 説明の1枚と始める前の案内の文は、使える版の時だけ出る。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は 6449b9b6…）
+  assert.strictEqual(sha, '3f65f86d46ea96d02bfbac77b21aea5840e43326f1b57cc2b800ed2d3714e408',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

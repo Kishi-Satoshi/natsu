@@ -45,7 +45,7 @@ async function desk(o = {}) {
   const view = makeHcDesk({
     store: r.store, flow: r.flow, used: () => fs.existsSync(r.root), now: () => r.e.t,
     allowed: () => r.e.allowed, isOn: () => d.on, saveOn: (v) => { if (d.stuck) return false; d.on = v; r.e.on = v; d.saved.push(v); return true; },
-    ai: () => d.ai, checkClaude: async () => d.claude, recording: () => d.recording,
+    waiting: () => d.canTell === true, canTell: () => d.canTell === true, ai: () => d.ai, checkClaude: async () => d.claude, recording: () => d.recording,
     titleOf: async () => '週の打ち合わせ', notify: (t) => d.notices.push(t), changed: () => { d.changed += 1; },
   });
   return { ...r, d, view };
@@ -65,20 +65,20 @@ const FOUND = says('{"items":[{"n":2,"code":"P2"}]}');
 
 test('使えない版で何も残っていなければ、画面に何も出さず、置き場も作らない。残っていれば、使えなくなった後も結果は見られる', async () => {
   const r = await desk({ ready: false, env: { allowed: false } });
-  assert.deepStrictEqual(r.view.status(), { show: false, allowed: false, on: false, pages: [] });
+  assert.deepStrictEqual(r.view.status(), { show: false, allowed: false, on: false, tell: false, full: false, aiNote: '', wait: false, pages: [] });
   assert.strictEqual(fs.existsSync(r.root), false);
   assert.strictEqual((await r.view.setOn(true)).ok, false);
   const s = await desk({ answer: FOUND });
   await met(s);
   s.e.allowed = false;
-  assert.deepStrictEqual(s.view.status(), { show: true, allowed: false, on: false, pages: ['p1'] });
+  assert.deepStrictEqual(s.view.status(), { show: true, allowed: false, on: false, tell: false, full: false, aiNote: '', wait: false, pages: ['p1'] });
   assert.strictEqual((await s.view.list()).rows.length, 1);
 });
 
 test('オンにする: 暗号が使えなければオンにならない。AI が使えなければ、オンにした上で知らせる', async () => {
   const none = await desk({ safe: fakeSafe({ avail: false }), ready: false });
   const x = await none.view.setOn(true);
-  assert.deepStrictEqual([x.ok, none.d.saved, /暗号/.test(x.error), x.newKey], [false, [], true, false]);
+  assert.deepStrictEqual([x.ok, none.d.saved, /暗号/.test(x.error), x.newKey], [false, [false], true, false]);
   const ok = await desk();
   assert.deepStrictEqual(await ok.view.setOn(true), { ok: true, warn: '' });
   ok.d.claude = 'Claude Code にログインしていません。';
@@ -252,4 +252,32 @@ test('会議の半分を超えて残る時は、選んで消すよう出す', as
   const many = { ok: true, text: JSON.stringify({ items: [{ n: 1, code: 'P2' }, { n: 2, code: 'P1' }, { n: 3, code: 'P5' }] }) };
   const r = await desk({ answer: () => many }); await met(r);
   assert.ok((await r.view.list()).rows[0].notes.some((t) => /多く残っています/.test(t)));
+});
+
+// ---------------------------------------------------------------- 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）
+test('暗号にできない PC では、訳を返してオフにする（説明を何度も出さない）。鍵を失った時はオフにしない', async () => {
+  const a = await desk({ safe: fakeSafe({ avail: false }), ready: false }); a.d.canTell = true;
+  const r = await a.view.setOn(true);
+  assert.deepStrictEqual([r.ok, r.newKey, a.d.saved], [false, false, [false]]);
+  assert.match(r.error, /暗号/);
+});
+test('説明を出す時は、要約の AI が Claude でない人に、その場で言う。全部残すかは、AI でも変わる', async () => {
+  const r = await desk(); r.d.canTell = true;
+  assert.deepStrictEqual([r.view.status().tell, r.view.status().aiNote, r.view.status().full], [true, '', false]);
+  r.d.ai = 'codex';
+  assert.match(r.view.status().aiNote, /Claude を選んでいる会議だけ/);
+  r.d.on = true; assert.strictEqual(r.view.status().full, false);
+  r.d.ai = 'claude'; assert.strictEqual(r.view.status().full, true);
+  r.e.allowed = false; assert.deepStrictEqual([r.view.status().tell, r.view.status().full], [false, false]);
+});
+test('残した音声が 2GB を超えたら1回だけ知らせ、減ってからまた超えたらもう1回。録音中は出さず、機能の名前も言わない', async () => {
+  const r = await desk(); await met(r);
+  let size = 1; const real = r.store.usage; r.store.usage = () => size;
+  const count = () => r.d.notices.filter((t) => /増えています/.test(t)).length;
+  await r.view.afterSweep(); assert.strictEqual(count(), 0);
+  size = 3 * 1024 ** 3; r.d.recording = true; await r.view.afterSweep(); assert.strictEqual(count(), 0);
+  r.d.recording = false; await r.view.afterSweep(); await r.view.afterSweep(); assert.strictEqual(count(), 1);
+  size = 1; await r.view.afterSweep(); size = 3 * 1024 ** 3; await r.view.afterSweep(); assert.strictEqual(count(), 2);
+  assert.ok(!r.d.notices.some((t) => /ハラスメント/.test(t)));
+  r.store.usage = real;
 });

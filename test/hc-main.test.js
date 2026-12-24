@@ -13,7 +13,8 @@ const { execScene, sceneTimeout } = require('./helpers/scene-slots');
 
 const RUN = path.join(__dirname, 'helpers', 'mainrun.js');
 const T = { timeout: sceneTimeout(60000) };
-const ON = { hcOn: true };
+const ON = { hcOn: true, hcTold: true };   // 説明が済んだ人（計画 docs/plans/2026-12-24-hc-default-on.md）
+const OFF = { hcOn: false, hcTold: true };
 const run = (steps, { trial = true, set = ON, env = {}, more = [], claude = 'ok' } = {}) => new Promise((resolve, reject) => {
   const args = [RUN, 'text', `--mic-feed=${JSON.stringify(steps)}`, `--settings-add=${JSON.stringify(set)}`, `--claude=${claude}`, ...(trial ? ['--argv=["--hc-trial"]'] : []), ...more];
   execScene(process.execPath, args, { env: { ...process.env, ...env }, maxBuffer: 1 << 26, timeout: 50000 }, (err, out, errText) => {
@@ -28,7 +29,7 @@ const home = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-hcm-')
 test('オフの時・使えない版では、置き場も、DB への問いも、判定の頼みも無い', T, async () => {
   const steps = [['wait-settled'], ['start'], ['seg', 2], ['ipc-from', 'main', 'hc:mark'], ['stop'], ['wait-pages', 1], ['hc-tick'], ['sleep', 300], ['hc-tick']];
   const all = await Promise.all([
-    run(steps, { set: {} }),                                                    // 試し版でオフ
+    run(steps, { set: OFF }),                                                   // 試し版でオフ
     run(steps, { trial: false }),                                               // ふだんの起動。設定にオンと書いてあっても
     run(steps, { trial: false, more: ['--packaged', '--argv=["--hc-trial"]'] }),   // 配った版に引数を付けても
   ]);
@@ -140,9 +141,9 @@ const MEETING = [['start'], ['seg', 2], ['hc-wait', 'segs', 1], ['stop'], ['wait
 
 test('オンにできるのは hc:set-on だけ。設定の保存・録音バー・使えない版からはならない。オンにすると次の会議から残る', T, async () => {
   const [on, bar, shut] = await Promise.all([
-    run([['wait-settled'], ['save', { hcOn: true }], main('hc:status'), main('hc:set-on', true), main('hc:status'), ...MEETING, main('hc:list')], { set: {} }),
+    run([['wait-settled'], ['save', { hcOn: true, hcTold: true }], main('hc:status'), main('hc:set-on', true), main('hc:status'), ...MEETING, main('hc:list')], { set: OFF }),
     run([['wait-settled'], ['ipc-from', 'overlay', 'hc:set-on', true], ['ipc-from', 'overlay', 'hc:list'], main('hc:status')], { set: {} }),
-    run([['wait-settled'], main('hc:set-on', true), main('hc:status')], { set: {}, trial: false }),
+    run([['wait-settled'], main('hc:set-on', true), main('hc:status')], { set: {}, trial: false }),   // 既定のまま
   ]);
   assert.deepStrictEqual(got(on, 'hc:status').map((s) => [s.show, s.on]), [[true, false], [true, true]]);
   assert.deepStrictEqual(got(on, 'hc:set-on'), [{ ok: true, warn: '' }]);
@@ -150,7 +151,7 @@ test('オンにできるのは hc:set-on だけ。設定の保存・録音バー
   assert.deepStrictEqual(got(on, 'hc:list')[0].rows.map((r) => [r.state, Boolean(r.title)]), [['done', true]]);
   quiet(on);
   assert.deepStrictEqual([got(bar, 'hc:set-on')[0].ok, got(bar, 'hc:list')[0].ok, got(bar, 'hc:status')[0].on, bar.hc.root], [false, false, false, null]);
-  assert.deepStrictEqual([got(shut, 'hc:set-on')[0].ok, got(shut, 'hc:status')[0], shut.hc.root], [false, { show: false, allowed: false, on: false, pages: [] }, null]);
+  assert.deepStrictEqual([got(shut, 'hc:set-on')[0].ok, got(shut, 'hc:status')[0], shut.hc.root], [false, { show: false, allowed: false, on: false, tell: false, full: false, aiNote: '', wait: false, pages: [] }, null]);
 });
 
 test('オンにする時、Claude にログインしていなければその場で知らせる', T, async () => {
@@ -233,7 +234,7 @@ test('平文で置くファイル（議事録の DB・設定・記録・控え�
   for (const f of all.filter((x) => !x.endsWith('hc.log'))) {
     const t = fs.readFileSync(f, 'utf8');
     assert.ok(!/ハラスメント|かもしれません|"code":"P2"|判定 done/.test(t), path.relative(dir, f));
-    if (!f.endsWith('settings.json')) assert.ok(!t.includes('hcOn'), path.relative(dir, f));
+    if (!f.endsWith('settings.json')) assert.ok(!/hcOn|hcTold/.test(t), path.relative(dir, f));
   }
 });
 
@@ -245,4 +246,43 @@ test('この機能の口は、Claude・ChatGPT が読む道とバグの報告の
     const t = fs.readFileSync(path.join(src, f), 'utf8');
     assert.ok(!/hc\/(desk|flow|store|host)|data\/hc|hcOn|page\.lines/.test(t) || (f === path.join('db', 'commands.js') && !/hcOn|data\/hc/.test(t)), f);
   }
+});
+
+// ---------------------------------------------------------------- 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）
+test('初めの設定はオン。説明が済むまでは、置き場も問いも判定も無く、設定を保存しても変わらない', T, async () => {
+  const st = main('hc:status');
+  const [fresh, forged, off] = await Promise.all([
+    run([['wait-settled'], st, ['wait-login', 1], ['login-close'], st, ['save', { hcOn: false, hcTold: true, soundFeedback: false }], st, ...MEETING.filter(([k]) => k !== 'hc-wait')], { set: {} }),
+    run([['wait-settled'], ['wait-login', 1], ['login-close'], st], { set: { hcOn: true, hcTold: 'false' } }),       // 手で書いた字を、真と読まない
+    run([['wait-settled'], ['wait-login', 1], ['login-close'], st], { set: { hcOn: false } }),                       // 先にオフにした人には出さない
+  ]);
+  assert.deepStrictEqual(got(fresh, 'hc:status').map((s) => [s.on, s.tell, s.full]), [[false, false, false], [false, true, false], [false, true, false]]);   // ログインの窓が先
+  const saved = JSON.parse(fresh.settingsText);
+  assert.deepStrictEqual([saved.hcOn, saved.hcTold, saved.soundFeedback], [true, false, false]);
+  assert.deepStrictEqual([fresh.hc.root, asked(fresh), fresh.pageSegs.length, fresh.dbCmds.includes('page.lines')], [null, [], 1, false]);
+  assert.deepStrictEqual([forged, off].map((o) => got(o, 'hc:status').map((s) => [s.on, s.tell])), [[[false, true]], [[false, false]]]);
+});
+
+test('説明が済むと次の会議から働き、［使わない］と答えると二度と聞かない。会議の途中で済ませても、その会議は残さない', T, async () => {
+  const st = main('hc:status');
+  const [yes, no, mid] = await Promise.all([
+    run([['wait-settled'], main('hc:set-on', true), st, ...MEETING], { set: {} }),
+    run([['wait-settled'], main('hc:set-on', false), st], { set: {} }),
+    run([['wait-settled'], ['start'], ['seg', 2], main('hc:set-on', true), ['seg', 2], ['stop'], ['wait-pages', 1], ['sleep', 300], ['hc-tick']], { set: {} }),
+  ]);
+  assert.deepStrictEqual(got(yes, 'hc:status').map((s) => [s.on, s.tell, s.full]), [[true, false, true]]);
+  assert.strictEqual(asked(yes).length, 1);
+  assert.deepStrictEqual(got(no, 'hc:status').map((s) => [s.on, s.tell]), [[false, false]]);
+  assert.deepStrictEqual([JSON.parse(no.settingsText).hcOn, JSON.parse(no.settingsText).hcTold, no.hc.root], [false, true, null]);
+  assert.deepStrictEqual([mid.hc.files, asked(mid)], [[], []]);
+});
+
+test('説明を出してよいのは、窓が前にあって、録音も始める途中も無い時だけ', T, async () => {
+  const st = main('hc:status');
+  const [rec, prep, back] = await Promise.all([
+    run([['wait-settled'], ['wait-login', 1], ['login-close'], ['start'], ['seg', 2], st], { set: {} }),
+    run([['wait-settled'], ['wait-login', 1], ['login-close'], main('meeting:prepare'), st], { set: {} }),
+    run([['wait-settled'], ['wait-login', 1], ['login-close'], st], { set: {}, more: ['--main-unfocused'] }),
+  ]);
+  for (const o of [rec, prep, back]) assert.deepStrictEqual(got(o, 'hc:status').map((s) => s.tell), [false]);
 });

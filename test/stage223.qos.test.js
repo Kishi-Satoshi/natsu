@@ -122,7 +122,7 @@ test('DG-9b: qosCommand・qosPrepCommand は整数でない番号・空の名前
 
 // ---------------------------------------------------------------- DG-10 設定
 test('DG-10: engineNoThrottle は 34 のキーの1つ・既定は入・無いキーは黙って入・false は切・"false" は入のまま falseLike・保存の許可の一覧に入る', () => {
-  assert.strictEqual(S.SETTING_KEYS.length, 35);   // ハラスメントチェック（計画 docs/plans/2026-12-22-harassment-check-plan.md の「意図して変えるテスト」）で意図して変えた: hcOn を足した（34 → 35）
+  assert.strictEqual(S.SETTING_KEYS.length, 36);   // 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）で hcTold を足した（35 → 36）。ハラスメントチェック（計画 docs/plans/2026-12-22-harassment-check-plan.md の「意図して変えるテスト」）で意図して変えた: hcOn を足した（34 → 35）
   assert.ok(S.SETTING_KEYS.includes('engineNoThrottle'));
   assert.deepStrictEqual(S.SETTING_RULES.engineNoThrottle, { label: '文字起こしを省エネで遅くしない', kind: 'bool', notFalse: true });
   const D = S.defaultSettings(8);

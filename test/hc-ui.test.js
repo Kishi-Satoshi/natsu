@@ -32,9 +32,9 @@ async function open(st = {}, { page } = {}) {
   const l = await load(APP, { returns: {
     pagesSearch: () => (page ? [{ id: 'p1', title: titleAt('2026-10-16T01:00:00Z'), createdAt: '2026-10-16T01:00:00Z' }] : []), uiState: () => ({ sidebar: { width: 260, collapsed: false }, tabs: { open: [], active: '' } }),
     ...(page ? { pageGet: () => ({ page: { id: 'p1', title: titleAt('2026-10-16T01:00:00Z'), createdAt: '2026-10-16T01:00:00Z', blocks: [] }, segments: [] }) } : {}),
-    hcStatus: () => ({ show: s.show, allowed: s.allowed, on: s.on, pages: s.pages }),
-    hcList: () => ({ show: s.show, allowed: s.allowed, on: s.on, pages: s.pages, ...s.list }),
-    hcSetOn: (on) => { if (s.setOn.ok) s.on = on; return s.setOn; },
+    hcStatus: () => ({ show: s.show, allowed: s.allowed, on: s.on, tell: s.tell === true, full: s.full === true, aiNote: s.aiNote || '', wait: s.tell === true, pages: s.pages }),
+    hcList: () => ({ show: s.show, allowed: s.allowed, on: s.on, wait: s.tell === true, full: s.full === true, aiNote: s.aiNote || '', pages: s.pages, ...s.list }),
+    hcSetOn: (on) => { if (s.setOn.ok) { s.on = on; s.tell = false; } return s.setOn; },
     hcPlay: (o) => s.play || { ok: true, from: o.from, to: o.to, bad: 0, wav: wavOf(16000) },
     ...(st.returns || {}),
   } });
@@ -274,4 +274,81 @@ test('設定の検索: 使える版では名前で当たり、結果の中の文
   const q = $(l, 'setSearch');
   const find = async (t) => { q.value = t; q.dispatchEvent({ type: 'input', target: q }); await l.drain(); return !card().hidden; };
   assert.deepStrictEqual([await find('ハラスメント'), await find(ROW.title)], [true, false]);
+});
+
+// ---------------------------------------------------------------- 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）
+const focus = async (l) => { l.focusWindow(); await l.drain(); };
+const sheet = (l, card) => !$(l, 'settingsModal').hidden && norm(card()).includes('ハラスメントチェックが働き始めます');
+
+test('説明は、出してよくなった時に自動で1回出る。［分かりました］でも、閉じても、ほかの項目へ移っても、次の会議から働く', T, async () => {
+  const ways = {
+    ok: (l, card) => click(l, btn(card(), '分かりました')),
+    close: (l) => click(l, $(l, 'setClose')),
+    move: (l) => click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'general')),
+  };
+  for (const [name, leave] of Object.entries(ways)) {
+    const { l, s, card } = await open({ tell: false });
+    assert.strictEqual($(l, 'settingsModal').hidden, true, name);
+    s.tell = true; await focus(l);
+    assert.ok(sheet(l, card), name);
+    for (const w of ['残すもの', '消える時', 'AI に送るもの', '伝える']) assert.ok(norm(card()).includes(w), w);
+    assert.deepStrictEqual(l.called('hcSetOn'), [], name);          // 出しただけでは働かない
+    await leave(l, card);
+    assert.deepStrictEqual(l.called('hcSetOn').map((c) => c.args), [[true]], name);
+    await click(l, $(l, 'setClose')); await focus(l);
+    assert.deepStrictEqual([l.called('hcSetOn').length, $(l, 'settingsModal').hidden], [1, true], name);
+    assert.deepStrictEqual(l.errors, []);
+  }
+});
+
+test('［使わない］はオフにする。閉じた時に働かせない', T, async () => {
+  const { l, card } = await open({ tell: true });
+  assert.ok(sheet(l, card));                                          // 起動の時から出してよければ、その場で
+  await click(l, btn(card(), '使わない'));
+  await click(l, $(l, 'setClose'));
+  assert.deepStrictEqual(l.called('hcSetOn').map((c) => c.args), [[false]]);
+});
+
+test('ほかの問い・設定を開いている時・使えない版では、説明を出さない', T, async () => {
+  const a = await open({ tell: false });
+  await click(a.l, $(a.l, 'tabBtnSettings')); a.s.tell = true; await focus(a.l);
+  assert.ok(!sheet(a.l, a.card));
+  await click(a.l, $(a.l, 'setClose'));
+  assert.ok(sheet(a.l, a.card));                                      // 閉じたら出す
+  const b = await open({ tell: false });
+  $(b.l, 'trashPop').hidden = false; b.s.tell = true; await focus(b.l);
+  assert.strictEqual($(b.l, 'settingsModal').hidden, true);
+  const c = await open({ show: false, allowed: false }); await focus(c.l);
+  assert.strictEqual($(c.l, 'settingsModal').hidden, true);
+});
+
+test('働かせられなかった訳は、閉じた後でも左下に出し、起動の間は出し直さない。AI が合わない人にはその場で言う', T, async () => {
+  const { l, s, card } = await open({ tell: true, aiNote: '要約の AI に Claude を選んでいる会議だけを調べます。', setOn: { ok: false, error: '鍵を開けません。', newKey: true } });
+  assert.ok(norm(card()).includes('Claude を選んでいる会議だけ'));
+  await click(l, $(l, 'setClose'));
+  assert.ok(norm(l.document.body).includes('鍵を開けません。'));
+  await focus(l);
+  assert.deepStrictEqual([$(l, 'settingsModal').hidden, l.called('hcSetOn').length], [true, 1]);
+  await s.go();
+  assert.ok(norm(card()).includes('説明の後に働き始めます') && card().querySelector('#hcOn').checked === false);
+  await click(l, btn(card(), '説明を読む'));
+  assert.ok(sheet(l, card));
+});
+
+test('始める前の案内は、音声を全部残す時だけ1文増え、機能の名前は出ない', T, async () => {
+  for (const full of [true, false]) {
+    const { l } = await open({ on: full, full, returns: { meetingStatus: () => ({ active: false, cloud: true, prep: { memo: '', meetingType: null } }) } });
+    await l.drain();
+    const t = norm($(l, 'readyNote'));
+    assert.match(t, /参加者全員が同意したものとみなされます/);
+    assert.strictEqual(t.includes('AI が文字起こしをもう一度読みます。音声は、読み終えるまでこの PC に残ります（オフラインモードの会議を除く）。'), full, t);
+    assert.ok(!t.includes('ハラスメント'));
+  }
+});
+
+test('始める前のページでは、説明を出さない', T, async () => {
+  const { l, s } = await open({ returns: { meetingStatus: () => ({ active: false, cloud: true, prep: { memo: '', meetingType: null } }) } });
+  s.tell = true;
+  await focus(l);
+  assert.strictEqual($(l, 'settingsModal').hidden, true);
 });

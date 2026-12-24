@@ -277,9 +277,10 @@ async function load(htmlPath, opt = {}) {
     return { got, events };
   };
   /** 0.17.1 OD-1: 窓のフォーカスが外れた（ほかのアプリへ移った・タイトルバーを押した）。window の blur の受け口を呼ぶ */
-  log.blurWindow = () => {
-    const ev = { type: 'blur', target: window, currentTarget: window, preventDefault() {}, stopPropagation() {} };
-    for (const fn of [...(winListeners.blur || [])]) { try { fn.call(window, ev); } catch (e) { log.errors.push(e); } }
+  log.focusWindow = () => log.blurWindow('focus');   // 窓が前に戻った
+  log.blurWindow = (type = 'blur') => {
+    const ev = { type, target: window, currentTarget: window, preventDefault() {}, stopPropagation() {} };
+    for (const fn of [...(winListeners[type] || [])]) { try { fn.call(window, ev); } catch (e) { log.errors.push(e); } }
     return ev;
   };
 
