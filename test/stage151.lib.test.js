@@ -26,8 +26,8 @@ test('ND-1・JS6・F151: 設定のキーは 30。hotkey・autoPaste・aiTidy・m
   // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: useSystemAudio を外した（34 → 33）
   // ハラスメントチェック（計画 docs/plans/2026-12-22-harassment-check-plan.md の「意図して変えるテスト」）で意図して変えた: hcOn を足した（34 → 35）。計画 docs/plans/2026-12-24-hc-default-on.md で hcTold も足した（35 → 36）
   // 2つを合わせて 35
-  assert.strictEqual(S.SETTING_KEYS.length, 35);
-  assert.strictEqual(Object.keys(D).length, 35);
+  assert.strictEqual(S.SETTING_KEYS.length, 36);
+  assert.strictEqual(Object.keys(D).length, 36);
   assert.deepStrictEqual([...S.SETTING_KEYS].sort(), Object.keys(D).sort());
   for (const k of OLD4) {
     assert.ok(!S.SETTING_KEYS.includes(k) && !Object.hasOwn(S.SETTING_RULES, k), `${k} がまだ決まりの表にある`);

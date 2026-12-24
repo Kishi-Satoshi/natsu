@@ -262,6 +262,13 @@ function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform =
     return { ok: true, id };
   }
 
+  /** 別の PC から移した会議の入れ物を作る。meta は、音声が全部入ってから呼ぶ側が最後に書く（途中で落ちた物を、そろった物と見せない） */
+  function adopt(id) {
+    if (!okId(id)) return no('bad-id');
+    if (!cur) return no('no-key');
+    try { fs.mkdirSync(dirOf(id), { recursive: true }); return { ok: true }; } catch (e) { return no(codeOf(e)); }
+  }
+
   const writeMeta = (id, meta) => (okId(id) ? writeSealed(id, 'meta.hc', Buffer.from(JSON.stringify(meta))) : no('bad-id'));
   function readMeta(id) {
     if (!okId(id)) return no('bad-id');
@@ -389,7 +396,7 @@ function makeHcStore({ root, safeStorage, J, fs = require('node:fs'), platform =
     return gone;
   }
 
-  return { ready, newKey, newId, create, putSeg, readSeg, segs, numbers, readMeta, writeMeta, hold, writeHold, dropSegs, drop, sweepHeld, sweepGone, clearHold, readState, writeState, list, usage, cleanTemps };
+  return { ready, newKey, newId, create, adopt, putSeg, readSeg, segs, numbers, readMeta, writeMeta, hold, writeHold, dropSegs, drop, sweepHeld, sweepGone, clearHold, readState, writeState, list, usage, cleanTemps };
 }
 
 module.exports = { makeHcStore, makeHcLog };

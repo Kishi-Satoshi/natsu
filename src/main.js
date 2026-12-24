@@ -57,6 +57,7 @@ const sttCloud = require('./stt-cloud');
 const { makeHcHost } = require('./hc/host');
 const { makeAsk } = require('./hc/ask');
 const { makeHcDesk } = require('./hc/desk');
+const { makeHcGate } = require('./hc/gate');
 const { classifyNetError } = require('./engine-fetch');   // ログインの窓の did-fail-load の分け方（第1d回 A-11）
 // 議事録の保存（第2a1回 ST1・ST2）。main の議事録の読み書きは await db.call(cmd, args) を通る。中身は議事録の DB のプロセス
 // （utilityProcess・NaTsu DB。src/db/server.js）で、main は客（src/db/client.js）と自分用の口（役 main）で頼む。
@@ -2426,6 +2427,7 @@ async function finishAccessLogin() {
   accessState = { state: 'restored', until: me.exp, pack };
   loginExpired = false;
   setAccountEmail(me.email);
+  hcGate.heard(me);
   online.forget(relay.relayProvider().reachUrl);
   clearLoginProblem();
   keptTriggerAsk = 'login';   // 0.13.2 LN-2（LR11）
@@ -3020,6 +3022,7 @@ async function relayFallback(e, scope, provider, sentPack, { tidy = false } = {}
       return code;
     }
     const removed = await forgetAccessLogin();
+    if (code === 'denied') hcGate.clear();
     engineLog(`アカウント: 中継が ${code}。ログインを消した${removed && removed.ok === false ? `（消せませんでした: ${removed.code || 'write'}）` : ''}`);
     if (isOfflineChosen()) noticeOnce(scope, code, STT_NOTICE[code](provider));   // 選んでいない PC は K4・K3（第1d2回 M-2）
     noticeSeen(scope).add('signed-out');
@@ -3216,8 +3219,17 @@ async function warmWhisper() {
 let hc = null;
 let hcDesk = null;                // 画面の裏側（一覧・再生・消す・知らせ）
 let startupDone = false;          // 起動の片付け（取り消し・下書きの復旧・写しの片付け）が済んだか
-/** この機能を使えるか。読むのはここの1か所。有料版の印ができるまでは、試し版の口だけ（決めたこと 22・23） */
-const hcAllowed = () => hcTrial.open();
+// 配った版で使ってよいか（中継の入り切り。計画 docs/plans/2026-12-25-hc-inhouse.md）。engine.log には何も書かない
+const hcGate = makeHcGate({
+  get: () => (settings ? settings.hcUntil : 0),
+  set: (v) => { settings = { ...settings, hcUntil: v }; return settingsState !== 'unreadable' && settingsWriter.now(settings).ok; },
+  login: () => (!hcTrial.on && app.isPackaged && hasRelayLogin() && netOnline() ? accessState.pack : ''),
+  ask: () => relay.makeAccessApi({ request: relayRequest, session: accessSession() }).me(),
+  changed: () => sendToMainWin('hc:changed'),
+});
+/** この機能を使えるか。読むのはここの1か所。試し版の口か、配った版で中継が入にしている時だけ */
+const hcAllowed = () => hcTrial.open() || (!hcTrial.on && app.isPackaged && hcGate.open());
+const hcStopped = () => !hcTrial.on && hcGate.stopped();
 // 初めからオン。ただし、説明を1回出すまでは働かない（計画 docs/plans/2026-12-24-hc-default-on.md の決めたこと 2）
 const hcOn = () => Boolean(settings) && settings.hcOn === true && settings.hcTold === true;
 // 会議アプリがマイクを使っているか。見張りの読み（2 秒ごと）が止まったら、分からないので「いいえ」
@@ -3228,6 +3240,7 @@ const hcWaiting = () => Boolean(settings) && settings.hcOn === true && settings.
 const hcCanTell = () => startupDone && !quitting && settingsState !== 'unreadable' && hcWaiting()
   && Boolean(mainWin) && !mainWin.isDestroyed() && mainWin.isVisible() && mainWin.isFocused()
   && state === 'idle' && meetingStarting === 0 && !prep && !loginOpen && !inCall();
+const HC_FILES = { html: '相談用のファイル', 'natsu-hc': 'PC を替える時のファイル' };
 const HC_NOTICE = {
   lost: '音声を残せなかった所があります。議事録の作成は続けています。',
   space: '空きが少ないので、ここからの音声は手で残した所だけになります。',
@@ -3254,7 +3267,7 @@ function makeHc() {
     freeBytes: () => engineInstall.freeBytesOf(root),
     tell: (kind) => { if (HC_NOTICE[kind]) sendToMainWin('app:notice', HC_NOTICE[kind]); else if (hcDesk) hcDesk.tell(kind); },
     facts: {
-      on: hcOn, allowed: hcAllowed, ai: summaryAiOf,
+      on: hcOn, allowed: hcAllowed, stopped: hcStopped, ai: summaryAiOf,
       // 録音中は判定しない。終了中と、設定を読めない間（オフと取り違える）も同じ
       recording: () => recordingNow() || quitting || settingsState === 'unreadable',
       pendingOf: async (pageId) => {
@@ -3277,8 +3290,16 @@ async function hcSweep() {
 function makeDesk() {
   const { store: files, flow, used } = hc;
   return makeHcDesk({
-    store: files, flow, used, allowed: hcAllowed, isOn: hcOn, waiting: hcWaiting, canTell: hcCanTell, ai: summaryAiOf, checkClaude: hcClaudeTrouble, saveOn: hcSaveOn,
-    recording: recordingNow, notify: hcNotify, changed: () => sendToMainWin('hc:changed'),
+    store: files, flow, used, allowed: hcAllowed, stopped: hcStopped, isOn: hcOn, waiting: hcWaiting, canTell: hcCanTell, ai: summaryAiOf, checkClaude: hcClaudeTrouble, saveOn: hcSaveOn,
+    recording: recordingNow, notify: hcNotify, changed: () => sendToMainWin('hc:changed'), fs,
+    askSave: async ({ name, ext }) => {
+      const r = await dialog.showSaveDialog(mainWin, { defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: HC_FILES[ext], extensions: [ext] }] });
+      return r.canceled ? '' : r.filePath || '';
+    },
+    askOpen: async ({ ext }) => {
+      const r = await dialog.showOpenDialog(mainWin, { properties: ['openFile'], filters: [{ name: HC_FILES[ext], extensions: [ext] }] });
+      return r.canceled ? '' : r.filePaths[0] || '';
+    },
     titleOf: async (pageId) => { try { return (await db.call('page.lines', { id: pageId })).title; } catch (_) { return ''; } },
   });
 }
@@ -6781,7 +6802,7 @@ function lateBlockText(why) {
   return why === 'summary' ? RESTART_BLOCK_TEXT.lateSummary : RESTART_BLOCK_TEXT.late;
 }
 function restartBlockNow() {
-  const why = restartBlock({ state, finalizing: finalizingPageIds.size, pendingSegs, summarizing: isSummarizing(), checking: Boolean(hc) && hc.busy() });
+  const why = restartBlock({ state, finalizing: finalizingPageIds.size, pendingSegs, summarizing: isSummarizing(), checking: Boolean(hc) && (hc.busy() || hcDesk.carrying()) });
   if (why && why !== 'checking') engineLog(`更新の再起動: 断った（${why}）`);
   return why;
 }
@@ -7470,6 +7491,7 @@ function setupIpc() {
     // ハラスメントチェックの2つは hc:set-on だけが替える。ここは生の値を写す（hcOn() だと、説明の前の人のオンが消える）
     merged.hcOn = settings.hcOn === true;
     merged.hcTold = settings.hcTold === true;
+    merged.hcUntil = settings.hcUntil;
     // 記録中はエンジンに関わる設定を前の値に留める（#57。判断は mainlib.guardEngineSettings）。
     // 保存のたびにエンジンが再起動すると、文字起こし中の区間が失われる。留めた値は
     // applied で画面へ戻し、warning で伝える。
@@ -7583,6 +7605,9 @@ function setupIpc() {
   ipcMain.handle('hc:drop-all', hcOnly(hcDesk.dropAll));
   ipcMain.handle('hc:seen', hcOnly(hcDesk.seen));
   ipcMain.handle('hc:reviewed', hcOnly(hcDesk.reviewed));
+  ipcMain.handle('hc:pack', hcOnly(hcDesk.pack));
+  ipcMain.handle('hc:move-out', hcOnly(hcDesk.moveOut));
+  ipcMain.handle('hc:move-in', hcOnly(hcDesk.moveIn));
   ipcMain.handle('meeting:discard', () => askDiscardMeeting());
   // 0.13.0 RDY-1（RD1・RD2・RD14）: 録音の前のページを開く・閉じる・始めるだけ
   ipcMain.handle('meeting:prepare', () => prepareMeeting());
@@ -7840,6 +7865,7 @@ function setupIpc() {
     accessState = ACCESS_NONE;
     loginExpired = false;
     setAccountEmail('');
+    hcGate.clear();
     online.forget(relay.relayProvider().reachUrl);
     engineLog(`アカウント: ログアウトした（Access ${reached}）`);
     if (!removed.ok) return accountFail(removed.code || 'write');
@@ -8383,6 +8409,8 @@ if (!gotLock) {
     // 文字起こし待ちの見回り（第1d2回 M-3）: 中継が戻った・オンラインに戻ったら、残した音声を文字起こしする
     setInterval(retryKeptWhenBack, KEPT_CHECK_MS);
     setInterval(hcSweep, KEPT_CHECK_MS);
+    setInterval(() => { hcGate.tick().catch(() => {}); }, KEPT_CHECK_MS);
+    startupWork.then(() => accessReady).then(hcGate.tick).catch(() => {});
     // 復旧ページに文字起こし待ちの音声が残っていれば、エンジンの用意を待って順に片付ける（起動の片付けが済んでから。下の startupWork）
     startupWork.then(() => { recoveryTriggerAsk = 'boot'; return transcribeRecovered(); }).catch((e) => engineLog(`復旧の文字起こしに失敗: ${logReason(e)}`));   // 0.13.2 LN-2（LR11）
     // 0.13.2 LN-4（LA1）: 起動の仕事が済んだら、ログインしていなければログインの窓を自動で開く（準備を選んでいない PC は今どおり画面が「アカウント」を開く: LR3）

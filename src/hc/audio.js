@@ -42,4 +42,7 @@ function stitch({ segs, from, to }) {
   return out;
 }
 
-module.exports = { stitch, RATE };
+/** stitch が作る WAV の大きさ */
+const bytesOf = (ms) => HEAD + Math.max(0, Math.round((ms * RATE) / 1000)) * BLOCK;
+
+module.exports = { stitch, bytesOf, RATE };

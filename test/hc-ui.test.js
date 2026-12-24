@@ -408,3 +408,104 @@ test('始める前の案内は、開いたまま入れ切りしても合う', T,
   s.full = false; l.fire('onHcChanged'); await l.drain();
   assert.strictEqual(has(), false);
 });
+
+const openResult = async (o) => {
+  const x = await open({ on: true, pages: ['p1'], list: { ...LIST, rows: [{ ...ROW, marks: [MARK, { ...MARK, id: 'k2', by: 'hand', kind: '', audio: false }] }] }, ...o });
+  await x.s.go();
+  await click(x.l, btn(x.card(), '開く'));
+  return x;
+};
+const PASS = 'ABCD-EFGH-JKLM-NPQR';
+
+test('相談用のファイル: 選んだ所と縮めた範囲だけを頼み、合い言葉は伏せて出し、写せる。画面を離れたら、もう出ない', T, async () => {
+  const x = await openResult({ returns: { hcPack: () => ({ ok: true, pass: PASS, files: ['a.html', 'a (2).html'] }) } });
+  const { l, card } = x;
+  await click(l, btn(card(), '相談用のファイルを作る'));
+  await click(l, btn(card(), 'ファイルを作る'));
+  assert.match(norm(card()), /入れる所を選んでください/);
+  assert.strictEqual(l.called('hcPack').length, 0);
+  const boxes = card().querySelectorAll('input').filter((e) => e.type === 'checkbox');
+  assert.strictEqual(boxes.length, 2);
+  boxes[0].checked = true; boxes[0].dispatchEvent({ type: 'change', target: boxes[0] });
+  const sel = card().querySelectorAll('select')[0];
+  sel.value = '60000'; sel.dispatchEvent({ type: 'change', target: sel });
+  l.fire('onHcChanged'); await l.drain();
+  assert.strictEqual(card().querySelectorAll('input').filter((e) => e.type === 'checkbox')[0].checked, true, '知らせが来ても、選んだ物が消えない');
+  await click(l, btn(card(), 'ファイルを作る'));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(l.called('hcPack')[0].args[0])), { id: ROW.id, picks: [{ markId: 'k1', before: 60000, after: 300000 }], note: '' });
+  const t = norm(card());
+  for (const w of ['a.html・a (2).html', '2 つに分けました', '口頭で知らせ', 'もう出せません']) assert.ok(t.includes(w), w);
+  assert.ok(!t.includes(PASS));
+  await click(l, btn(card(), '表示'));
+  assert.ok(norm(card()).includes(PASS));
+  await click(l, btn(card(), '写す'));
+  assert.deepStrictEqual(l.called('copy').pop().args, [PASS]);
+  await click(l, btn(card(), '控えました'));
+  assert.ok(!norm(card()).includes(PASS) && btn(card(), '開く'));
+});
+
+test('相談用のファイル: やめた時は選んだまま。だめな時は訳を出し、選んだ物は消えない', T, async () => {
+  let r = { ok: false, error: '' };
+  const { l, card } = await openResult({ returns: { hcPack: () => r } });
+  await click(l, btn(card(), '相談用のファイルを作る'));
+  const box = card().querySelectorAll('input').find((e) => e.type === 'checkbox');
+  box.checked = true; box.dispatchEvent({ type: 'change', target: box });
+  await click(l, btn(card(), 'ファイルを作る'));
+  assert.strictEqual(btn(card(), 'ファイルを作る').disabled, false);
+  r = { ok: false, error: 'ファイルを書けませんでした。' };
+  await click(l, btn(card(), 'ファイルを作る'));
+  assert.match(norm(card()), /ファイルを書けませんでした。/);
+  assert.strictEqual(card().querySelectorAll('input').find((e) => e.type === 'checkbox').checked, true);
+  assert.strictEqual(btn(card(), 'ファイルを作る').disabled, false);
+});
+
+test('作っている間に画面を離れても、合い言葉を失わない。次に開いた時に出る', T, async () => {
+  let done;
+  const { l, s, card } = await openResult({ returns: { hcPack: () => new Promise((ok) => { done = ok; }) } });
+  await click(l, btn(card(), '相談用のファイルを作る'));
+  const box = card().querySelectorAll('input').find((e) => e.type === 'checkbox');
+  box.checked = true; box.dispatchEvent({ type: 'change', target: box });
+  await click(l, btn(card(), 'ファイルを作る'));
+  await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec !== 'hc'));
+  done({ ok: true, pass: PASS, files: ['a.html'] });
+  await l.drain();
+  await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'hc'));
+  await click(l, btn(card(), '表示'));
+  assert.ok(norm(card()).includes(PASS));
+});
+
+test('PC を替える時: 移すファイルを作る・読み込む。残した物が無い PC では読み込みだけ。使えない版では出ない', T, async () => {
+  const returns = { hcMoveOut: () => ({ ok: true, pass: PASS, files: ['m.natsu-hc'], left: 1 }), hcMoveIn: () => ({ ok: true, added: 2, same: 1 }) };
+  const a = await open({ on: true, list: LIST, returns });
+  await a.s.go();
+  await click(a.l, btn(a.card(), '移すファイルを作る'));
+  for (const w of ['m.natsu-hc', '新しい PC の NaTsu', '開けない 1 つの会議']) assert.ok(norm(a.card()).includes(w), w);
+  const b = await open({ returns });
+  await b.s.go();
+  assert.ok(!btn(b.card(), '移すファイルを作る'));
+  $(b.l, 'hcMovePass').value = 'abcd';
+  b.l.fire('onHcChanged'); await b.l.drain();
+  assert.strictEqual($(b.l, 'hcMovePass').value, 'abcd', '打っている間に消えない');
+  await click(b.l, btn(b.card(), '読み込む'));
+  assert.deepStrictEqual(b.l.called('hcMoveIn')[0].args, ['abcd']);
+  assert.match(norm(b.card()), /2 つの会議を読み込みました。1 つは、もうありました。/);
+});
+
+test('使えなくなって、残した物も無くなったら、起動し直さなくても項目・始める前の1文が消える。また使えるようになれば戻る', T, async () => {
+  const { l, s } = await open({ on: true, full: true });
+  const card = () => l.document.querySelector('#hcCard');   // 台の getElementById は、外した部品も返す
+  await s.go();
+  assert.ok(card() !== null);
+  Object.assign(s, { show: false, allowed: false, on: false, full: false }); l.fire('onHcChanged'); await l.drain();
+  assert.ok(card() === null);
+  const nav = () => l.document.querySelectorAll('.setnav-item').filter((b) => b.dataset.sec === 'hc').length;
+  assert.strictEqual(nav(), 0);
+  assert.notStrictEqual(norm($(l, 'setTitle')), 'ハラスメントチェック');
+  for (const el of l.document.body.children.filter((e) => e.tagName !== 'script')) assert.ok(!norm(el).includes('ハラスメントチェック') && !norm(el).includes('読み終えるまでこの PC に'));
+  Object.assign(s, { show: true, allowed: true, on: true, full: true }); l.fire('onHcChanged'); await l.drain();
+  assert.strictEqual(nav(), 1);
+  // 残した物があれば、聞く・消すだけが残る（スイッチは無い）
+  Object.assign(s, { allowed: false, full: false, list: LIST }); l.fire('onHcChanged'); await l.drain();
+  await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'hc'));
+  assert.ok(card().querySelector('#hcOn') === null && btn(card(), '開く'));
+});

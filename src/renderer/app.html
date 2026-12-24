@@ -1281,6 +1281,7 @@
   .hcmsg { font-size: 12px; line-height: 1.6; color: var(--text); background: var(--tint); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
   .hcmsg.ng { color: var(--danger); }
   .hcacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .hcpass { font-family: "Cascadia Mono", Consolas, monospace; font-size: 16px; letter-spacing: 1px; user-select: text; }
   .hcacts .hcdel { margin-left: auto; }
   button.ghost.hcdel { color: var(--danger); }
   .hcfact { display: flex; gap: 16px; min-height: 32px; align-items: baseline; font-size: 13px; padding: 4px 0; }
@@ -19277,7 +19278,10 @@
   let hcReady = false;               // 起動の時に画面が連れて行く先（アカウントなど）が決まったか
   let hcCard = null;
   let hcData = null;                 // 一覧（main の hc:list の答え）
-  let hcAt = '';                     // '' 初めの画面・'sheet' 1枚・会議の印 結果
+  let hcAt = '';                     // '' 初めの画面・'sheet' 1枚・'pack' 相談用のファイル・'pass' 合い言葉・会議の印 結果
+  let hcPackOf = '';                 // 相談用のファイルを作っている会議の印
+  let hcPassDue = false;             // 合い言葉を、まだ見せていない
+  let hcPass = null;                 // 今できたファイルと合い言葉 { pass, files, text }。画面を離れたら忘れる
   let hcNote = null;                 // 画面の頭に出す文 { text, ng, acts }
   let hcPlayer = null;               // 今鳴らしている物
   let hcStale = false;               // 鳴らしている間に、一覧が変わった
@@ -19290,7 +19294,8 @@
 
   async function hcRefresh() {
     const r = await window.koeApp.hcStatus();
-    if (!r || r.show !== true) return;
+    if (!r) return;
+    if (r.show !== true) { hcUnmake(r); return; }
     const was = hcSt.pages.includes(curId);
     hcSt = r;
     readyNote();
@@ -19320,9 +19325,24 @@
     box.insertBefore(hcCard, setCards().find((c) => c.dataset.sec === 'offline') || null);
     hcDraw();
   }
+  // 使えなくなり、残した物も無い（計画 docs/plans/2026-12-25-hc-inhouse.md の決めたこと 6）: 起動し直さなくても、出した物を全部引っ込める
+  function hcUnmake(r) {
+    hcSt = { ...hcSt, show: false, allowed: false, on: false, tell: false, wait: false, full: false, aiNote: '', pages: [], ...(r.pages ? { pages: r.pages } : {}) };
+    readyNote();
+    const item = $('pMenu').querySelector('#pHcItem');
+    if (item) item.remove();
+    if (!hcCard) return;
+    hcStop();
+    Object.assign(hcCard, { hidden: true });
+    hcFirst = false; hcAt = ''; hcNote = null; hcPass = null; hcPassDue = false; hcData = null;
+    const here = setSec === 'hc';
+    SETTINGS_SECS.splice(SETTINGS_SECS.findIndex((x) => x.sec === 'hc'), 1);
+    $('setNavHc').remove(); hcCard.remove(); hcCard = null;
+    if (here) { if (settingsOpen()) selectSettingsSec('general'); else setSec = 'general'; }
+  }
   async function hcLoad() {
     const r = await window.koeApp.hcList();
-    if (r && r.show === true) { hcData = r; hcSt = { ...hcSt, on: r.on, allowed: r.allowed, pages: r.pages, wait: r.wait === true, full: r.full === true, aiNote: r.aiNote || '' }; readyNote(); }
+    if (r && r.show === true && hcCard) { hcData = r; hcSt = { ...hcSt, on: r.on, allowed: r.allowed, pages: r.pages, wait: r.wait === true, full: r.full === true, aiNote: r.aiNote || '' }; readyNote(); }
   }
   // 初めの説明を、出してよい時に1回だけ自動で出す（計画 docs/plans/2026-12-24-hc-default-on.md の決めたこと 3・4）。よいかは main が決め、
   // 画面は、ほかの問い・設定・始める前のページと重ならないことだけを見る
@@ -19350,7 +19370,8 @@
   // 設定のこの項目を開いた。いつも初めの画面から（1枚を開いたまま閉じても、オンにはならない）
   async function hcOpen(id = '') {
     hcStop();
-    hcAt = id; hcNote = null;
+    if (hcPassDue) { hcPassDue = false; hcAt = 'pass'; hcNote = null; hcDraw(); await hcLoad(); return; }   // 離れている間にできたファイルの合い言葉
+    hcAt = id; hcNote = null; hcPass = null;
     hcDraw();
     await hcLoad();
     hcDraw();
@@ -19368,7 +19389,10 @@
     const row = hcAt && hcAt !== 'sheet' && hcData ? hcData.rows.find((r) => r.id === hcAt) : null;
     const held = Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest('#hcCard'));
     hcCard.replaceChildren();
+    const packed = hcAt === 'pack' && hcData ? hcData.rows.find((r) => r.id === hcPackOf) : null;
     if (hcAt === 'sheet') hcSheet();
+    else if (hcAt === 'pass' && hcPass) hcPassPage();
+    else if (packed) hcPackPage(packed);
     else if (row) hcResult(row);
     else hcHome();
     // 描き直しでキーボードの居場所を失わない。初めの説明では見出しに置く（開いた直後のキーで、ボタンや左の項目を押さない）
@@ -19404,7 +19428,8 @@
     }
     if (hcSt.allowed && hcSt.wait) hcCard.append(hcSay('説明の後に働き始めます。', { acts: [hcBtn('説明を読む', hcExplain)] }));
     if (hcNote) hcCard.append(hcSay(hcNote.text, hcNote));
-    if (!d || !d.rows.length) return;
+    if (!d) return;
+    if (!d.rows.length) { hcMove(false); return; }
     if (d.big) hcCard.append(hcSay('残している音声が 2 GB を超えました。要らない物を消すと、PC の空きが増えます。'));
     if (d.review) hcCard.append(hcSay('90 日より前の音声があります。見直しませんか。勝手に消すことはありません。', { acts: [hcBtn('このまま残す', () => hcDo(window.koeApp.hcReviewed()))] }));
     const fact = (k, v) => hcAdd(hcEl('div', 'hcfact'), hcEl('b', '', k), hcEl('span', '', v));
@@ -19416,6 +19441,95 @@
       hcCard.append(hcAdd(hcEl('div', 'hcrow'), hcAdd(hcEl('div'), name, hcEl('div', 'hcsub', r.line)), hcBtn('開く', () => hcOpen(r.id))));
     }
     hcAdd(hcCard, hcAdd(hcEl('div', 'hcacts'), hcBtn('すべて消す', hcWipe, 'ghost hcdel')));
+    hcMove(true);
+  }
+
+  // ---- PC を替える時
+  function hcMove(some) {
+    const pass = hcPassBox('hcMovePass', '移すファイルの合い言葉');
+    const load = hcBtn('読み込む', () => hcCarry(load, window.koeApp.hcMoveIn(pass.input.value), (r) => {
+      hcNote = { text: r.added ? `${r.added} つの会議を読み込みました。${r.same ? `${r.same} つは、もうありました。` : ''}` : 'どの会議も、もうこの PC にあります。' };
+    }));
+    const make = some ? hcBtn('移すファイルを作る', () => hcCarry(make, window.koeApp.hcMoveOut(), (r) => {
+      hcPass = { ...r, text: `新しい PC の NaTsu で、設定のこの画面から読み込んでください。この PC の音声は残ったままです。${r.left ? `開けない ${r.left} つの会議は入っていません。` : ''}` };
+      hcAt = 'pass';
+    })) : null;
+    hcAdd(hcCard, hcEl('div', 'schead', 'PC を替える時'),
+      hcEl('div', 'hcsub', '音声の鍵はこの PC にしかないので、フォルダを写しても開けません。PC を替える前に、移すファイルを作ってください。'),
+      make ? hcAdd(hcEl('div', 'hcacts'), make) : null, pass.label, hcAdd(hcEl('div', 'hcacts'), pass.input, load));
+  }
+  function hcPassBox(id, name) {
+    const label = hcEl('label', 'hcsub', name); label.htmlFor = id;
+    const input = hcEl('input'); input.type = 'text'; input.id = id; input.autocomplete = 'off'; input.spellcheck = false;
+    return { label, input };
+  }
+  // ファイルを作る・読み込む。終わるまで押せない。本人が窓でやめた時（error が空）は、何も言わない。途中でこの画面を離れたら、結果は左下に出す
+  async function hcCarry(button, job, done) {
+    const was = hcAt; const label = button.textContent;
+    button.disabled = true; button.textContent = '進めています…';
+    const r = await job;
+    if (r && !r.ok && !r.error) { button.disabled = false; button.textContent = label; return; }
+    if (hcAt !== was || !settingsOpen() || setSec !== 'hc') {
+      if (r && r.pass) { done(r); hcPassDue = true; toast('ファイルができました。設定のこの項目を開いて、合い言葉を控えてください。'); return; }
+      toast(r && r.ok ? '読み込みが終わりました。' : (r && r.error) || 'うまくいきませんでした。もう一度押してください。');
+      return;
+    }
+    hcNote = null;
+    if (r && r.ok) done(r); else hcNote = { text: (r && r.error) || 'うまくいきませんでした。もう一度押してください。', ng: true };
+    if (r && r.ok) await hcLoad();
+    if (hcAt === 'pack' && !(r && r.ok)) { const say = $('hcPackSay'); if (say) { say.textContent = hcNote.text; button.disabled = false; button.textContent = label; return; } }
+    hcDraw();
+  }
+  function hcPassPage() {
+    const { pass, files, text } = hcPass;
+    const code = hcEl('span', 'hcpass', '••••-••••-••••-••••');
+    code.setAttribute('aria-label', '合い言葉（伏せています）');
+    const see = hcBtn('表示', () => {
+      const on = see.textContent === '表示';
+      code.textContent = on ? pass : '••••-••••-••••-••••'; code.setAttribute('aria-label', on ? pass : '合い言葉（伏せています）'); see.textContent = on ? '隠す' : '表示';
+    });
+    hcAdd(hcCard, hcEl('div', 'schead', 'ファイルを作りました'), hcEl('div', 'hcsub', files.join('・')), hcEl('div', 'hcsub', text),
+      hcEl('div', 'schead', '合い言葉'), hcAdd(hcEl('div', 'hcacts'), code, see, hcBtn('写す', async () => { await window.koeApp.copy(pass); toast('合い言葉を写しました。'); })),
+      hcSay('この画面を離れると、合い言葉はもう出せません。先に控えてください。合い言葉を無くすと、だれにも開けません。', { ng: true }),
+      hcAdd(hcEl('div', 'hcacts'), hcBtn('控えました', () => hcOpen())));
+  }
+
+  // ---- 相談用のファイル
+  function hcPackPage(r) {
+    const picks = new Map();
+    const span = (m, name, key) => {
+      const s = hcEl('select'); s.setAttribute('aria-label', `${fmtClock(m.atMs)} の${name}`);
+      for (const [ms, t] of [[5 * 60000, '5 分'], [3 * 60000, '3 分'], [2 * 60000, '2 分'], [60000, '1 分'], [30000, '30 秒']]) { const o = hcEl('option', '', `${name} ${t}`); o.value = String(ms); s.append(o); }
+      s.value = String(5 * 60000);
+      s.addEventListener('change', () => { picks.get(m.id)[key] = Number(s.value); picks.get(m.id).put(); });
+      return s;
+    };
+    hcAdd(hcCard, hcBtn('‹ 結果へ', () => hcOpen(r.id), 'hclink'), hcEl('div', 'schead', '相談用のファイルを作る'),
+      hcEl('div', 'hcsub', '選んだ所の音声と文字を、合い言葉で開く 1 つのファイルにします。窓口の人は、NaTsu が無くてもブラウザで開けます。NaTsu は送りません。渡すかどうかは、あなたが決めます。'));
+    for (const m of r.marks) {
+      const p = { on: false, before: 5 * 60000, after: 5 * 60000 };
+      const place = hcEl('div');
+      p.put = () => { hcStop(); place.replaceChildren(...(p.on && m.audio ? [hcPlay({ id: r.id, from: Math.max(0, m.atMs - p.before), to: Math.min(r.endMs, m.atMs + p.after), mark: m.atMs })] : [])); };
+      picks.set(m.id, p);
+      const box = hcEl('input'); box.type = 'checkbox';
+      const more = hcAdd(hcEl('div', 'hcacts'), span(m, '前', 'before'), span(m, '後', 'after')); more.hidden = true;
+      box.addEventListener('change', () => { p.on = box.checked; more.hidden = !p.on; p.put(); });
+      hcCard.append(hcAdd(hcEl('div', 'hcbox'), hcAdd(hcEl('label', 'check'), box, hcEl('span', '', `${fmtClock(m.atMs)} ごろ・${m.kind || '手で残した所'}${m.audio ? '' : '（音声なし）'}`)), more, place));
+    }
+    const note = hcEl('textarea'); note.id = 'hcPackNote'; note.rows = 3; note.maxLength = 2000;
+    const label = hcEl('label', 'hcsub', '一言（書かなくてもかまいません）'); label.htmlFor = 'hcPackNote';
+    const say = hcEl('span', 'hcsub'); say.id = 'hcPackSay'; say.setAttribute('role', 'status');
+    const go = hcBtn('ファイルを作る', () => {
+      const list = [...picks].filter(([, p]) => p.on).map(([markId, p]) => ({ markId, before: p.before, after: p.after }));
+      if (!list.length) { say.textContent = '入れる所を選んでください。'; return; }
+      hcStop(); say.textContent = '';
+      hcCarry(go, window.koeApp.hcPack({ id: r.id, picks: list, note: note.value }), (a) => {
+        hcPass = { ...a, text: `${a.files.length > 1 ? `大きいので ${a.files.length} つに分けました。全部を渡してください。合い言葉は同じです。` : ''}会社の守りが、添付を止めることがあります。渡す前に、窓口の人へ口頭で知らせ、合い言葉はファイルと別の方法で伝えてください。` };
+        hcAt = 'pass';
+      });
+    }, 'action');
+    hcAdd(hcCard, label, note, hcEl('div', 'hcsub', '範囲を縮めると、縮めたことと、元の範囲がファイルに書かれます。関係のない人の声は、前と後を縮めて外してください。作ったファイルは、NaTsu からは消せません。'),
+      hcAdd(hcEl('div', 'hcacts'), go, say));
   }
   function hcWipe() {
     if (window.confirm('残している音声と結果を、すべて消します。元には戻せません。')) hcDo(window.koeApp.hcDropAll());
@@ -19472,6 +19586,7 @@
     const help = hcEl('div', 'hcmsg'); help.hidden = true;
     hcAdd(help, hcEl('div', '', '会社の窓口のほかに、次の所へも相談できます。'), ...HC_OUTSIDE.map((t) => hcEl('div', '', `・${t}`)));
     hcAdd(hcCard, hcAdd(hcEl('div', 'hcacts'),
+      r.marks.length ? hcBtn('相談用のファイルを作る', () => { hcAt = 'pack'; hcPackOf = r.id; hcNote = null; hcDraw(); }) : null,
       r.canRetry ? hcBtn('もう一度調べる', () => hcDo(window.koeApp.hcRetry(r.id))) : null,
       hcBtn('社外の相談先を見る', () => { help.hidden = !help.hidden; }, 'hclink'),
       hcBtn('この会議の分を消す', async () => {
@@ -19531,7 +19646,9 @@
   }
 
   // ---- 聞く。左がマイク、右が PC の音の1本を受け、ふつうは両方の耳で両方を鳴らす
-  async function hcReload() { await hcLoad(); hcDraw(); }
+  // 選んでいる途中・合い言葉を見せている間・打っている間は、描き直して消さない
+  const hcHeld = () => ['sheet', 'pack', 'pass'].includes(hcAt) || Boolean($('hcMovePass') && $('hcMovePass').value);
+  async function hcReload() { await hcLoad(); if (!hcHeld()) hcDraw(); }
   function hcStop() { const p = hcPlayer; hcPlayer = null; if (p) p.halt(); }
   function hcPlay(o) {
     const box = hcEl('div', 'hcplay');
@@ -19609,7 +19726,7 @@
   window.koeApp.onHcChanged(async () => {
     await hcRefresh();
     if (hcPlayer) hcStale = true;
-    else if (hcCard && settingsOpen() && setSec === 'hc' && hcAt !== 'sheet') await hcReload();
+    else if (hcCard && settingsOpen() && setSec === 'hc') await hcReload();
     await hcTell();
   });
   window.addEventListener('focus', () => { hcTell(); });

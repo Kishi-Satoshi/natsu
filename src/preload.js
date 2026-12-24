@@ -424,6 +424,9 @@ contextBridge.exposeInMainWorld('koeApp', {
   hcDropAll: () => ipcRenderer.invoke('hc:drop-all'),
   hcSeen: (id) => ipcRenderer.invoke('hc:seen', id),
   hcReviewed: () => ipcRenderer.invoke('hc:reviewed'),
+  hcPack: (o) => ipcRenderer.invoke('hc:pack', o),
+  hcMoveOut: () => ipcRenderer.invoke('hc:move-out'),
+  hcMoveIn: (pass) => ipcRenderer.invoke('hc:move-in', pass),
   onHcChanged: (cb) => ipcRenderer.on('hc:changed', () => cb()),
   // 0.10.0 C-3: Claude デスクトップへの MCP の登録（引数なし。設定ファイルの場所は main が決める）。答えは { desktop: { state, files, running } } と { ok, state, code?, running? }
   mcpStatus: () => ipcRenderer.invoke('mcp:status'),

@@ -10,7 +10,7 @@
 
 const { WINDOW_MS, JUDGE_AIS } = require('./policy');
 const { windowsOf } = require('./window');
-const { stitch } = require('./audio');
+const { makeHcCarry } = require('./carry');
 
 const DAY = 24 * 60 * 60 * 1000;
 const REVIEW_MS = 90 * DAY;            // 見直しを勧める古さと、次に勧めるまでの間
@@ -32,12 +32,14 @@ const LEFT = {
   local: '途中でオフラインモードにしたので、調べていません',
   ai: '調べられる AI を選んでいなかったので、調べていません',
   off: '機能をオフにしたので、調べていません',
+  stopped: 'いまは止めているので、調べていません',
   purged: '議事録が無くなったので、調べていません',
   'no-text': '文字になった所が無いので、調べられませんでした',
 };
 const KEY_LOST = '残した音声の鍵を開けません。PC を替えたか、Windows を入れ直した時に起きます。';
 const NO_CRYPT = 'この PC では音声を暗号にできないので、使えません。';
 const AI_OTHER = '要約の AI に Claude を選んでいる会議だけを調べます。今のままでは調べられず、会議の音声は、手で残した所だけになります。';
+const STOPPED = 'この機能は、いま止めています。';
 const NOTICE = '確かめていない項目があります。';
 const NOTICE_BIG = '残している音声が増えています。';
 const NOTICE_OLD = '見直していない古い項目があります。';
@@ -49,12 +51,13 @@ const minutes = (ms) => {
   return m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 時間${m % 60 ? ` ${m % 60} 分` : ''}`;
 };
 
-function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, waiting, canTell, saveOn, ai, checkClaude, recording, titleOf, notify, changed }) {
+function makeHcDesk({ store, flow, used, now = Date.now, allowed, stopped, isOn, waiting, canTell, saveOn, ai, checkClaude, recording, titleOf, notify, changed, askSave, askOpen, fs }) {
+  const carry = makeHcCarry({ store, flow, now, recording, titleOf, kindOf: (code) => KINDS[code] || '', askSave, askOpen, fs, changed });
   let turn = 0;                        // オン・オフの頼みの番号。後から来た方を守る
   let last = '[]';                     // 前の見回りの後の結果の形。変わった時だけ画面へ合図する
   let due = false;                     // 出していない知らせがある（録音中に来た・まだ見回りの途中）
 
-  const show = () => allowed() || used();
+  const show = () => allowed() || (used() && flow.results().length > 0);
   /** 画面が開いた時に聞く。使っていない人の PC では、置き場の有無を見るだけ */
   function status() {
     const pages = used() ? [...new Set(flow.results().map((r) => r.pageId).filter(Boolean))] : [];
@@ -69,7 +72,7 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, waiting,
     turn += 1;
     const mine = turn;
     if (v !== true) return saveOn(false) ? { ok: true, warn: '' } : no('設定を保存できませんでした。もう一度押してください。');
-    if (!allowed()) return no('この版では使えません。');
+    if (!allowed()) return no(stopped() ? STOPPED : 'いまは使えません。ログインしてから、もう一度押してください。');
     const key = await store.ready();
     if (mine !== turn) return no('');                         // 鍵を待つ間に、オフにした
     if (!key.ok) {
@@ -147,15 +150,9 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, waiting,
     if (recording()) return no('録音中は再生できません。再生した音が、いまの会議に入るためです。');
     const clip = fin(from) && fin(to) ? flow.clip(id, from, Math.min(to, from + PLAY_MS)) : null;
     if (!clip) return no('この録音は再生できません。');
-    const segs = [];
-    let bad = 0;
-    for (const s of clip.segs) {
-      const r = store.readSeg(id, s.n);
-      if (r.ok) segs.push({ atMs: s.atMs, src: s.src, wav: r.wav }); else bad += 1;
-      await new Promise((ok) => { setImmediate(ok); });       // 開ける間、ほかの仕事を通す
-    }
-    if (!segs.length) return no(bad ? '音声を開けませんでした。' : 'ここの音声は残っていません。');
-    return { ok: true, from: clip.from, to: clip.to, bad, wav: stitch({ segs, from: clip.from, to: clip.to }) };
+    const { wav, bad } = await carry.soundOf(id, clip.from, clip.to);
+    if (!wav) return no(bad ? '音声を開けませんでした。' : 'ここの音声は残っていません。');
+    return { ok: true, from: clip.from, to: clip.to, bad, wav };
   }
   /** ［ここを残す］ */
   async function markAt(o) {
@@ -168,7 +165,8 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, waiting,
   async function retry(id) {
     const r = flow.results().find((x) => x.id === id);
     if (!r || !r.canRetry) return no('この会議は調べ直せません。');
-    if (!isOn() || !allowed()) return no('ハラスメントチェックをオンにしてから、もう一度押してください。');
+    if (!allowed()) return no(stopped() ? STOPPED : 'いまは使えません。ログインしてから、もう一度押してください。');
+    if (!isOn()) return no('ハラスメントチェックをオンにしてから、もう一度押してください。');
     if (!JUDGE_AIS.includes(ai())) return no(AI_OTHER);
     flow.retry(id).then(changed, changed);
     return { ok: true };
@@ -204,7 +202,7 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, waiting,
   /** 画面で［このまま残す］を押した */
   const reviewed = () => ({ ok: store.writeState({ ...store.readState(), reviewedAt: now() }).ok });
 
-  return { status, setOn, newKey, list, play, markAt, retry, dropMark, shrink, drop, dropAll, seen, tell, afterSweep, reviewed };
+  return { status, setOn, newKey, list, play, markAt, retry, dropMark, shrink, drop, dropAll, seen, tell, afterSweep, reviewed, pack: carry.pack, moveOut: carry.moveOut, moveIn: carry.moveIn, carrying: carry.busy };
 }
 
 module.exports = { makeHcDesk, KINDS, DAY };

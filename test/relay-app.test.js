@@ -348,7 +348,8 @@ test('RL9: makeAccessApi.me() は cookie で /v1/me を開き { ok, email, exp, 
     const api = relay.makeAccessApi({ request: rl.request, session });
     assert.deepStrictEqual(Object.keys(api), ['me'], 'ほかの口が増えた');
     const m = await api.me();
-    assert.deepStrictEqual(Object.keys(m).sort(), ['email', 'exp', 'ok', 'via']);
+    assert.deepStrictEqual(Object.keys(m).sort(), ['email', 'exp', 'hc', 'ok', 'via']);
+    assert.strictEqual(m.hc, false);
     assert.deepStrictEqual([m.ok, m.email, m.via], [true, email, 'hdr']);
     assert.ok(Number.isInteger(m.exp) && m.exp > rl.clock.now() / 1000, String(m.exp));
     const s = rl.sent.at(-1);

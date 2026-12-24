@@ -284,6 +284,7 @@ const { titleAt } = require('./titles');
 //                        300 ミリ秒止める。待ちが積もる背圧の場面）
 //     --signed-out   … ログインの種をまかない（ログインしていない PC）
 //     --revoked      … 種をまいた cookie の人を、main を読む前に偽の Access で取り消す（A-11 から。Access の前が 401: ログインが切れた PC）
+//     --relay-env=<JSON> … 中継の設定の値を足す（計画 docs/plans/2026-12-25-hc-inhouse.md の HC_ENABLED など）
 //     --relay-down   … RELAY_BASE を、だれも聞いていない 127.0.0.1 の口へ書き換える（中継が落ちている・届かない）
 //     --relay-cert   … RELAY_BASE への要求は net::ERR_CERT_AUTHORITY_INVALID で死ぬ（会社の通信の検査が証明書を差し替えた）
 //     --key-for=<id> … --relay と組むと、前の版の鍵（groq・openai・custom）も secrets.json に置く（中継へ送らないことを見る）
@@ -1119,7 +1120,7 @@ process.on('exit', () => {
   const claudeReach = (claudeMode || codexMode) && !sttMode && !relayMode ? await require('./fake-stt').startFakeStt({ mode: 'text', key: STT_KEY }) : null;
   const fakeEnc = (s) => Buffer.from(`ENC1:${Buffer.from(s, 'utf8').toString('hex')}`);
   // 本物の中継のコードを 127.0.0.1 で（--relay。第1d回 A-2）。終わるときに閉じなくても、process.exit で消える
-  const relayLocal = relayMode ? await require('./relay-local').startRelayLocal({ stt: { mode: relaySttMode, ...(relayMode === 'tagged' ? { textOf: streamTextOf } : {}), ...(relayTextFlag ? { text: relayTextFlag } : {}) }, env: { ...(RELAY_ENV[relayMode] || {}), ...reportEnv }, access: true, report: reportFlag }) : null;
+  const relayLocal = relayMode ? await require('./relay-local').startRelayLocal({ stt: { mode: relaySttMode, ...(relayMode === 'tagged' ? { textOf: streamTextOf } : {}), ...(relayTextFlag ? { text: relayTextFlag } : {}) }, env: { ...(RELAY_ENV[relayMode] || {}), ...reportEnv, ...JSON.parse(flagVal('--relay-env') || '{}') }, access: true, report: reportFlag }) : null;
   // 0.14.0 DQ-3: 偽の中継の整えの口（頭の注。--relay の場面だけ）
   const tidyFake = relayLocal ? await startFakeTidy(tidyFlag) : null;
   const tidyWaits = [];   // main の tidyTimeUp の時計に渡した ms

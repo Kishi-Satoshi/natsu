@@ -162,6 +162,7 @@ function defaultSettings(cpuCount) {
     // 計画 docs/plans/2026-12-24-hc-default-on.md: 初めからオン。働くのは、説明を1回出した後（hcTold）から
     hcOn: true,
     hcTold: false,
+    hcUntil: 0,   // 配った版で使ってよい期限（ミリ秒）。0 使えない・-1 中継が止めている（計画 docs/plans/2026-12-25-hc-inhouse.md。書くのは main だけ）
   };
 }
 
@@ -228,6 +229,7 @@ const SETTING_RULES = {
   engineNoThrottle: { label: '文字起こしを省エネで遅くしない', kind: 'bool', notFalse: true },   // 0.22.3 Task Q（決めたこと 15）
   hcOn: { label: 'ハラスメントチェックを使う', kind: 'bool', onlyTrue: true },
   hcTold: { label: 'ハラスメントチェックの説明を出した', kind: 'bool', onlyTrue: true },
+  hcUntil: { label: 'ハラスメントチェックを使ってよい期限', kind: 'until' },
 };
 const SETTING_KEYS = Object.keys(SETTING_RULES);
 // 会議の検出の一覧の id（src/mainlib.js の MEET_APPS と同じ並び。settings.js は mainlib を読まないので写しを持つ: test/stage093.lib が照らす）
@@ -269,6 +271,9 @@ const FIX = {
     if (typeof v === 'boolean') return { value: v, why: null };
     if (rule.onlyTrue) return { value: false, why: 'type' };
     return { value: rule.notFalse ? v !== false : Boolean(v), why: 'type' };
+  },
+  until(v) {
+    return Number.isSafeInteger(v) && v >= -1 ? { value: v, why: null } : { value: 0, why: 'type' };
   },
   words(v, { norm }) {
     return { value: norm, why: Array.isArray(v) ? null : 'type' };

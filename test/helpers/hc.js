@@ -37,7 +37,7 @@ async function rig({ root = path.join(dir(), 'hc'), env = {}, safe = fakeSafe(),
     store, now: () => e.t, freeBytes: () => e.free, log: (l) => logs.push(l), tell: (kind, o) => told.push({ kind, ...o }),
     ask: async (q) => { asked.push(q); return reply(q, asked.length); },
     facts: {
-      on: () => e.on, allowed: () => e.allowed, ai: () => e.ai, offline: () => e.offline, recording: () => e.recording,
+      on: () => e.on, allowed: () => e.allowed, stopped: () => e.stopped === true, ai: () => e.ai, offline: () => e.offline, recording: () => e.recording,
       summaryBusy: () => e.summary,
       // 本物は議事録の DB に聞くので、答えを待つ形で渡す
       pendingOf: async () => e.pending, pageState: async () => e.page, linesFor: async () => e.lines,

@@ -5,7 +5,7 @@
  * 会議の後: 見回り（sweep。起動の時と 60 秒ごと）が、初めに片付け、次に判定する。合図は受けず、今の値を毎回聞く。
  *
  * 会議の状態（meta.state）: 'rec' 録音中 → 'wait' 判定待ち → 'done' 済み | 'unread' 読めなかった。'drop' は消す途中。
- * 読めなかった理由（meta.why）: 'local' オフラインモード・'ai' 使える AI が無い・'off' 機能をオフ・'purged' 議事録が消えた・
+ * 読めなかった理由（meta.why）: 'local' オフラインモード・'ai' 使える AI が無い・'off' 機能をオフ・'stopped' 中継が止めた・'purged' 議事録が消えた・
  *   'no-text' 文字が無い・'failed' 頼み直してもだめ。'only' は、手で残した所だけを残した会議。
  *
  * 決まり:
@@ -417,7 +417,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     if (!row) { row = { from, to, lines, ok: false, dead: false, split: false, tries: 0 }; meta.parts.push(row); }
     if (row.ok || row.dead) return 'ok';
     if (!row.split) {
-      if (!facts.on() || !P.JUDGE_AIS.includes(facts.ai())) return 'pause';   // 前の回を待つ間に、オフにした・AI を替えた
+      if (!facts.on() || facts.stopped() || !P.JUDGE_AIS.includes(facts.ai())) return 'pause';   // 前の回を待つ間に、オフにした・AI を替えた
       const r = await ask({ system: G.SYSTEM, ask: G.ASK, input: part.text });
       if (!waiting(id, meta)) return 'gone';
       const got = r.ok ? G.parseReply(r.text, part.ids) : r;
@@ -452,6 +452,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
     const page = await facts.pageState(meta.pageId);
     if (!waiting(id, meta)) return;
     if (page === 'purged') { finish(id, meta, 'unread', { why: 'purged', judge: false }); return; }
+    if (facts.stopped()) { finish(id, meta, 'unread', { why: 'stopped' }); return; }
     if (!facts.on()) { finish(id, meta, 'unread', { why: 'off' }); return; }
     const base = Math.max(meta.endedAt, meta.askedAt || 0);
     const late = () => now() - base >= P.STOP_MS;
@@ -521,7 +522,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
   async function retry(id) {
     const meta = metas.get(id);
     if (!meta || live.has(id) || !canRetry(meta)) return no('no');
-    if (!facts.on() || !P.JUDGE_AIS.includes(facts.ai())) return no('ai');
+    if (!facts.on() || facts.stopped() || !P.JUDGE_AIS.includes(facts.ai())) return no('ai');
     Object.assign(meta, { state: 'wait', why: '', partial: false, more: false, parts: [], nextAt: 0, askedAt: now() });
     tried.delete(id);
     save(id);
@@ -587,7 +588,7 @@ function makeHcFlow({ store, ask, now = Date.now, freeBytes = () => Infinity, fa
   /** 判定を頼んでいる最中か（更新の再起動を待たせる） */
   const busy = () => asking;
 
-  return { start, setMode, segment, mark, handMarks, end, flush, flushAll, discard, orphan, forget, sweep, retry, drop, remove, clip, shrink, seen, results, busy };
+  return { start, setMode, segment, mark, handMarks, end, flush, flushAll, discard, orphan, forget, sweep, retry, drop, remove, clip, shrink, seen, results, tidy, busy };
 }
 
 module.exports = { makeHcFlow, holdOf, QUEUE_MAX };

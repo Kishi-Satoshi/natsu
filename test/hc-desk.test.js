@@ -44,7 +44,7 @@ async function desk(o = {}) {
   const d = { saved: [], on: false, ai: 'claude', claude: '', recording: false, asks: [], answer: 0, notices: [], changed: 0 };
   const view = makeHcDesk({
     store: r.store, flow: r.flow, used: () => fs.existsSync(r.root), now: () => r.e.t,
-    allowed: () => r.e.allowed, isOn: () => d.on, saveOn: (v) => { if (d.stuck) return false; d.on = v; r.e.on = v; d.saved.push(v); return true; },
+    allowed: () => r.e.allowed, stopped: () => r.e.stopped === true, isOn: () => d.on, saveOn: (v) => { if (d.stuck) return false; d.on = v; r.e.on = v; d.saved.push(v); return true; },
     waiting: () => d.canTell === true, canTell: () => d.canTell === true, ai: () => d.ai, checkClaude: async () => d.claude, recording: () => d.recording,
     titleOf: async () => '週の打ち合わせ', notify: (t) => d.notices.push(t), changed: () => { d.changed += 1; },
   });
@@ -308,4 +308,19 @@ test('手で残した所は、AI が挙げた「気になる所」に数えな�
   };
   assert.strictEqual(await line('{"items":[{"n":2,"code":"P2"}]}'), '気になる所 1 か所・手で残した所 1 か所・まだ見ていません');
   assert.strictEqual(await line('{"items":[]}'), '見つけられませんでした。無かったという意味ではありません。手で残した所 1 か所');
+});
+
+test('中継が止めた時: 待っている会議も調べず、AI を呼ばない。調べ直しも断り、録音は残る。戻れば調べ直せる', async () => {
+  const r = await desk({ answer: FOUND }); r.d.on = true; r.e.stopped = true;
+  const id = await met(r);
+  assert.strictEqual(r.asked.length, 0);
+  r.e.allowed = false;
+  const [row] = (await r.view.list()).rows;
+  assert.deepStrictEqual([row.state, row.canRetry, /いまは止めているので、調べていません。.*録音は残っています/.test(row.line)], ['unread', true, true]);
+  assert.deepStrictEqual(await r.view.retry(id), { ok: false, error: 'この機能は、いま止めています。' });
+  assert.strictEqual((await r.view.setOn(true)).error, 'この機能は、いま止めています。');
+  r.e.stopped = false;
+  assert.match((await r.view.retry(id)).error, /ログインして/);
+  r.e.allowed = true;
+  assert.deepStrictEqual(await r.view.retry(id), { ok: true });
 });

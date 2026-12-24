@@ -295,3 +295,30 @@ test('会議アプリの通話中は説明を出さず、終われば出せる�
   const told = await run([['wait-settled'], ['start'], ['seg', 2], ['stop'], ['wait-pages', 1]], { set: OFF });
   assert.strictEqual(told.mainSentAll.filter(([ch]) => ch === 'hc:changed').length, 0);       // 待っていない人には送らない
 });
+
+// 配った版（計画 docs/plans/2026-12-25-hc-inhouse.md）。中継は本物のコード（relay/）、Access は偽物
+const SOLD = { trial: false, more: ['--packaged', '--relay=text'] };
+const MEET = [['wait-settled'], ['sleep', 1500], ['start'], ['seg', 2], ['ipc-from', 'main', 'hc:mark'], main('hc:status'), ['ipc', 'account:logout'], ['seg', 3], ['stop'], ['wait-pages', 1], ['hc-tick'], main('hc:status')];
+const st = (o) => o.ipc.filter(([ch]) => ch === 'hc:status').map(([, r]) => [r.show, r.allowed]);
+
+test('配った版: 中継が入なら使え、途中でログアウトしても、その会議は残る。切・前の中継では、何も作らない', T, async () => {
+  const relayEnv = (v) => ({ ...SOLD, more: [...SOLD.more, `--relay-env=${JSON.stringify(v)}`] });
+  const [on, off, src] = await Promise.all([
+    run(MEET, relayEnv({ HC_ENABLED: '1' })), run(MEET, relayEnv({})),
+    run(MEET, { trial: false, more: ['--relay=text', '--relay-env={"HC_ENABLED":"1"}'] }),   // ソースから、ふだんの置き場で
+  ]);
+  assert.deepStrictEqual(st(on), [[true, true], [true, false]]);
+  assert.strictEqual(on.ipc.find(([ch]) => ch === 'hc:mark')[1].ok, true);
+  assert.strictEqual(on.hc.files.length, 1);
+  for (const o of [off, src]) {
+    assert.deepStrictEqual(st(o), [[false, false], [false, false]]);
+    assert.strictEqual(o.hc.root, null);
+  }
+  for (const o of [on, off, src]) quiet(o);
+});
+
+test('ソースから、ふだんの置き場で動かした時は、期限が残っていても開かない。配った版なら、起動してすぐ使える', T, async () => {
+  const set = { ...ON, hcUntil: Date.now() + 86400000 };
+  const [src, sold] = await Promise.all([{ trial: false, set }, { trial: false, set, more: ['--packaged'] }].map((o) => run([['wait-settled'], main('hc:status')], o)));
+  assert.deepStrictEqual([st(src), st(sold)], [[[false, false]], [[true, true]]]);
+});
