@@ -239,6 +239,17 @@ test('［この音声を削除する］の問いは、録音がまだ残る会�
   }
 });
 
+test('［この音声を削除する］の問いは、音声の無い所では音声のことを、手で残した所では結果のことを言わない', T, async () => {
+  for (const [own, name, want] of [
+    [{ audio: false }, 'この結果を削除する', 'この結果を削除します。議事録は残ります。元には戻せません。'],
+    [{ kind: '' }, 'この音声を削除する', '前後の音声を削除します。ほかの所と重なる音声と、議事録は残ります。元には戻せません。'],
+  ]) {
+    const { l, s, card } = await open({ on: true, confirm: false, list: { ...LIST, rows: [{ ...ROW, marks: [{ ...MARK, ...own }, { ...MARK, id: 'k2', ...own }] }] } });
+    await s.go(); await click(l, btn(card(), '開く')); await click(l, btn(card(), name));
+    assert.strictEqual(s.asks.pop(), want);
+  }
+});
+
 test('聞けない時は訳を出す。録音が始まったら止める', T, async () => {
   const { l, s, card } = await open({ on: true, list: LIST, play: { ok: false, error: '録音中は再生できません。' } });
   await s.go(); await click(l, btn(card(), '開く')); await click(l, btn(card(), '再生'));

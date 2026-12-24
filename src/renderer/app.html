@@ -19601,7 +19601,9 @@
     else box.append(hcEl('div', 'hcsub', '音声なし'));
     // 1か所だけで、ほかに残る物が無い会議では、下の会議ごとのボタンと同じ働きになるので出さない
     if (r.marks.length > 1 || r.rest || r.holds || r.canRetry) box.append(hcAdd(hcEl('div', 'hcacts'), hcBtn(m.audio && !m.held ? 'この音声を削除する' : 'この結果を削除する', () => {
-      if (window.confirm(m.held ? 'この結果だけを削除します。会議の録音と議事録は残ります。元には戻せません。' : 'この結果と、前後の音声を削除します。ほかの所と重なる音声と、議事録は残ります。元には戻せません。')) hcDo(window.koeApp.hcDropMark({ id: r.id, markId: m.id }));
+      if (window.confirm(m.held ? 'この結果だけを削除します。会議の録音と議事録は残ります。元には戻せません。'
+        : !m.audio ? 'この結果を削除します。議事録は残ります。元には戻せません。'
+          : `${m.kind ? 'この結果と、' : ''}前後の音声を削除します。ほかの所と重なる音声と、議事録は残ります。元には戻せません。`)) hcDo(window.koeApp.hcDropMark({ id: r.id, markId: m.id }));
     }, 'ghost hcdel')));
     return box;
   }

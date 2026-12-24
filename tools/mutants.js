@@ -4659,4 +4659,6 @@ module.exports = [
   {"id": "hc-v-pass", "file": "src/renderer/app.html", "from": "    if (hcPass) { hcAt = 'pass';", "to": "    if (false) { hcAt = 'pass';", "tests": ["test/hc-ui.test.js"], "why": "ハラスメントチェックの点検の直し（計画 docs/plans/2026-12-25-hc-inhouse.md）: 控える前の合い言葉を失わない"},
   {"id": "hc-v-tab", "file": "src/renderer/app.html", "from": " || n.classList.contains('set-miss')", "to": "", "tests": ["test/hc-ui.test.js"], "why": "ハラスメントチェックの点検の直し（計画 docs/plans/2026-12-25-hc-inhouse.md）: 隠した部品で Tab を止めない"},
   {"id": "hc-v-word", "file": "src/renderer/app.html", "from": "m.audio && !m.held ? 'この音声を削除する'", "to": "true ? 'この音声を削除する'", "tests": ["test/hc-ui.test.js"], "why": "ハラスメントチェックの点検の直し（計画 docs/plans/2026-12-25-hc-inhouse.md）: 音声が残る所で、音声を削除すると言わない"},
+  {"id": "hc-v-ask-none", "file": "src/renderer/app.html", "from": ": !m.audio ? 'この結果を削除します。", "to": ": false ? 'この結果を削除します。", "tests": ["test/hc-ui.test.js"], "why": "ハラスメントチェックの点検の直し（計画 docs/plans/2026-12-25-hc-inhouse.md）: 音声が残る所で、音声を削除すると言わない"},
+  {"id": "hc-v-ask-hand", "file": "src/renderer/app.html", "from": "${m.kind ? 'この結果と、' : ''}前後の音声", "to": "この結果と、前後の音声", "tests": ["test/hc-ui.test.js"], "why": "ハラスメントチェックの点検の直し（計画 docs/plans/2026-12-25-hc-inhouse.md）: 音声が残る所で、音声を削除すると言わない"},
 ];
