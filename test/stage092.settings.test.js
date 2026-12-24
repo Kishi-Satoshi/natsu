@@ -51,8 +51,8 @@ const width = (s) => [...s].reduce((n, c) => n + (/[\x20-\x7e]/.test(c) ? 0.5 : 
 // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R12。持ち主の答え「「ローカル AI」と「取り込んでいない」にそろえる（おすすめ）」）で意図して変えた: 字を今の言い方に
 const POPS = {
   // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 「音声入力（ホットキー）は、これまでどおりマイクだけを使います。」の行を消した
-  setPopLoop: { help: 'record/start-stop', must: ['パソコンから出ている音を、マイクと一緒に録ります。', '通知音や動画の音', 'イヤホン', 'Windows でだけ動きます'] },
-  setPopSpk: { help: 'record/start-stop', must: ['既定の再生デバイス', 'アプリの側からは選べない', '［Windowsの設定］', '追いかけません'] },
+  // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 「議事録で相手の声も録る」の行を外し、その吹き出しの3つを「録音されるスピーカー」へ移した
+  setPopSpk: { help: 'record/start-stop', must: ['既定の再生デバイス', 'アプリの側からは選べない', '［Windowsの設定］', '追いかけません', '通知音や動画の音', 'イヤホン', 'Windows でだけ動きます'] },
   setPopQuiet: { help: 'record/start-stop', must: ['5 分たっても答えが無ければ、録音を止めて議事録を作ります', '録音中のページ・録音バー・Windows の知らせ', '所要時間に入れません', '一時停止の間は数えません'] },
   setPopStt: { help: 'record/pc-only', must: ['中継も OpenAI も、音声と文字を保存しません。', '文字起こしの中継', 'OpenAI（gpt-4o-transcribe）', 'つながっていないときは、いつも PC の中で文字起こしします', 'ネットワークが不安定なとき', '［オフラインモード］'] },   // 0.9.3 M-0（D54）・0.10.0 LS-5（D62。守秘のボタンでない）で意図して変えた
   setPopTerms: { help: 'settings/appearance', must: ['「不具合」「改修」「結合テスト」「今週」', '上の辞書が優先で、余った分だけ使われます'] },
@@ -140,9 +140,12 @@ test('AQ181-15: スレッド数の吹き出しは 0.18.1 の既定（4。CPU の
   for (const old of ['コア数−2', 'コア数 − 2', 'コア数-2', 'コア数 - 2']) assert.ok(!t.includes(old), `前の既定「${old}」が残っている: ${t}`);
 });
 
-test('I3: 「※ 録音していることは、会議の参加者に伝えてください。」は相手の声の行に見えたまま（吹き出しの中でない）', T, () => {
+test('I3: 「※ 録音していることは、会議の参加者に伝えてください。」は「録音されるスピーカー」の行に見えたまま（吹き出しの中でない）', T, () => {
   const WARN = '※ 録音していることは、会議の参加者に伝えてください。';
-  const row = doc.querySelector('#useSystemAudio').closest('[data-row]');
+  // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 前は「議事録で相手の声も録る」の行
+  const row = doc.querySelector('#spkField');
+  assert.strictEqual(row.dataset.row, '録音されるスピーカー');
+  assert.ok(row.querySelectorAll('.desc').some((d) => norm(d.textContent) === '会議の相手の声を残すため、Windows の既定の再生デバイスの音も録ります。'), 'いつも録ることが見える説明に無い');
   const w = row.querySelectorAll('.warn');
   assert.strictEqual(w.length, 1, '注意の行が1つでない');
   assert.strictEqual(norm(w[0].textContent), WARN);
@@ -275,18 +278,19 @@ test('I5: ⓘ を押すと吹き出しが開き（hidden が無い・aria-expand
   await l.drain();
   await click(l, 'tabBtnSettings');
   await pick(l, 'record');
-  const loop = infoFor(l.root, 'setPopLoop'), spk = infoFor(l.root, 'setPopSpk');
+  // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 見本の行を「録音されるスピーカー」と「話し声が無いときに自動で止める」に
+  const loop = infoFor(l.root, 'setPopSpk'), quiet = infoFor(l.root, 'setPopQuiet');
   await click(l, loop);
-  assert.ok(isOpenPop(l, 'setPopLoop'), '押しても開かない');
+  assert.ok(isOpenPop(l, 'setPopSpk'), '押しても開かない');
   await click(l, loop);
-  assert.ok(isClosedPop(l, 'setPopLoop'), 'もう一度押しても閉じない');
+  assert.ok(isClosedPop(l, 'setPopSpk'), 'もう一度押しても閉じない');
   await click(l, loop);
-  await click(l, spk);
-  assert.ok(isOpenPop(l, 'setPopSpk'));
-  assert.ok(isClosedPop(l, 'setPopLoop'), 'ほかの ⓘ を開いても前の吹き出しが開いたまま');
+  await click(l, quiet);
+  assert.ok(isOpenPop(l, 'setPopQuiet'));
+  assert.ok(isClosedPop(l, 'setPopSpk'), 'ほかの ⓘ を開いても前の吹き出しが開いたまま');
   assert.strictEqual(l.byId.get('tabSettings').querySelectorAll('.setpop').filter((p) => !p.hidden).length, 1, '開いている吹き出しが1つでない');
   // トグルは切り替わらない（ⓘ はラベルの外）
-  assert.strictEqual($(l, 'useSystemAudio').checked, false);
+  assert.strictEqual($(l, 'autoStopQuiet').checked, true);
   assert.deepStrictEqual(l.called('saveSettings'), [], 'ⓘ を押して設定を保存した');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
@@ -296,28 +300,28 @@ test('I4: 吹き出しが開いている間の Esc は吹き出しだけを閉�
   await l.drain();
   await click(l, 'tabBtnSettings');
   await pick(l, 'record');
-  const b = infoFor(l.root, 'setPopLoop');
+  const b = infoFor(l.root, 'setPopSpk');
   b.focus();
   await click(l, b);
   let ev = await key(l, { key: 'Escape' }, b);
   assert.strictEqual(ev.defaultPrevented, true);
-  assert.ok(isClosedPop(l, 'setPopLoop'), 'Esc で吹き出しが閉じない');
+  assert.ok(isClosedPop(l, 'setPopSpk'), 'Esc で吹き出しが閉じない');
   assert.ok(settingsOpen(l), 'Esc で設定まで閉じた');
   assert.ok(l.document.activeElement === b, 'フォーカスが ⓘ に戻らない');
   // 中のリンクにフォーカスがあるとき
   await click(l, b);
-  const link = $(l, 'setPopLoop').querySelector('.setpop-help');
+  const link = $(l, 'setPopSpk').querySelector('.setpop-help');
   link.focus();
   await key(l, { key: 'Escape' }, link);
-  assert.ok(isClosedPop(l, 'setPopLoop') && settingsOpen(l), '中のリンクの Esc で吹き出しが閉じない・設定が閉じた');
+  assert.ok(isClosedPop(l, 'setPopSpk') && settingsOpen(l), '中のリンクの Esc で吹き出しが閉じない・設定が閉じた');
   assert.ok(l.document.activeElement === b, 'リンクから閉じたのにフォーカスが ⓘ に戻らない');
   // 検索の欄（文字あり）: 吹き出しが先。文字は消さない
   await search(l, 'イヤホン');
-  await click(l, infoFor(l.root, 'setPopLoop'));
+  await click(l, infoFor(l.root, 'setPopSpk'));
   const sb = $(l, 'setSearch');
   sb.focus();
   await key(l, { key: 'Escape' }, sb);
-  assert.ok(isClosedPop(l, 'setPopLoop'), '検索の欄の Esc で吹き出しが閉じない');
+  assert.ok(isClosedPop(l, 'setPopSpk'), '検索の欄の Esc で吹き出しが閉じない');
   assert.strictEqual(sb.value, 'イヤホン', '吹き出しを閉じる Esc で検索の文字を消した');
   assert.ok(settingsOpen(l));
   await key(l, { key: 'Escape' }, sb);
@@ -371,8 +375,8 @@ test('I5: 吹き出しの「ヘルプで詳しく見る ↗」は data-help の�
   await off.drain();
   await click(off, 'tabBtnSettings');
   await pick(off, 'record');
-  await click(off, infoFor(off.root, 'setPopLoop'));
-  const p = $(off, 'setPopLoop');
+  await click(off, infoFor(off.root, 'setPopSpk'));
+  const p = $(off, 'setPopSpk');
   assert.strictEqual(p.querySelector('.setpop-help').hidden, true, 'サイトが出る前に「ヘルプで詳しく見る ↗」を出した');
   assert.ok(visible(p.querySelector('.setpop-esc')), '「Esc で閉じる」が出ていない');
   await click(off, p.querySelector('.setpop-help'));
@@ -386,8 +390,9 @@ test('I7: 吹き出しの中にだけある言葉で検索すると、その行�
   await click(l, 'tabBtnSettings');
   const hit = (id) => infoFor(l.root, id).classList.contains('hit');
   await search(l, 'イヤホン');
-  assert.deepStrictEqual(shownRows(l), ['議事録で相手の声も録る']);
-  assert.ok(hit('setPopLoop'), '吹き出しの中だけで当たったのに ⓘ に印が無い');
+  // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 吹き出しの文は「録音されるスピーカー」へ移した。「相手の声」は見える説明で当たる
+  assert.deepStrictEqual(shownRows(l), ['録音されるスピーカー']);
+  assert.ok(hit('setPopSpk'), '吹き出しの中だけで当たったのに ⓘ に印が無い');
   assert.strictEqual($(l, 'setEmpty').hidden, true);
   await search(l, '週ごと');
   assert.deepStrictEqual(shownRows(l), ['Claude Code']);
@@ -400,12 +405,13 @@ test('I7: 吹き出しの中にだけある言葉で検索すると、その行�
   assert.ok(visible(infoFor(l.root, 'setPopStt')) && hit('setPopStt'), '見出しの ⓘ が出ない・印が無い');
   assert.deepStrictEqual(shownRows(l), [], 'カードの吹き出しで当たったのに行まで出した');
   assert.strictEqual($(l, 'setEmpty').hidden, true, 'カードの頭で当たったのに「当てはまる設定はありません」');
-  // 名前で当たった行（使用するマイク）と、吹き出しで当たった行（相手の声）
+  await search(l, '相手の声');
+  assert.ok(shownRows(l).includes('録音されるスピーカー'), '「相手の声」で録る先の行が出ない');
+  // 名前で当たった行（使用するマイク）と、見える説明で当たった行
   await search(l, 'マイク');
   // 0.9.3 M-4 で意図して変えた: 「会議の検出の通知」の行も見える説明（「会議のアプリがマイクを使い始めたら…」）で当たる（吹き出しでないので印は無い）
   // 0.12.1 LV-4（計画 docs/plans/2026-10-24-121.md の決めたこと L15）で意図して変えた: 「会議を出たら自動で止める」の行も見える説明で当たる（印は無い）
-  assert.deepStrictEqual(shownRows(l), ['会議の検出の通知', '会議を出たら自動で止める', '使用するマイク', '議事録で相手の声も録る']);
-  assert.ok(hit('setPopLoop'));
+  assert.deepStrictEqual(shownRows(l), ['会議の検出の通知', '会議を出たら自動で止める', '使用するマイク']);
   assert.ok(!hit('setPopDetect'), '見える説明で当たった行の ⓘ に印を付けた');
   assert.ok(!hit('setPopLeave'), '見える説明で当たった行の ⓘ に印を付けた');
   await search(l, 'スピーカー');
@@ -449,12 +455,12 @@ test('I6: 開いた吹き出しが上にも下にも収まらないときだけ�
     await click(l, 'tabBtnSettings');
     await pick(l, 'record');
     if (roomy) l.document.querySelector('#settingsModal .setbox')._rect = { width: 1020, height: 700 };
-    const b = infoFor(l.root, 'setPopLoop');
+    const b = infoFor(l.root, 'setPopSpk');
     b._rect = { width: 18, height: 18 };
     let n = 0;
     b.scrollIntoView = (o) => { n += 1; assert.deepStrictEqual(o, { block: 'start' }); };
     await click(l, b);
-    assert.ok(isOpenPop(l, 'setPopLoop'));
+    assert.ok(isOpenPop(l, 'setPopSpk'));
     assert.strictEqual(n, want, `${what}: ⓘ を捲った回数`);
     assert.deepStrictEqual(l.errors.map(fmt), []);
   }

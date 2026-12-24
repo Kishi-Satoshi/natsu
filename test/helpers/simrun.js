@@ -81,7 +81,7 @@ const RETURNS = {
     hotkey: 'Control+Shift+Space', meetingHotkey: 'Alt+M', segmentSec: 75, pillPos: 'bottom',
     language: 'ja', autoPaste: true, removeFillers: true, soundFeedback: true, autoLaunch: false,
     dictionary: ['固有名詞'], useBuiltinTerms: true, stayInTray: false, theme: 'system',
-    useSystemAudio: false, micId: '',
+    micId: '',
   }),
   saveSettings: () => ({ ok: true }),
   appVersion: () => ({ version: '0.10.4' }),

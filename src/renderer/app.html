@@ -754,6 +754,7 @@
   .ctext label { font-size: 14px; color: var(--text); cursor: pointer; }
   .ctext .d { display: block; font-size: 12px; line-height: 1.5; color: var(--muted); }
   .ctext .d.warn { color: var(--text-2); }
+  #spkWarn { color: var(--text-2); margin-top: 2px; }   /* D239: 上の注意と同じ字の色 */
   /* カードの頭の1行の説明（.setlead） */
   #tabSettings .setlead { margin: 6px 0 2px; }
   #tabSettings .setlead .desc { margin-top: 0; line-height: 1.5; }
@@ -1744,6 +1745,9 @@
                「<アプリ> では出さない」にしたアプリの札（× で戻す）。0.9.2 の決まり（見える説明は1行・長い文は ⓘ の吹き出し） -->
           <div class="card" data-sec="record" id="detectCard">
             <h2>会議の検出</h2>
+            <!-- 0.9.2 I-2（計画 docs/plans/2026-10-21-092.md の決めたこと 9）: ⓘ の付くトグルの行。行は div.checkrow で包み直し、トグルだけを今の label.check で
+                 包む（入力は label.check の枠から出ない）。名前は label for、見える説明は1行・注意は自分の行で見えたまま、長い文は ⓘ の吹き出し（ラベルの外なので、
+                 吹き出しの文や ⓘ を押してもトグルは切り替わらない） -->
             <div class="checkrow" data-row="会議の検出の通知">
               <span class="ctext">
                 <span class="fname"><label for="meetingDetect">会議の検出の通知</label><button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopDetect" aria-label="「会議の検出の通知」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></span>
@@ -1822,33 +1826,12 @@
                 <button class="ghost" id="micReloadBtn" type="button">更新</button>
               </div>
             </div>
-            <!-- 0.9.2 I-2（計画 docs/plans/2026-10-21-092.md の決めたこと 9）: ⓘ の付くトグルの行。行は div.checkrow で包み直し、トグルだけを今の label.check で
-                 包む（入力は label.check の枠から出ない）。名前は label for、見える説明は1行・注意は自分の行で見えたまま、長い文は ⓘ の吹き出し（ラベルの外なので、
-                 吹き出しの文や ⓘ を押してもトグルは切り替わらない） -->
-            <div class="checkrow" data-row="議事録で相手の声も録る">
-              <span class="ctext">
-                <span class="fname"><label for="useSystemAudio">議事録で相手の声も録る</label><button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopLoop" aria-label="「議事録で相手の声も録る」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></span>
-                <span class="d" id="useSystemAudioDesc">Web 会議の相手の声も残せます。</span>
-                <span class="d warn" id="useSystemAudioWarn">※ 録音していることは、会議の参加者に伝えてください。</span>
-              </span>
-              <label class="check"><input type="checkbox" id="useSystemAudio" aria-describedby="useSystemAudioDesc useSystemAudioWarn" /></label>
-              <div class="setpop" id="setPopLoop" hidden>
-                <span class="setpop-arrow" aria-hidden="true"></span>
-                <div class="setpop-body">
-                  <p class="setpop-head">パソコンから出ている音を、マイクと一緒に録ります。</p>
-                  <ul>
-                    <li>通知音や動画の音など、パソコンで鳴っている音はすべて入ります。</li>
-                    <li>声が二重に入るのを避けるため、イヤホンをおすすめします。</li>
-                    <li>Windows でだけ動きます。</li>
-                  </ul>
-                </div>
-                <div class="setpop-foot"><button type="button" class="setpop-help" data-help="record/start-stop">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
-              </div>
-            </div>
-            <div class="field frow" id="spkField" data-row="録音されるスピーカー">
+            <div class="field frow fstack" id="spkField" data-row="録音されるスピーカー">
               <div class="flead">
                 <div class="fname"><label>録音されるスピーカー</label><button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopSpk" aria-label="「録音されるスピーカー」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></div>
-                <div class="desc">Windows の既定の再生デバイスの音を録ります。</div>
+                <!-- D239: 相手の声はいつも録る（スイッチは無い）。注意は吹き出しに入れず見えたまま。文が折り返さないよう、欄とボタンは説明の下（.fstack） -->
+                <div class="desc">会議の相手の声を残すため、Windows の既定の再生デバイスの音も録ります。</div>
+                <div class="desc warn" id="spkWarn">※ 録音していることは、会議の参加者に伝えてください。</div>
                 <div class="setpop" id="setPopSpk" hidden>
                   <span class="setpop-arrow" aria-hidden="true"></span>
                   <div class="setpop-body">
@@ -1856,6 +1839,9 @@
                     <ul>
                       <li>アプリの側からは選べない仕組みです。変えたいときは［Windowsの設定］で既定のデバイスを切り替えてください。</li>
                       <li>録音を始めた時点のデバイスに固定されます（録音中に切り替えても追いかけません）。</li>
+                      <li>通知音や動画の音など、パソコンで鳴っている音はすべて入ります。</li>
+                      <li>声が二重に入るのを避けるため、イヤホンをおすすめします。</li>
+                      <li>Windows でだけ動きます。</li>
                     </ul>
                   </div>
                   <div class="setpop-foot"><button type="button" class="setpop-help" data-help="record/start-stop">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
@@ -18688,6 +18674,7 @@
           + '<div class="desc" id="liveEta" hidden></div>'
           + '<div class="desc" id="liveSkipped" hidden></div>'
           + '<div class="desc ng" id="liveMic" hidden></div>'
+          + '<div class="desc" id="liveSysNote" hidden></div>'   // D239
           + '<div class="desc" id="meetingLocalOnlyNote" hidden></div>';
         // 録音中のページの会議のブロックの頭（丸いタブの前）に置く（第1b2回 R-2）
         const mb = document.querySelector('.mblock');
@@ -18806,10 +18793,10 @@
     set(true);
     setTimeout(() => set(false), READY_GUARD_MS);
   }
-  // RT5・RT6（NQ4 と続きの答え）。案内の文で、法の同意の仕組みではない（RD9）
+  // RT5・RT6（NQ4 と続きの答え）。案内の文で、法の同意の仕組みではない（RD9）。頭の1文は、相手の声をいつも録るので始める前に見せる（D239）
   const READY_NOTE = {
-    cloud: '始めると、録音と文字起こしに参加者全員が同意したものとみなされます。音声は文字起こしのため OpenAI に送られます。',
-    local: '始めると、録音と文字起こしに参加者全員が同意したものとみなされます。文字起こしはこの PC の中で行います。',
+    cloud: 'マイクと、パソコンから出ている音（会議の相手の声）を録ります。始めると、録音と文字起こしに参加者全員が同意したものとみなされます。音声は文字起こしのため OpenAI に送られます。',
+    local: 'マイクと、パソコンから出ている音（会議の相手の声）を録ります。始めると、録音と文字起こしに参加者全員が同意したものとみなされます。文字起こしはこの PC の中で行います。',
   };
   const READY_SCRIPT_TEXT = '［文字起こしを始める］を押すと、ここに文字起こしが流れます。';   // RT9
   const READY_CLOSE_ASK = 'この議事録はまだ録音していません。書いたメモは残りません。閉じますか？';   // RT10
@@ -19017,6 +19004,7 @@
   // 終了後に残っている文字起こしの進み具合と、それを打ち切る導線。
   // 長い会議だと終了後の変換に何分もかかり、待つべきか分からず強制終了されていた
   //（区間ごと失われる）。残りと見込みを出し、諦めるなら要約だけ進められるようにする。
+  const LIVE_SYS_NOTE = 'パソコンから出ている音（会議の相手の声）も録っています。録音していることは、会議の参加者に伝えてください。';
   function renderLiveNotes(st) {
     // 終了後に、まだ変換していない区間がある。main は stopping を返すが、古い版と組んだときのため finalizing も見る
     const waiting = Boolean(st.stopping || st.finalizing) && st.pending > 0;
@@ -19037,6 +19025,10 @@
     const micEl = $('liveMic');
     micEl.hidden = !st.micFallback;
     micEl.textContent = st.micFallback ? '選んだマイクが見つからないため、既定のマイクで録音しています' : '';
+    // D239: 相手の声を取り込めている間だけ、録っていることを出す（切れたら消える。止めている間と作成中は録っていないので出さない）
+    const sysEl = $('liveSysNote');
+    sysEl.hidden = !st.systemAudio || Boolean(st.paused || st.stopping || st.finalizing);
+    sysEl.textContent = sysEl.hidden ? '' : LIVE_SYS_NOTE;
     // 0.9.0 O-4（RP8）: 録音バーを隠している間だけ［録音バーを出す］（作成中は出さない）
     $('livePanelShow').hidden = !st.panelHidden || Boolean(st.finalizing);
     renderLocalOnly(st);
@@ -19375,7 +19367,6 @@
     $('useBuiltinTerms').checked = s.useBuiltinTerms !== false;   // 既定 true
     $('stayInTray').checked = Boolean(s.stayInTray);              // 既定 true（0.22.3 SU-A）
     $('themeSel').value = ['light', 'dark'].includes(s.theme) ? s.theme : 'system';
-    $('useSystemAudio').checked = Boolean(s.useSystemAudio);      // 既定 false
     // 0.9.1 Q-3: 話し声が無いときに自動で止める（既定オン・10 分。選ぶ欄に無い値は 10 分を出す）
     $('autoStopQuiet').checked = s.autoStopQuiet !== false;
     // 0.9.3 M-4: 会議の検出の通知（既定オン）と、通知を出さないアプリ（一覧に無い id は捨てる）
@@ -19803,7 +19794,6 @@
       useBuiltinTerms: $('useBuiltinTerms').checked,
       stayInTray: $('stayInTray').checked,
       theme: $('themeSel').value,
-      useSystemAudio: $('useSystemAudio').checked,
       autoStopQuiet: $('autoStopQuiet').checked,   // 0.9.1 Q-3
       autoStopMin: parseInt($('autoStopMin').value, 10) || 10,
       meetingDetect: $('meetingDetect').checked,   // 0.9.3 M-4

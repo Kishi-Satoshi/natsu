@@ -1163,9 +1163,9 @@ test('#8/#42(1) 区間の音声は文字起こしの前にディスクへ退避�
   const settle = fnBody(m, 'function settleSegment(', '\n}');
   assert.ok(settle.includes('unlinkQuiet(seg.wav)') && settle.includes('delete seg.pending') && settle.includes('delete seg.wav'),
     '置き換え時に wav を消し pending/wav を外していない');
-  // 画面・保存・要約は「待ち」の区間とパスを見ない
+  // 画面・保存・要約は「待ち」の区間とパスを見ない（D239 で意図して変えた: 締めは、相手の声が無い会議の札を外してから settledSegments に通す）
   assert.ok(fnBody(m, 'function meetingStatus()', '\n}').includes('publicSegments(meeting.segments)'), '画面へパスが漏れる');
-  assert.ok(fnBody(m, 'async function maybeFinalizeMeeting', '\nconst runSummary').includes('segments: settledSegments(m.segments)'), '保存に待ちの区間が混ざる');
+  assert.ok(fnBody(m, 'async function maybeFinalizeMeeting', '\nconst runSummary').includes('segments: settledSegments(dropLoneSrc(m.segments))'), '保存に待ちの区間が混ざる');
   assert.match(fnBody(m, 'async function doRunSummary', '\nlet hotkeyState'), /const usable = segments\.filter\(\(s\) => !s\.failed && !s\.pending\)/);
   assert.ok(fnBody(m, 'function discardMeeting()', '\n}').includes('cleanupSegbuf(m)'), '破棄で退避した音声を消していない');
   // 復旧: 待ちの区間は draft からページに載せるとき失敗扱いにする（判断は mainlib.recoverSegments）

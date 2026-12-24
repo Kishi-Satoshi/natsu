@@ -169,7 +169,7 @@ test('Task G（0.22.3）: slow-pc に設定の1文と「担当に知らせると
   assert.ok(heavy.includes('「文字起こしを省エネで遅くしない」を切ってください') && heavy.includes('次にエンジンが起きたときから効きます') && heavy.includes('](settings/offline.md#power)'), 'slow-pc の #heavy に設定の1文が無い');
   assert.ok(sectionOf(sp, '## 担当に知らせるとき {#report}').includes('](trouble/transcription-stops.md#diag)'), 'slow-pc に担当に知らせるときの節が無い');
   const gs = art('start/getting-started');
-  assert.match(gs, /^updated: 2026-12-15$/m);
+  assert.match(gs, /^updated: 2026-12-(?:1[5-9]|2\d|3[01])$/m);   // D239 で意図して変えた: 相手の声の節を直して updated が進んだ
   const help = sectionOf(gs, '## 困ったとき {#help}');
   // 0.22.3 Task AN（AN-R1・AN-R11）で意図して変えた: 送れないときのファイルの案内を「理由と次にすること」に、「議事録の題名と中身は送りません」にそろえた
   for (const w of ['［設定］ の左の列のいちばん下の ［バグを報告する］ を押してください（0.22.3 から）', '議事録の題名と中身は送りません', '受付の番号（「受付 #123」のように）',

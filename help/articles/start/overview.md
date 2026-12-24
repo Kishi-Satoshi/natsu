@@ -1,7 +1,7 @@
 ---
 title: NaTsu の全体像
 description: 画面のどこに何があるか、1回の会議で何が起きるか、音声と文字がどこへ行きどこに保存されるかを、画面の写真と図で説明する
-updated: 2026-12-12
+updated: 2026-12-24
 sources: README.md, src/renderer/app.html, src/renderer/overlay.html, src/main.js, src/mcp-config.js, tools/help-appshots.js, docs/plans/2026-10-24-130.md
 related: start/what-natsu-does, record/start-stop, record/pc-only
 ---
@@ -55,7 +55,7 @@ NaTsu は、会議を録音して文字起こしし、要約まで作る Windows
 2. ［⏸ 一時停止］ で録音を止め、［▶ 再開］ で続けます。
 3. ［■ 終了して作成］ で録音を止め、議事録を作ります。
 4. ［オフラインモード］ を押すと、この会議のその後の文字起こしを PC の中に固定します。
-5. 文字起こしです。相手の声も録る会議では、行に「自分」「相手」が付きます。
+5. 文字起こしです。行に「自分」「相手」が付きます。
 6. サイドバーにも ［■ 終了して作成］ と、録音を捨てる ［破棄］ が出ます。
 
 ## 手順3. 止めると議事録ができる {#flow-done}

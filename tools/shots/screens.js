@@ -662,10 +662,10 @@ const SCREENS = [
   { name: 'settings-summary-light', page: 'app', theme: 'light', act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}` },
   { name: 'settings-account-light', page: 'app', theme: 'light', answers: { 'koeApp.accountStatus': SIGNED_OUT },
     act: `${OPEN_SETTINGS}; ${NAV('setNavAccount')}` },
-  { name: 'settings-info-loop-light', page: 'app', theme: 'light', act: `${OPEN_SETTINGS}; ${NAV('setNavRecord')}; ${INFO('setPopLoop')}` },
+  { name: 'settings-info-loop-light', page: 'app', theme: 'light', act: `${OPEN_SETTINGS}; ${NAV('setNavRecord')}; ${INFO('setPopSpk')}` },
   { name: 'settings-info-stt-dark', page: 'app', theme: 'dark', act: `${OPEN_SETTINGS}; ${NAV('setNavRecord')}; ${INFO('setPopStt')}` },
   { name: 'settings-info-claude-light', page: 'app', theme: 'light', act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}; ${INFO('claudeHelp')}` },
-  { name: 'settings-info-zoom200-light', page: 'app', theme: 'light', zoom: 2, act: `${OPEN_SETTINGS}; ${NAV('setNavRecord')}; ${INFO('setPopLoop')}` },
+  { name: 'settings-info-zoom200-light', page: 'app', theme: 'light', zoom: 2, act: `${OPEN_SETTINGS}; ${NAV('setNavRecord')}; ${INFO('setPopSpk')}` },
   { name: 'settings-info-search-light', page: 'app', theme: 'light',
     act: `${OPEN_SETTINGS}; const b = document.getElementById('setSearch'); b.value = 'イヤホン'; b.dispatchEvent(new Event('input', { bubbles: true }))` },
   // 0.9.3 M-7（計画 docs/plans/2026-10-22-093.md の「取り直す画面」）: 録音中のページの音の波（話している WAVE_SPEECH・無音・一時停止。live-light と同じ会議）と、
@@ -1122,7 +1122,11 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す。基準と同じだった画面は成果物に無く、基準を替えない）
 // 0.22.3 FW （取り直し待ちを空にする commit。持ち主の問い「新しい画面を見本にして、0.22.3 の枝へマージしますか？」への答え「見本にしてマージする」（2026-12-22））: 持ち主が OK と答えたので、
 // CI run 51076064617（6817a686）の artifact `shots` の .after.png（115 枚）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ。ほかのアプリの画面 53 枚は基準と同じで、替えていない）
-const RETAKE = new Set([]);
+// 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）: 録音の前の文・録音中の1行・設定の「録音」の行が変わる 15 枚を取り直し待ちにする（どれも今の基準がある）。
+// 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
+const RETAKE = new Set(['live-ready-light', 'live-ready-dark', 'live-ready-zoom200-light', 'live-offline-light', 'live-offline-dark',
+  'settings-record-light', 'settings-record-dark', 'settings-record-zoom200-light', 'settings-detect-light', 'settings-detect-dark', 'settings-search-light',
+  'settings-info-loop-light', 'settings-info-stt-dark', 'settings-info-zoom200-light', 'settings-info-search-light']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
@@ -1826,7 +1830,7 @@ function fixtures() {
       engineIdleMin: 10, autoSummarize: true,   // 0.10.0 LS-3 で要約のエンジンのキーを外した
       hotkey: 'Control+Shift+Space', meetingHotkey: 'Alt+M', segmentSec: 30, pillPos: 'bottom', micId: '',   // 0.18.1 PF-2（計画の CR5）: 既定の 30 秒（前は 75 秒）
       language: 'ja', autoPaste: true, removeFillers: true, soundFeedback: true, autoLaunch: false,
-      dictionary: ['議事録', '結合試験'], useBuiltinTerms: true, stayInTray: false, theme: 'system', useSystemAudio: false,
+      dictionary: ['議事録', '結合試験'], useBuiltinTerms: true, stayInTray: false, theme: 'system',
     },
     'koeApp.vadStatus': { path: `${ENGINE_DIR}\\models\\ggml-silero-vad.bin`, auto: true },
     'koeApp.engineStatus': { ok: true, whisper: '' },

@@ -22,7 +22,7 @@ module.exports = {
   getSettings: {
     hotkey: 'Control+Shift+Space', meetingHotkey: 'Control+Shift+M', theme: 'system',
     localServerExe: 'C:\\x\\whisper.exe', localModelPath: 'C:\\x\\m.bin', vadModelPath: '',
-    sumServerExe: '', sumModelPath: '', localThreads: 4, useSystemAudio: false, micId: '',
+    sumServerExe: '', sumModelPath: '', localThreads: 4, micId: '',
     stayInTray: false, pillPos: 'bottom', autoSummarize: true, sumCtx: 4096, sumGpuLayers: 0,
   },
   saveSettings: { ok: true },

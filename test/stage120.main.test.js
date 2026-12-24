@@ -67,7 +67,8 @@ test('SP-3a・F23: 重なりの会話（自分 0〜8 秒・相手 2〜10 秒）�
 test('SP-3a・F24: 相手が 5 分黙る間、相手の声の流れの区間は中継へ送らず音声も残さず、ページに出さない。engine.log に声の無い区間の数', T, async () => {
   const o = await run(CLOUD('partner-silent'));
   const s = segsOf(o);
-  assert.ok(s.length >= 45 && s.every((x) => x.src === 'mic'), dump(o));
+  // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 相手の声の文が1つも無い会議は、締めに「自分」の札を外す（前は全部 src: 'mic'）
+  assert.ok(s.length >= 45 && s.every((x) => x.src === undefined && !/そちら側で/.test(x.text)), dump(o));
   assert.strictEqual(sttReqs(o).length, s.length, '相手の声の無音の区間を中継へ送った');
   const loop = o.two.sent.filter((x) => x.src === 'loopback' && x.bytes > 0);
   assert.ok(loop.length >= 90, `相手の声の流れの区間が少ない: ${loop.length}`);
