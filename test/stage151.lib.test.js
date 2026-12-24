@@ -23,8 +23,9 @@ const D = S.defaultSettings(8);
 test('ND-1・JS6・F151: 設定のキーは 30。hotkey・autoPaste・aiTidy・maxHistory は表にも既定にも無い（外したキーの読み方は 0.7.0 U-1・0.10.0 LS-3 と同じ）', T, () => {
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: summaryAi・codexExe・codexNoticeShown を足した（30 → 33）。外した4つが無いことはそのまま見る
   // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・「意図して変えるテスト」）で意図して変えた: engineNoThrottle を足した（33 → 34）
-  assert.strictEqual(S.SETTING_KEYS.length, 34);
-  assert.strictEqual(Object.keys(D).length, 34);
+  // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: useSystemAudio を外した（34 → 33）
+  assert.strictEqual(S.SETTING_KEYS.length, 33);
+  assert.strictEqual(Object.keys(D).length, 33);
   assert.deepStrictEqual([...S.SETTING_KEYS].sort(), Object.keys(D).sort());
   for (const k of OLD4) {
     assert.ok(!S.SETTING_KEYS.includes(k) && !Object.hasOwn(S.SETTING_RULES, k), `${k} がまだ決まりの表にある`);

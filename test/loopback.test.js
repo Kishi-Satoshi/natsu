@@ -38,7 +38,7 @@ test('Windows 以外では取り込まない（ループバックは Windows 限
   }
 });
 
-test('設定がオフなら誰にも渡さない（断るときは null。{} は main で TypeError）', () => {
+test('呼び手が enabled を真で渡さなければ誰にも渡さない（断るときは null。{} は main で TypeError）', () => {
   assert.strictEqual(chooseDisplayMedia({ ...OK, enabled: false, frame: {} }), null);
   assert.strictEqual(chooseDisplayMedia({ platform: 'win32', frame: {} }), null);
 });
@@ -97,12 +97,13 @@ test('setDisplayMediaRequestHandler に第2引数を渡していない', () => {
   assert.ok(args.trim().endsWith('}'), '引数がコールバック1つで終わっていない');
 });
 
-test('相手の声の取り込みは既定でオフ', () => {
-  // 既定は settings.js の defaultSettings（第1a回 Task 2-2 で main の DEFAULT_SETTINGS から移した。意図は同じ: 既定はオフ）
+// 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 前は「既定でオフ」
+test('相手の声はいつも録る（設定のキーが無く、main は始めの頼みも受け口もいつも真で渡す）', () => {
   assert.match(main, /const DEFAULT_SETTINGS = defaultSettings\(os\.cpus\(\)\.length\);/);
-  assert.strictEqual(require('../src/settings').defaultSettings(8).useSystemAudio, false);
-  assert.ok(appHtml.includes("useSystemAudio: $('useSystemAudio').checked"));
-  assert.ok(appHtml.includes("$('useSystemAudio').checked = Boolean(s.useSystemAudio)"));
+  assert.ok(!('useSystemAudio' in require('../src/settings').defaultSettings(8)));
+  assert.ok(!appHtml.includes('useSystemAudio'));
+  assert.match(main, /\n    systemAudio: true,/);
+  assert.match(main, /\n        enabled: true,/);
 });
 
 // 0.15.1 ND-2（D114）: 音声入力の開始は無くなった（録音バーを起こすのは会議の1か所だけ: test/stage151.main.test.js の F156）
@@ -152,7 +153,7 @@ test('新しい設定キーがエンジンの再起動条件に入っていな�
   // 入れると設定を保存するたびに whisper-server が再起動する
   const sig = main.match(/function engineSignature[\s\S]*?\n\}/);
   assert.ok(sig, 'engineSignature が見つからない');
-  for (const key of ['useSystemAudio', 'useBuiltinTerms', 'stayInTray']) {
+  for (const key of ['useBuiltinTerms', 'stayInTray']) {
     assert.ok(!sig[0].includes(key), `${key} が engineSignature に入っている`);
   }
 });

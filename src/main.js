@@ -104,7 +104,7 @@ const {
   engineFileIssue, engineIssueMessage, engineInAppDir, engineDirWarning, portInUseError, guardEngineSettings, keptDifferent, closeConfirm, restartBlock, logReason, logPaths,
   engineSpawnPlan, vcRuntimeVersions, vcRuntimeIssue, runtimeGate, engineExitHint, spawnErrorHint, speedLine,
   truncationMessage, buildPromptParts,
-  publicSegments, settledSegments, pendingDurationMs, recoverSegments, staleSegbufDirs, EtaTracker, chooseDraftName,
+  publicSegments, settledSegments, dropLoneSrc, pendingDurationMs, recoverSegments, staleSegbufDirs, EtaTracker, chooseDraftName,
   skipPendingSegments, startSegmentMode, segmentModeNext, segmentBaseMs, nextLiveSegmentMs,
   stallAfter, stallStep, sttProblemOf, problemForRoute, notifyGate,
   idleEnginesToStop, silentWav, wavLevelDbfs, mergeSummaryType, typesForView,
@@ -5998,7 +5998,7 @@ async function startMeeting() {
     mode: 'meeting', segmentSec: meeting.segmentMs / 1000,
     firstSegSec: meeting.firstSec,   // 0.22.3 最初の数秒（F6）: 録音バーは数で 5〜20 のときだけ最初の区間をこの秒にする
     micId: settings.micId || '', sound: Boolean(settings.soundFeedback),
-    systemAudio: Boolean(settings.useSystemAudio),
+    systemAudio: true,   // D239: 相手の声はいつも録る（設定のスイッチは無い。前の値は読まない）
     form: overlayForm,
     keys: panelKeys('meetingHotkey'),
   };
@@ -6496,7 +6496,7 @@ async function maybeFinalizeMeeting() {
     // 締めの tx は会議の開始時刻（送り直しても1回だけ効く）
     page = await db.call('meeting.finalize', fitLiveMemoDoc({
       pageId,
-      segments: settledSegments(m.segments),   // 待ちの区間（本文なし）と wav のパスは載せない
+      segments: settledSegments(dropLoneSrc(m.segments)),   // 待ちの区間（本文なし）と wav のパスは載せない。相手の声が無い会議の札は外す（D239）
       page: {
         title: fallbackTitle,
         date: localDateISO(dt),   // ローカルの暦日（#51）
@@ -8134,7 +8134,7 @@ if (!gotLock) {
       const streams = chooseDisplayMedia({
         platform: process.platform,
         frame,
-        enabled: Boolean(settings.useSystemAudio),   // 設定がオフなら誰にも渡さない
+        enabled: true,   // D239: いつも録る。Windows でない所と録音バーのほかの画面には chooseDisplayMedia が渡さない
         url,
       });
       try { callback(streams); } catch (e) { engineLog(`相手の声の取り込みを渡せませんでした: ${logReason(e)}`); }

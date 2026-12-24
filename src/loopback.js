@@ -39,7 +39,7 @@ const LOOPBACK = 'loopback';
 function chooseDisplayMedia(ctx) {
   const { platform, frame, enabled, url } = ctx || {};
   if (platform !== 'win32') return null;   // Windows 以外は取り込まない
-  if (!enabled) return null;               // 設定がオフなら誰にも渡さない
+  if (!enabled) return null;               // 呼び手が真で渡したときだけ（D239 から main はいつも真）
   if (!frame) return null;
   // 要求元が分かるなら、録音オーバーレイ以外には渡さない。
   // 分からない場合は通す（ここで固く弾くと、URLの取れない環境で

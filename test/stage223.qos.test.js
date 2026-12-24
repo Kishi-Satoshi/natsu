@@ -121,8 +121,8 @@ test('DG-9b: qosCommand・qosPrepCommand は整数でない番号・空の名前
 });
 
 // ---------------------------------------------------------------- DG-10 設定
-test('DG-10: engineNoThrottle は 34 のキーの1つ・既定は入・無いキーは黙って入・false は切・"false" は入のまま falseLike・保存の許可の一覧に入る', () => {
-  assert.strictEqual(S.SETTING_KEYS.length, 34);
+test('DG-10: engineNoThrottle は 33 のキーの1つ・既定は入・無いキーは黙って入・false は切・"false" は入のまま falseLike・保存の許可の一覧に入る', () => {
+  assert.strictEqual(S.SETTING_KEYS.length, 33);   // D239（相手の声をいつも録る）で意図して変えた: useSystemAudio を外した（34 → 33）
   assert.ok(S.SETTING_KEYS.includes('engineNoThrottle'));
   assert.deepStrictEqual(S.SETTING_RULES.engineNoThrottle, { label: '文字起こしを省エネで遅くしない', kind: 'bool', notFalse: true });
   const D = S.defaultSettings(8);

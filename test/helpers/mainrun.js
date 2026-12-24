@@ -1792,7 +1792,7 @@ process.on('exit', () => {
   // 本物の録音バーと同じく文が見る印のとおりに押す（'on' は止まっていなければ止める、'off' は止まっていれば再開する。同じなら何もしない）。
   // 状態が変わったときだけ、次の番で overlay:pause を返す。場面の overlayPause が 'lost-once' なら最初の1回は何もしない（眠る前に
   // 届かなかった）。'late' なら最初の1回は偽の録音バーの状態だけ変え、返事は場面が ctx.releasePause() を呼ぶまで出さない。
-  // ほかの文（window.__koeStart など）は今どおり断る（main は IPC へ落ちる）
+  // ほかの文（window.__koeStart など）は今どおり断る（main は IPC へ落ちる）。会議の始めの頼み（__koeStart の中身）は koeStarts に残す（相手の声をいつも録る: D239）
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'main.js'), 'utf8');
   const constOf = (name) => { const mm = mainSrc.match(new RegExp(`const ${name} = (".*");`)); return mm ? JSON.parse(mm[1]) : null; };
   const PAUSE_ON = constOf('PAUSE_ENSURE_ON');
@@ -1804,7 +1804,10 @@ process.on('exit', () => {
   let heldPause = null;
   const replyPause = (paused) => setImmediate(() => { if (listeners['overlay:pause']) listeners['overlay:pause'](null, { paused }); });
   const releasePause = () => { if (heldPause) { const p = heldPause; heldPause = null; replyPause(p.paused); } };
+  const koeStarts = [];
   const overlayExec = (win, code) => {
+    const ks = typeof code === 'string' && /^window\.__koeStart\((\{.*\})\)$/.exec(code);
+    if (win === wins[0] && ks) koeStarts.push(JSON.parse(ks[1]));
     if (win !== wins[0] || typeof code !== 'string' || (code !== PAUSE_ON && code !== PAUSE_OFF)) return Promise.reject(new Error('no renderer'));
     overlayJs.push(code === PAUSE_ON ? 'on' : 'off');
     overlayCalls += 1;
@@ -1823,7 +1826,19 @@ process.on('exit', () => {
   // 名前が persist: で始まれば、本物と同じく userData の下に Partitions のフォルダを作る（cookie をディスクに置く形を試験が見つける）
   const { makeFakeSession } = require('./fake-net');
   const fakeSessions = new Map();
-  const defaultSes = anyProxy();
+  // D239: 相手の声の受け口（setDisplayMediaRequestHandler）だけは覚えておき、終わりに askDisplayMedia が画面と OS を替えて聞く
+  let displayMediaHandler = null;
+  const defaultSes = new Proxy(anyProxy(), { get: (t, k) => (k === 'setDisplayMediaRequestHandler' ? (f) => { displayMediaHandler = f; } : t[k]) });
+  const askDisplayMedia = (platform, page) => {
+    if (!displayMediaHandler) return 'no-handler';
+    const real = Object.getOwnPropertyDescriptor(process, 'platform');
+    let got = 'no-answer';
+    try {
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      displayMediaHandler({ frame: { url: `file:///c/app/src/renderer/${page}` } }, (s) => { got = s ? s.audio : s; });
+    } finally { Object.defineProperty(process, 'platform', real); }
+    return got;
+  };
   const fromPartition = (name) => {
     const key = String(name);
     if (fakeSessions.has(key)) return fakeSessions.get(key);
@@ -4509,6 +4524,8 @@ process.on('exit', () => {
   out.mainProgress = sent.filter(([ch]) => ch === 'meeting:progress').map(([, p]) => (p ? p.message : undefined));
   out.notices = sent.filter(([ch]) => ch === 'app:notice').map(([, p]) => p);
   out.overlaySent = overlaySent.slice();
+  out.koeStarts = koeStarts.slice();
+  out.displayMedia = { overlay: askDisplayMedia('win32', 'overlay.html'), app: askDisplayMedia('win32', 'app.html'), linux: askDisplayMedia('linux', 'overlay.html') };
   out.cutsSent = sent.filter(([ch]) => ch === 'overlay:cut').length;   // 0.12.0 SP-3a
   out.order = order.slice();
   out.sttSeen = sttSeen.slice();

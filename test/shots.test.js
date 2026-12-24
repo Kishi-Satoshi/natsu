@@ -317,6 +317,10 @@ const RETAKE_222 = [...RETAKEN_222, ...NEW_222];
 // 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G の「取り直す画面」・決めたこと 12）: 設定の左下に［診断を書き出す］が増える（Task D5）ので、設定の左の列が写る
 // settings- の 26 枚（今の基準がある。RETAKEN_223）。撮る画面の名前の一覧から作る（名前を書き写さない）。取り直し待ちは RETAKE_223（RETAKEN_223 と NEW_223。撮る道具の RETAKE と同じ並び）
 const RETAKEN_223 = SH.SCREENS.filter((s) => s.name.startsWith('settings-') && !NEW_223X.includes(s.name)).map((s) => s.name);
+// 相手の声をいつも録る（D239）: 録音の前の文・録音中の1行・設定の「録音」の行が変わる画面
+const RETAKE_D239 = ['live-ready-light', 'live-ready-dark', 'live-ready-zoom200-light', 'live-offline-light', 'live-offline-dark',
+  'settings-record-light', 'settings-record-dark', 'settings-record-zoom200-light', 'settings-detect-light', 'settings-detect-dark', 'settings-search-light',
+  'settings-info-loop-light', 'settings-info-stt-dark', 'settings-info-zoom200-light', 'settings-info-search-light'];
 const RETAKE_223 = [...RETAKEN_223, ...NEW_223];
 // 0.22.3 BR-3: 取り直し待ちは RETAKE_223 と足した NEW_BR（撮る道具の RETAKE と同じ並び）。設定の左下のボタンが2つから1つになる設定の画面は RETAKEN_223 にもうある
 const RETAKE_223BR = [...RETAKE_223, ...NEW_BR];
@@ -1044,7 +1048,10 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   const RETAKE_223FW = SH.SCREENS.filter((s) => s.page === 'app').map((s) => s.name);
   // 0.22.3 FW で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「新しい画面を見本にして、0.22.3 の枝へマージしますか？」への答え「見本にしてマージする」（2026-12-22））: 取り直し待ちを空に戻した。
   // CI run 51076064617（6817a686）の artifact `shots` の .after.png（115 枚）をバイトのまま基準にした
+  // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 取り直し待ちは RETAKE_D239 の 15 枚とちょうど同じ（どれも今の基準がある）
+  // D239 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面を新しい見本にし、次の版の枝へ入れますか？」への答え「見本にして枝へ入れる」（2026-12-24））: 取り直し待ちを空に戻した
   assert.deepStrictEqual([...SH.RETAKE], []);
+  for (const n of RETAKE_D239) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D239 で取り直す ${n} の今の基準が無い`);
   for (const n of RETAKE_223FW) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.22.3 FW で取り直す ${n} の今の基準が無い`);
   for (const n of GONE_223FW) assert.ok(!SH.SCREENS.some((s) => s.name === n) && !fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `外した ${n} が残っている`);
   assert.deepStrictEqual([RETAKEN_223.length, NEW_223.length, NEW_BR.length, NEW_G2.length, NEW_AN.length], [26, 2, 1, 5, 2]);
@@ -1077,6 +1084,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.22.3 Task G で意図して変えた: 取り直し待ちの形（1行目が「const RETAKE = new Set([」で始まる。前の版の RETAKE の変異4つの from）。空にする commit で空の形に戻す
   // 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 取り直し待ちを空の形に戻した
   // 0.22.3 FW で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「新しい画面を見本にして、0.22.3 の枝へマージしますか？」への答え「見本にしてマージする」（2026-12-22））: 取り直し待ちを空の形に戻した
+  // 相手の声をいつも録る（D239）で意図して変えた: 取り直し待ちの形（1行目が「const RETAKE = new Set([」で始まる）。空にする commit で空の形に戻す
+  // D239 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面を新しい見本にし、次の版の枝へ入れますか？」への答え「見本にして枝へ入れる」（2026-12-24））: 取り直し待ちを空の形に戻した
   assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\[\]\);$/m, '取り直し待ちを空の形に戻していない（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
   assert.deepStrictEqual([RETAKE_180.length, ADDED_180.length, NEW_180.length], [153, 138, 10]);   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の6枚（GONE_223FW）を外した
   assert.ok(ADDED_180.every((n) => SH.SCREENS.find((x) => x.name === n).page === 'app'), '録音バーかパネルの画面が 0.18.0 の画面にある');
@@ -1758,7 +1767,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.22.3 SU（計画 docs/plans/2026-12-22-startup-on.md）で意図して変えた: <script> の中の注（stayInTray の既定）だけ。見た目は変わらない。値を今の app.html に合わせた（前の値は 356a2151…）
   // 0.22.3 会議の検出（計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 11）: 設定の「録音」の吹き出し2つ（#setPopDetect・#setPopLeave）の文だけを変えた。
   // どちらも開いた画面は撮っていない（閉じている間は hidden）ので見た目は変わらない。値を今の app.html に合わせた（前の値は cf9db3b4…）
-  assert.strictEqual(sha, '68c115ac9a4e61fb6e1eba9756a1317093541c69f13ab200c3ef54fd1d0cdff1',
+  // 相手の声をいつも録る（D239）で意図して変えた: 変わる画面は RETAKE_D239 にある（手元で全部の画面を前と後で撮り比べた）。値を今の app.html に合わせた（前の値は 68c115ac…）
+  assert.strictEqual(sha, '6b4156f9dddd43e1f435ca9f44ebf21ab95426647381ad927b84056133c39805',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 
@@ -1881,8 +1891,8 @@ test('Q-5: live-quiet-light・live-quiet-dark は live-light と同じ会議に 
 // 0.9.2 I-4（計画 docs/plans/2026-10-21-092.md の「取り直す画面」）: ⓘ の吹き出しを開いた画面と、吹き出しの中にだけある言葉の検索
 test('I-4: 吹き出しの画面は項目を開いて ⓘ を押す act を持ち（モックの3枚と 200%）、検索の画面は吹き出しの中にだけある言葉で探す。アカウントの画面はログインしていない形', { timeout: 5000 }, () => {
   const by = (n) => SH.SCREENS.find((x) => x.name === n);
-  const INFO = { 'settings-info-loop-light': ['setNavRecord', 'setPopLoop', 'light', undefined], 'settings-info-stt-dark': ['setNavRecord', 'setPopStt', 'dark', undefined],
-    'settings-info-claude-light': ['setNavSummary', 'claudeHelp', 'light', undefined], 'settings-info-zoom200-light': ['setNavRecord', 'setPopLoop', 'light', 2] };
+  const INFO = { 'settings-info-loop-light': ['setNavRecord', 'setPopSpk', 'light', undefined], 'settings-info-stt-dark': ['setNavRecord', 'setPopStt', 'dark', undefined],
+    'settings-info-claude-light': ['setNavSummary', 'claudeHelp', 'light', undefined], 'settings-info-zoom200-light': ['setNavRecord', 'setPopSpk', 'light', 2] };
   for (const [n, [nav, pop, theme, zoom]] of Object.entries(INFO)) {
     const s = by(n);
     assert.ok(s, `${n} が撮る画面に無い`);
@@ -1903,7 +1913,7 @@ test('I-4: 吹き出しの画面は項目を開いて ⓘ を押す act を持�
   const { parseHTML } = require('./helpers/simdom');
   const doc = parseHTML(read('src/renderer/app.html')).root;
   const sec = doc.querySelector('#tabSettings');
-  assert.ok(doc.querySelector('#setPopLoop').textContent.includes(word), '吹き出しに検索の言葉が無い');
+  assert.ok(doc.querySelector('#setPopSpk').textContent.includes(word), '吹き出しに検索の言葉が無い');
   assert.ok(!sec.querySelectorAll('[data-row]').some((r) => r.dataset.row.includes(word)), '行の名前に検索の言葉がある');
   assert.ok(!sec.querySelectorAll('.desc, .d, .lhint').some((d) => !d.closest('.setpop') && d.textContent.includes(word)), '見える説明に検索の言葉がある');
 });

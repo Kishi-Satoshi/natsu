@@ -84,7 +84,7 @@ test('RT-1: アプリの［バグを報告する］のボタン・説明・送�
 // ---------------------------------------------------------------- RT-2
 test('RT-2: ヘルプ record/status-line に準備の3つの字（画面の字そのもの）・理由の6つ・GPU／CPU の括弧・「最初は約 8 秒」・待ちの字。値はコードの値', T, () => {
   const t = art('record/status-line');
-  assert.match(t, /^updated: 2026-12-15$/m);
+  assert.match(t, /^updated: 2026-12-(?:1[5-9]|2\d|3[01])$/m);   // D239 で意図して変えた: 記録の行の説明を直して updated が進んだ
   const first = sectionOf(t, '### 最初の文字が出るまで {#first}');
   assert.ok(first.length > 100, 'status-line に「最初の文字が出るまで」の節が無い');
   // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の「作ったときの裁定（持ち主の答えと点検の直し。Task AN）」）で意図して変えた: 状態の行の字（AN-R5）・待ちの字（AN-R6）・20 秒の会議の言い方（AN-R12。点検 L1）
@@ -184,7 +184,7 @@ test('Task G2: はじめかた・外観・slow-pc・offline は［バグを報�
     ['settings/offline', '（［バグを報告する］ で送る今の状態にも「省エネの絞り 外した」と入ります）']]) {
     const t = art(ref);
     assert.ok(t.includes(w), `${ref} に「${w}」が無い`);
-    assert.match(t, ref === 'settings/appearance' ? /^updated: 2026-12-(?:1[5-9]|2\d|3[01])$/m : /^updated: 2026-12-15$/m, `${ref} の updated を直していない`);   // 0.22.3 SU で意図して変えた: 外観は「起動と終了」の節で進んだ
+    assert.match(t, ['settings/appearance', 'start/getting-started'].includes(ref) ? /^updated: 2026-12-(?:1[5-9]|2\d|3[01])$/m : /^updated: 2026-12-15$/m, `${ref} の updated を直していない`);   // 0.22.3 SU で意図して変えた: 外観は「起動と終了」の節で進んだ。D239: はじめかたは相手の声の節で進んだ
   }
   assert.ok(art('settings/appearance').includes('設定の画面の使い方（ⓘ の説明・検索・［バグを報告する］）'), '外観の description');
   const cl = read('CHANGELOG.md').replace(/\r\n?/g, '\n');
