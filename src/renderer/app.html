@@ -19435,7 +19435,7 @@
     const fact = (k, v) => hcAdd(hcEl('div', 'hcfact'), hcEl('b', '', k), hcEl('span', '', v));
     hcAdd(hcCard, hcEl('div', 'schead', '残している音声'),
       fact('数', `${d.spots} か所（${d.meetings} つの会議）`), fact('使っている容量', hcSize(d.bytes)), d.oldest ? fact('いちばん古い日', hcDay(d.oldest)) : null);
-    hcCard.append(hcEl('div', 'hcsub', '聞く時は、下の会議の［開く］を押し、［再生］を押します。人に渡す時は、同じ画面の［相談用のファイルを作る］を押します。音声は暗号にして残しているので、フォルダのファイルを開いても聞けません。'));
+    hcCard.append(hcEl('div', 'hcmsg', '聞く時は、下の会議の［開く］を押し、［再生］を押します。人に渡す時は、同じ画面の［相談用のファイルを作る］を押します。音声は暗号にして残しているので、フォルダのファイルを開いても聞けません。'));
     for (const r of d.rows) {
       const name = hcEl('div', '', r.state === 'locked' ? '開けない録音' : hcName(r));
       if (r.unseen) { const dot = hcEl('span', 'hcdot', '●'); dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', 'まだ見ていません'); name.prepend(dot); }
