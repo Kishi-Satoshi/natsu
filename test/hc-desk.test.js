@@ -260,6 +260,21 @@ test('暗号にできない PC では、訳を返してオフにする（説明�
   const r = await a.view.setOn(true);
   assert.deepStrictEqual([r.ok, r.newKey, a.d.saved], [false, false, [false]]);
   assert.match(r.error, /暗号/);
+  const b = await desk({ ready: false }); b.store.ready = async () => ({ ok: false, code: 'lost' });
+  const lost = await b.view.setOn(true);
+  assert.deepStrictEqual([lost.ok, lost.newKey, b.d.saved], [false, true, []]);
+});
+test('鍵を待つ間にオフにしたら、後からオンに戻さない', async () => {
+  const r = await desk(); let go;
+  r.store.ready = () => new Promise((ok) => { go = ok; });
+  const on = r.view.setOn(true); await r.view.setOn(false); go({ ok: true });
+  assert.deepStrictEqual([(await on).ok, r.d.saved, r.d.on], [false, [false], false]);
+});
+test('容量を読めない時は、知らせの覚えを変えない（直った後に、もう一度知らせない）', async () => {
+  const r = await desk(); await met(r);
+  let size = 3 * 1024 ** 3; r.store.usage = () => size;
+  await r.view.afterSweep(); size = null; await r.view.afterSweep(); size = 3 * 1024 ** 3; await r.view.afterSweep();
+  assert.strictEqual(r.d.notices.filter((t) => /増えています/.test(t)).length, 1);
 });
 test('説明を出す時は、要約の AI が Claude でない人に、その場で言う。全部残すかは、AI でも変わる', async () => {
   const r = await desk(); r.d.canTell = true;

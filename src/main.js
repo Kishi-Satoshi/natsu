@@ -2476,7 +2476,7 @@ function openLoginWindow({ auto = '' } = {}) {
   st.stop = (r) => {
     if (st.done) return;
     st.done = true;
-    if (loginOpen === st) loginOpen = null;
+    if (loginOpen === st) { loginOpen = null; hcAskTell(); }
     if (r.ok) loginSnoozed = false;   // 0.13.2 LN-4: ログインしたら「今はしない」を忘れる
     else if (st.auto) loginSnoozed = true;   // 0.13.2 LN-4（LR4・LR19）: 自動の窓をログインせずに閉じた（× も失敗も）
     try { if (!win.isDestroyed()) win.close(); } catch (_) { /* 閉じた */ }
@@ -3220,11 +3220,14 @@ let startupDone = false;          // 起動の片付け（取り消し・下書�
 const hcAllowed = () => hcTrial.open();
 // 初めからオン。ただし、説明を1回出すまでは働かない（計画 docs/plans/2026-12-24-hc-default-on.md の決めたこと 2）
 const hcOn = () => Boolean(settings) && settings.hcOn === true && settings.hcTold === true;
+// 会議アプリがマイクを使っているか。見張りの読み（2 秒ごと）が止まったら、分からないので「いいえ」
+const inCall = () => Boolean(nudgeShown) || (micSeen.n > 0 && Date.now() - micSeen.at < 10000);
+const hcAskTell = () => { if (hcAllowed() && hcWaiting()) sendToMainWin('hc:changed'); };   // 説明を出せるか、画面に聞き直させる
 const hcWaiting = () => Boolean(settings) && settings.hcOn === true && settings.hcTold !== true;   // 説明を待っている
 // 説明の1枚を、今出してよいか（決めたこと 4）。起動の途中・窓が前に無い時・録音の前後・ログインの窓・会議アプリの通話の間は出さない
 const hcCanTell = () => startupDone && !quitting && settingsState !== 'unreadable' && hcWaiting()
   && Boolean(mainWin) && !mainWin.isDestroyed() && mainWin.isVisible() && mainWin.isFocused()
-  && state === 'idle' && meetingStarting === 0 && !prep && !loginOpen && !nudgeShown && !nudgeWhyLast;
+  && state === 'idle' && meetingStarting === 0 && !prep && !loginOpen && !inCall();
 const HC_NOTICE = {
   lost: '音声を残せなかった所があります。議事録の作成は続けています。',
   space: '空きが少ないので、ここからの音声は手で残した所だけになります。',
@@ -3885,6 +3888,7 @@ function onMicLine(line) {
   }
   if (micErr) { micErr = ''; engineLog('会議の検出: マイクの記録をまた読めた'); }
   micFails = 0;
+  micSeen = { n: r.items.length, at: Date.now() };
   // 0.9.4 D-1（診断の記録）: 一覧のアプリでマイクを使っている数が変わったときだけ1行（名前は書かない: 0.9.3 の K3）
   if (r.items.length !== micCount) { micCount = r.items.length; engineLog(`会議の検出: マイクの記録 ${micCount} 件`); }
   nudgeEvent({ type: 'sample', items: r.items });
@@ -3895,6 +3899,7 @@ function onMicLine(line) {
 let nudgeSt = lib.nudgeInit({ on: true, mute: [] });
 let micErr = '';         // 0.22.3: 続いている「読めない」の符号（直ったら ''）
 let micAudioLogged = false;   // 0.22.3: 「録音のセッションを読めません」をこの起動で書いたか
+let micSeen = { n: 0, at: 0 };   // 最後の読みの、マイクを使っている会議アプリの数と時刻
 let micCount = null;     // 0.9.4 D-1: 最後に記録に書いたマイクの記録の数
 let nudgeWhyLast = '';   // 0.9.4 D-1: 最後に記録に書いた「出さない」の理由の符号（mainlib.nudgeWhy）
 function nudgeEvent(ev) {
@@ -7360,6 +7365,7 @@ async function checkUpdateFromTray() {
 function updateTray() {
   updatePowerBlock();
   noteDetectState();   // 0.9.3 M-2: 録音の状態が変わったら、会議の検出の見張りを起こす・止める
+  if (state === 'idle') hcAskTell();
   syncLevelAsk();      // 0.9.3 M-5: 録音中のページの音の波のために聞くか
   if (!tray) return;
   // 0.15.1 ND-2（D114・決めたこと 8）: 音声入力の項目（［● 音声入力を開始］ほか）を外した。待機は［議事録の記録を開始］から始まる
@@ -8381,7 +8387,7 @@ if (!gotLock) {
     startupWork.then(() => { recoveryTriggerAsk = 'boot'; return transcribeRecovered(); }).catch((e) => engineLog(`復旧の文字起こしに失敗: ${logReason(e)}`));   // 0.13.2 LN-2（LR11）
     // 0.13.2 LN-4（LA1）: 起動の仕事が済んだら、ログインしていなければログインの窓を自動で開く（準備を選んでいない PC は今どおり画面が「アカウント」を開く: LR3）
     startupWork.then(() => askLogin('boot')).catch(() => {});
-    startupWork.then(() => sendToMainWin('hc:changed')).catch(() => {});   // ログインの窓の後。ハラスメントチェックの説明を出せるか、画面に聞き直させる
+    startupWork.then(hcAskTell).catch(() => {});   // ログインの窓の後。ハラスメントチェックの説明を出せるか、画面に聞き直させる
     ensurePaster();
     createMainWindow({ quiet: lib.isAutostart(process.argv) && settings.stayInTray });   // 0.22.3 SU-C: サインインで起きたときは、出さずにタスクトレイで待つ
     syncLoginItem({ changed: startupLoginChanged });   // 0.22.3 SU-B

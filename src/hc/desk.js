@@ -50,6 +50,7 @@ const minutes = (ms) => {
 };
 
 function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, waiting, canTell, saveOn, ai, checkClaude, recording, titleOf, notify, changed }) {
+  let turn = 0;                        // オン・オフの頼みの番号。後から来た方を守る
   let last = '[]';                     // 前の見回りの後の結果の形。変わった時だけ画面へ合図する
   let due = false;                     // 出していない知らせがある（録音中に来た・まだ見回りの途中）
 
@@ -65,9 +66,12 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, waiting,
   // ---- オン・オフ
   /** オンにする（1枚の［使う］を押した時と、初めの説明が済んだ時だけ）・オフにする → { ok, warn } か { ok: false, error, newKey } */
   async function setOn(v) {
+    turn += 1;
+    const mine = turn;
     if (v !== true) return saveOn(false) ? { ok: true, warn: '' } : no('設定を保存できませんでした。もう一度押してください。');
     if (!allowed()) return no('この版では使えません。');
     const key = await store.ready();
+    if (mine !== turn) return no('');                         // 鍵を待つ間に、オフにした
     if (!key.ok) {
       if (key.code === 'unavailable') saveOn(false);          // この PC では使えない。説明を何度も出さない
       return no(key.code === 'unavailable' ? NO_CRYPT : KEY_LOST, { newKey: key.code !== 'unavailable' });
@@ -188,8 +192,9 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, waiting,
     if (shape !== last) { last = shape; changed(); }
     if (recording()) return;
     if (due) { due = false; notify(NOTICE); }
-    const big = (store.usage() || 0) > BIG;
-    if (big !== (store.readState().big === true) && store.writeState({ ...store.readState(), big }).ok && big) notify(NOTICE_BIG);
+    const size = store.usage();                               // null は、今は読めない
+    const big = size > BIG;
+    if (size !== null && big !== (store.readState().big === true) && store.writeState({ ...store.readState(), big }).ok && big) notify(NOTICE_BIG);
     const st = store.readState();
     if (!old(flow.results(), Math.max(st.reviewedAt || 0, st.toldAt || 0))) return;
     if (store.writeState({ ...st, toldAt: now() }).ok) notify(NOTICE_OLD);

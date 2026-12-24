@@ -286,3 +286,12 @@ test('説明を出してよいのは、窓が前にあって、録音も始め�
   ]);
   for (const o of [rec, prep, back]) assert.deepStrictEqual(got(o, 'hc:status').map((s) => s.tell), [false]);
 });
+
+test('会議アプリの通話中は説明を出さず、終われば出せる。見張りの読みが止まっても、出せないままにしない。録音の後は画面に聞き直させる', T, async () => {
+  const st = main('hc:status');
+  const o = await run([['wait-settled'], ['wait-login', 1], ['login-close'], ['line', 'mic teams:1'], st, ['line', 'mic -'], st, ['line', 'mic teams:2'], ['clock', 11000], st], { set: { meetingDetectMute: ['teams'] } });
+  assert.deepStrictEqual(got(o, 'hc:status').map((s) => s.tell), [false, true, true]);
+  assert.ok(o.mainSentAll.filter(([ch]) => ch === 'hc:changed').length >= 1);
+  const told = await run([['wait-settled'], ['start'], ['seg', 2], ['stop'], ['wait-pages', 1]], { set: OFF });
+  assert.strictEqual(told.mainSentAll.filter(([ch]) => ch === 'hc:changed').length, 0);       // 待っていない人には送らない
+});

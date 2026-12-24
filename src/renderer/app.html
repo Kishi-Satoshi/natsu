@@ -2612,8 +2612,7 @@
       if (on && focus && typeof b.focus === 'function') b.focus();
     }
     $('setTitle').textContent = hit.name;
-    hcLeave();
-    if (hit.sec === 'hc') hcOpen(); else hcStop();   // 見えない所で鳴らし続けない
+    if (hit.sec !== 'hc') { hcStop(); hcLeave(false); } else if (!hcFirst) hcOpen();   // 見えない所で鳴らし続けない。初めの説明は、同じ項目を押し直しても替えない
   }
   // 検索（0.9.0 U-2・SP5・決めたこと 18）: 行（data-row）の名前で絞る。全角と半角・大文字と小文字は同じ（NFKC と小文字）。
   // 0.9.2 I-2（決めたこと 8）で意図して広げた: 行の名前に加えて、行の見える説明（.desc・.d・.lhint）と ⓘ の吹き出しの文も見る（長い文を吹き出しへ
@@ -2701,7 +2700,7 @@
     if (!settingsOpen()) return;
     closeInfo(false);   // 0.9.2 I-2
     hcStop();
-    hcLeave();
+    hcLeave(false);
     $('settingsModal').hidden = true;
     $('tabSettings').classList.remove('active');
     $('tabBtnSettings').classList.remove('active');
@@ -2710,7 +2709,7 @@
     setFrom = null;
     if (to && typeof to.focus === 'function') to.focus();
     reportLiveShown();
-    hcTell();
+    hcRefresh().then(hcTell);   // 要約の AI を替えたかもしれないので、聞き直してから
   }
   // ポップアップの中で Tab で届く部品（隠れた欄・閉じた詳細設定の中・tabindex -1 は除く）。木の順
   function setTabbables() {
@@ -2743,6 +2742,7 @@
       }
       if (ev.defaultPrevented) return;   // 中の部品が先に使った Esc（開いた <select> の Esc は Chromium が頁へ渡さない）
       ev.preventDefault();
+      hcLeave(true);
       closeSettings();
       return;
     }
@@ -2770,9 +2770,9 @@
   $('settingsModal').addEventListener('click', (ev) => {
     const out = ev.target === $('settingsModal') && setDownOnScrim;
     setDownOnScrim = false;
-    if (out) closeSettings();
+    if (out) { hcLeave(true); closeSettings(); }
   });
-  $('setClose').addEventListener('click', () => closeSettings());
+  $('setClose').addEventListener('click', () => { hcLeave(true); closeSettings(); });
   // ［ヘルプ］: 押したら main の openHelp を引数なしで1回（ヘルプのホーム。URL は main だけが持つ: ヘルプの計画の H-12）。ポップアップは閉じない。
   // 0.9.2 I-1: H-12 が preload に口を足したので、0.9.0 の口の名前を文字列で引く回り道をやめ、名前をそのまま書く（口が無い古い preload では出さない・呼ばない）
   const helpOk = () => HELP_SITE_LIVE && typeof window.koeApp.openHelp === 'function';
@@ -2878,7 +2878,7 @@
   // 左の列: 押すとその項目。↑↓ で前後（端で回る）、Home・End で端（role="tablist"・縦）
   $('setNav').addEventListener('click', (ev) => {
     const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('.setnav-item') : null;
-    if (b && b.dataset && b.dataset.sec) selectSettingsSec(b.dataset.sec, true);
+    if (b && b.dataset && b.dataset.sec) { if (b.dataset.sec !== 'hc') hcLeave(true); selectSettingsSec(b.dataset.sec, true); }
   });
   $('setNav').addEventListener('keydown', (ev) => {
     const items = setNavItems(), n = items.length;
@@ -2890,6 +2890,7 @@
     else if (ev.key === 'End') j = n - 1;
     else return;
     if (typeof ev.preventDefault === 'function') ev.preventDefault();
+    if (items[j].dataset.sec !== 'hc') hcLeave(true);
     selectSettingsSec(items[j].dataset.sec, true);
   });
 
@@ -18435,6 +18436,7 @@
   // 0.13.0 RDY-2（計画 docs/plans/2026-10-24-130.md の第2部）: 録音の前のページ（main の prep があって録音していない）。記録中のタブ（鍵 live）を使い回す
   function readyNow() { return Boolean(mtSt && !mtSt.active && mtSt.prep); }
   let readyWas = false;        // 最後に描いたとき録音の前のページだった
+  let readySt = null;          // 録音の前の行を描いた時の状態（案内の文を描き直す）
   let readyEls = null;         // 録音の前の行の部品 { bar, start, local, note }（一度だけ作る。HTML には無い）
   let readyStarting = false;   // ［文字起こしを始める］の答えを待っている（答えまで押せない: F81）
   let mtPhase = 'idle';
@@ -18893,11 +18895,13 @@
     readyEls.bar.hidden = !liveShown();
     const first = !readyWas;
     readyWas = true;
-    if (first) hcRefresh().then(() => readyNote(st), () => {});
+    if (first) hcRefresh();
     if (first) renderTabs();   // 記録中のタブの名前（新しい議事録）
     if (liveShown()) drawReady(st);
   }
-  function readyNote(st) {
+  function readyNote(st = readySt) {
+    readySt = st;
+    if (!readyEls || !st) return;
     readyEls.note.textContent = st.cloud ? READY_NOTE.cloud : READY_NOTE.local;
     if (hcSt.full) readyEls.note.textContent += HC_READY;
   }
@@ -19279,7 +19283,8 @@
   const HC_READY = ' 会議の後、AI が文字起こしをもう一度読みます。音声は、読み終えるまでこの PC に残ります（オフラインモードの会議を除く）。';
   let hcSt = { show: false, allowed: false, on: false, tell: false, full: false, aiNote: '', pages: [] };
   let hcFirst = false;               // 出している1枚は、初めの説明か（閉じたら、読んだと見て働き始める）
-  let hcTold = false;                // この起動で、説明を自動で出したか
+  let hcTold = false;                // この起動で、説明を出したか
+  let hcReady = false;               // 起動の時に画面が連れて行く先（アカウントなど）が決まったか
   let hcCard = null;
   let hcData = null;                 // 一覧（main の hc:list の答え）
   let hcAt = '';                     // '' 初めの画面・'sheet' 1枚・会議の印 結果
@@ -19298,6 +19303,7 @@
     if (!r || r.show !== true) return;
     const was = hcSt.pages.includes(curId);
     hcSt = r;
+    readyNote();
     if (!hcCard) hcMake();
     const item = $('pMenu').querySelector('#pHcItem');
     if (was && item && !hcSt.pages.includes(curId)) item.remove();
@@ -19326,26 +19332,29 @@
   }
   async function hcLoad() {
     const r = await window.koeApp.hcList();
-    if (r && r.show === true) { hcData = r; hcSt = { ...hcSt, on: r.on, allowed: r.allowed, pages: r.pages, wait: r.wait === true, full: r.full === true, aiNote: r.aiNote || '' }; }
+    if (r && r.show === true) { hcData = r; hcSt = { ...hcSt, on: r.on, allowed: r.allowed, pages: r.pages, wait: r.wait === true, full: r.full === true, aiNote: r.aiNote || '' }; readyNote(); }
   }
   // 初めの説明を、出してよい時に1回だけ自動で出す（計画 docs/plans/2026-12-24-hc-default-on.md の決めたこと 3・4）。よいかは main が決め、
   // 画面は、ほかの問い・設定・始める前のページと重ならないことだけを見る
-  const hcBusy = () => hcTold || settingsOpen() || readyWas || palOpen || [...document.querySelectorAll('[aria-modal="true"]')].some((e) => !e.hidden);
+  // 字を打っている欄からフォーカスを奪わない（欄を離れたら出す）
+  const hcBusy = () => !hcReady || popField(document.activeElement) || hcTold || settingsOpen() || readyWas || palOpen || [...document.querySelectorAll('[aria-modal="true"]')].some((e) => !e.hidden);
   async function hcTell() {
-    if (hcBusy()) return;
-    const r = await window.koeApp.hcStatus();
-    if (!r || r.tell !== true || hcBusy()) return;
-    hcTold = true;
+    if (hcSt.wait !== true || hcBusy()) return;             // 説明を待っていない人では、何も聞かない
     await hcRefresh();
-    if (settingsOpen() || !hcCard) { hcTold = false; return; }
+    if (hcSt.tell !== true || !hcCard || hcBusy()) return;
     openSettings('hc');
     hcExplain();
   }
-  function hcExplain() { hcFirst = true; hcAt = 'sheet'; hcNote = null; hcDraw(); }
-  // 初めの説明を閉じた・ほかの項目へ移った: 次の会議から働く。働かせられない訳は、もう1枚が見えないので左下に出す
-  function hcLeave() {
+  function hcExplain() {
+    hcTold = true; hcFirst = true; hcAt = 'sheet'; hcNote = null;
+    hcDraw();
+  }
+  // 初めの説明を、本人が閉じた・ほかの項目へ移った（read）: 次の会議から働く。働かせられない訳は、もう1枚が見えないので左下に出す。
+  // 本人でなく NaTsu が画面を替えた時は、読んだと見ずに、後で出し直す
+  function hcLeave(read) {
     if (!hcFirst) return;
     hcFirst = false; hcAt = '';
+    if (!read) { hcTold = false; return; }
     window.koeApp.hcSetOn(true).then((r) => { const t = r && (r.ok ? r.warn : r.error); if (t) toast(t); return hcRefresh(); }, () => {});
   }
   // 設定のこの項目を開いた。いつも初めの画面から（1枚を開いたまま閉じても、オンにはならない）
@@ -19372,7 +19381,9 @@
     if (hcAt === 'sheet') hcSheet();
     else if (row) hcResult(row);
     else hcHome();
-    const first = held && hcCard.querySelector('button, input');       // 描き直しでキーボードの居場所を失わない
+    // 描き直しでキーボードの居場所を失わない。初めの説明では見出しに置く（開いた直後のキーで、ボタンや左の項目を押さない）
+    const first = (held || hcFirst) && hcCard.querySelector(hcFirst ? '.schead' : 'button, input');
+    if (first && hcFirst) first.tabIndex = -1;
     if (first) first.focus({ preventScroll: true });
   }
   function hcSay(text, { ng = false, acts = [] } = {}) {
@@ -19444,7 +19455,9 @@
           : [hcBtn('やめる', () => { hcAt = ''; hcDraw(); }), hcBtn('使う', hcTurnOn, 'action')])));
   }
   async function hcTurnOn() {
+    for (const b of hcCard.querySelectorAll('button')) b.disabled = true;      // 確かめる間に、逆の答えを受けない
     const r = await window.koeApp.hcSetOn(true);
+    if (!settingsOpen() || setSec !== 'hc') { const t = r && (r.ok ? r.warn : r.error); if (t) toast(t); }
     hcAt = '';
     if (r && r.ok) hcNote = r.warn ? { text: r.warn, ng: true } : { text: 'オンにしました。次の会議から働きます。' };
     else {
@@ -19610,9 +19623,10 @@
     await hcTell();
   });
   window.addEventListener('focus', () => { hcTell(); });
+  document.addEventListener('focusout', () => setTimeout(hcTell, 0));
   // 窓を隠した（トレイ・最小化）。止める所が見えないまま鳴らさない
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hcStop(); });
-  hcRefresh().then(hcTell);
+  hcRefresh();
 
   // ================= 0.13.2 LN-5（持ち主の答え LA4・PQ4・決めたこと 8・9）: 議事録のページの「残り n 区間」と［もう一度文字起こし］ =================
   // 数えるのは main（page:pending の答えと、区間を1つ片付けるたびの知らせ）。画面は数えない。録音中のページ（写し）には出さない（帯と状態の行がある）
@@ -20887,7 +20901,7 @@
     }
     const managedWhisper = Boolean(lastFetch && lastFetch.supported && lastFetch.mode.whisper === 'managed' && lastFetch.whisperReady);
     if ((!settings.localServerExe || !settings.localModelPath) && !managedWhisper) showEngineSettings();
-  })();
+  })().finally(() => { hcReady = true; return hcTell(); });
 })();
 </script>
 </body>

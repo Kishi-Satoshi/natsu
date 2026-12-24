@@ -32,9 +32,9 @@ async function open(st = {}, { page } = {}) {
   const l = await load(APP, { returns: {
     pagesSearch: () => (page ? [{ id: 'p1', title: titleAt('2026-10-16T01:00:00Z'), createdAt: '2026-10-16T01:00:00Z' }] : []), uiState: () => ({ sidebar: { width: 260, collapsed: false }, tabs: { open: [], active: '' } }),
     ...(page ? { pageGet: () => ({ page: { id: 'p1', title: titleAt('2026-10-16T01:00:00Z'), createdAt: '2026-10-16T01:00:00Z', blocks: [] }, segments: [] }) } : {}),
-    hcStatus: () => ({ show: s.show, allowed: s.allowed, on: s.on, tell: s.tell === true, full: s.full === true, aiNote: s.aiNote || '', wait: s.tell === true, pages: s.pages }),
-    hcList: () => ({ show: s.show, allowed: s.allowed, on: s.on, wait: s.tell === true, full: s.full === true, aiNote: s.aiNote || '', pages: s.pages, ...s.list }),
-    hcSetOn: (on) => { if (s.setOn.ok) { s.on = on; s.tell = false; } return s.setOn; },
+    hcStatus: () => ({ show: s.show, allowed: s.allowed, on: s.on, tell: s.tell === true, full: s.full === true, aiNote: s.aiNote || '', wait: s.wait === true || s.tell === true, pages: s.pages }),
+    hcList: () => ({ show: s.show, allowed: s.allowed, on: s.on, wait: s.wait === true || s.tell === true, full: s.full === true, aiNote: s.aiNote || '', pages: s.pages, ...s.list }),
+    hcSetOn: (on) => { if (s.setOn.ok) { s.on = on; s.tell = false; s.wait = false; } return s.setOn; },
     hcPlay: (o) => s.play || { ok: true, from: o.from, to: o.to, bad: 0, wav: wavOf(16000) },
     ...(st.returns || {}),
   } });
@@ -278,7 +278,7 @@ test('設定の検索: 使える版では名前で当たり、結果の中の文
 
 // ---------------------------------------------------------------- 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）
 const focus = async (l) => { l.focusWindow(); await l.drain(); };
-const sheet = (l, card) => !$(l, 'settingsModal').hidden && norm(card()).includes('ハラスメントチェックが働き始めます');
+const sheet = (l, card) => !$(l, 'settingsModal').hidden && !card().hidden && norm(card()).includes('ハラスメントチェックが働き始めます');
 
 test('説明は、出してよくなった時に自動で1回出る。［分かりました］でも、閉じても、ほかの項目へ移っても、次の会議から働く', T, async () => {
   const ways = {
@@ -287,7 +287,7 @@ test('説明は、出してよくなった時に自動で1回出る。［分か�
     move: (l) => click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'general')),
   };
   for (const [name, leave] of Object.entries(ways)) {
-    const { l, s, card } = await open({ tell: false });
+    const { l, s, card } = await open({ wait: true });
     assert.strictEqual($(l, 'settingsModal').hidden, true, name);
     s.tell = true; await focus(l);
     assert.ok(sheet(l, card), name);
@@ -310,12 +310,12 @@ test('［使わない］はオフにする。閉じた時に働かせない', T,
 });
 
 test('ほかの問い・設定を開いている時・使えない版では、説明を出さない', T, async () => {
-  const a = await open({ tell: false });
+  const a = await open({ wait: true });
   await click(a.l, $(a.l, 'tabBtnSettings')); a.s.tell = true; await focus(a.l);
   assert.ok(!sheet(a.l, a.card));
   await click(a.l, $(a.l, 'setClose'));
   assert.ok(sheet(a.l, a.card));                                      // 閉じたら出す
-  const b = await open({ tell: false });
+  const b = await open({ wait: true });
   $(b.l, 'trashPop').hidden = false; b.s.tell = true; await focus(b.l);
   assert.strictEqual($(b.l, 'settingsModal').hidden, true);
   const c = await open({ show: false, allowed: false }); await focus(c.l);
@@ -347,8 +347,64 @@ test('始める前の案内は、音声を全部残す時だけ1文増え、機�
 });
 
 test('始める前のページでは、説明を出さない', T, async () => {
-  const { l, s } = await open({ returns: { meetingStatus: () => ({ active: false, cloud: true, prep: { memo: '', meetingType: null } }) } });
+  const { l, s } = await open({ wait: true, returns: { meetingStatus: () => ({ active: false, cloud: true, prep: { memo: '', meetingType: null } }) } });
   s.tell = true;
   await focus(l);
   assert.strictEqual($(l, 'settingsModal').hidden, true);
+});
+
+test('NaTsu が画面を替えた時は、読んだと見ない。起動でアカウントへ連れて行く人には、閉じた後に出す', T, async () => {
+  const { l, card } = await open({ tell: true, returns: { engineFetchStatus: () => ({ supported: true, chosen: false, mode: {}, missing: [] }), accountStatus: () => ({ signedIn: false }) } });
+  await l.drain();
+  if (!$(l, 'settingsModal').hidden && !sheet(l, card)) await click(l, $(l, 'setClose'));
+  assert.ok(sheet(l, card));
+  assert.deepStrictEqual(l.called('hcSetOn'), []);
+  l.fire('onOpenSettings', { sec: 'account' }); await l.drain();                  // 知らせなどが、ほかの項目を開いた
+  assert.ok(!sheet(l, card));
+  assert.deepStrictEqual(l.called('hcSetOn'), []);
+  await click(l, $(l, 'setClose'));
+  assert.ok(sheet(l, card));                                                      // 出し直す
+});
+
+test('開いた直後のキーで進まない。同じ項目を押し直しても、検索を消しても、説明のまま。フォーカスは見出しにある', T, async () => {
+  const { l, card } = await open({ tell: true });
+  assert.ok(l.document.activeElement.classList.contains('schead'));
+  await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'hc'));
+  const q = $(l, 'setSearch'); q.value = '録音'; q.dispatchEvent({ type: 'input', target: q }); q.value = ''; q.dispatchEvent({ type: 'input', target: q }); await l.drain();
+  assert.ok(sheet(l, card));
+  assert.deepStrictEqual(l.called('hcSetOn'), []);
+});
+
+test('字を打っている欄からは奪わない。自分で開いた説明を閉じた後に、もう一度は出さない', T, async () => {
+  const a = await open({ wait: true });
+  const box = a.l.document.createElement('textarea'); a.l.document.body.append(box); box.focus();
+  a.s.tell = true; await focus(a.l);
+  assert.strictEqual($(a.l, 'settingsModal').hidden, true);
+  let done; const b = await open({ wait: true, returns: { hcSetOn: () => new Promise((ok) => { done = ok; }) } });
+  await b.s.go(); b.s.tell = true;
+  await click(b.l, btn(b.card(), '説明を読む'));
+  await click(b.l, $(b.l, 'setClose'));                                           // 答えが来る前
+  assert.strictEqual($(b.l, 'settingsModal').hidden, true);
+  done({ ok: true, warn: '' }); await b.l.drain();
+  assert.strictEqual($(b.l, 'settingsModal').hidden, true);
+});
+
+test('確かめている間はボタンを押せず、その間に閉じても訳は左下に出る', T, async () => {
+  let done; const { l, card } = await open({ tell: true, returns: { hcSetOn: () => new Promise((ok) => { done = ok; }) } });
+  await click(l, btn(card(), '分かりました'));
+  assert.ok(card().querySelectorAll('button').every((b) => b.disabled));
+  await click(l, $(l, 'setClose'));
+  done({ ok: true, warn: 'ログインしていません。' }); await l.drain();
+  assert.ok(norm(l.document.body).includes('ログインしていません。'));
+  assert.strictEqual(l.called('hcSetOn').length, 1);
+});
+
+test('始める前の案内は、開いたまま入れ切りしても合う', T, async () => {
+  const { l, s } = await open({ on: false, returns: { meetingStatus: () => ({ active: false, cloud: true, prep: { memo: '', meetingType: null } }) } });
+  const has = () => norm($(l, 'readyNote')).includes('もう一度読みます');
+  assert.strictEqual(has(), false);
+  Object.assign(s, { on: true, full: true }); l.fire('onHcChanged'); await l.drain();
+  assert.strictEqual(has(), true);
+  s.full = false; l.fire('onHcChanged'); await l.drain();
+  assert.strictEqual(has(), false);
 });
