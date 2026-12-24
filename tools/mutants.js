@@ -4622,4 +4622,5 @@ module.exports = [
   {"id": "hc-d-turn", "file": "src/hc/desk.js", "from": "    if (mine !== turn) return no('');", "to": "    ", "tests": ["test/hc-desk.test.js"], "why": "0.23 以降 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）: オフにした人を、後からオンに戻さない"},
   {"id": "hc-d-null", "file": "src/hc/desk.js", "from": "if (size !== null && big", "to": "if (big", "tests": ["test/hc-desk.test.js"], "why": "0.23 以降 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）: 容量を読めない時に覚えを変えない"},
   {"id": "hc-d-lock", "file": "src/renderer/app.html", "from": "    for (const b of hcCard.querySelectorAll('button')) b.disabled = true;", "to": "    ", "tests": ["test/hc-ui.test.js"], "why": "0.23 以降 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）: 確かめる間に逆の答えを受けない"},
+  {"id": "hc-d-count", "file": "src/hc/desk.js", "from": "r.marks.filter((m) => m.by === 'ai').length;", "to": "r.marks.length;", "tests": ["test/hc-desk.test.js"], "why": "0.23 以降 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）: 手で残した所を、気になる所に数えない"},
 ];

@@ -100,8 +100,10 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, isOn, waiting,
     if (r.state === 'unread') return `${LEFT[r.why] || '調べられませんでした'}。${leftOf(r)}`;
     if (!r.judge) return `手で残した所だけを残しています（${n} か所）`;
     if (!n && r.emptied) return '挙がった所は、すべて消しました';
-    if (!n) return '見つけられませんでした。無かったという意味ではありません';
-    return `気になる所 ${n} か所${r.marks.some((m) => !m.seen) ? '・まだ見ていません' : ''}`;
+    const found = r.marks.filter((m) => m.by === 'ai').length;
+    const kept = n > found ? `手で残した所 ${n - found} か所` : '';
+    if (!found) return `見つけられませんでした。無かったという意味ではありません${kept && `。${kept}`}`;
+    return `気になる所 ${found} か所${kept && `・${kept}`}${r.marks.some((m) => !m.seen) ? '・まだ見ていません' : ''}`;
   }
   function notesOf(r) {
     const kept = windowsOf(r.marks, r.endMs).reduce((sum, w) => sum + w.to - w.from, 0);

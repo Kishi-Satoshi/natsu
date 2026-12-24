@@ -296,3 +296,16 @@ test('残した音声が 2GB を超えたら1回だけ知らせ、減ってか�
   assert.ok(!r.d.notices.some((t) => /ハラスメント/.test(t)));
   r.store.usage = real;
 });
+
+test('手で残した所は、AI が挙げた「気になる所」に数えない', async () => {
+  const line = async (reply) => {
+    const r = await desk({ answer: says(reply) }); r.e.lines = LINES;
+    const id = r.flow.start({ pageId: 'p1', startedAt: r.e.t });
+    for (let m = 0; m < 35; m += 1) r.flow.segment(id, { n: m + 1, atMs: m * MIN, durationMs: MIN, src: 'mic', wall: r.e.t + m * MIN }, tone(1, 9));
+    await r.flow.mark(id, 5 * MIN);
+    await r.flow.end(id, { endMs: 35 * MIN }); await r.flow.sweep(); await r.flow.sweep();
+    return (await r.view.list()).rows[0].line;
+  };
+  assert.strictEqual(await line('{"items":[{"n":2,"code":"P2"}]}'), '気になる所 1 か所・手で残した所 1 か所・まだ見ていません');
+  assert.strictEqual(await line('{"items":[]}'), '見つけられませんでした。無かったという意味ではありません。手で残した所 1 か所');
+});
