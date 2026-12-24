@@ -3022,8 +3022,8 @@ async function relayFallback(e, scope, provider, sentPack, { tidy = false } = {}
       return code;
     }
     const removed = await forgetAccessLogin();
-    if (code === 'denied') hcGate.clear();
     engineLog(`アカウント: 中継が ${code}。ログインを消した${removed && removed.ok === false ? `（消せませんでした: ${removed.code || 'write'}）` : ''}`);
+    if (code === 'denied') hcGate.clear();
     if (isOfflineChosen()) noticeOnce(scope, code, STT_NOTICE[code](provider));   // 選んでいない PC は K4・K3（第1d2回 M-2）
     noticeSeen(scope).add('signed-out');
     return code;

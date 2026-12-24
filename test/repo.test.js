@@ -833,7 +833,7 @@ test('画面全体で div の開閉が合っている', () => {
 test('画面が参照する要素がすべてHTMLに存在する', () => {
   // 動的に作る要素だけを除外する。ここに足すときは、
   // 必ず「無ければ作る」側のコードがあることを確かめること。
-  const DYNAMIC = new Set(['liveBar']);
+  const DYNAMIC = new Set(['liveBar', 'setNavHc', 'hcPackSay', 'hcMovePass']);   // 後の3つはハラスメントチェックの画面が作る（使う所は、画面を作った後か、無ければ何もしない）
   for (const [name, html] of [['app.html', appHtml], ['overlay.html', overlayHtml]]) {
     const script = html.slice(html.indexOf('<script>'), html.lastIndexOf('</script>'));
     const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));

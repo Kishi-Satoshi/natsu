@@ -12,6 +12,7 @@ const P = require('../src/hc/pack');
 
 const WAV = Buffer.concat([Buffer.from('RIFF'), crypto.randomBytes(1000)]);
 const EVIL = '<script>alert(1)</script><img src=x onerror=alert(2)>';
+// 利用者が付け直した題名（D77）。題名に HTML が入っていても字のまま出ることを見る
 const ITEM = { title: `${EVIL}題名`, startedAt: Date.parse('2026-10-16T01:00:00Z'), atMs: 1200000, by: 'ai', kind: '人格を傷つける言い方かもしれません', from: 1140000, to: 1260000, fullFrom: 900000, fullTo: 1500000, cut: true, bad: 0,
   lines: [{ atMs: 1200000, src: 'loopback', text: `${EVIL}ひみつの発言` }], wav: WAV };
 const make = (o = {}) => P.makeHtml({ items: [ITEM], note: `${EVIL}一言`, pass: 'ABCD-EFGH-JKLM-NPQR', madeAt: ITEM.startedAt, ...o });

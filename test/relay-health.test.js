@@ -282,8 +282,9 @@ test('RL2: RESEND_API_KEY・MAIL_FROM・MAIL_DAILY_MAX を入れても ready に
   // 0.14.0 DQ-2（R196）で意図して変えた: 口述の整えの口の TIDY_MODEL（tidyModel）と1日の回数（dailyUserTidy・dailyAllTidy）を足した
   // 0.22.3 BR-1（R3・R6・K8）で意図して変えた: バグの報告の秘密（reportToken・reportRepo・reportSlackUrl）・試しの宛先（ghBase・slackBase）・
   // 1日の回数（dailyUserReport・dailyAllReport）と ready.report を足した
+  // ハラスメントチェックの入り切り（計画 docs/plans/2026-12-25-hc-inhouse.md）で意図して変えた: hcOn・hcPilot を足した（ready と /health には出さない）
   assert.deepStrictEqual(Object.keys(c).sort(), ['certsBase', 'dailyAllReport', 'dailyAllSec', 'dailyAllTidy', 'dailyUserReport', 'dailyUserSec', 'dailyUserTidy', 'dayOffsetMin', 'domains',
-    'ghBase', 'maxAudioBytes', 'model', 'openaiBase', 'openaiKey', 'policyAud', 'ready', 'reportRepo', 'reportSlackUrl', 'reportToken', 'slackBase', 'teamDomain', 'tidyModel']);
+    'ghBase', 'hcOn', 'hcPilot', 'maxAudioBytes', 'model', 'openaiBase', 'openaiKey', 'policyAud', 'ready', 'reportRepo', 'reportSlackUrl', 'reportToken', 'slackBase', 'teamDomain', 'tidyModel']);
   assert.deepStrictEqual(Object.keys(c.ready).sort(), ['access', 'domains', 'openai', 'report']);
   assert.deepStrictEqual(Object.keys(DEFAULTS).sort(), ['dailyAllReport', 'dailyAllSec', 'dailyAllTidy', 'dailyUserReport', 'dailyUserSec', 'dailyUserTidy', 'dayOffsetMin', 'ghBase', 'maxAudioBytes',
     'model', 'openaiBase', 'tidyModel']);

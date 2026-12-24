@@ -223,7 +223,7 @@ test('音声の聞き方と渡し方を画面で言い、この項目では［�
 });
 
 test('題名に会議の日が入っていれば、日付を2回出さない。題名を付けた会議には日付を添える', T, async () => {
-  const named = { ...ROW, id: 'bbbbbbbbbbbbbbbb', title: '定例' };
+  const named = { ...ROW, id: 'bbbbbbbbbbbbbbbb', title: '定例' };   // 利用者が付け直した題名（D77）
   const { l, s, card } = await open({ on: true, list: { ...LIST, rows: [ROW, named] } });
   await s.go();
   assert.deepStrictEqual(card().querySelectorAll('.hcrow').map((r) => norm(r.children[0].children[0]).replace('●', '').trim()), [ROW.title, '2026/10/16 定例']);

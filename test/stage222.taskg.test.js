@@ -87,7 +87,7 @@ test('Task G（0.22.2）: CHANGELOG の 0.22.2 の節は日付つきの見出し
 test('Task G（0.22.2）: ヘルプ start/claude-mcp は Claude デスクトップと ChatGPT の両方の記事。題・前からの見出しの印・足した節がある。吹き出しの「ヘルプで詳しく見る」はこの記事を指し、8 番目の箇条の中身（登録・入れ直し・アンインストールの前・勝手に立ち上がるとき）がある', T, () => {
   const t = art('start/claude-mcp');
   assert.match(t, /^title: Claude や ChatGPT から議事録を読む・書き戻す（MCP）$/m);
-  assert.match(t, /^updated: 2026-12-12$/m);
+  assert.match(t, /^updated: 2026-12-(?:1[2-9]|2\d|3[01])$/m);   // ハラスメントチェックの行を足して updated が進んだので、意図して緩めた
   // 前からの見出しの印（ほかの記事とアプリのリンクを保つ）と、足した見出しの印
   for (const id of ['what', 'pages', 'database', 'write', 'undo', 'prompts', 'closed', 'link', 'tips', 'register', 'unregister', 'reinstall', 'delete', 'trouble',
     'chatgpt', 'chatgpt-states', 'chatgpt-risk', 'send', 'stray-launch']) assert.ok(t.includes(` {#${id}}\n`), `start/claude-mcp に {#${id}} の見出しが無い`);
@@ -183,7 +183,7 @@ test('Task G（0.22.2）: ヘルプ・INSTALL・README に、前の字（Claude 
   for (const [ref, head] of [['find/database', '## AI から読む・足す・直す {#claude}'], ['find/delete-and-backups', '## AI の変更の控え {#claude}'], ['start/what-natsu-does', '## AI から読む {#claude}']]) {
     const t = art(ref);
     assert.ok(t.includes(`\n${head}\n`), `${ref} に「${head}」が無い`);
-    assert.match(t, /^updated: 2026-12-12$/m, `${ref} の updated を直していない`);
+    assert.match(t, /^updated: 2026-12-(?:1[2-9]|2\d|3[01])$/m, `${ref} の updated を直していない`);   // ハラスメントチェックの行を足して updated が進んだので、意図して緩めた
   }
   assert.ok(art('find/database').includes('作成者・直した行の最終更新者は「AI」と出ます'), 'find/database の作成者の名前が「AI」でない');
   assert.ok(read('src/dbModel.js').includes("claude: 'AI'"), 'dbModel の作成者の名前が変わった（ヘルプも直す）');
