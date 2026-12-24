@@ -124,8 +124,7 @@ test('結果: 候補の言い方・前後の文・断り書きが出て、開い
   assert.deepStrictEqual(l.called('hcSeen').map((c) => c.args), [[ROW.id]]);
   assert.strictEqual(card().querySelectorAll('.hcline.on').length, 1);
   assert.ok(!t.includes('ご自身か'));
-  await click(l, btn(card(), '社外の相談先を見る'));
-  assert.ok(norm(card()).includes('総合労働相談コーナー'));
+  assert.ok(!t.includes('相談先'));   // 持ち主の決め（2026-12-24）: 社外の相談先は画面に出さない
   await click(l, btn(card(), '消す'));
   assert.deepStrictEqual(l.called('hcDropMark').map((c) => c.args), [[{ id: ROW.id, markId: 'k1' }]]);
   await click(l, btn(card(), '‹ 一覧へ'));

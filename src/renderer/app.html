@@ -19266,9 +19266,6 @@
   // 文字はすべて textContent で入れる。音は IPC で受けた物を Web Audio で直に鳴らす（blob: はディスクへ逃げることがある）
   const HC_RESULT = 'ハラスメントチェックの結果';
   const HC_TELL = 'この会議は録音し、文字起こしします。後で AI が文字を読み、要約と、ハラスメントに当たるかもしれない発言の確認に使います。';
-  // 厚生労働省「あかるい職場応援団」の相談窓口の案内（2026-12-23 に見た）から。電話番号は変わるので書かない
-  const HC_OUTSIDE = ['都道府県労働局の「総合労働相談コーナー」（職場のハラスメントの全般）', '「みんなの人権110番」（法務局。差別やいじめなど）',
-    '「法テラス」（法律で解決したい時の案内）', '「こころの耳」（つらい気持ちの相談。厚生労働省）'];
   const HC_WINDOW = 5 * 60000, HC_PART = 10 * 60000;
   // 始める前の案内に足す文。音声を全部残す時だけ。画面の共有で見えるので、機能の名前は出さない
   const HC_READY = ' 会議の後、AI が文字起こしをもう一度読みます。音声は、読み終えるまでこの PC に残ります（オフラインモードの会議を除く）。';
@@ -19583,15 +19580,12 @@
       r.marks.length ? hcEl('div', 'hcsub', 'AI が挙げた候補と、手で残した所です。ハラスメントと決めたものではありません。聞く時はイヤホンをお勧めします。') : null);
     for (const m of r.marks) hcCard.append(hcMark(r, m));
     if (r.rest) hcCard.append(hcWhole(r));
-    const help = hcEl('div', 'hcmsg'); help.hidden = true;
-    hcAdd(help, hcEl('div', '', '会社の窓口のほかに、次の所へも相談できます。'), ...HC_OUTSIDE.map((t) => hcEl('div', '', `・${t}`)));
     hcAdd(hcCard, hcAdd(hcEl('div', 'hcacts'),
       r.marks.length ? hcBtn('相談用のファイルを作る', () => { hcAt = 'pack'; hcPackOf = r.id; hcNote = null; hcDraw(); }) : null,
       r.canRetry ? hcBtn('もう一度調べる', () => hcDo(window.koeApp.hcRetry(r.id))) : null,
-      hcBtn('社外の相談先を見る', () => { help.hidden = !help.hidden; }, 'hclink'),
       hcBtn('この会議の分を消す', async () => {
         if (window.confirm('この会議の音声と結果を消します。元には戻せません。') && await hcDo(window.koeApp.hcDrop(r.id))) hcOpen();
-      }, 'ghost hcdel')), help);
+      }, 'ghost hcdel')));
   }
   function hcMark(r, m) {
     const from = m.src === 'mic' ? '・マイク' : m.src === 'loopback' ? '・PC の音' : '';
