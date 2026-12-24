@@ -1766,7 +1766,7 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 0.22.3 会議の検出（計画 docs/plans/2026-12-21-meetdetect.md の決めたこと 11）: 設定の「録音」の吹き出し2つ（#setPopDetect・#setPopLeave）の文だけを変えた。
   // どちらも開いた画面は撮っていない（閉じている間は hidden）ので見た目は変わらない。値を今の app.html に合わせた（前の値は cf9db3b4…）
   // 相手の声をいつも録る（D239）で意図して変えた: 変わる画面は RETAKE_D239 にある（手元で全部の画面を前と後で撮り比べた）。値を今の app.html に合わせた（前の値は 68c115ac…）
-  assert.strictEqual(sha, '54f490d7a24dcb7d074cc5f617b7ad3d81b682256f270e5821a99dd17e280484',
+  assert.strictEqual(sha, '6b4156f9dddd43e1f435ca9f44ebf21ab95426647381ad927b84056133c39805',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

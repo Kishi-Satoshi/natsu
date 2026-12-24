@@ -684,8 +684,6 @@
   /* 入力とボタンの行（マイク・スピーカー・Claude Code）は右の列で 1 行に収める（スピーカーの欄とボタン 2 つで 400px では折り返した: CI の撮った画面） */
   #tabSettings .field.frow > .row { flex: 0 1 auto; max-width: 460px; flex-wrap: wrap; justify-content: flex-end; }
   #tabSettings .field.frow > .row > input, #tabSettings .field.frow > .row > select { flex: 1 1 160px; }
-  /* 0.9.2 I-2: スピーカーの行は1行の説明が左に収まるように、右（欄とボタン 2 つ）を 400px まで */
-  #tabSettings #spkField > .row { max-width: 400px; }
   #tabSettings .field.frow > .flead > label { margin-bottom: 0; }
   /* 0.9.3 M-4: 通知を出さないアプリの札（名前と ×）。無ければ「ありません」 */
   #tabSettings .chips { gap: 6px; }
@@ -1848,7 +1846,7 @@
                 </div>
               </div>
               <div class="row">
-                <input type="text" id="spkNow" readonly />
+                <input type="text" id="spkNow" readonly aria-describedby="spkWarn" />
                 <button class="ghost" id="spkReloadBtn" type="button">更新</button>
                 <button class="ghost" id="spkSettingsBtn" type="button">Windowsの設定</button>
               </div>

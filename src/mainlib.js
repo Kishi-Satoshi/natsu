@@ -1080,7 +1080,7 @@ function settledSegments(segments) {
 function dropLoneSrc(segments) {
   const list = segments || [];
   const spoke = (s) => s && s.src === 'loopback' && (Boolean(s.wav) || (!s.failed && !s.kept && Boolean(String(s.text || '').trim())));
-  return list.some(spoke) ? list : list.map(({ src, ...s }) => s);
+  return list.some(spoke) ? list : list.map((s) => { const { src, ...rest } = s || {}; return s ? rest : s; });
 }
 // 文字起こし待ちの区間の長さの合計（残り時間の見積もりの材料）
 function pendingDurationMs(segments) {

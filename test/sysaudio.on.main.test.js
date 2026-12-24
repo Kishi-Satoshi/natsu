@@ -70,6 +70,7 @@ test('D239: 相手の声の文が1つでもあれば・残した相手の音声�
     assert.deepStrictEqual(L.dropLoneSrc(segs), segs, JSON.stringify(other));
   }
   assert.deepStrictEqual(L.dropLoneSrc([]), []);
+  assert.deepStrictEqual(L.dropLoneSrc([null, seg('a', 'mic')]), [null, seg('a')]);   // 壊れた並びでも締めを落とさない（settledSegments と同じ）
 });
 
 test('D239: 録音中に写した src 付きの発言は、相手が一度も話さない会議の締めの後、DB のページに残らない', T, async () => {
