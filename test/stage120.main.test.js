@@ -120,6 +120,8 @@ test('SP-3a・F22: 1本の会議（相手の声なし）はどの発言にも sr
   const o = await run(['text', '--relay=text', '--segs=2']);
   const s = segsOf(o);
   assert.ok(s.length === 2 && s.every((x) => x.src === undefined), JSON.stringify(s));
+  // 0.22.4 で足した: D239 で締めに札を外すようになり、DB の行だけでは録音中に付いた札が見えないので、録音中の画面へ送った区間も見る（変異 spk-mic-only-src）
+  assert.deepStrictEqual(o.liveSrc, ['none']);
   assert.strictEqual(o.cutsSent, 0);
   assert.ok(!(o.pages[0].stateLog || []).some((x) => /^sys-/.test(x.s)));
 });
