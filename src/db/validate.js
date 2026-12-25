@@ -9,6 +9,7 @@
  */
 'use strict';
 const mtype = require('../meetingType');
+const { cleanAsked } = require('../asked');
 const blockEdit = require('../blockEdit');
 const RT = require('../richText');   // 0.14.0 EB-1: リンクの頭の表（R73）
 const pageIcons = require('../pageIcons');   // 0.15.0 PL-2: ページのアイコンは辞書の絵文字だけ（決めたこと 35）。0.17.0 IG-2（決めたこと 12）: 表にある ic: の値も
@@ -124,6 +125,8 @@ function checkPage(p) {
   if (!attrsOk(p, RESERVED_PAGE)) throw bad('page.attrs');
   const out = { ...p };
   if (p.blocks !== undefined) out.blocks = checkBlocks(p.blocks);
+  // 「聞くこと」のチェック（計画 docs/plans/2026-12-25-type-asks.md の決めたこと 20）。形が違えばこの欄だけを捨てる（議事録の保存は止めない）
+  if (p.asked !== undefined) { const a = cleanAsked(p.asked); if (a) out.asked = a; else delete out.asked; }
   return out;
 }
 

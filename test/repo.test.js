@@ -455,7 +455,7 @@ test('判定材料が無いときの会議の種類は決まらない（\'\'。�
   assert.match(main, /page\.meetingType = page\.autoType;/);
   assert.ok(!/autoType === 'general' \? 'standup'/.test(main), '判定材料が無いときに定例へ寄せている');
   assert.ok(!appHtml.includes("curPage.meetingType || 'general'"));
-  assert.ok(appHtml.includes("sel.add(new Option('自動（文字起こしから判定）', ''));"));
+  assert.ok(appHtml.includes("{ key: '', label: '自動（文字起こしから判定）', short: '自動' }"));   // 計画 2026-12-25-type-asks で意図して変えた: ボタンの並び
   assert.ok(appHtml.includes(`const AUTO_UNDECIDED_TEXT = '${require('../src/meetingType').AUTO_UNDECIDED_TEXT}';`), '画面の決まらなかった文が meetingType と違う');
 });
 

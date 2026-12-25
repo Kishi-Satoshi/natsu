@@ -1755,6 +1755,7 @@ process.on('exit', () => {
     ...(dbDown ? { preload: path.join(__dirname, 'no-trigram.js') } : {}),
     ...(restartDuring === 'finalizing' ? { holdReply: 'meeting.finalize' } : {}),   // 第1d回 A-9: 締めの返事を場面が離すまで止める
   });   // 偽の utilityProcess.fork（場面が dbCrash で子を落とす）
+  const mainProtect = [];
   const mainWinCalls = [];   // 第1d回 A-8: 本体の窓の show・focus・restore の順
   // 0.9.3 M-2〜M-5: 会議の検出の見張りの偽の子（起こした引数・止めた数）・パネルの窓・本体の窓へ送った [channel, 中身]・起こし直しの時計の ms
   const micSpawns = [];
@@ -2012,7 +2013,7 @@ process.on('exit', () => {
     focus() { this.rec('focus'); if (this.isMain()) { this.focused = true; mainWinCalls.push('focus'); } }
     // 0.9.3 M-3: 3つ目からの窓（パネル）の呼び出しを順に覚える（ログインの窓は数えない）
     rec(name, arg) { if (this.nudge) this.nudge.calls.push(arg === undefined ? name : [name, arg]); }
-    setContentProtection(on) { this.rec('setContentProtection', on); }
+    setContentProtection(on) { this.rec('setContentProtection', on); if (this.isMain()) mainProtect.push(on); }   // 本体の窓は「聞くこと」の欄（計画 2026-12-25-type-asks）
     setAlwaysOnTop(on, level) { this.rec('setAlwaysOnTop', [on, level || '']); }
     isVisibleNudge() { return Boolean(this.nudgeVisible); }
     restore() { if (this.isMain()) { this.restored = true; mainWinCalls.push('restore'); } }
@@ -3851,6 +3852,7 @@ process.on('exit', () => {
       else if (k === 'final-only') { listeners['audio:segment']({}, { buffer: new Uint8Array(0), durationMs: 0, final: true }); await waitFor(() => !isActive(), 15000); }
       else if (k === 'wait-finalized') { await waitFor(finalized, 15000); await sleep(50); }
       else if (k === 'login-close') { const w = loginWinsList.filter((x) => !x.destroyed).pop(); if (w) w.close(); await sleep(50); }
+      else if (k === 'main-emit') { const [on, ev, arg] = a; (on === 'web' ? wins[1].webContents : wins[1]).emit(ev, arg); await sleep(15); }   // 本体の窓か、その webContents の事象
       else if (k === 'minimize') { wins[1].minimized = true; wins[1].emit('minimize'); await sleep(15); }
       // 0.15.1 ND-2（D114）: 音声入力の手順（dictate-in-natsu・dictate・dictate-cancel）と、口述の整えの手順（tidy・tidy-release・wait-tidy・tidy-time-up・wait-dict-end）・
       // NaTsu の中の音声入力の手順（loading・relay-answer・ipc-later）は、音声入力と一緒に消した
@@ -3862,7 +3864,7 @@ process.on('exit', () => {
         const d0 = drafts.length ? store.readDraftFile(drafts[0]) : null;
         const dv = d0 && d0.state === 'ok' && d0.value ? d0.value : null;
         const st = handlers['meeting:status']();
-        Object.assign(out.snaps[a[0]], { drafts, draft: dv ? { memo: dv.memo, meetingType: dv.meetingType === undefined ? null : dv.meetingType, ...(dv.memoDoc !== undefined ? { memoDoc: dv.memoDoc } : {}) } : null,
+        Object.assign(out.snaps[a[0]], { drafts, draft: dv ? { memo: dv.memo, meetingType: dv.meetingType === undefined ? null : dv.meetingType, ...(dv.memoDoc !== undefined ? { memoDoc: dv.memoDoc } : {}), ...(dv.asked !== undefined ? { asked: dv.asked } : {}) } : null,
           dbSent: trace.filter((t) => t.kind === 'call' || t.kind === 'send').map((t) => t.cmd), status: { active: Boolean(st.active), prep: st.prep === undefined ? 'none' : st.prep },
           liveMemo: { memo: st.memo, memoDoc: st.memoDoc } });   // 0.14.0 MB-3: 下書きのメモの行（あるときだけ）・meeting:status の録音中のメモ
         // 0.13.0 ED-5（RF9・決めたこと 32）: その時に Escape が全体のホットキーに付いているか
@@ -3896,7 +3898,7 @@ process.on('exit', () => {
     await sleep(30);
     Object.assign(out, {
       micSpawns, micKills, restartDelays, nudge: nudgeWins.length ? nudgeWins[0].nudge : null, nudgeWindows: nudgeWins.length,
-      mainWinCalls: mainWinCalls.slice(), mainSentAll: mainSentAll.filter(([ch]) => !/^(db:|update:)/.test(ch)), engineLog: elogLines(),
+      mainProtect: mainProtect.slice(), mainWinCalls: mainWinCalls.slice(), mainSentAll: mainSentAll.filter(([ch]) => !/^(db:|update:)/.test(ch)), engineLog: elogLines(),
       notices: sent.filter(([ch]) => ch === 'app:notice').map(([, p]) => p), settingsText: (readUser('settings.json') || '').toString('utf8'),
       // 0.10.0 K-1: 議事録のページの経過（stateLog）
       pageStateLogs: store.listPages().map((p) => ({ id: p.id, stateLog: (store.getPage(p.id) || {}).stateLog || null })),
@@ -3909,7 +3911,7 @@ process.on('exit', () => {
       // 0.14.0 DQ-3: 偽の整えの口が受けた要求・main の整えの待ちの時計の ms・録音バーへ送った overlay:phase
       tidy: tidyFake ? { requests: tidyFake.requests.slice(), waits: tidyWaits.slice(), sttPosts: relayPaths.filter((x) => x === '/v1/audio/transcriptions').length } : null, overlayPhases: sent.filter(([ch]) => ch === 'overlay:phase').map(([, p]) => p),
       // 0.13.0 RDY-1: 議事録のページのメモと種類
-      pageMemos: store.listPages().map((p) => { const pg = store.getPage(p.id) || {}; return { id: p.id, memo: pg.memo, meetingType: pg.meetingType === undefined ? null : pg.meetingType, ...(pg.memoDoc !== undefined ? { memoDoc: pg.memoDoc } : {}) }; }),   // 0.14.0 MB-3: メモの行
+      pageMemos: store.listPages().map((p) => { const pg = store.getPage(p.id) || {}; return { id: p.id, memo: pg.memo, meetingType: pg.meetingType === undefined ? null : pg.meetingType, ...(pg.memoDoc !== undefined ? { memoDoc: pg.memoDoc } : {}), ...(pg.asked !== undefined ? { asked: pg.asked } : {}) }; }),   // 0.14.0 MB-3: メモの行
       // 0.13.2 LN-1（LR14）: 締めの後の形（題名・meeting.phase）
       pageFinal: store.listPages().map((p) => { const pg = store.getPage(p.id) || {}; return { id: p.id, title: pg.title, phase: pg.meeting && pg.meeting.phase ? pg.meeting.phase : null }; }),
       // 0.15.1 ND-2: 全体のキーの登録の順・Escape の付け外し・常駐の口へ送った行・クリップボードへ書いた文・録音バーへ送った overlay:start・中継へ送った道・

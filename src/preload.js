@@ -427,6 +427,11 @@ contextBridge.exposeInMainWorld('koeApp', {
   hcPack: (o) => ipcRenderer.invoke('hc:pack', o),
   hcMoveOut: () => ipcRenderer.invoke('hc:move-out'),
   hcMoveIn: (pass) => ipcRenderer.invoke('hc:move-in', pass),
+  // 商談で「聞くこと」（計画 docs/plans/2026-12-25-type-asks.md）。録音の前と録音中のページだけ
+  asksGet: () => ipcRenderer.invoke('asks:get'),
+  asksSet: (o) => ipcRenderer.invoke('asks:set', o),
+  asksShow: (on) => ipcRenderer.invoke('asks:show', on === true),
+  onAsksChanged: (cb) => ipcRenderer.on('asks:changed', () => cb()),
   onHcChanged: (cb) => ipcRenderer.on('hc:changed', () => cb()),
   // 0.10.0 C-3: Claude デスクトップへの MCP の登録（引数なし。設定ファイルの場所は main が決める）。答えは { desktop: { state, files, running } } と { ok, state, code?, running? }
   mcpStatus: () => ipcRenderer.invoke('mcp:status'),

@@ -8,6 +8,7 @@ const assert = require('node:assert');
 const path = require('node:path');
 const { load } = require('./helpers/simrun.js');
 const { typeBtns, typeBtn, typeVal, typeView, pickType } = require('./helpers/typepick.js');
+const { titleAt } = require('./helpers/titles');
 const lib = require('../src/mainlib');
 const M = require('../src/memoTypes');
 const mtype = require('../src/meetingType');
@@ -35,8 +36,8 @@ test('種類の表: 画面の並びを替えても、自動の判定の並びと
   assert.strictEqual(mtype.detectType('構想の提案', ''), 'brainstorm');
 });
 
-const page = (o) => ({ id: 'pa1', title: '打ち合わせ', date: '2026-12-25', createdAt: '2026-12-25T01:00:00.000Z', durationSec: 60, memo: '', blocks: [], ...o });
-const LIST = [{ id: 'pa1', title: '打ち合わせ', date: '2026-12-25', createdAt: '2026-12-25T02:00:00.000Z' }, { id: 'pa2', title: '次の会議', date: '2026-12-25', createdAt: '2026-12-25T01:00:00.000Z' }];
+const page = (o) => ({ id: 'pa1', title: titleAt('2026-12-25T01:00:00.000Z'), date: '2026-12-25', createdAt: '2026-12-25T01:00:00.000Z', durationSec: 60, memo: '', blocks: [], ...o });
+const LIST = [{ id: 'pa1', title: titleAt('2026-12-25T02:00:00.000Z'), date: '2026-12-25', createdAt: '2026-12-25T02:00:00.000Z' }, { id: 'pa2', title: titleAt('2026-12-25T01:00:00.000Z'), date: '2026-12-25', createdAt: '2026-12-25T01:00:00.000Z' }];
 async function openPage(patch = {}, returns = {}) {
   const l = await load(APP, { returns: {
     meetingTypes: () => lib.typesForView(), memoTypes: () => M.listMemoTypes(), pagesSearch: () => LIST, pagesList: () => LIST,

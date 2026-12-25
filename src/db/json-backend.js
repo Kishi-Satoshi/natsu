@@ -21,6 +21,7 @@ const { refreshCitations } = require('../cite');
 const { parseDue } = require('../actions');
 const { routeLabel } = require('../mainlib');
 const mtype = require('../meetingType');
+const { cleanAsked } = require('../asked');
 const quality = require('../quality');
 const { setTypePage, keepStoredMemo } = require('./commands');   // 0.11.0 M-4: page.setType の中身は DB と同じ部品
 const MD = require('../memoDoc');   // 0.14.0 MB-2: メモの行（DB の page.setMemoDoc と同じ照らしと素の文字）
@@ -70,6 +71,8 @@ function makeJsonBackend(store, { labels = {} } = {}) {
     }
     // 0.11.0 M-4: 録音中に選んだ種類（DB の meetingPage と同じ）
     if (isObj(page) && mtype.isSelectable(page.meetingType)) { p.meetingType = page.meetingType; p.typeAuto = false; store.savePage(p); }
+    const asked = isObj(page) ? cleanAsked(page.asked) : null;   // 「聞くこと」のチェック（計画 2026-12-25-type-asks。DB と同じ）
+    if (asked) { p.asked = asked; store.savePage(p); }
     // 0.14.0 MB-2: 下書きのメモの行（DB の meetingPage と同じ。照らしに外れれば memo だけ）
     const doc = isObj(page) ? memoDocOr(page.memoDoc) : null;
     if (doc) { p.memoDoc = doc; p.memo = MD.memoPlain(doc); store.savePage(p); }

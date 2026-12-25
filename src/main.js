@@ -58,6 +58,7 @@ const { makeHcHost } = require('./hc/host');
 const { makeAsk } = require('./hc/ask');
 const { makeHcDesk } = require('./hc/desk');
 const { makeHcGate } = require('./hc/gate');
+const { makeAsks } = require('./asks');
 const { classifyNetError } = require('./engine-fetch');   // ログインの窓の did-fail-load の分け方（第1d回 A-11）
 // 議事録の保存（第2a1回 ST1・ST2）。main の議事録の読み書きは await db.call(cmd, args) を通る。中身は議事録の DB のプロセス
 // （utilityProcess・NaTsu DB。src/db/server.js）で、main は客（src/db/client.js）と自分用の口（役 main）で頼む。
@@ -3220,7 +3221,23 @@ let hc = null;
 let hcDesk = null;                // 画面の裏側（一覧・再生・消す・知らせ）
 let startupDone = false;          // 起動の片付け（取り消し・下書きの復旧・写しの片付け）が済んだか
 // 配った版で使ってよいか（中継の入り切り。計画 docs/plans/2026-12-25-hc-inhouse.md）。engine.log には何も書かない
+// 商談で「聞くこと」の項目（計画 docs/plans/2026-12-25-type-asks.md の決めたこと 17）。中継の同じ答えに相乗りする。記録に項目の字も数も書かない
+const asksPath = () => path.join(app.getPath('userData'), 'asks.json');
+const asks = makeAsks({
+  store: {
+    read: () => {
+      const r = J.readJsonFile(asksPath(), { shape: isPlainObj, maxBytes: J.SMALL_MAX });
+      if (r.state === 'unreadable') throw Object.assign(new Error('unreadable'), { code: r.code });
+      return r.state === 'ok' ? r.value : null;
+    },
+    write: (v) => J.writeJsonFile(asksPath(), v, { onFsyncUnsupported: noteFsyncOnce }),
+    remove: () => fs.rmSync(asksPath(), { force: true }),
+  },
+  changed: () => sendToMainWin('asks:changed'),
+  log: engineLog,
+});
 const hcGate = makeHcGate({
+  rider: asks,
   get: () => (settings ? settings.hcUntil : 0),
   set: (v) => { settings = { ...settings, hcUntil: v }; return settingsState !== 'unreadable' && settingsWriter.now(settings).ok; },
   login: () => (!hcTrial.on && app.isPackaged && hasRelayLogin() && netOnline() ? accessState.pack : ''),
@@ -4529,6 +4546,12 @@ function createMainWindow(o) {
   mainWin.webContents.on('did-finish-load', sendDbPort);
   // 読み込み直した画面はまだ録音中のページを開いていない（開けば画面が meeting:live-shown で知らせ直す。第1d回 A-8）
   mainWin.webContents.on('did-start-loading', () => { liveShownByUi = false; });
+  // 「聞くこと」の欄の印（共有に写さない）は、欄の無い画面から始める。窓を隠して戻すと OS の印が落ちることがあるので、出す時に付け直す
+  asksShown = false;
+  const asksGone = () => { if (asksShown) asksShow(false); };
+  mainWin.webContents.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) asksGone(); });
+  mainWin.webContents.on('render-process-gone', asksGone);
+  for (const ev of ['show', 'restore']) mainWin.on(ev, () => { if (asksShown) asksShow(true); });
   // 隠す・閉じるの前に、まとめ書きの残りを書き出す（第1a回 JS8。トレイ常駐で隠したまま電源を切られることがある）
   mainWin.on('hide', flushAllWriters);
   // 閉じるボタンの挙動。0.22.3 SU-A から既定はトレイに残す。設定でそのまま終了に切り替えられる。
@@ -5097,6 +5120,7 @@ function writeDraft() {
       pauses: meeting.pauses || [],   // 止めていた時間の印（落ちて復旧したページにも残す。第1b回 N4c）
       stateLog: meeting.stateLog || [],   // 議事録の経過（0.10.0 K-1。落ちて戻したページにも残す）
       ...(mtype.isSelectable(meeting.meetingType) ? { meetingType: meeting.meetingType } : {}),   // 0.11.0 M-4: 録音中に選んだ種類（鍵のときだけ）
+      ...askedOf(meeting),   // 「聞くこと」のチェック（落ちて戻した議事録にも残す）
     }, meeting.draftName, { fsync: DRAFT_FSYNC });
   } catch (e) {
     if (!meeting.draftWriteFailed) {
@@ -5445,6 +5469,7 @@ async function recoverDraftsNow() {
         stateLog: recoveredStateLog(d.stateLog),
         // 0.11.0 M-4: 下書きの種類（照らして、選べる鍵のときだけ。知らない値は自動）
         ...(mtype.isSelectable(d.meetingType) ? { meetingType: d.meetingType, typeAuto: false } : {}),
+        ...(d.asked === undefined ? {} : { asked: d.asked }),   // 「聞くこと」のチェック（照らしは DB の入口）
         summaryError: rec.todo.length
           ? '録音が中断されたため要約は未生成です。残っていた音声の文字起こしを続けています。終わったら「要約を生成」で作成できます。'
           : '録音が中断されたため要約は未生成です。「要約を生成」で作成できます。',
@@ -5987,12 +6012,48 @@ function notePrep(m) {
   if (line) engineLog(line);
   engineLog('会議: 録音の前のページで始めた');
 }
+// ---- 商談で「聞くこと」の欄（計画 docs/plans/2026-12-25-type-asks.md の決めたこと 8〜14）
+// 項目は、種類を商談にした時（遅れて届いたら、届いた時）のものを会議の終わりまで使う（途中で替わると、チェックがずれる）
+function asksOf(t) {
+  if (!t || t.meetingType !== 'sales') return null;
+  if (!t.asks && !t.stopping) {
+    const a = asks.get();
+    if (a) t.asks = { groups: a.groups, done: new Set(), hidden: false };
+  }
+  return t.asks || null;
+}
+/** 下書きと議事録に残すチェック（決めたこと 20）。欄を出せなかった会議には足さない */
+function askedOf(t) {
+  if (!t.asks || t.meetingType !== 'sales') return {};
+  return { asked: { v: 1, items: t.asks.groups.flatMap((g) => g.items.map(({ name }) => ({ name, done: t.asks.done.has(name) }))) } };
+}
+function asksView() {
+  const a = asksOf(meeting || prep);
+  return a ? { groups: a.groups, done: [...a.done], hidden: a.hidden } : null;
+}
+/** チェックの付け外し（{ name, on }）か、欄を隠す・出す（{ hidden }） */
+function asksSet(o) {
+  const t = meeting || prep;
+  const a = asksOf(t);
+  if (!a || t.stopping || !isPlainObj(o)) return { ok: false };
+  if (typeof o.hidden === 'boolean') { a.hidden = o.hidden; return { ok: true }; }
+  if (typeof o.on !== 'boolean' || !a.groups.some((g) => g.items.some((i) => i.name === o.name))) return { ok: false };
+  if (o.on) a.done.add(o.name); else a.done.delete(o.name);
+  if (t === meeting) writeDraft();
+  return { ok: true };
+}
+// 欄を出している間だけ、本体の窓を画面の共有と録画に写さない（決めたこと 14）
+let asksShown = false;
+function asksShow(on) {
+  try { mainWin.setContentProtection(on); asksShown = on; return { ok: true }; } catch (e) { engineLog(`聞くこと: 画面の共有の印を替えられません（${errCode(e)}）`); return { ok: false }; }
+}
 // 0.13.0 RDY-1（RD8）: 録音の前のページのメモと種類を、始めた会議のものにする（startMeeting の中で、最初の下書きと最初の meeting:update より前）
 function takePrep(m) {
   if (!prep) return;
   m.memo = prep.memo;
   if (prep.memoDoc) m.memoDoc = prep.memoDoc;   // 0.14.0 MB-3（決めたこと 65）: メモの行も移す
   if (mtype.isSelectable(prep.meetingType)) { m.meetingType = prep.meetingType; m.prepType = true; }
+  if (prep.asks) m.asks = prep.asks;   // 「聞くこと」の項目・チェック・隠した印
   m.prepAt = prep.openedAt;
   prep = null;
 }
@@ -6704,6 +6765,7 @@ async function maybeFinalizeMeeting() {
         pauses,   // 止めていた時間の印（区間とは別の欄。第1b回 N4c・F6）
         stateLog: m.stateLog || [],   // 議事録の経過（0.10.0 K-1。決めたこと 116）
         ...(mtype.isSelectable(m.meetingType) ? { meetingType: m.meetingType, typeAuto: false } : {}),   // 0.11.0 M-4（決めたこと 11・F27）
+        ...askedOf(m),
         recovered: false, summaryError: keptWhy, meeting: { phase: 'done' },
       },
     }, m.draftName, fit), { tx: `meeting:${m.startedAt}` });
@@ -7619,6 +7681,10 @@ function setupIpc() {
   ipcMain.handle('meeting:keep-going', () => keepGoingQuiet());   // 0.9.1 Q-4: 帯の［続ける］
   // 第1d回 A-8（D17）: 画面が「録音中のページを開いていて、窓が隠れていない」かを知らせる（変わったときだけ送ってくる）
   ipcMain.on('meeting:live-shown', (_e, on) => { liveShownByUi = on === true; syncLevelAsk(); });
+  // 商談で「聞くこと」。社内の項目が出る口なので、本体の窓からだけ受ける。中身は meeting:update に載せない（区間ごとの描き直しで欄が動かない）
+  ipcMain.handle('asks:get', (e) => (fromMainWin(e) ? asksView() : null));
+  ipcMain.handle('asks:set', (e, o) => (fromMainWin(e) ? asksSet(o) : { ok: false }));
+  ipcMain.handle('asks:show', (e, on) => (fromMainWin(e) ? asksShow(on === true) : { ok: false }));
   // 0.14.0 MB-3（決めたこと 61・65）: メモは文字か行の並び（memoDoc）。行は照らして main のメモリと下書きに持つ（DB の命令は送らない）→ 受けたか
   ipcMain.handle('meeting:set-memo', (_e, memo) => {
     if (Array.isArray(memo)) return setLiveMemoDoc(memo);
@@ -7640,6 +7706,7 @@ function setupIpc() {
       t.memoDoc = memoDoc.memoFromText(t.memo);   // 0.14.0 MB-3（決めたこと 64）: 雛形の行（見出し3）も同じ文から
       inserted = true;
     }
+    asksOf(t);   // 商談なら、この会議の「聞くこと」の項目を決める
     if (t === meeting) noteMeetingState(meeting, 'type', 'live-page');   // 下書きにも書く
     return { ok: true, memo: t.memo, ...(t.memoDoc ? { memoDoc: t.memoDoc } : {}), inserted, meetingType: t.meetingType };   // 0.14.0 MB-3: 行があれば行も返す
   });

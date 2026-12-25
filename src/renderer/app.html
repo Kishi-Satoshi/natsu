@@ -239,7 +239,28 @@
     border-bottom-width: 2px; border-radius: 4px; padding: 2px 7px; font-size: 12px; }
 
   /* ================= 議事録: 2ペイン ================= */
-  .notes { display: flex; gap: 14px; height: 100%; }
+  .notes { display: flex; gap: 14px; height: 100%; position: relative; }
+  /* 商談で「聞くこと」の欄（計画 docs/plans/2026-12-25-type-asks.md の決めたこと 8〜15）。幅と、重ねる形（.over）の上下は JS が決める */
+  .asks { flex: none; box-sizing: border-box; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--bg); font-size: 13px; line-height: 1.5; }
+  .asks.over { position: absolute; right: 12px; z-index: 6; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+  .askshead { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 10px 8px 16px; }
+  .asks.over .askshead { position: sticky; top: 0; background: var(--bg); }
+  .asks.over .askslist { flex: none; overflow: visible; }   /* 低い窓で項目の行を多く見せる（下の一文も一緒に送る） */
+  .askshead h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .asksn { color: var(--muted); }
+  .asksx { margin-left: auto; width: 28px; height: 28px; padding: 0; border: none; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+  .asksx:hover { background: var(--hover); color: var(--text); }
+  .askslist { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px 16px; }
+  .askslist h3 { margin: 12px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .askrow { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0; }
+  .askrow input[type=checkbox] { flex: none; width: 16px; height: 16px; margin: 4px 0 0; accent-color: var(--accent); }
+  .askname { flex: 1; min-width: 0; padding: 2px 4px; border: none; border-radius: 4px; background: transparent; color: var(--text); font: inherit; text-align: left; overflow-wrap: anywhere; }
+  button.askname { cursor: pointer; }
+  button.askname:hover { background: var(--hover); }
+  .askrow.done .askname { color: var(--muted); }
+  .askex { margin: 0 0 6px 28px; padding: 6px 10px; border-radius: 6px; background: var(--hover); overflow-wrap: anywhere; }
+  .asksfoot { flex: none; padding: 8px 16px 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  .asksopen { padding: 0; border: none; background: transparent; color: var(--accent-text); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; }
   /* 0.15.1 PS-2・PS-4（決めたこと 33〜35）: ライブラリのタブ（大きな題・種類のタブ・探す欄と［＋ 新しいページ］・ページ名と最終更新日時の表）。色は今のトークンだけ */
   .lib { height: 100%; overflow-y: auto; padding: 40px 48px; }
   .lib-title { margin: 0 0 16px; font-size: 32px; font-weight: 700; line-height: 1.2; color: var(--text); }
@@ -1535,6 +1556,7 @@
               <span class="hint" id="pMemoType"></span>
               <span class="hint" id="pTypeHint"></span>
               <span class="hint" id="pTitleTypeHint" hidden></span>
+              <button type="button" class="asksopen" id="asksOpen" hidden>聞くことを出す</button>
               </span>
             </div>
             <div class="typelivehint" id="pTypeLiveHint" hidden>会議の種類を選ぶと、メモに見出しが入ります</div>
@@ -1568,6 +1590,8 @@
           </div>
           </div>
         </div>
+        <!-- 商談で「聞くこと」の欄（中は画面が作る。録音の前と録音中のページだけ） -->
+        <aside class="asks" id="asks" aria-label="聞くこと" hidden></aside>
       </div>
     </section>
     <!-- ================= 0.15.1 PS-2・PS-4（決めたこと 31〜38・D125）: ライブラリ（タブの鍵 'library'）。大きな題・種類のタブ（プライベートの1つ）・
@@ -3034,10 +3058,12 @@
     renderCrumb();
     reportLiveShown();
   }
+  const asksSt = { owner: '', data: null, float: false, guard: false, busy: false };   // 「聞くこと」の欄。guard は共有に写さない印が付いているか
   // 録音中のページが見えているかを main へ知らせる（第1d回 A-8・D17）。録音中のタブを選んでいてページを開いておらず、窓が隠れていない
   //（最小化・ほかの仮想デスクトップでは visibilityState が hidden）。main は見えていないときだけ Windows の知らせを出す。変わったときだけ送る
   // 0.9.0 U-1: 設定のポップアップが上に開いている間は、録音中のページ（帯）は見えていない
   function reportLiveShown() {
+    asksSync();
     const on = activeTab === 'live' && !curId && document.visibilityState !== 'hidden' && !settingsOpen();
     if (on === liveShownSent || typeof window.koeApp.meetingLiveShown !== 'function') return;
     liveShownSent = on;
@@ -18302,6 +18328,7 @@
       typePick.now = null;
       if (typePick.owner !== j.owner) continue;
       if (ok) typePick.kept = j.v;
+      asksSync();
       if (!typeQueue.some((x) => x.owner === j.owner)) typeShow(typePick.kept);
     }
   }
@@ -18315,6 +18342,141 @@
     for (const x of list) x.tabIndex = x === b ? 0 : -1;
     b.focus();
   });
+  // ---------------- 商談で「聞くこと」の欄（計画 docs/plans/2026-12-25-type-asks.md の決めたこと 8〜15）
+  // 録音の前と録音中のページで、種類が商談で、項目が届いているときだけ。項目とチェックは main が持つ。
+  // 出すのは、main が「画面の共有に写さない」印を付けた後。消すときは、欄を消してから印を外す
+  const ASKS_FOOT = 'この欄を出している間は、画面の共有に写らないようにしています（アプリによっては写ることがあります）';
+  const ASKS_GAP = 14;                      // .notes の gap
+  // 欄の幅と、そのとき本文の区画に残す幅。どちらも残らなければ 0（重ねる形）
+  const asksWidth = (w) => ([[318, 520], [260, 460]].find(([side, rest]) => w - side - ASKS_GAP >= rest) || [0])[0];
+  const asksWanted = () => liveShown() && (mtSt.active ? !mtSt.finalizing && !mtSt.stopping : readyNow())
+    && $('pType').dataset.for === 'live' && typePick.owner.startsWith('live:') && typePick.kept === 'sales';
+  /** 出したい形: 0 出さない・1 重ねる・それより上は横に並べる幅 */
+  function asksForm() {
+    if (!asksWanted() || !asksSt.data || asksSt.data.hidden) return 0;
+    return asksWidth(asksBox().clientWidth || 0) || (asksSt.float ? 1 : 0);
+  }
+  const asksBox = () => $('asks').parentNode;
+  // 会議ごとに1回だけ main に聞く（区間が届くたびには聞かない）
+  async function asksSync() {
+    if (asksWanted() && asksSt.owner !== typePick.owner && typeof window.koeApp.asksGet === 'function') {
+      const owner = typePick.owner;
+      Object.assign(asksSt, { owner, data: null, float: false });
+      let r = null;
+      try { r = await window.koeApp.asksGet(); } catch (_) { r = null; }
+      if (asksSt.owner !== owner) return;
+      asksSt.data = r && Array.isArray(r.groups) ? { groups: r.groups, done: new Set(r.done), hidden: r.hidden === true } : null;
+      if (asksSt.data) asksBuild();
+    }
+    await asksPaint();
+  }
+  // 消えた画面が描かれるまで待つ（窓が隠れていると描かないので、待ちは短い時間まで）
+  const asksGone = () => new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); setTimeout(ok, 200); });
+  async function asksPaint() {
+    asksShape();
+    if (asksSt.busy) return;
+    asksSt.busy = true;
+    try {
+      while (Boolean(asksForm()) !== asksSt.guard) {
+        if (asksSt.guard) { await asksGone(); if (asksForm()) break; }
+        const on = !asksSt.guard;
+        let r = null;
+        try { r = await window.koeApp.asksShow(on); } catch (_) { r = null; }
+        if (on && !(r && r.ok)) { asksSt.data.hidden = true; toast('「聞くこと」を出せませんでした'); break; }   // 印が付かなければ出さない
+        asksSt.guard = on;
+      }
+    } finally { asksSt.busy = false; }
+    asksShape();
+  }
+  // 今の形に合わせて、欄と［聞くことを出す］を描く（中身は作り直さない）
+  function asksShape() {
+    const form = asksSt.guard ? asksForm() : 0;
+    const a = $('asks');
+    if (form && a.hidden) a.style.top = '';
+    a.hidden = !form;
+    a.classList.toggle('over', form === 1);
+    a.style.width = form > 1 ? `${form}px` : `${Math.min(318, (asksBox().clientWidth || 0) - 24)}px`;
+    $('asksOpen').hidden = !asksWanted() || !asksSt.data || Boolean(asksForm());
+    if (form === 1) asksPlace(); else a.style.top = a.style.bottom = '';
+  }
+  // 重ねる形は、録音の操作の行（一時停止・終了して作成）の上か下の、広い方に置く
+  function asksPlace() {
+    const box = asksBox().getBoundingClientRect();
+    const bar = $(mtSt.active ? 'liveBar' : 'readyBar');
+    const r = bar && !bar.hidden ? bar.getBoundingClientRect() : null;
+    const h = box.bottom - box.top;
+    const top = r ? Math.min(h, Math.max(0, r.top - box.top)) : h;
+    const end = r ? Math.min(h, Math.max(0, r.bottom - box.top)) : h;
+    const above = top >= h - end;
+    $('asks').style.top = `${above ? 8 : end + 8}px`;
+    $('asks').style.bottom = `${above ? h - top + 8 : 8}px`;
+  }
+  // 項目の字は textContent だけで入れる（届いた字を HTML として読まない）
+  function asksBuild() {
+    const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const { groups, done } = asksSt.data;
+    const a = $('asks'); a.textContent = '';
+    const count = mk('span', 'asksn');
+    const recount = () => { count.textContent = `${done.size} / ${groups.reduce((n, g) => n + g.items.length, 0)}`; };
+    const x = mk('button', 'asksx', '×'); x.type = 'button'; x.title = '閉じる'; x.setAttribute('aria-label', '聞くことを閉じる');
+    x.onclick = asksClose;
+    const head = mk('div', 'askshead'); head.append(mk('h2', '', '聞くこと'), count, x);
+    const list = mk('div', 'askslist');
+    let open = null;                         // 開いている例（1つだけ）
+    const fold = (o, on) => { o.ex.hidden = !on; o.btn.setAttribute('aria-expanded', String(on)); open = on ? o : null; };
+    let n = 0;
+    for (const g of groups) {
+      list.appendChild(mk('h3', '', g.name));
+      for (const it of g.items) {
+        const row = mk('div', 'askrow');
+        const cb = mk('input'); cb.type = 'checkbox'; cb.checked = done.has(it.name); cb.setAttribute('aria-label', it.name);
+        const put = (on) => { cb.checked = on; if (on) done.add(it.name); else done.delete(it.name); row.classList.toggle('done', on); recount(); };
+        row.classList.toggle('done', cb.checked);
+        cb.onchange = async () => {
+          const on = cb.checked;
+          put(on);
+          let r = null;
+          try { r = await window.koeApp.asksSet({ name: it.name, on }); } catch (_) { r = null; }
+          if (!(r && r.ok) && cb.checked === on) { put(!on); toast('チェックを付けられませんでした'); }
+        };
+        const name = mk(it.ex ? 'button' : 'span', 'askname', it.name);
+        row.append(cb, name);
+        list.appendChild(row);
+        if (!it.ex) continue;
+        const ex = mk('div', 'askex', it.ex); ex.hidden = true; ex.id = `askex${n += 1}`;
+        const me = { btn: name, ex };
+        name.type = 'button'; name.setAttribute('aria-expanded', 'false'); name.setAttribute('aria-controls', ex.id);
+        name.onclick = () => { const was = open; if (was) fold(was, false); if (was !== me) fold(me, true); };
+        list.appendChild(ex);
+      }
+    }
+    recount();
+    a.append(head, list, mk('div', 'asksfoot', ASKS_FOOT));
+  }
+  function asksHide(hidden) {
+    asksSt.data.hidden = hidden;
+    asksSt.float = !hidden;
+    window.koeApp.asksSet({ hidden }).catch(() => {});
+    return asksPaint();
+  }
+  function asksClose() { asksHide(true); if (!$('asksOpen').hidden) $('asksOpen').focus(); }
+  $('asksOpen').onclick = async () => { await asksHide(false); if (!$('asks').hidden) $('asks').querySelector('.asksx').focus(); };
+  $('asks').addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || imeEnter(ev) || asksForm() !== 1) return;
+    ev.preventDefault(); ev.stopPropagation(); asksClose();
+  });
+  // 幅が変わったら形を選び直す。横に並べていた欄が入らなくなったら閉じる（重ねるのは［聞くことを出す］を押したときだけ）
+  function asksFit() {
+    if (!asksSt.data) return;
+    if (asksWidth(asksBox().clientWidth || 0)) asksSt.float = false;
+    asksPaint();
+  }
+  window.addEventListener('resize', asksFit);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(asksFit).observe(asksBox());
+  $('pageWrap').addEventListener('scroll', () => { if (!$('asks').hidden && asksForm() === 1) asksPlace(); });
+  // 項目が届いた・外れた。出している会議の項目は替えない
+  if (typeof window.koeApp.onAsksChanged === 'function') window.koeApp.onAsksChanged(() => { if (!asksSt.data) { asksSt.owner = ''; asksSync(); } });
+
   // 録音の前・録音中のページで、いま選んでいる種類（保存したページを出している間は ''）
   const liveTypeKey = () => ($('pType').dataset.for === 'live' ? typePick.shown : '');
   // 手引きの中身: 手を付けていないメモのときだけ、メモの型の見出しごとに「■ 見出し ── ヒント」（決めたこと 9）。
@@ -18850,6 +19012,7 @@
       renderWave();   // 0.9.3 M-6: 録音が終わったら波を隠す
     }
     renderReady(st);   // 0.13.0 RDY-2
+    asksSync();
   }
   // 記録中のタブを選んだ: 開いていたページを確定して閉じ、記録中の描き方で描く
   function showLive() {

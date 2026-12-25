@@ -8,16 +8,9 @@
 'use strict';
 
 const { graceEnd, isOpen } = require('./hc/gate');
-
-const LIMITS = Object.freeze({ groups: 10, items: 40, name: 40, ex: 200 });
+const { LIMITS, line } = require('./asked');
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-// 前後の空白を落とした1行の字。形が違えば null
-function line(v, max) {
-  if (typeof v !== 'string') return null;
-  const s = v.trim();
-  return [...s].length <= max && !/[\p{Cc}\u2028\u2029]/u.test(s) ? s : null;
-}
 
 /** 届いた値・しまった値 → 整えた { v: 1, groups: [{ name, items: [{ name, ex }] }] } | null（形が違う・上限を越える）。relay/asks.mjs と同じ照らし */
 function checkAsks(v) {
@@ -84,4 +77,4 @@ function makeAsks({ store, changed = () => {}, log = () => {}, now = Date.now })
   return { get, heard, clear };
 }
 
-module.exports = { checkAsks, makeAsks, LIMITS };
+module.exports = { checkAsks, makeAsks };

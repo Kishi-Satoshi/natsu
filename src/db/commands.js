@@ -649,6 +649,7 @@ function meetingPage(pageId, src, now, { recovered }) {
   if (Array.isArray(p.stateLog)) page.stateLog = SL.cleanStateLog(p.stateLog);
   // 0.11.0 M-4（決めたこと 11・F27）: 録音中に選んだ種類（選べる鍵だけ）を手で選んだ種類として写す
   if (mtype.isSelectable(p.meetingType)) { page.meetingType = p.meetingType; page.typeAuto = false; }
+  if (p.asked !== undefined) page.asked = clone(p.asked);   // 「聞くこと」のチェック（照らしは validate の checkPage）
   if (typeof p.summaryError === 'string' && p.summaryError) {
     // 今の復旧は createPage の後に summaryError を入れて savePage する（そのときだけ citeStat ができる）
     page.summaryError = p.summaryError;

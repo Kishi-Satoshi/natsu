@@ -490,6 +490,19 @@ const LIVE_PICK_SALES = `(async () => {
   await new Promise((r) => setTimeout(r, 300));
   return 1;
 })()`;
+// 0.22.5 計画 docs/plans/2026-12-25-type-asks.md: 商談を選び、「聞くこと」の欄の2つ目の例を開く（狭い窓では［聞くことを出す］を押して重ねる）
+const LIVE_ASKS = `(async () => {
+  const w = (ms) => new Promise((r) => setTimeout(r, ms));
+  await w(300);
+  document.querySelector('#pType [data-key="sales"]').click();
+  await w(500);
+  if (document.getElementById('asks').hidden) { document.getElementById('asksOpen').click(); await w(500); }
+  if (document.getElementById('asks').hidden) throw new Error('「聞くこと」の欄が出ない');
+  document.querySelectorAll('#asks button.askname')[1].click();
+  document.activeElement.blur();
+  await w(200);
+  return 1;
+})()`;
 // 0.15.1 PS-2（D124）: 見出し「プライベート」を押して畳む（1行目のページを開いた後）
 const FOLD_PRIVATE = `${OPEN_PAGE}; document.getElementById('privHead').click()`;
 // 見出しの右の3つは乗せたとき・フォーカスがあるときだけ出る（PQ6）。撮る窓は :hover も :focus-within も当たらない（0.15.0 PH-3 直し R26 と同じ）ので、
@@ -712,6 +725,11 @@ const SCREENS = [
   { name: 'page-type-dark', page: 'app', theme: 'dark', get answers() { return typeAnswers(); }, act: OPEN_TYPE_LIST },
   { name: 'page-type-undecided-light', page: 'app', theme: 'light', get answers() { return undecidedAnswers(); }, act: OPEN_PAGE },
   { name: 'live-type-light', page: 'app', theme: 'light', get answers() { return liveTypeAnswers(); }, act: LIVE_PICK_SALES },
+  // 0.22.5 計画 docs/plans/2026-12-25-type-asks.md: 商談で「聞くこと」の欄（項目は作り話）。録音中の明暗・録音の前・拡大 200%（重ねる形）。足した画面（まだ基準が無い）
+  { name: 'live-asks-light', page: 'app', theme: 'light', get answers() { return asksAnswers(liveTypeAnswers()); }, act: LIVE_ASKS },
+  { name: 'live-asks-dark', page: 'app', theme: 'dark', get answers() { return asksAnswers(liveTypeAnswers()); }, act: LIVE_ASKS },
+  { name: 'live-asks-zoom200-light', page: 'app', theme: 'light', zoom: 2, get answers() { return asksAnswers(liveTypeAnswers()); }, act: LIVE_ASKS },
+  { name: 'live-ready-asks-light', page: 'app', theme: 'light', get answers() { return asksAnswers({ ...readyAnswers(), 'koeApp.meetingSetType': { ok: true, memo: '', inserted: false, meetingType: 'sales' } }); }, act: `(async () => { ${OPEN_READY}; await ${LIVE_ASKS}; return 1; })()` },
   // 0.11.0 V-2: 新しい形の要約（締め → 型の見出し → 抜け・重なりチェック → 次に気をつけること）と打ち合わせの質のカードまで捲った形。足した画面（版を 0.11.0 に上げる commit で基準にした）
   { name: 'page-quality-light', page: 'app', theme: 'light', get answers() { return qualityAnswers(); }, act: OPEN_QUALITY },
   { name: 'page-quality-dark', page: 'app', theme: 'dark', get answers() { return qualityAnswers(); }, act: OPEN_QUALITY },
@@ -1657,6 +1675,15 @@ function undecidedAnswers() {
 function liveTypeAnswers() {
   return { ...liveAnswers(), 'koeApp.meetingSetMemo': { ok: true },
     'koeApp.meetingSetType': { ok: true, memo: memoTypes.memoPreset('bantc'), inserted: true, meetingType: 'sales' } };
+}
+// 0.22.5 計画 docs/plans/2026-12-25-type-asks.md: 「聞くこと」の項目（作り話。本物の項目はこのリポジトリに書かない）
+function asksAnswers(base) {
+  const item = (name, ex) => ({ name, ex });
+  return { ...base, 'koeApp.asksShow': { ok: true }, 'koeApp.asksSet': { ok: true },
+    'koeApp.asksGet': { hidden: false, done: ['りんごの数', '傘の有無'], groups: [
+      { name: '果物', items: [item('りんごの数', '「りんごは、いくつくらいありますか？」'), item('みかんの色', '「みかんは、何色のものがお好きですか？　青いものと黄色いものでは、どちらをよく選びますか？」'), item('ぶどうの粒の大きさ', '')] },
+      { name: '天気', items: [item('傘の有無', '「今日は、傘をお持ちですか？」'), item('雪の日の靴', '「雪の日は、どんな靴ですか？」')] },
+      { name: '散歩', items: [item('歩く道', '「いつもの道はどこですか？」'), item('一緒に歩く人', '「どなたと歩きますか？」')] }] } };
 }
 // 0.14.0 MB-4: メモの行（商談の雛形の見出し3に、箇条書き・太字・色・ToDo を書いた形。memo は memoPlain から: 決めたこと 59）
 function memoRowsDoc() {
