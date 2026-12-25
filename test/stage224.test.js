@@ -19,15 +19,11 @@ const CL_224 = [
   '- インストーラーには、今までどおり署名がありません（Windows の画面で「詳細情報」→「実行」と進みます）。',
 ];
 
-test('0.22.4: 版は 0.22.4（Electron は 45.5.0 のまま。入れ直しは要らない）', T, () => {
-  const pkg = JSON.parse(read('package.json'));
-  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.4', '45.5.0', '>=45.5.0']);
-});
-
-test('0.22.4: CHANGELOG の頭は日付つきの 0.22.4 の節で、字のまま。計画の番号・コードの名前を写さない', T, () => {
+// 0.22.5（計画 docs/plans/2026-12-26-0.22.5.md）で意図して変えた: 版は stage225.release が見る。0.22.4 の節は頭から2つ目
+test('0.22.4: CHANGELOG の 0.22.5 の節の下は日付つきの 0.22.4 の節で、字のまま。計画の番号・コードの名前を写さない', T, () => {
   const cl = read('CHANGELOG.md');
-  const at = cl.indexOf('\n## natsu-v');
-  assert.strictEqual(at, cl.indexOf('\n## natsu-v0.22.4'), '0.22.4 の節が CHANGELOG の頭に無い');
+  const at = cl.indexOf('\n## natsu-v0.22.4');
+  assert.strictEqual(cl.indexOf('\n## natsu-v', cl.indexOf('\n## natsu-v0.22.5') + 1), at, '0.22.4 の節が 0.22.5 の節のすぐ下に無い');
   const sec = cl.slice(at + 1, cl.indexOf('\n## natsu-v0.22.3'));
   assert.match(sec.split('\n')[0], /^## natsu-v0\.22\.4 （2026-\d\d-\d\d）$/);
   assert.deepStrictEqual(sec.split('\n').slice(1).filter((l) => l.trim()), CL_224);
