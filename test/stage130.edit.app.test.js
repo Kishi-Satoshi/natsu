@@ -4,6 +4,7 @@
  */
 'use strict';
 const test = require('node:test');
+const { typeBtn } = require('./helpers/typepick.js');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -1197,13 +1198,13 @@ test('ED-7・F45: 文字起こしの行・題名・会議の種類の行・録�
   });
   try {
     const keys = [{ key: 'd', code: 'KeyD', ctrlKey: true }, { key: '!', code: 'Digit1', ctrlKey: true, shiftKey: true }, { key: '/', code: 'Slash', ctrlKey: true }];
-    const where = () => [$(l, 'pTitle'), $(l, 'pType'), ...$(l, 'pScript').querySelectorAll('.seg .txt')].filter(Boolean);
+    const where = () => [$(l, 'pTitle'), typeBtn(l, ''), ...$(l, 'pScript').querySelectorAll('.seg .txt')].filter(Boolean);
     const page = where();
     assert.ok(page.length >= 3, `場所が足りない: ${page.length}`);
     for (const el of page) for (const k of keys) l.key(k, el);
     await $(l, 'mtToggleBtn').onclick();
     await l.drain();
-    const ready = [$(l, 'pType')].filter(Boolean);
+    const ready = [typeBtn(l, '')].filter(Boolean);
     assert.strictEqual(ready.length, 1);
     for (const el of ready) for (const k of keys) l.key(k, el);
     await l.drain();

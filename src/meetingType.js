@@ -3,6 +3,7 @@
  *
  * 0.11.0 M-2（D42・P3）: 種類ごとの要約の書式（format）を外した。要約の書式は種類から決まるメモの型で、src/memoTypes.js の
  * buildTemplate の1か所で作る（締めの ToDo の節が ACTION_RULE を使い、そこがチェックボックス化と担当・期限の抽出の起点になる）。
+ * short は画面のボタンだけに出す短い名前（計画 docs/plans/2026-12-25-type-asks.md）。要約・AI の答え・ヘルプは label のまま。
  * アジェンダの雛形（agenda）は、前のページの手を付けていないメモを見分けるためと、担当・期限の裏付けから外すために残す。
  */
 'use strict';
@@ -13,6 +14,7 @@ const ACTION_RULE = '（「- [ ] 内容（担当: ○○ / 期限: ○○）」�
 const TYPES = {
   standup: {
     label: '朝会・内部定例会',
+    short: '定例',
     hint: '朝会・週次の定例など、各担当の報告が中心の社内の会議',
     agenda: '議題:\n・各担当の進捗報告\n・課題・相談ごと\n・決定事項の確認\n・次回までのアクション',
     keywords: ['朝会', '定例', '週次', 'デイリー', '日次', 'スタンドアップ', '進捗確認', '状況共有', 'レビュー会議'],
@@ -20,6 +22,7 @@ const TYPES = {
 
   review: {
     label: '部会・報告会',
+    short: '報告会',
     hint: '月次部会や事業報告など、数値報告と方針決定を含む会議',
     agenda: '議題:\n・各チームの数値報告\n・全体への共有事項\n・審議・決定事項\n・アクションアイテム',
     keywords: ['部会', '報告会', '月次', '事業本部', '管理職会議', '経営', '本部報告'],
@@ -27,6 +30,7 @@ const TYPES = {
 
   oneonone: {
     label: '1on1',
+    short: '1on1',
     hint: 'メンバーとの個別面談、キャリアの相談など',
     agenda: '話したいこと:\n・最近の調子・近況\n・困っていること\n・キャリア・今後のこと\n・会社・チームへの要望',
     // 同じ語を二度書くとその語だけ二重に加点され、他タイプの正当な一致に競り勝ってしまう。
@@ -36,6 +40,7 @@ const TYPES = {
 
   sales: {
     label: '商談',
+    short: '商談',
     hint: '顧客・パートナーとの商談（協業の検討も）',
     agenda: '議題:\n・先方の状況・課題のヒアリング\n・こちらからの提案\n・価格・条件\n・次のステップ',
     keywords: ['商談', '協業', '提案', '見積', '契約', '再販', '価格', 'ベンダー選定', '紹介', 'ビジネス'],
@@ -43,6 +48,7 @@ const TYPES = {
 
   interview: {
     label: '採用面接・事前面談',
+    short: '面接・面談',
     hint: '候補者の採用面接と、社内の人との事前面談（案件や異動の前）',
     agenda: '確認したいこと:\n・経歴・スキル\n・志望動機\n・条件面\n・候補者からの質問',
     keywords: ['面接', '顔合わせ', 'オンボーディング', '候補者', '選考', '入社', '採用面談', 'スキル確認', '事前面談'],
@@ -50,6 +56,7 @@ const TYPES = {
 
   brainstorm: {
     label: 'ブレスト・意見交換',
+    short: 'ブレスト',
     hint: 'アイデア出し、方針の議論、結論を急がない会議',
     agenda: 'テーマ:\n・アイデア出し\n・観点の整理\n・次に試すこと',
     keywords: ['ブレスト', '意見交換', 'アイデア', '検討会', 'ディスカッション', '壁打ち', '構想'],
@@ -58,6 +65,7 @@ const TYPES = {
   // 0.11.0 M-1（D41・P4）: プレゼン形式。書式は種類から決まる型の見出し（memoTypes）。アジェンダの雛形は作らない
   present: {
     label: 'プレゼン形式',
+    short: 'プレゼン',
     hint: '提案や説明会など、発表と質疑が中心の会議',
     keywords: ['プレゼン', '発表', '説明会', 'デモ', '登壇', '提案発表'],
   },
@@ -65,8 +73,10 @@ const TYPES = {
   // 前の版のページの meetingType: 'general' は書き換えず、読むところで normalizeType を通す（R4）
 };
 
-// 0.11.0 M-1（D43）: 画面の「会議の種類」で選べる種類。並びはこの1か所（0.11.0 V-5: プルダウンの群の見出しは持ち主の画面の確かめで外した）
+// 0.11.0 M-1（D43）: 「会議の種類」で選べる種類。並びは判定と AI の道具が使う（0.11.0 V-5: プルダウンの群の見出しは持ち主の画面の確かめで外した）
 const SELECTABLE = Object.freeze(['standup', 'review', 'brainstorm', 'oneonone', 'interview', 'sales', 'present']);
+// 画面のボタンの並び（持ち主の指定）。SELECTABLE を並べ替えると、点の同じ会議の自動の判定が変わるので、別に持つ
+const VIEW_ORDER = Object.freeze(['sales', 'standup', 'present', 'review', 'interview', 'oneonone', 'brainstorm']);
 // 判定で見る並びも選べる種類と同じ（0.11.0 P-12。点が同じときは長い語で当たった方: detectType）
 const ORDER = [...SELECTABLE];
 // 決まらなかったときの種類の横の灰色の文（画面は app.html に同じ文の写し。runtime.app が照らす）
@@ -148,4 +158,4 @@ function listTypes() {
   return ORDER.map((k) => ({ key: k, label: TYPES[k].label, hint: TYPES[k].hint, agenda: TYPES[k].agenda || '' }));
 }
 
-module.exports = { TYPES, ORDER, SELECTABLE, PERSONAL_TYPES, ACTION_RULE, AUTO_UNDECIDED_TEXT, isSelectable, normalizeType, detectType, slotType, getLabel, getAgenda, listTypes };
+module.exports = { TYPES, ORDER, SELECTABLE, VIEW_ORDER, PERSONAL_TYPES, ACTION_RULE, AUTO_UNDECIDED_TEXT, isSelectable, normalizeType, detectType, slotType, getLabel, getAgenda, listTypes };

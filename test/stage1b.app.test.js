@@ -541,9 +541,11 @@ test('画面の使いやすさ・F12: キーボードだけで、サイドバー
   const at = (k) => order.indexOf(k);
   // 第1b2回 L-2: 検索の欄は閉じた検索の窓（hidden）の中なので届かない。サイドバーは［🔍 検索］から
   // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: サイドバーの［🎤 音声入力］は無い
-  for (const k of ['sideSearch', 'mtToggleBtn', 'tabBtnSettings', 'sideCollapse', 'sideGrip', 'page:pa1', 'pMore', 'pTitle', 'pType', 'paneBtnScript']) assert.ok(at(k) >= 0, `${k} に Tab で届かない`);
+  for (const k of ['sideSearch', 'mtToggleBtn', 'tabBtnSettings', 'sideCollapse', 'sideGrip', 'page:pa1', 'pMore', 'pTitle', 'typebtn', 'paneBtnScript']) assert.ok(at(k) >= 0, `${k} に Tab で届かない`);
   assert.ok(!order.includes('searchBox'), '閉じた検索の窓の中に Tab で届く');
-  const want = ['sideSearch', 'mtToggleBtn', 'sideGrip', 'page:pa1', 'pMore', 'pTitle', 'pType', 'paneBtnScript'];
+  // 計画 2026-12-25-type-asks で意図して変えた: 会議の種類はボタンの並び。Tab で止まるのは押してある1つだけ
+  assert.strictEqual(order.filter((k) => k === 'typebtn').length, 1);
+  const want = ['sideSearch', 'mtToggleBtn', 'sideGrip', 'page:pa1', 'pMore', 'pTitle', 'typebtn', 'paneBtnScript'];
   assert.deepStrictEqual(want.map(at), [...want.map(at)].sort((a, b) => a - b), order.join(' → '));
   assert.ok(!order.includes('paneBtnNote'), '選んでいない細いタブまで Tab で届く（矢印で移る形にする）');
 });

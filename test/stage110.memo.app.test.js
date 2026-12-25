@@ -5,6 +5,7 @@
  */
 'use strict';
 const { titleAt } = require('./helpers/titles');
+const { typeBtn, typeVal, pickType } = require('./helpers/typepick.js');
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -57,7 +58,7 @@ async function openPage(page, o = {}) {
   return l;
 }
 const $ = (l, id) => l.byId.get(id);
-const choose = async (l, v) => { const s = $(l, 'pType'); s.value = v; await s.onchange(); await l.drain(); };
+const choose = async (l, v) => { await pickType(l, v); await l.drain(); };
 const opts = (l) => $(l, 'pType').children;
 const guide = (l) => { const g = $(l, 'pMemo').querySelector('.memoguide'); return g && !g.hidden ? g.children.map((c) => c.textContent) : []; };
 // 0.14.0 MB-4 で意図して変えた: メモの欄は textarea でなく行の部品（.memorows）。欄の文は行の今の文から memoPlain で作る（Claude に渡る素の文字のメモと同じ形）
@@ -69,15 +70,16 @@ const toastText = (l) => $(l, 'toast').textContent;
 // 要素どうしは assert.ok(a === b) で比べる（strictEqual だと赤のときに報告が最小 DOM の木を丸ごと書き出し、写しで数 GB の記憶を使う: R22）
 
 // 0.11.0 V-5（持ち主の画面の確かめ。決めたこと 2 を改める）で意図して変えた: 群の見出し（<optgroup>）は無い。並びはそのまま
-const SEL_VIEW = () => [['', '自動（文字起こしから判定）'], ...mtype.SELECTABLE.map((k) => [k, mtype.getLabel(k)])];
-const optView = (l) => opts(l).map((o) => [o.tagName, o.value, o.textContent]);
-test('0.11.0 V-1・V-5（D43・P12）: プルダウンは「自動（文字起こしから判定）」の後に選べる種類が SELECTABLE の順でちょうど7つ。群の見出し（社内の会議・人と話す・社外と話す）も「一般・その他」もどこにも無い', T, async () => {
+// 計画 2026-12-25-type-asks で意図して変えた: 選ぶ欄は8つのボタン（短い名前・持ち主の決めた並び）。長い名前は title
+const SEL_VIEW = (order = mtype.VIEW_ORDER) => [['', '自動', '自動（文字起こしから判定）'], ...order.map((k) => [k, mtype.TYPES[k].short, mtype.getLabel(k)])];
+const optView = (l) => opts(l).map((o) => [o.tagName, o.dataset.key, o.textContent, o.title]);
+test('0.11.0 V-1・V-5（D43・P12）: ボタンは「自動」の後に選べる種類が VIEW_ORDER の順でちょうど7つ。群の見出し（社内の会議・人と話す・社外と話す）も「一般・その他」もどこにも無い', T, async () => {
   const l = await openPage({ meetingType: 'sales', typeAuto: false, autoType: 'sales' });
-  assert.deepStrictEqual(optView(l), SEL_VIEW().map(([v, t]) => ['option', v, t]));
+  assert.deepStrictEqual(optView(l), SEL_VIEW().map((v) => ['button', ...v]));
   assert.strictEqual(opts(l).length, 8);
   assert.deepStrictEqual($(l, 'pType').querySelectorAll('optgroup').length, 0, '群の見出しがある');
   for (const w of ['社内の会議', '人と話す', '社外と話す']) assert.ok(!$(l, 'pageWrap').textContent.includes(w), `群の名前「${w}」がある`);
-  assert.strictEqual($(l, 'pType').value, 'sales');
+  assert.strictEqual(typeVal(l), 'sales');
   assert.ok(!$(l, 'pageWrap').textContent.includes('一般・その他'), '一般・その他がページにある');
   assert.ok(!$(l, 'plist').textContent.includes('一般・その他'));
   // 行の名前は「会議の種類」
@@ -90,11 +92,11 @@ test('0.11.0 V-1・V-5（D43・P12）: プルダウンは「自動（文字起�
 
 test('0.11.0 V-1（P16・決めたこと 4・6）: 自動のページは「自動」を選んだ形で「自動判定: {名前}」と「メモの型: {名前}」。要約の前は「メモの型: 要約のときに決まります」', T, async () => {
   let l = await openPage({ meetingType: 'standup', typeAuto: true, autoType: 'standup' });
-  assert.strictEqual($(l, 'pType').value, '');
+  assert.strictEqual(typeVal(l), '');
   assert.ok($(l, 'pTypeHint').textContent.startsWith(`自動判定: ${mtype.getLabel('standup')}`), $(l, 'pTypeHint').textContent);
   assert.strictEqual($(l, 'pMemoType').textContent, `メモの型: ${LABEL('report')}`);
   l = await openPage({});
-  assert.strictEqual($(l, 'pType').value, '');
+  assert.strictEqual(typeVal(l), '');
   assert.strictEqual($(l, 'pMemoType').textContent, 'メモの型: 要約のときに決まります');
   assert.ok(!$(l, 'pTypeRow').textContent.includes('自動判定'), $(l, 'pTypeRow').textContent);
   assert.deepStrictEqual(l.errors.map(fmt), []);
@@ -103,7 +105,7 @@ test('0.11.0 V-1（P16・決めたこと 4・6）: 自動のページは「自�
 test('0.11.0 V-1（P12・R4・F29）: 前の版の一般・その他のページ（自動でも手で選んだものでも）は「自動」と決まらなかった文・メモの型は会議の要点。開いただけでは pageSetType を呼ばない', T, async () => {
   for (const typeAuto of [true, false]) {
     const l = await openPage({ meetingType: 'general', typeAuto, autoType: 'general', blocks: [{ id: 'b1', type: 'bullet', text: '要点', cites: ['s1'] }] });
-    assert.strictEqual($(l, 'pType').value, '');
+    assert.strictEqual(typeVal(l), '');
     assert.ok($(l, 'pTypeHint').textContent.startsWith(mtype.AUTO_UNDECIDED_TEXT), $(l, 'pTypeHint').textContent);
     assert.strictEqual($(l, 'pMemoType').textContent, `メモの型: ${LABEL('points')}`);
     assert.ok(!$(l, 'pageWrap').textContent.includes('一般・その他'));
@@ -169,11 +171,11 @@ test('0.11.0 V-1（P16）: 「自動」に戻すと pageSetType(id, auto)。メ�
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 
-test('0.11.0 V-5: main が前の形（groups のある答え）を返しても、見出しを作らずに SELECTABLE の順で並べる。typesForView の答えに groups は無い', T, async () => {
+test('0.11.0 V-5: main が前の形（groups のある答え）を返しても、見出しを作らずに selectable の順で並べる。typesForView の答えに groups は無い', T, async () => {
   assert.deepStrictEqual(Object.keys(lib.typesForView()), ['types', 'selectable']);
   const old = { ...lib.typesForView(), groups: [{ label: '社内の会議', keys: ['brainstorm', 'standup', 'review'] }, { label: '人と話す', keys: ['oneonone', 'interview'] }, { label: '社外と話す', keys: ['sales', 'present'] }] };
   const l = await openPage({ meetingType: 'sales', typeAuto: false, autoType: 'sales' }, { returns: { meetingTypes: () => old } });
-  assert.deepStrictEqual(optView(l), SEL_VIEW().map(([v, t]) => ['option', v, t]));
+  assert.deepStrictEqual(optView(l), SEL_VIEW().map((v) => ['button', ...v]));
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 
@@ -208,11 +210,11 @@ const liveHint = (l) => { const n = $(l, 'pTypeLiveHint'); return n && !n.hidden
 test('0.11.0 V-1（決めたこと 10・P10）: 録音中のページにも種類の行（初めは「自動」）と一言。行は題名の下・録音の操作の行の上', T, async () => {
   const l = await openLive();
   assert.notStrictEqual($(l, 'pTypeRow').style.display, 'none');
-  assert.strictEqual($(l, 'pType').value, '');
+  assert.strictEqual(typeVal(l), '');
   assert.strictEqual(liveHint(l), LIVE_HINT);
   assert.strictEqual($(l, 'pMemoType').textContent, 'メモの型: 要約のときに決まります');
   // 0.11.0 V-5: 録音中の欄も同じ項目（群の見出しは無い）
-  assert.deepStrictEqual(optView(l), SEL_VIEW().map(([v, t]) => ['option', v, t]));
+  assert.deepStrictEqual(optView(l), SEL_VIEW().map((v) => ['button', ...v]));
   const kids = $(l, 'pTypeRow').parentNode.children;
   const row = kids.indexOf($(l, 'pTypeRow'));
   assert.ok(row > kids.indexOf($(l, 'pTitle')), '種類の行が題名より上');
@@ -225,7 +227,7 @@ test('0.11.0 V-1（P17・R3）: 録音中に商談を選ぶと、待っていた
   const l = await openLive();
   const ta = memoBox(l);
   assert.strictEqual($(l, 'paneBtnScript').getAttribute('aria-selected'), 'true');
-  const sel = $(l, 'pType');
+  const sel = typeBtn(l, 'sales');   // 押すボタン（ボタンは作り直さないので、焦点もそのまま残る）
   sel.focus();
   const toastBefore = toastText(l);
   await choose(l, 'sales');
@@ -244,7 +246,7 @@ test('0.11.0 V-1（P17・R3）: 録音中に商談を選ぶと、待っていた
   await l.drain();
   assert.ok(memoBox(l) === ta, 'メモ欄を作り直した');
   assert.ok($(l, 'pMemo').querySelector('.memoguide') === g, '手引きを作り直した');
-  assert.strictEqual($(l, 'pType').value, 'sales');
+  assert.strictEqual(typeVal(l), 'sales');
   assert.strictEqual($(l, 'paneBtnMemo').getAttribute('aria-selected'), 'true', '区間が届いて文字起こしのタブへ戻った');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
@@ -476,7 +478,7 @@ test('0.11.0 V-4（P15 (a)）: 自動のページで題名を直すと main に�
   await editTitle(l, 'A社 商談');
   assert.deepStrictEqual(asked, [['pa1', 'A社 商談']]);
   assert.strictEqual(titleHint(l), `題名からは「${mtype.getLabel('sales')}」です（［要約を再生成］で反映されます）`);
-  assert.strictEqual($(l, 'pType').value, '', '種類を変えた');
+  assert.strictEqual(typeVal(l), '', '種類を変えた');
   assert.ok(!l.calls110.some((c) => c[0] === 'pageSetType'), '種類を書いた');
   assert.ok($(l, 'pTypeHint').textContent.startsWith(`自動判定: ${mtype.getLabel('standup')}`));
   assert.deepStrictEqual(l.errors.map(fmt), []);
@@ -499,7 +501,7 @@ test('0.11.0 V-4: 判定が今の種類と同じ・決まらない・手で選�
 // ---------------------------------------------------------------- 0.11.0 点検の直し 4（R27）
 test('点検の直し 4（R27）: 前の版で手で一般・その他を選んだページでも、要約のときの自動の判定（autoType）が選べる種類なら「自動判定: {名前}」とその型（決まらなかった文にしない。再生成の答えと同じ）', T, async () => {
   const l = await openPage({ meetingType: 'general', typeAuto: false, autoType: 'standup', blocks: [{ id: 'b1', type: 'bullet', text: '要点', cites: ['s1'] }] });
-  assert.strictEqual($(l, 'pType').value, '');
+  assert.strictEqual(typeVal(l), '');
   assert.ok($(l, 'pTypeHint').textContent.startsWith(`自動判定: ${mtype.getLabel('standup')}`), $(l, 'pTypeHint').textContent);
   assert.ok(!$(l, 'pTypeHint').textContent.includes(mtype.AUTO_UNDECIDED_TEXT));
   assert.strictEqual($(l, 'pMemoType').textContent, `メモの型: ${LABEL('report')}`);

@@ -372,13 +372,11 @@ const OPEN_PAGE_SUMMARY = `(async () => {
   document.getElementById('paneBtnNote').click();
   return 1;
 })()`;
-// 0.11.0 V-1: ページを開いてメモのタブにし、会議の種類の欄を一覧の形にして中身（自動・群・種類）を見せる
+// 0.11.0 V-1: ページを開いてメモのタブにする（会議の種類のボタンの並びも見える）
 const OPEN_TYPE_LIST = `(async () => {
   document.querySelector('#plist .pitem').click();
   await new Promise((r) => setTimeout(r, 300));
   document.getElementById('paneBtnMemo').click();
-  // 欄の高さ（.typeSel の 22px）を外して、一覧の形で全部の項目を見せる（R22 (3)）
-  const s = document.getElementById('pType'); s.size = s.querySelectorAll('option').length; s.style.height = 'auto';
   return 1;
 })()`;
 // 0.12.0 SP-4: ページを開いて文字起こしのタブにする（札・重なり・文ごとの行）
@@ -488,7 +486,7 @@ const OPEN_QUALITY = `(async () => {
 // 0.11.0 V-1: 録音中のページで会議の種類に商談を選ぶ（main の答えは見本: 見出しを入れた）
 const LIVE_PICK_SALES = `(async () => {
   await new Promise((r) => setTimeout(r, 300));
-  const s = document.getElementById('pType'); s.value = 'sales'; s.dispatchEvent(new Event('change'));
+  document.querySelector('#pType [data-key="sales"]').click();
   await new Promise((r) => setTimeout(r, 300));
   return 1;
 })()`;

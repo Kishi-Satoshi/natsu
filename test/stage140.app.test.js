@@ -14,6 +14,7 @@
  */
 'use strict';
 const test = require('node:test');
+const { pickType } = require('./helpers/typepick.js');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -3083,7 +3084,7 @@ test('MB-4・決めたこと 64（0.11.0 の雛形）: 手を付けていない�
   const l = await openReal({ pa1: MPAGE({ memo: '' }) });
   try {
     await memoPane(l);
-    const sel = $(l, 'pType'); sel.value = 'sales'; await sel.onchange(); await l.drain();
+    await pickType(l, 'sales'); await l.drain();
     const preset = M.memoPreset(M.memoTypeOf('sales'));
     assert.strictEqual(l.page().memo, preset);
     assert.ok(Array.isArray(l.page().memoDoc), '雛形の行が DB に無い（mo-template）');
@@ -3102,7 +3103,7 @@ test('MB-4・決めたこと 64（0.11.0 の雛形）: 手を付けていない�
   r.window.confirm = () => { asked += 1; return false; };
   $(r, 'mtToggleBtn').dispatchEvent({ type: 'click' });
   await r.drain();
-  const sel = $(r, 'pType'); sel.value = 'sales'; await sel.onchange(); await r.drain();
+  await pickType(r, 'sales'); await r.drain();
   assert.ok(mRows(r).length > 1, '録音の前のページに雛形の行が無い');
   const x = mRows(r)[1].querySelector('.txt');
   x.focus(); x.textContent = x.textContent + 'い'; r.caret.set(x, x.textContent.length);
@@ -3292,7 +3293,7 @@ test('MB-4 直し・I1: 録音の前のページのメモで打って Enter・Ct
   r.key(Z, r.document.activeElement);
   await r.drain();
   assert.strictEqual(r.s.prep.memo, '', '前提: Ctrl+Z で main のメモが戻らない');
-  const sel = $(r, 'pType'); sel.value = 'sales'; await sel.onchange(); await r.drain();
+  await pickType(r, 'sales'); await r.drain();
   const preset = M.memoPreset(M.memoTypeOf('sales'));
   assert.strictEqual(r.s.prep.memo, preset, `戻した後に種類を選ぶと古い行を送り直した: ${JSON.stringify(r.s.prep.memo)}`);
   assert.ok(mRows(r).some((e) => e._b.type === 'heading'), '雛形の行が欄に無い');

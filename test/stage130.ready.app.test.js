@@ -5,6 +5,7 @@
  */
 'use strict';
 const test = require('node:test');
+const { typeBtn, typeVal, pickType } = require('./helpers/typepick.js');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -101,7 +102,7 @@ test('RDY-2（RD1・RD5〜RD7・F83）: ［＋ 新しい議事録］は meetingP
   assert.strictEqual($(l, 'crumb').querySelector('.ct').textContent, RT1);
   assert.strictEqual($(l, 'paneBtnMemo').getAttribute('aria-selected'), 'true', '［メモ］のタブで開かない');
   assert.notStrictEqual($(l, 'pTypeRow').style.display, 'none');
-  assert.strictEqual($(l, 'pType').value, '');
+  assert.strictEqual(typeVal(l), '');
   assert.strictEqual($(l, 'pTypeLiveHint').hidden, false);
   assert.ok(memoBox(l), 'メモ欄が無い');
   assert.strictEqual($(l, 'pScript').textContent, RT9);
@@ -185,7 +186,7 @@ test('RDY-2（RD7）: 録音の前のページで種類を選ぶと、待って�
   const l = await boot();
   await clickNew(l);
   const ta = memoBox(l);
-  const sel = $(l, 'pType'); sel.value = 'sales'; await sel.onchange(); await l.drain();
+  await pickType(l, 'sales'); await l.drain();
   assert.deepStrictEqual(l.s.calls.slice(-2).map((c) => c[0]), ['meetingSetMemo', 'meetingSetType']);
   assert.strictEqual(memoBox(l), ta, 'メモ欄を作り直した');
   assert.strictEqual(memoVal(l), M.memoPreset(M.memoTypeOf('sales')).replace(/\n$/, ''));
@@ -208,7 +209,7 @@ test('RDY-2（RD14・F90）: 録音の前のタブの × は、手を付けて�
   // 種類を選んで雛形だけが入ったメモも「手を付けていない」
   const p = await boot();
   await clickNew(p);
-  const sel = $(p, 'pType'); sel.value = 'sales'; await sel.onchange(); await p.drain();
+  await pickType(p, 'sales'); await p.drain();
   p.window.confirm = (m) => { asked.push(m); return false; };
   asked = [];
   x(p).dispatchEvent({ type: 'click' }); await p.drain();
@@ -276,12 +277,12 @@ test('RDY-3（RD8・F85）: 録音の前に打って 500 ms 待たずに main �
 test('RDY-3（RD6）: 録音が始まったとき、メモ欄にフォーカスがあれば［メモ］のまま、無ければ［文字起こし］へ1回だけ切り替える。種類の行は選んだまま', T, async () => {
   const a = await boot();
   await clickNew(a);
-  const sel = $(a, 'pType'); sel.value = 'sales'; await sel.onchange(); await a.drain();
+  await pickType(a, 'sales'); await a.drain();
   memoRow0(a).focus();
   RECORDING(a.s);
   a.fire('onMeetingUpdate', a.s.status()); await a.drain();
   assert.strictEqual($(a, 'paneBtnMemo').getAttribute('aria-selected'), 'true', 'メモを書いている途中で文字起こしのタブへ引き戻した');
-  assert.strictEqual($(a, 'pType').value, 'sales');
+  assert.strictEqual(typeVal(a), 'sales');
   const b = await boot();
   await clickNew(b);
   $(b, 'mtToggleBtn').focus();
@@ -350,7 +351,7 @@ test('RDY-3（RD15）: 画面を読み直したとき main に録音の前のペ
   const a = await boot({ returns: { meetingStatus: () => ({ active: false, finalizing: false, segments: [], pending: 0, cloud: true, prep }) } });
   assert.deepStrictEqual(tabs(a), [['live', RT1]]);
   assert.strictEqual(memoVal(a), '議題: 読み直し');
-  assert.strictEqual($(a, 'pType').value, 'sales');
+  assert.strictEqual(typeVal(a), 'sales');
   assert.ok(!$(a, 'readyBar').hidden);
   const PAGE = (id) => ({ page: { id, title: titleAt('2026-10-26T02:00:00.000Z'), createdAt: '2026-10-26T01:00:00.000Z', durationSec: 60, blocks: [], memo: '', meetingType: 'general' }, segments: [] });
   const b = await boot({ returns: { meetingStatus: () => ({ active: false, finalizing: false, segments: [], pending: 0, cloud: true, prep }), pageGet: PAGE,
@@ -388,7 +389,7 @@ test('RDY-3・点検6: 録音の前のページのメモ・種類の欄に書い
   const active = (l) => { const a = $(l, 'tabbar').querySelector('.tabitem.active'); return a ? a.dataset.key : ''; };
   for (const [name, focus, args, behind] of [
     ['メモ', (l) => memoRow0(l).focus(), ['pa1', { saved: true }], true],
-    ['種類', (l) => $(l, 'pType').focus(), ['pa1', { saved: true }], true],
+    ['種類', (l) => typeBtn(l, '').focus(), ['pa1', { saved: true }], true],
     ['書いていない', () => {}, ['pa1', { saved: true }], false],
     ['メモ・印なし', (l) => memoRow0(l).focus(), ['pa1'], false],
   ]) {

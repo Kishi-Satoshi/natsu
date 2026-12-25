@@ -12,6 +12,7 @@
 'use strict';
 
 const test = require('node:test');
+const { typeBtn, typeVal, typeView, pickType } = require('./helpers/typepick.js');
 const assert = require('node:assert');
 const path = require('path');
 const fs = require('fs');
@@ -840,34 +841,36 @@ test('会議の種類: 決まらなかった議事録と前の版の一般・そ
   const hint = (l) => l.byId.get('pTypeHint').textContent;
   // 前の版の一般・その他（自動）
   let l = await open({ meetingType: 'general', typeAuto: true, autoType: 'general' });
-  const opts = l.byId.get('pType').children.filter((c) => c.tagName === 'option');
-  assert.deepStrictEqual([opts[0].value, opts[0].textContent], ['', '自動（文字起こしから判定）']);
-  assert.ok(!opts.some((o) => o.value === 'general' || o.textContent === '一般・その他'), '一般・その他の項目がある');
-  assert.strictEqual(l.byId.get('pType').value, '');
+  // 計画 2026-12-25-type-asks で意図して変えた: 選ぶ欄はボタンの並び
+  const opts = typeView(l);
+  assert.deepStrictEqual(opts[0], ['', '自動']);
+  assert.strictEqual(typeBtn(l, '').title, '自動（文字起こしから判定）');
+  assert.ok(!opts.some(([k, t]) => k === 'general' || t.includes('その他')), '一般・その他の項目がある');
+  assert.strictEqual(typeVal(l), '');
   assert.ok(hint(l).startsWith(mt.AUTO_UNDECIDED_TEXT), hint(l));
   // 前の版で手で選んだ一般・その他も「自動」（R4・P19 (a)）
   l = await open({ meetingType: 'general', typeAuto: false, autoType: 'general' });
-  assert.strictEqual(l.byId.get('pType').value, '');
+  assert.strictEqual(typeVal(l), '');
   assert.ok(hint(l).startsWith(mt.AUTO_UNDECIDED_TEXT), hint(l));
   // 0.11.0 で決まらなかった会議（''）
   l = await open({ meetingType: '', typeAuto: true, autoType: '' });
-  assert.strictEqual(l.byId.get('pType').value, '');
+  assert.strictEqual(typeVal(l), '');
   assert.ok(hint(l).startsWith(mt.AUTO_UNDECIDED_TEXT), hint(l));
   // 要約の前（種類がまだ無い）。0.11.0 V-1 で意図して変えた: 「要約のときに決まります」は「メモの型」の文に1回だけ（決めたこと 6）
   l = await open({ meetingType: undefined, typeAuto: undefined, autoType: undefined });
-  assert.strictEqual(l.byId.get('pType').value, '');
+  assert.strictEqual(typeVal(l), '');
   assert.strictEqual(l.byId.get('pMemoType').textContent, 'メモの型: 要約のときに決まります');
   assert.strictEqual(hint(l), '');
   // 自動判定で朝会・内部定例会になったもの（前の会議の種類を使ったときは添える: M-5）
   l = await open({ meetingType: 'standup', typeAuto: true, autoType: 'standup' });
-  assert.strictEqual(l.byId.get('pType').value, '');
+  assert.strictEqual(typeVal(l), '');
   assert.ok(hint(l).startsWith('自動判定: 朝会・内部定例会'), hint(l));
   assert.ok(!hint(l).includes('既定（判定材料なし）'));
   l = await open({ meetingType: 'oneonone', typeAuto: true, autoType: 'oneonone', autoSlot: true });
   assert.ok(hint(l).startsWith('自動判定: 1on1（前の同じ曜日・時刻の会議と同じ）'), hint(l));
   // 手で選んだもの
   l = await open({ meetingType: 'sales', typeAuto: false, autoType: '' });
-  assert.strictEqual(l.byId.get('pType').value, 'sales');
+  assert.strictEqual(typeVal(l), 'sales');
   assert.ok(hint(l).startsWith('手動指定'), hint(l));
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
@@ -882,12 +885,10 @@ test('会議の種類: 「自動」を選ぶと page.setType の auto を呼び�
     pageSetType: (...a) => { calls.push(a); return { ok: true }; },
     pageSetMemo: (...a) => { calls.push(['memo', ...a]); return { ok: true }; },
   });
-  const sel = l.byId.get('pType');
-  sel.value = '';
-  await sel.onchange();
+  await pickType(l, '');
   assert.deepStrictEqual(calls.map((c) => c.slice(1, 2)), [['auto']]);
   assert.ok(l.byId.get('pTypeHint').textContent.startsWith('自動判定: 朝会・内部定例会'), l.byId.get('pTypeHint').textContent);
-  assert.strictEqual(sel.value, '');
+  assert.strictEqual(typeVal(l), '');
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 

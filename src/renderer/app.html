@@ -177,7 +177,7 @@
     color: var(--text); font: inherit; padding: 7px 10px; border-radius: 6px; width: 100%; }
   /* 1行の入力欄は高さ 32px（第1b2回 L-1）。ページの中の小さな欄（要約タイプ・担当と期限の欄）は P の区画の形のまま。
      文字を入れる欄の type を足したら、上の決まりとここの両方に足す（第1d回 A-13・あとの直し (a)。email はメールの欄。search は 0.9.0 U-2 の設定の検索） */
-  input[type="text"]:not(.atag-edit), input[type="password"], input[type="email"], input[type="search"], select:not(.typeSel) { height: 32px; padding-top: 0; padding-bottom: 0; }
+  input[type="text"]:not(.atag-edit), input[type="password"], input[type="email"], input[type="search"], select { height: 32px; padding-top: 0; padding-bottom: 0; }
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent);
     background: var(--bg); }
   ::placeholder { color: var(--muted); }
@@ -829,7 +829,16 @@
   .dbpropv.ro { color: var(--muted); cursor: default; }
   .dbprop .dbedit { flex: 1; }
   .dbprop .dbpick { top: 100%; left: 168px; }
+  /* 会議の種類はボタンの並び（計画 docs/plans/2026-12-25-type-asks.md）。名前の行の下に、幅いっぱいで置く。選んだものは枠・地・太字の3つで示す */
+  #pTypeRow { display: block; }
+  #pTypeRow .k { display: block; line-height: 34px; }
   #pTypeRow .v { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .typebtns { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+  .typebtn { font: inherit; font-size: 13px; line-height: 18px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--text); white-space: nowrap; cursor: pointer; }
+  .typebtn:hover { background: var(--hover); }
+  .typebtn[aria-pressed="true"] { background: var(--tint); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .typebtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #pTypeRow .hint { font-size: 12px; color: var(--muted); }
   /* 0.11.0 V-1: 録音中の種類の行の下の灰色の一言（決めたこと 10）と、メモ欄の上の手引き（決めたこと 9。見出しごとに1行） */
   .typelivehint { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
@@ -1167,13 +1176,6 @@
   .memorows .txt[data-ph]:empty::before { content: attr(data-ph); color: var(--muted); }
   .blk.sel:not([data-bbg]) { background: var(--tint); border-radius: 4px; }
   .blk.sel[data-bbg] { outline: 2px solid var(--accent-text); outline-offset: -2px; }
-
-  /* 会議タイプ */
-  /* 要約タイプは灰色の札の形（第1b2回 P-2。appearance は変えない） */
-  .typeSel { background: var(--hover); border: none;
-    color: var(--text); font: inherit; font-size: 14px; font-weight: 400;
-    height: 22px; padding: 0 6px; border-radius: 4px; cursor: pointer; width: auto; }
-  .typeSel:focus { background: var(--bg); }
 
   /* アクションの担当・期限 */
   .ameta { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; flex-wrap: wrap; }
@@ -1529,7 +1531,7 @@
             <div class="prop" id="pTypeRow">
               <span class="k"><span class="ic"></span> <span>会議の種類</span></span>
               <span class="v">
-              <select class="typeSel" id="pType" aria-label="会議の種類"></select>
+              <div class="typebtns" id="pType" role="toolbar" aria-label="会議の種類"></div>
               <span class="hint" id="pMemoType"></span>
               <span class="hint" id="pTypeHint"></span>
               <span class="hint" id="pTitleTypeHint" hidden></span>
@@ -2318,7 +2320,7 @@
   const rowPages = new Map();   // 0.16.0 DV-4（R91）: この窓で開いたデータベースの行のページ（行の ID → データベースの ID。タブ・パンくずが行と分かるため）
   let filter = 'all';
   let mtypes = [];
-  let mselectable = []; // 0.11.0 V-5: プルダウンの種類の並び（main の meetingType.SELECTABLE。群の見出しは作らない）
+  let mselectable = []; // 0.11.0 V-5: ボタンの種類の並び（main の meetingType.VIEW_ORDER。群の見出しは作らない）
   let memoKinds = [];   // 0.11.0 V-1: メモの型の表 [{ key, label, headings, preset }]（main の memoTypes.listMemoTypes）
   let liveGuide = null;       // 録音中のメモ欄の上の手引き
   let assigneeFilter = '';
@@ -18249,14 +18251,72 @@
   // 種類から決まるメモの型（決まらない・知らない種類は会議の要点）
   const memoKindOf = (k) => { const d = typeDef(k); const key = d && d.memo ? d.memo : 'points'; return memoKinds.find((m) => m.key === key) || null; };
   const memoTypeText = (kind) => (kind ? `メモの型: ${kind.label}` : '');
-  // プルダウンの項目（ページと録音中の欄で同じ1つの部品）: 頭に「自動（文字起こしから判定）」（値 ''）、その後に選べる種類を SELECTABLE の順に直に並べる。
-  // 0.11.0 V-5（持ち主の画面の確かめ）: 群の見出し（<optgroup>）は作らない
-  function fillTypeSelect(sel) {
-    sel.textContent = '';
-    sel.add(new Option('自動（文字起こしから判定）', ''));
-    const keys = mselectable.length ? mselectable : mtypes.map((t) => t.key);
-    for (const t of keys.map(typeDef).filter(Boolean)) sel.add(new Option(t.label, t.key));
+  // 説明の文。ボタンの短い名前と違う種類は、頭に長い名前を付ける（吹き出しはマウスだけなので）
+  const typeHintText = (def) => (def.short && def.short !== def.label ? `${def.label} ・ ${def.hint}` : def.hint);
+  // 種類のボタンの並び（保存したページ・録音の前・録音中で同じ1つの部品）: 頭に「自動」（鍵 ''）、その後に選べる種類。
+  // run(key) は選んだ種類を送り、断られたら false を返す。owner は送り先の見分け（ページの ID か live:<番号>）
+  const typePick = { owner: '', shown: '', kept: '', run: null, now: null };   // now は答えを待っている頼み
+  let typeLiveN = 0;
+  const typeBtnsOf = () => [...$('pType').children];
+  function typeShow(v) {
+    typePick.shown = v;
+    for (const b of typeBtnsOf()) {
+      b.setAttribute('aria-pressed', String(b.dataset.key === v));
+      b.tabIndex = b.dataset.key === v ? 0 : -1;
+    }
   }
+  function typeRow(owner, value, run) {
+    const box = $('pType');
+    const keys = (mselectable.length ? mselectable : mtypes.map((t) => t.key)).map(typeDef).filter(Boolean);
+    const sig = keys.map((t) => t.key).join();
+    if (box.dataset.keys !== sig) {   // 描き直しのたびには作り直さない（フォーカスが残る）
+      box.dataset.keys = sig;
+      box.textContent = '';
+      for (const t of [{ key: '', label: '自動（文字起こしから判定）', short: '自動' }, ...keys]) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'typebtn'; b.dataset.key = t.key;
+        b.textContent = t.short || t.label; b.title = t.label;
+        b.onclick = () => pickType(t.key);
+        box.appendChild(b);
+      }
+    }
+    // 送っている途中の描き直しでは、押した印を戻さない
+    const waiting = typePick.owner === owner && [typePick.now, ...typeQueue].some((x) => x && x.owner === owner);
+    Object.assign(typePick, { owner, kept: value, run });
+    typeShow(waiting ? typePick.shown : value);
+  }
+  // 続けて押したら、前の答えを待ってから最後に押したものだけを送る（ページごと）
+  const typeQueue = [];
+  async function pickType(v) {
+    if (v === typePick.shown) return;
+    typeShow(v);
+    const job = { owner: typePick.owner, v, run: typePick.run };
+    const last = typeQueue[typeQueue.length - 1];
+    if (last && last.owner === job.owner) typeQueue.pop();
+    typeQueue.push(job);
+    if (typePick.now) return;
+    while (typeQueue.length) {
+      const j = typePick.now = typeQueue.shift();
+      let ok = false;
+      try { ok = (await j.run(j.v)) !== false; } catch (_) { toast('会議の種類を変えられませんでした'); }
+      typePick.now = null;
+      if (typePick.owner !== j.owner) continue;
+      if (ok) typePick.kept = j.v;
+      if (!typeQueue.some((x) => x.owner === j.owner)) typeShow(typePick.kept);
+    }
+  }
+  // ←→・Home・End は移るだけ。選ぶのは Enter・Space・クリック（選ぶとメモに見出しが入るため）
+  $('pType').addEventListener('keydown', (ev) => {
+    const list = typeBtnsOf(); const i = list.indexOf(document.activeElement);
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: list.length - 1 }[ev.key];
+    if (i < 0 || to === undefined || ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return;
+    ev.preventDefault();
+    const b = list[(to + list.length) % list.length];
+    for (const x of list) x.tabIndex = x === b ? 0 : -1;
+    b.focus();
+  });
+  // 録音の前・録音中のページで、いま選んでいる種類（保存したページを出している間は ''）
+  const liveTypeKey = () => ($('pType').dataset.for === 'live' ? typePick.shown : '');
   // 手引きの中身: 手を付けていないメモのときだけ、メモの型の見出しごとに「■ 見出し ── ヒント」（決めたこと 9）。
   // 型は、メモがどれかの型の雛形ならその型、空なら種類（typeKey）から決まる型。どちらでもなければ出さない
   function fillGuide(box, memo, typeKey) {
@@ -18281,17 +18341,16 @@
   const pageMemoTypeKey = (p) => pageTypeKey(p) || (p && typeDef(p.autoType) ? p.autoType : '');
   // 保存したページの種類の行（決めたこと 4・6）
   function renderTypeRow() {
-    const sel = $('pType');
-    sel.dataset.for = curId || '';
-    fillTypeSelect(sel);
+    $('pType').dataset.for = curId || '';
     const manual = pageTypeKey(curPage);
-    sel.value = manual;
+    const pid = curId;
+    typeRow(pid || '', manual, (v) => setPageType(pid, v));
     let hint = ''; let memoText = '';
     if (manual) {
       // 手で選んだ場合も、自動判定が何と言ったかを併記する（自動判定の精度を実機で確かめる手段）
       const def = typeDef(manual);
       const a = typeDef(curPage.autoType);
-      hint = `${a ? `手動指定（自動判定は「${a.label}」${curPage.autoType === manual ? '＝一致' : '＝不一致'}）` : '手動指定'} ・ ${def.hint}`;
+      hint = `${a ? `手動指定（自動判定は「${a.label}」${curPage.autoType === manual ? '＝一致' : '＝不一致'}）` : '手動指定'} ・ ${typeHintText(def)}`;
       memoText = memoTypeText(memoKindOf(manual));
     } else if (typeDef(curPage.autoType)) {
       const a = typeDef(curPage.autoType);
@@ -18306,36 +18365,37 @@
     $('pTypeHint').textContent = hint;
     $('pMemoType').textContent = memoText;
     $('pTitleTypeHint').hidden = true; $('pTitleTypeHint').textContent = '';   // 題名からの一言は描き直すと消える（V-4）
-    sel.onchange = async () => {
-      const pid = curId; const v = sel.value;
-      // 待っているメモの保存を先に書き終えてから種類を書く（決めたこと 8。DB が今のメモで雛形に替えるかを決める）
-      const f = memoSaveNow;   // 0.14.0 MB-4: メモの行に打ってまだ保存していない文と、送っている直しを先に書き終える
-      if (f) await f();
-      if (v === '') {
-        // 「自動」に戻す（typeAuto 真。種類は次の要約で判定し直す。メモは変えない: P16）
-        await window.koeApp.pageSetType(pid, 'auto');
-        if (pid !== curId || !curPage) return;
-        curPage.typeAuto = true;
-        renderTypeRow();
-        refreshList();
-        return;
-      }
-      const r = await window.koeApp.pageSetType(pid, v, true);
+  }
+  // 保存したページの種類を替える
+  async function setPageType(pid, v) {
+    if (pid !== curId) { await window.koeApp.pageSetType(pid, v === '' ? 'auto' : v, ...(v === '' ? [] : [true])); return; }   // 前の答えを待つ間に別のページへ移っても、押した種類は書く
+    // 待っているメモの保存を先に書き終えてから種類を書く（決めたこと 8。DB が今のメモで雛形に替えるかを決める）
+    const f = memoSaveNow;   // 0.14.0 MB-4: メモの行に打ってまだ保存していない文と、送っている直しを先に書き終える
+    if (f) await f();
+    if (v === '') {
+      // 「自動」に戻す（typeAuto 真。種類は次の要約で判定し直す。メモは変えない: P16）
+      await window.koeApp.pageSetType(pid, 'auto');
       if (pid !== curId || !curPage) return;
-      const got = r && r.page ? r.page : r;
-      if (got && typeof got === 'object' && got.id === pid) { Object.assign(curPage, { meetingType: got.meetingType, typeAuto: got.typeAuto, memo: got.memo, stateLog: got.stateLog }); curPage.memoDoc = got.memoDoc; }   // 0.14.0 MB-4: 雛形の行も
-      else Object.assign(curPage, { meetingType: v, typeAuto: false });
-      const kind = memoKindOf(v);
-      const name = kind ? kind.label : (typeDef(v) || {}).label || '';
-      const inserted = Boolean(kind) && String(curPage.memo || '') === kind.preset;
-      const hasSummary = Array.isArray(curPage.blocks) && curPage.blocks.length > 0;
-      // 替えたときの知らせは MQ2 か MQ3 の1つだけ（決めたこと 3。保存したページはタブを替えない: P18 (a)）
-      toast(inserted ? `メモに「${name}」の見出しを入れました${hasSummary ? '（［要約を再生成］で要約にも反映されます）' : ''}`
-        : `メモに書いた内容はそのまま残しました。要約は「${name}」の見出しで作ります${hasSummary ? '（［要約を再生成］で反映されます）' : '（［要約を生成］で使います）'}`);
+      curPage.typeAuto = true;
       renderTypeRow();
-      renderMemo();
       refreshList();
-    };
+      return;
+    }
+    const r = await window.koeApp.pageSetType(pid, v, true);
+    if (pid !== curId || !curPage) return;
+    const got = r && r.page ? r.page : r;
+    if (got && typeof got === 'object' && got.id === pid) { Object.assign(curPage, { meetingType: got.meetingType, typeAuto: got.typeAuto, memo: got.memo, stateLog: got.stateLog }); curPage.memoDoc = got.memoDoc; }   // 0.14.0 MB-4: 雛形の行も
+    else Object.assign(curPage, { meetingType: v, typeAuto: false });
+    const kind = memoKindOf(v);
+    const name = kind ? kind.label : (typeDef(v) || {}).label || '';
+    const inserted = Boolean(kind) && String(curPage.memo || '') === kind.preset;
+    const hasSummary = Array.isArray(curPage.blocks) && curPage.blocks.length > 0;
+    // 替えたときの知らせは MQ2 か MQ3 の1つだけ（決めたこと 3。保存したページはタブを替えない: P18 (a)）
+    toast(inserted ? `メモに「${name}」の見出しを入れました${hasSummary ? '（［要約を再生成］で要約にも反映されます）' : ''}`
+      : `メモに書いた内容はそのまま残しました。要約は「${name}」の見出しで作ります${hasSummary ? '（［要約を再生成］で反映されます）' : '（［要約を生成］で使います）'}`);
+    renderTypeRow();
+    renderMemo();
+    refreshList();
   }
 
   function renderMemo() {
@@ -18515,36 +18575,36 @@
   function liveTypeHints(key) {
     const def = typeDef(key);
     $('pTitleTypeHint').hidden = true;
-    $('pTypeHint').textContent = def ? def.hint : '';
+    $('pTypeHint').textContent = def ? typeHintText(def) : '';
     $('pMemoType').textContent = def ? memoTypeText(memoKindOf(key)) : 'メモの型: 要約のときに決まります';
     // 一言は、種類を選んでいなくてメモが手を付けていない間だけ
     $('pTypeLiveHint').hidden = Boolean(def) || !memoUntouched(liveMemo);
   }
   function renderLiveTypeRow(st) {
-    const sel = $('pType');
     $('pTypeRow').style.display = '';
-    sel.dataset.for = 'live';
-    fillTypeSelect(sel);
-    sel.value = typeDef(st.meetingType) ? st.meetingType : '';
-    liveTypeHints(sel.value);
-    sel.onchange = async () => {
-      const v = sel.value;
-      // 待っているメモの送りを止めて、今の文を先に送る（main が今のメモで雛形に替えるかを決める）
-      await liveMemoSave();   // 0.14.0 MB-4: メモの行に打ってまだ送っていない文と送っている直しを送り終え、今の行を送る
-      let r = null;
-      try { r = await window.koeApp.meetingSetType(v === '' ? 'auto' : v); } catch (_) { r = null; }
-      if (!r || r.ok === false) return;
-      if (r.inserted && typeof r.memo === 'string') { liveMemo = r.memo; liveDocSet(Array.isArray(r.memoDoc) ? r.memoDoc : memoDocView.memoFromText(r.memo)); }
-      liveTypeHints(v);
-      fillGuide(liveGuide, liveMemo, v);
-      if (v === '') return;   // 「自動」に戻したときはタブを替えない
-      // 種類を選んだらメモのタブへ（P17 (b)）。setPane は焦点を動かさないので、焦点は種類の欄に残る（R3）
-      setPane('memo');
-      if (!r.inserted) {
-        const kind = memoKindOf(v);
-        toast(`書いたメモはそのまま残しました（要約のときに「${kind ? kind.label : (typeDef(v) || {}).label || ''}」の見出しを使います）`);
-      }
-    };
+    $('pType').dataset.for = 'live';
+    const v = typeDef(st.meetingType) ? st.meetingType : '';
+    const n = typeLiveN;
+    typeRow(`live:${n}`, v, (key) => (n === typeLiveN ? setLiveType(key) : false));   // 前の会議で押した種類を、次の会議に入れない
+    liveTypeHints(v);
+  }
+  async function setLiveType(v) {
+    // 待っているメモの送りを止めて、今の文を先に送る（main が今のメモで雛形に替えるかを決める）
+    await liveMemoSave();   // 0.14.0 MB-4: メモの行に打ってまだ送っていない文と送っている直しを送り終え、今の行を送る
+    const r = await window.koeApp.meetingSetType(v === '' ? 'auto' : v);
+    if (!r || r.ok === false) return false;
+    if (r.inserted && typeof r.memo === 'string') { liveMemo = r.memo; liveDocSet(Array.isArray(r.memoDoc) ? r.memoDoc : memoDocView.memoFromText(r.memo)); }
+    if ($('pType').dataset.for !== 'live') return true;   // 待つ間に保存した議事録へ移った
+    liveTypeHints(v);
+    fillGuide(liveGuide, liveMemo, v);
+    if (v === '') return true;   // 「自動」に戻したときはタブを替えない
+    // 種類を選んだらメモのタブへ（P17 (b)）。setPane は焦点を動かさないので、焦点は種類のボタンに残る（R3）
+    setPane('memo');
+    if (!r.inserted) {
+      const kind = memoKindOf(v);
+      toast(`書いたメモはそのまま残しました（要約のときに「${kind ? kind.label : (typeDef(v) || {}).label || ''}」の見出しを使います）`);
+    }
+    return true;
   }
   // 記録中のメモ欄を作る（0.13.0 RDY-2 で drawLive から切り出した。録音の前のページ（drawReady）も同じ欄を使う: RD20）
   function makeLiveMemo(st) {
@@ -18556,12 +18616,12 @@
     liveGuide = makeGuide();   // 0.11.0 V-1: メモ欄の上の手引き（手を付けていないときだけ）
     // 0.14.0 MB-4（決めたこと 61・62・65・録音の守り）: 録音中と録音の前のメモも行の部品。直しは meetingSetMemo（DB に頼らない）・元に戻すは窓のメモリ
     const tg = memoTarget(LIVE_MEMO, null, liveDoc);
-    tg.guide = liveGuide; tg.typeKey = () => ($('pType').dataset.for === 'live' ? $('pType').value : '');
+    tg.guide = liveGuide; tg.typeKey = liveTypeKey;
     wrap.append(l, liveGuide, makeMemoRows(tg));
     memoBox.appendChild(wrap);
     liveMemoWrap = wrap;
     renderMemoRows(tg);
-    fillGuide(liveGuide, memoNowPlain(tg), $('pType').dataset.for === 'live' ? $('pType').value : (st.meetingType || ''));
+    fillGuide(liveGuide, memoNowPlain(tg), $('pType').dataset.for === 'live' ? liveTypeKey() : (st.meetingType || ''));
   }
   // 録音中・録音の前のメモの欄（描いていれば）
   const liveMemoTg = () => (memoTg && !memoTg.pageId && memoTgOf(memoTg.key) ? memoTg : null);
@@ -18678,7 +18738,7 @@
     if (fromReady) {
       if (liveTg) { liveTg.doc = memoNowDoc(liveTg); liveDoc = liveTg.doc; liveMemo = memoDocView.memoPlain(liveDoc); }
       if (liveMemo !== (st.memo || '')) window.koeApp.meetingSetMemo(liveDoc);
-    } else if (started) { liveMemo = st.memo || ''; liveDoc = memoDocOfPage(st); undoBk = bookDrop(undoBk, LIVE_MEMO); $('pType').dataset.for = ''; }   // 新しい会議は種類の行を「自動」から作り直す
+    } else if (started) { liveMemo = st.memo || ''; liveDoc = memoDocOfPage(st); undoBk = bookDrop(undoBk, LIVE_MEMO); typeLiveN += 1; $('pType').dataset.for = ''; }   // 新しい会議は種類の行を「自動」から作り直す
     mtWasActive = Boolean(st.active);
     lockEngineFields(Boolean(st.active));
     // サイドバーの行はほかの行と同じ「アイコンの欄（.ic）＋文字」（文字がそろう）
@@ -18864,7 +18924,7 @@
       readyWas = false;
       return;
     }
-    if (!readyWas) { liveMemo = st.prep.memo || ''; liveDoc = memoDocOfPage(st.prep); undoBk = bookDrop(undoBk, LIVE_MEMO); $('pType').dataset.for = ''; liveMemoWrap = null; }   // 新しい録音の前のページは空のメモと「自動」から
+    if (!readyWas) { liveMemo = st.prep.memo || ''; liveDoc = memoDocOfPage(st.prep); undoBk = bookDrop(undoBk, LIVE_MEMO); typeLiveN += 1; $('pType').dataset.for = ''; liveMemoWrap = null; }   // 新しい録音の前のページは空のメモと「自動」から
     if (!readyEls) {
       const bar = document.createElement('div'); bar.className = 'live'; bar.id = 'readyBar';
       bar.innerHTML = '<span id="readyState">録音していません</span>'
