@@ -1630,6 +1630,9 @@ async function engineFetchStatus() {
 // 起動で1回読む。手元とテストには無く ''（画面は版だけを出す）。読めなくても落ちない
 function readBuildFile() { try { return fs.readFileSync(path.join(__dirname, 'build.json'), 'utf8'); } catch (_) { return ''; } }
 const BUILD_MARK = lib.buildMark(readBuildFile());
+// 著作権の注意書き（計画 docs/plans/2026-12-25-ip-notice.md）: 名前と問い合わせ先はこのファイルにだけ書く。設定の［更新］に出す。読めなくても起動は続ける（行を出さない）
+function readAppNotice() { try { return fs.readFileSync(path.join(__dirname, 'licenses', 'NaTsu.txt'), 'utf8').replace(/\r\n/g, '\n').trim(); } catch (_) { return ''; } }
+const APP_NOTICE = readAppNotice();
 const ENGINE_FETCH_AUTO_MS = 10000;   // 起動から、取り込みの続きを自動で始めるまで（窓とエンジンの起動を先に済ませる）
 // 0.21.0 EA-1（決めたこと 5）: 自動で取り込みを始めたときの知らせ（1回だけ。失敗は取り込みの欄と記録にだけ出す）
 const ENGINE_AUTO_NOTICE = 'インターネットが切れても PC の中で文字起こしできるよう、ローカル AI（約 0.6GB）を取り込み始めました。設定の［ローカル AI］から止められます。';
@@ -7783,7 +7786,7 @@ function setupIpc() {
   ipcMain.handle('app:open-link', (e, url) => (fromMainWin(e) ? openRowLink(url) : false));
   // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・点検 L6）: win は Windows か（Windows でないときは設定の省エネの行を隠す。preload に口は足さない）
   // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R3）: 設定の左下に出す最後に送った報告の行（reportLast。preload の口は増やさない）
-  ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK, win: process.platform === 'win32', reportLast: reportLastNow() }));
+  ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK, win: process.platform === 'win32', reportLast: reportLastNow(), notice: APP_NOTICE }));
   ipcMain.handle('update:check', async () => {
     const r = await checkUpdateNow();
     // 画面側が「更新して再起動」を出すか「ダウンロード」を出すかの判断に使う（文とボタンは notice）

@@ -413,7 +413,8 @@ const CARDS = [
   // 0.9.3 M-0（D54）で意図して変えた: カードの名前は「ローカル AI」
   // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」の行の名前「PC の中の文字起こし」を「ローカル AI」に
   ['offline', 'ローカル AI', ['ローカル AI', 'ローカル AI を取り込む', '詳細設定']],
-  ['update', 'アップデート', ['更新を確認']],
+  // 著作権の注意書き（計画 docs/plans/2026-12-25-ip-notice.md）で意図して足した
+  ['update', 'アップデート', ['更新を確認', '著作権と使用について']],
 ];
 // 行の名前 → その行にある入力の id（今の id のまま動かしたことを見る）
 const ROW_IDS = {
@@ -427,7 +428,7 @@ const ROW_IDS = {
   ユーザー辞書: ['dictionary', 'dictWarn'], 業務でよく使う言葉のヒントも渡す: ['useBuiltinTerms'],
   'Claude Code': ['claudeState', 'claudeTest', 'claudeLogin', 'claudeInstall', 'claudeHelp'], 'Claude Code の場所': ['claudeExe'], 'Claude デスクトップから読む': ['mcpDesktopState', 'mcpRegister', 'mcpUnregister', 'mcpMsg'], 'ローカル AI': ['engineState', 'testBtn'],   // 0.22.0 Task G（決めたこと 6）で意図して変えた: 行の名前は「ローカル AI」
   'ローカル AI を取り込む': ['engineFetchBtn', 'engineFetchSummary'], 詳細設定: ['localServerExe', 'localThreads', 'engineIdleMin', 'engineNoThrottle'],   // 0.10.0 LS-3 で要約の文脈長（sumCtx）の欄を外した。0.22.3 Task Q で省エネの1行（engineNoThrottle）を足した
-  更新を確認: ['verNow', 'chkUpdBtn', 'applyUpdBtn', 'updMsg'],
+  更新を確認: ['verNow', 'chkUpdBtn', 'applyUpdBtn', 'updMsg'], 著作権と使用について: ['appNoticeText'],   // 著作権の注意書きで意図して足した
   打ち合わせの質の点数: ['qualityScore'],   // 0.11.0 V-3 で意図して足した
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の「意図して変えるテスト」・決めたこと 4）で意図して変えた: 要約に使う AI と ChatGPT（Codex）の2行
   '要約に使う AI': ['summaryAi'], 'ChatGPT（Codex）': ['codexState', 'codexTest', 'codexLogin', 'codexInstall'], 'ChatGPT（Codex）の場所': ['codexExe'],

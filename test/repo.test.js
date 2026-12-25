@@ -39,30 +39,52 @@ test('追跡しているファイルの拡張子は、どれも「文字とし�
 });
 
 // ---------------------------------------------------------------- 公開前の確認
+const forbidden = [
+  { re: /C:\\Users\\[A-Za-z0-9._-]+/i, what: '個人のWindowsパス' },
+  { re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, what: 'メールアドレス' },
+  // 社内の個人アカウント名。GitHub のアカウント名（updater の REPO）は
+  // 公開リポジトリでは元から公開情報なので対象外。
+  { re: /\bkishis\b/i, what: '社内アカウント名' },
+  { re: /techvan/i, what: '社名' },
+];
+// 著作権の注意書き（計画 docs/plans/2026-12-25-ip-notice.md の作ること 6）で意図して変えた: 公開する問い合わせ先の1行だけは、メールアドレスを書いてよい。
+// ほかのファイル・同じファイルのほかの行・2つ目のアドレスは落とす
+const NOTICE = 'src/licenses/NaTsu.txt';
+const CONTACT = /^お問い合わせ: [A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+function privateHits(f, text) {
+  const hits = [];
+  let contact = false;
+  text.split(/\r?\n/).forEach((line, i) => {
+    const isContact = !contact && f === NOTICE && CONTACT.test(line);
+    if (isContact) contact = true;
+    for (const { re, what } of forbidden) {
+      if (what === 'メールアドレス' && isContact) continue;
+      if (re.test(line)) hits.push(`${f}:${i + 1} (${what}) ${line.trim().slice(0, 100)}`);
+    }
+  });
+  return hits;
+}
 test('個人名・個人パス・社内固有名がコードに残っていない', () => {
   const files = trackedFiles();
   if (!files) return; // git が無い環境ではスキップ
-  const forbidden = [
-    { re: /C:\\Users\\[A-Za-z0-9._-]+/i, what: '個人のWindowsパス' },
-    { re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, what: 'メールアドレス' },
-    // 社内の個人アカウント名。GitHub のアカウント名（updater の REPO）は
-    // 公開リポジトリでは元から公開情報なので対象外。
-    { re: /\bkishis\b/i, what: '社内アカウント名' },
-    { re: /techvan/i, what: '社名' },
-  ];
   const hits = [];
   const SELF = 'test/repo.test.js'; // 禁止語そのものを持つので自分自身は対象外
   for (const f of files) {
     if (f === SELF) continue;
     if (!TEXT_EXT.has(path.extname(f))) continue;
-    const text = read(f);
-    text.split('\n').forEach((line, i) => {
-      for (const { re, what } of forbidden) {
-        if (re.test(line)) hits.push(`${f}:${i + 1} (${what}) ${line.trim().slice(0, 100)}`);
-      }
-    });
+    hits.push(...privateHits(f, read(f)));
   }
   assert.deepStrictEqual(hits, [], `公開できない情報が含まれている:\n${hits.join('\n')}`);
+});
+
+test('メールアドレスを書いてよいのは、注意書きの「お問い合わせ: 」の1行だけ', () => {
+  const ok = 'お問い合わせ: a@example.com';
+  assert.deepStrictEqual(privateHits(NOTICE, `x\n${ok}\n`), []);
+  assert.strictEqual(privateHits('README.md', ok).length, 1, 'ほかのファイル');
+  assert.strictEqual(privateHits(NOTICE, 'a@example.com').length, 1, 'ほかの行');
+  assert.strictEqual(privateHits(NOTICE, `${ok}\n${ok}`).length, 1, '2つ目の行');
+  assert.strictEqual(privateHits(NOTICE, `${ok} b@example.com`).length, 1, '同じ行の2つ目');
+  assert.strictEqual(privateHits(NOTICE, 'お問い合わせ: a@techvan.example').length, 1, '社名');
 });
 
 test('秘匿情報らしき文字列が含まれていない', () => {
@@ -412,12 +434,35 @@ test('NaTsu のライセンスの名乗りは MIT でなく、配る物に入る
   const m = /^SEE LICENSE IN (src\/licenses\/[A-Za-z0-9._-]+)$/.exec(pkg.license);
   assert.ok(m, `license: ${pkg.license}`);
   const text = read(m[1]);
-  assert.match(text, /^NaTsu の使用について\n/);
+  // 著作権の注意書き（計画 docs/plans/2026-12-25-ip-notice.md）で意図して変えた: 題・© の行・禁止・別の条件の版・問い合わせ先
+  assert.match(text, /^NaTsu の著作権と使用について\n\n© 2026 \S[^\n]*\n/);
+  assert.match(text, /の許しなく NaTsu の全部または一部を複製、改変、再配布、販売することを禁じます。法律で認められている場合は除きます。/);
+  assert.match(text, /\nお問い合わせ: \S+@\S+\n$/);
+  assert.ok(!/[【】]/.test(text), '埋めていない所がある');
   assert.match(text, /第三者のソフトウェア・モデル・素材には、それぞれのライセンスが当てはまります/);
-  assert.match(text, /これより前に別の条件で受け取った版に認められた権利を取り消すものではありません/);
+  assert.match(text, /別の条件を表示して配った、または公開した版（ソースを含む）には、その版に表示した条件が当てはまります。この文は、その条件で認められた権利を取り消しません。/);
   const sec = read('README.md').split(/^## /m).find((x) => x.startsWith('ライセンス\n'));
   assert.ok(sec, 'README に「ライセンス」の節が無い');
   for (const f of [m[1], 'src/licenses/page-icons.txt', 'THIRD-PARTY-NOTICES.txt']) assert.ok(sec.includes(f), f);
+});
+
+test('権利者の名前と問い合わせ先は src/licenses/NaTsu.txt にだけ書く（替えるのが1か所で済む）', () => {
+  const files = trackedFiles();
+  if (!files) return;
+  const text = read(NOTICE);
+  const holder = /^© \d{4} (.+)$/m.exec(text)[1].trim();
+  const mail = /^お問い合わせ: (\S+)$/m.exec(text)[1];
+  // 会社を表す語（Inc. など）を外した名前でも探す。大文字と小文字は分けない
+  const words = [holder.replace(/[\s,]+(Inc|LLC|Ltd|Co)\.?$/i, ''), mail].map((w) => w.toLowerCase());
+  assert.ok(words.every((w) => w.length > 3), JSON.stringify(words.map((w) => w.length)));
+  const hits = files.filter((f) => f !== NOTICE && TEXT_EXT.has(path.extname(f)) && words.some((w) => read(f).toLowerCase().includes(w)));
+  assert.deepStrictEqual(hits, []);
+});
+
+test('exe の著作権の欄（build.copyright）は、author でなく「NaTsu の権利者」', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.strictEqual(pkg.build.copyright, 'Copyright © 2026 NaTsu の権利者');
+  assert.ok(!pkg.build.copyright.includes(pkg.author));
 });
 
 test('main.js が require するローカルモジュールが実在する', () => {
