@@ -321,7 +321,9 @@ const RETAKE_D241 = ['notes-page-light', 'notes-page-dark', 'notes-tabs-light', 
   'side-row-menu-light', 'side-row-rename-light', 'trash-pop-rows-light', 'icon-pop-icons-light', 'icon-pop-icons-dark', 'icon-pop-icons-search-light',
   'todo-task-light', 'page-claude-light', 'page-menu-claude-light', 'page-menu-claude-dark', 'claude-pop-light', 'claude-pop-dark',
   'search-palette-newtab-light', 'side-row-dup-light', 'memo-image-light', 'memo-image-dark', 'memo-image-viewer-light', 'live-engine-starting-light',
-  'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', ...NEW_D241];
+  'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', ...NEW_D241,
+  // 会議の種類の行の高さが変わり、スクロールバーのつまみだけが動く8枚
+  'notes-page-zoom200-light', 'page-quality-light', 'page-quality-dark', 'edit-types-zoom150-light', 'edit-nested-zoom200-light', 'sidebar-tree-zoom200-light', 'side-private-zoom200-light', 'page-menu-claude-zoom200-light'];
 const NEW_223X = [...NEW_223, ...NEW_BR, ...NEW_G2, ...NEW_AN, ...NEW_D241];   // 0.22.3 Task G2 で意図して変えた: NEW_G2 も。Task AN: NEW_AN も
 const RETAKE_220 = SH.SCREENS.filter((s) => s.page === 'app' && !NEW_222.includes(s.name) && !NEW_223X.includes(s.name)).map((s) => s.name);   // 0.22.2 Task G で意図して直した: NEW_222 は数えない。0.22.3 Task G: NEW_223 も
 // 0.22.2 Task G: カード「AI との連携（MCP）」（Task C・字の点検）・書き戻しと戻しの「AI」の字（Task A）・ゴミ箱の注（字の点検 M6）・経路の行（AQ2212-15）で変わる、

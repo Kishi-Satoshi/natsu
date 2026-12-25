@@ -1163,7 +1163,9 @@ const RETAKE = new Set(['notes-page-light', 'notes-page-dark', 'notes-tabs-light
   'todo-task-light', 'page-claude-light', 'page-menu-claude-light', 'page-menu-claude-dark', 'claude-pop-light', 'claude-pop-dark',
   'search-palette-newtab-light', 'side-row-dup-light', 'memo-image-light', 'memo-image-dark', 'memo-image-viewer-light', 'live-engine-starting-light',
   'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', 'live-asks-light', 'live-asks-dark',
-  'live-asks-zoom200-light', 'live-ready-asks-light', 'page-asks-light']);
+  'live-asks-zoom200-light', 'live-ready-asks-light', 'page-asks-light',
+  // 会議の種類の行の高さが変わり、スクロールバーのつまみだけが動く8枚
+  'notes-page-zoom200-light', 'page-quality-light', 'page-quality-dark', 'edit-types-zoom150-light', 'edit-nested-zoom200-light', 'sidebar-tree-zoom200-light', 'side-private-zoom200-light', 'page-menu-claude-zoom200-light']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
