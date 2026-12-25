@@ -148,7 +148,7 @@ test('MG-1: タスク管理からのリレーションの選び（rel.find）に
   ok(call(db, 'rel.link', { db: K, id: task, col: rel, ids: [a] }), 'rel.link');
   const v = ok(call(db, 'db.view', { id: K, viewId: 'v1', from: 0, count: 50 }), 'db.view').result;
   assert.deepStrictEqual(v.rows[0].cells[rel], [a]);
-  assert.deepStrictEqual(v.rel[a], { title: titleAt('2026-11-10T01:30:00.000Z'), page: true }, 'リレーションのセルの相手の題名');   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D242）で意図して変えた: 相手が議事録の印（会議のアイコンで描く）
+  assert.deepStrictEqual(v.rel[a], { title: titleAt('2026-11-10T01:30:00.000Z'), page: true }, 'リレーションのセルの相手の題名');   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 相手が議事録の印（会議のアイコンで描く）
   assert.deepStrictEqual(attrsOf(db, M).cols.map((c) => c.id), MIN_COLS.map((c) => c.id), '「議事録」に列ができた');
   assert.ok(!Object.hasOwn(attrsOf(db, a), 'cells'), '議事録のページにセルが書かれた（片側でない）');
   assert.strictEqual(call(db, 'rel.link', { db: K, id: task, col: rel, ids: [gone] }).code, 'bad-args', 'ゴミ箱の議事録とつないだ');

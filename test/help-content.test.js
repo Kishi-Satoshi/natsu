@@ -985,7 +985,7 @@ test('PL-3: 記事 find/page-look の ［…］ はアプリにある文字だ�
   }
   for (const w of ['［全幅］', '［小さい文字］', '［書体', '{#look}']) assert.ok(!a.text.includes(w), `find/page-look に消した「${w}」が残っている`);
   assert.ok(!/notion/i.test(a.text), 'Notion の名前がある');
-  // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D242）で意図して変えた: 絵文字は選べなくなったので、分類・色・会議の種類の表をコードの表と照らす
+  // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 絵文字は選べなくなったので、分類・色・会議の種類の表をコードの表と照らす
   const P = require('../src/pageIcons');
   const { TYPES } = require('../src/meetingType');
   assert.ok(a.text.includes(`分類ごとの並び（${P.ICON_CATS.map((c) => c.label).join('・')}）`), '分類の並びが表と違う');
@@ -1002,7 +1002,7 @@ test('0.15.0 Task G: README の「画面の使い方」にページの階層・�
   const use = readme.slice(readme.indexOf('### 画面の使い方'), readme.indexOf('\n### 音声入力'));
   for (const w of ['**ページの中のページ・白紙のページ（0.15.0 から）:**', '**新しいページ（0.15.0 から）:**', '**ゴミ箱（0.15.0 から）:**', '**ページのアイコン（0.15.0 から）:**',
     '［中にページを作る］', '［移動先…］', '`/ページ`', '「このページの中のページ」', '［白紙のページ］', '［議事録（録音の前のページ）］',   // 0.17.0 IH-1（rv58 軽い 6）で意図して変えた: 項目の頭の絵文字を外した（画面の文「新しいページ」の項目）
-    '［ゴミ箱］', '［戻す］', '［アイコンと色をリセット］']) {   // アイコンの色（D242）で意図して変えた: README のアイコンの行は、探す・色・リセットだけに縮めた   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の選びを消した   // 0.17.0 Task G の後半（2026-11-17 の持ち主の答え 3・R104）で意図して変えた: ［🗑️ ゴミ箱］の印は線のアイコンになったので字だけ
+    '［ゴミ箱］', '［戻す］', '［アイコンと色をリセット］']) {   // アイコンの色（D243）で意図して変えた: README のアイコンの行は、探す・色・リセットだけに縮めた   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の選びを消した   // 0.17.0 Task G の後半（2026-11-17 の持ち主の答え 3・R104）で意図して変えた: ［🗑️ ゴミ箱］の印は線のアイコンになったので字だけ
     assert.ok(use.includes(w), `README の「画面の使い方」に「${w}」が無い`);
   }
   const app = read('src/renderer/app.html');
@@ -1530,7 +1530,7 @@ test('R128・MQ10: Ctrl+Shift+N の説明は「新しいページを作る（白
 // ---------------------------------------------------------------- 0.17.0 IH-1（計画 docs/plans/2026-11-13-170.md の Task IH-1・画面の文「ヘルプ（IH-1）」「ヘルプ（第3部。IH-1）」「出典」・
 // IV-4 のヘルプの1文・rv58 軽い 6（R38））: ヘルプと README をアイコンの言い方に。新しい記事 find/minutes-db・find/tasks
 const IH1_REFS = ['find/page-look', 'find/page-tree', 'find/database', 'find/delete-and-backups', 'start/overview', 'summary/edit-summary', 'record/start-stop', 'find/minutes-db', 'find/tasks'];
-// アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D242）で意図して変えた: find/page-look の文（タブ・［外す］が無くなり、出典は Lucide の1文）
+// アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: find/page-look の文（タブ・［外す］が無くなり、出典は Lucide の1文）
 const IH1_SAY = [   // 画面の文（承認済み: IQ13「この文で作る（おすすめ）」）の字のまま
   ['find/page-look', 'ページの頭の大きなアイコン（選んでいないときは、議事録はマイク、白紙のページは書類、データベースは表のアイコン）を押します。'],
   ['find/page-look', '色を付けたいときは、下の色の丸を押します。今のアイコンにすぐ色が付き、並びのアイコンもその色になります。窓は開いたままです。'],
@@ -1598,7 +1598,7 @@ test('0.17.0 Task G: 設計書の版の表の 0.17.0 の欄・節「利用者が
   const plan = read('docs/plans/2026-11-13-170.md');
   // 全体を通して守ること（設計書の直しの案 1）
   const head = d.slice(0, d.indexOf('\n---\n'));
-  assert.ok(head.includes('アイコンは Lucide の線の絵・自作の SVG・前に付けた絵文字。出典と手を加えた所を `src/licenses/page-icons.txt` とヘルプに書く（D242）。'), '全体を通して守ることにアイコンの出どころが無い');
+  assert.ok(head.includes('アイコンは Lucide の線の絵・自作の SVG・前に付けた絵文字。出典と手を加えた所を `src/licenses/page-icons.txt` とヘルプに書く（D243）。'), '全体を通して守ることにアイコンの出どころが無い');
   assert.ok(!d.includes('アイコンは絵文字か自作の SVG。'), '全体を通して守ることに前のアイコンの文が残る');
   // 版の表の 0.17.0 の欄（直しの案 2）。後ろの版はずらさない
   const ver = d.split('\n').find((l) => l.startsWith('| 版 | 0.1.0'));
@@ -1811,7 +1811,7 @@ test('0.17.0 Task NB-1・F215: 前の版の行を壊さない（0.15.0〜0.17.0 
   const crypto = require('node:crypto');
   const h = (s) => crypto.createHash('sha256').update(s).digest('hex');
   // 66c9686 の docs/plans/notion-behavior.md から取った: [id, 末の列の前までの長さ, その字の sha256 の頭 16 字, 末の列]
-  // アイコンの色（D242）で意図して変えた: X-14・A-02 は出典の列の前に書き添えたので、書き添えの前までの字を見る
+  // アイコンの色（D243）で意図して変えた: X-14・A-02 は出典の列の前に書き添えたので、書き添えの前までの字を見る
   const OLD = [['X-02', 264, 'e145fd0ce7d8ef6d', ' | 3 |'], ['X-08', 232, 'daaa1691b8a9253d', ' | 2a・11a |'], ['X-10', 390, '3256eba72a619a0c', ' | 11a |'],
     ['X-11', 185, '057e51549ba74bda', ' | 11a |'], ['X-12', 219, '87cff620a35c41fa', ' | 11a |'], ['X-13', 489, 'd7bc243a40c25c05', ' | 11a・17 |'],
     ['X-14', 208, '44a236c01096a62e', ' | 0.17.0 |'], ['X-15', 174, '88b0b69b14730028', ' | 0.17.0 |'], ['Q-16', 456, '4a5253d0c3a41468', ' | 5・17 |'],

@@ -170,7 +170,7 @@ const OPEN_ICON = `(async () => {
   return 1;
 })()`;
 // 0.17.0 IV-2: 選びの窓を開いて「しょるい」と探す
-// アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D242）で意図して変えた: 絵文字のタブが無くなったので、色の丸（赤）を押した形にする（窓は開いたまま・並びの絵も赤）
+// アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 絵文字のタブが無くなったので、色の丸（赤）を押した形にする（窓は開いたまま・並びの絵も赤）
 const OPEN_ICON_COLOR = OPEN_ICON.replace('  return 1;\n})()', "  document.querySelector('#iconColors .icdot[data-color=\"red\"]').click();\n  await until(() => document.querySelector('#iconList[data-color=\"red\"] .icopt'), '並びの絵が赤にならない');\n  return 1;\n})()");
 const OPEN_ICON_SEARCH = OPEN_ICON.replace('  return 1;\n})()', "  const q = document.getElementById('iconSearch');\n  q.value = 'しょるい';\n  q.dispatchEvent(new Event('input', { bubbles: true }));\n  if (!document.querySelector('#iconList .icopt svg')) throw new Error('探したアイコンが無い');\n  return 1;\n})()");
 // 0.16.0 DV-1: 1行目のデータベースを開いて（表を読むので少し待つ）、3行目の「状態」のセルを選ぶ
@@ -807,7 +807,7 @@ const SCREENS = [
   // 0.15.0 PL-3（計画の「取り直す画面」）: アイコンの選び（最近使ったもの・分類の見出しと並び）の明暗。
   // ページごとの見た目（全幅・小さい文字・書体）の6枚は、0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で項目ごと消した
   // 0.17.0 IV-2（計画 docs/plans/2026-11-13-170.md の「取り直す画面」）で意図して変えた: 窓はいつも［アイコン］で開くので、この2枚は［絵文字］のタブを押した形
-  // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D242）で意図して変えた: 絵文字のタブが無くなったので、この2枚は色の丸（赤）を押した形
+  // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 絵文字のタブが無くなったので、この2枚は色の丸（赤）を押した形
   { name: 'icon-pop-light', page: 'app', theme: 'light', answers: { 'koeApp.uiState': { emojiRecent: ['ic:rocket_launch', 'ic:bar_chart', 'ic:groups'] } }, act: OPEN_ICON_COLOR },
   { name: 'icon-pop-dark', page: 'app', theme: 'dark', answers: { 'koeApp.uiState': { emojiRecent: ['ic:rocket_launch', 'ic:bar_chart', 'ic:groups'] } }, act: OPEN_ICON_COLOR },
   // 0.15.1 PS-2（計画 docs/plans/2026-11-04-151.md の「取り直す画面（RETAKE）」・D124）: 見出し「プライベート」を畳んだサイドバーの明暗（印 ›・下の［設定］が同じ所）・
@@ -1153,7 +1153,7 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 取り直し待ちにする。基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 // 0.22.5（取り直し待ちを空にする commit。持ち主の問い「できた画面を、NaTsu の新しい見本にしてよいですか？」への答え「見本にする（おすすめ）」（2026-12-25））: 種類の行が写る 86 枚・スクロールバーのつまみだけが動く 8 枚・足した 5 枚を、
 // CI run 51768821925（23b5ceb2）の artifact `shots` の .after.png（99 枚）をバイトのまま基準にし、空に戻した（.before.png の 94 枚はどれも今までの基準とバイトが同じ）
-// アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D242）: 絵を差し替えたので、アイコンの写るアプリの画面はほぼ全部変わる。アプリの画面の全部を取り直し待ちにする（どれも今の基準がある。基準と同じだった画面は替えない）。
+// アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）: 絵を差し替えたので、アイコンの写るアプリの画面はほぼ全部変わる。アプリの画面の全部を取り直し待ちにする（どれも今の基準がある。基準と同じだった画面は替えない）。
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 const RETAKE = new Set([...SCREENS.filter((s) => s.page === 'app').map((s) => s.name)]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
@@ -1460,7 +1460,7 @@ function minutesAnswers() {
   const page = { id: 'pm0', kind: 'database', role: 'minutes', locked: true, title: '議事録', date: '2026-10-01', memo: '', createdAt: '2026-10-01T00:00:00.000Z', updatedAt: at, blocks: [] };
   const SUMS = ['来週までに見積もりの案を三つ用意する', '発注の段取りを担当ごとに決め直す', ''];
   const WHO = [['佐藤', '鈴木'], ['高橋'], []];
-  const TYPES3 = [{ iconType: 'standup' }, { iconType: 'sales' }, {}];   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D242）: ボタンで種類を選んだ議事録が2つ（定例・商談）と、「自動」のままが1つ
+  const TYPES3 = [{ iconType: 'standup' }, { iconType: 'sales' }, {}];   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）: ボタンで種類を選んだ議事録が2つ（定例・商談）と、「自動」のままが1つ
   const rows = LIST.map((p, i) => ({ id: p.id, ord: `a${i}`, title: p.title, createdAt: p.createdAt, updatedAt: p.updatedAt, by: { c: 'me' }, page: true, ...TYPES3[i],
     cells: WHO[i].length ? { c3: WHO[i] } : {}, mdate: { start: p.date, time: new Date(Date.parse(p.createdAt) + JST_MIN * 60000).toISOString().slice(11, 16) }   /* 0.17.0 R84: 時刻は TIME_ZONE の時刻（本物の rowView は日本の PC の時刻で書く） */, ...(SUMS[i] ? { msum: SUMS[i] } : {}), depth: 0, hasKids: false }));
   const db = { id: 'pm0', title: '議事録', date: page.date, durationSec: 0, createdAt: page.createdAt, updatedAt: at, meetingType: '', hasSummary: false, parentId: null, ord: 'i', kind: 'database', minutes: true, locked: true,

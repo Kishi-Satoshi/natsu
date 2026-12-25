@@ -426,7 +426,7 @@ test('PH-2: preload の 58 の名前・pageMove の引数（afterId が無けれ
 const PF = require('../tools/perf');
 test('PH-2 直し・R12: 木を歩くページの行は attrs の全部を読まない（HOT_QUERIES.pageRows の attrs は json_extract の中だけ。メモと要約を読み込まない）', T, () => {
   const sql = C.HOT_QUERIES.pageRows;
-  assert.ok(!/\battrs\b/.test(sql.replace(/json_extract\(attrs, '\$\.[a-zA-Z.]+'\)/g, '')), sql);   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D242）で意図して変えた: 会議の種類の2つの欄（meetingType・typeAuto）も json_extract で読む
+  assert.ok(!/\battrs\b/.test(sql.replace(/json_extract\(attrs, '\$\.[a-zA-Z.]+'\)/g, '')), sql);   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 会議の種類の2つの欄（meetingType・typeAuto）も json_extract で読む
   assert.match(sql, /json_extract\(attrs, '\$\.meeting\.phase'\)/);
 });
 
