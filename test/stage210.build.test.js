@@ -60,7 +60,8 @@ test('BD-1「main が返す」（F326）: main は起動で src/build.json を1�
   assert.match(m, /path\.join\(__dirname, 'build\.json'\)/);
   // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・点検 L6・「意図して変えるテスト」）で意図して変えた: 答えに win（Windows か）を足した
   // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R3）で意図して変えた: 答えに最後に送った報告の行（reportLast）を足した
-  assert.match(m, /ipcMain\.handle\('app:version', \(\) => \(\{ version: app\.getVersion\(\), repo: updater\.REPO, build: BUILD_MARK, win: process\.platform === 'win32', reportLast: reportLastNow\(\) \}\)\);/);
+  // 著作権の注意書き（計画 docs/plans/2026-12-25-ip-notice.md）で意図して変えた: 答えに注意書きの全文（notice）を足した
+  assert.match(m, /ipcMain\.handle\('app:version', \(\) => \(\{ version: app\.getVersion\(\), repo: updater\.REPO, build: BUILD_MARK, win: process\.platform === 'win32', reportLast: reportLastNow\(\), notice: APP_NOTICE \}\)\);/);
 });
 
 test('BD-1「リポジトリに入らない」（F328）: .gitignore に /src/build.json があり、package.json の build.files は src/**/* で build.json を含む', () => {

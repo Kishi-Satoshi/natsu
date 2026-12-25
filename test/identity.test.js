@@ -464,6 +464,8 @@ test('D27: README の頭の「このリポジトリについて」に、公開�
   const i = readme.indexOf('\n## このリポジトリについて\n');
   assert.ok(i > 0 && i < readme.indexOf('\n## 機能'), 'README の頭に「このリポジトリについて」が無い');
   assert.ok(secOf(readme, '## このリポジトリについて').includes(D27));
+  // 著作権の注意書き（計画 docs/plans/2026-12-25-ip-notice.mdの作ること 5）で意図して足した: 権利者の名前の例外
+  assert.ok(secOf(readme, '## このリポジトリについて').includes(`${D27}ただし、著作権の表示のため、\`src/licenses/NaTsu.txt\` に権利者の名前と問い合わせ先を書きます。`));
 });
 
 // CHANGELOG の 0.9.0 の節（G-3 までは計画の下書き）の［…］は、どれも画面かトレイの名前（src/ にある）。案内の語を画面で探せるように

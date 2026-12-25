@@ -148,7 +148,8 @@ test('AN-5: 設定の左下は［バグを報告する］→ 最後に送った�
 
 test('AN-5: main の app:version の答えに reportLast（最後に送った報告の行）。preload の口は増やさない（bugReport・appVersion のまま）', T, () => {
   const main = read('src/main.js');
-  assert.ok(main.includes("ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK, win: process.platform === 'win32', reportLast: reportLastNow() }));"));
+  // 著作権の注意書き（計画 docs/plans/2026-12-25-ip-notice.md）で意図して変えた: 答えに注意書きの全文（notice）を足した
+  assert.ok(main.includes("ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK, win: process.platform === 'win32', reportLast: reportLastNow(), notice: APP_NOTICE }));"));
   const pre = read('src/preload.js');
   assert.ok(pre.includes("bugReport: () => ipcRenderer.invoke('app:bug-report'),") && pre.includes("appVersion: () => ipcRenderer.invoke('app:version'),"));
   assert.ok(!/reportLast/.test(pre), 'preload に口を足した');
