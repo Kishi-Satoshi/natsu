@@ -17,7 +17,8 @@ const H = 60 * MIN;
 const PATH = '/v1/audio/transcriptions';
 const SAID = '本日の議題は進捗の確認です。';
 const DONE_TEXT = 'ログインできました。この窓は自動で閉じます。';
-const KEYS = new Set(['ev', 'st', 'r', 'ms', 'sec', 'n', 'left', 'scope', 'v']);
+// 2026-12-23 モデルの交換で意図して変えた（中継の記録に m・p・c を足した）
+const KEYS = new Set(['ev', 'st', 'r', 'ms', 'sec', 'n', 'left', 'scope', 'v', 'm', 'p', 'c']);
 
 // どの場面の記録・答えの見出しと本文も合わせて見る（F9）
 const ALL = { logs: [], heads: [], bodies: [], secrets: new Set(), scenes: 0, rs: new Set() };

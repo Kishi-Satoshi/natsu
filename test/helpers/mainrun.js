@@ -1697,6 +1697,7 @@ process.on('exit', () => {
   // 第1d回 A-6: meeting:update の stt の、前と違ったものだけの並びと、帯の符号ごとの初めのときの区間（WAV が残っているか）
   const sttSeen = [];
   const sttAt = {};
+  const liveSrc = new Set();   // 0.22.4: 録音中に本体の窓へ送った区間の src（文のある区間だけ。無ければ 'none'）
   const segWavExists = (id) => {
     const root = path.join(userData, 'data', 'segbuf');
     let dirs = [];
@@ -1706,6 +1707,7 @@ process.on('exit', () => {
   const segSnap = (segs) => (Array.isArray(segs) ? segs : []).map((x) => ({ id: x.id, text: x.text, failed: Boolean(x.failed), wav: segWavExists(x.id) }));
   const watchStt = (p) => {
     if (!p || typeof p !== 'object' || !p.stt || typeof p.stt !== 'object') return;   // 会議の外（stt: null）は並べない
+    for (const x of Array.isArray(p.segments) ? p.segments : []) if (x && x.text) liveSrc.add(x.src || 'none');
     const j = JSON.stringify(p.stt);
     if (sttSeen.length && JSON.stringify(sttSeen[sttSeen.length - 1]) === j) return;
     sttSeen.push(JSON.parse(j));
@@ -4560,6 +4562,7 @@ process.on('exit', () => {
   out.displayMedia = { overlay: askDisplayMedia('win32', 'overlay.html'), app: askDisplayMedia('win32', 'app.html'), linux: askDisplayMedia('linux', 'overlay.html') };
   out.cutsSent = sent.filter(([ch]) => ch === 'overlay:cut').length;   // 0.12.0 SP-3a
   out.order = order.slice();
+  out.liveSrc = [...liveSrc].sort();
   out.sttSeen = sttSeen.slice();
   out.sttAt = sttAt;
   // 0.9.0 B-2: 会議が終わった後の見張りの1回（本物の間隔なら 1 秒以内に来る）。録音していなければ自分で止まる

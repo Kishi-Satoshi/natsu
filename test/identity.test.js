@@ -84,9 +84,10 @@ test('表示名は NaTsu（画面・録音バー・ウィンドウ・トレイ�
 // 書き戻しの字を「AI」に・窓のある形で起こされた MCP の登録の守り。Electron は 45.5.0 のまま）
 // 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G）で意図して変えた: 版を 0.22.3 に（ローカル AI の文字起こしの手がかりを記録と［状態をコピー］に足し、
 // ［診断を書き出す］・文字起こしのエンジンを省エネの絞りから外す（設定で切れる）。Electron は 45.5.0 のまま）
-test('識別子: name は natsu・版は 0.22.3・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
+// 0.22.4（計画 docs/plans/2026-12-25-0.22.4.md）で意図して変えた: 版を 0.22.4 に（Electron は 45.5.0 のまま）
+test('識別子: name は natsu・版は 0.22.4・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
   assert.strictEqual(pkg.name, 'natsu');
-  assert.strictEqual(pkg.version, '0.22.3');
+  assert.strictEqual(pkg.version, '0.22.4');
   assert.strictEqual(pkg.productName, undefined, 'top-level の productName は userData の名前を変える');
   assert.strictEqual(pkg.build.productName, 'NaTsu');
   assert.strictEqual(pkg.build.appId, 'local.natsu.app');
@@ -342,8 +343,8 @@ test('2a1: 試作の名前を持ち込んでいない（listener.db・Listener D
 // 0.22.1 Task G で意図して変えた: 版は 0.22.1（README の保存の説明は 0.7.0 のまま）
 // 0.22.2 Task G で意図して変えた: 版は 0.22.2（README の保存の説明は 0.7.0 のまま）
 // 0.22.3 Task G で意図して変えた: 版は 0.22.3（README の保存の説明は 0.7.0 のまま）
-test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2・0.19.0・0.20.0・0.21.0・0.22.0・0.22.1・0.22.2・0.22.3: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
-  assert.strictEqual(require('../package.json').version, '0.22.3');
+test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2・0.19.0・0.20.0・0.21.0・0.22.0・0.22.1・0.22.2・0.22.3・0.22.4: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
+  assert.strictEqual(require('../package.json').version, '0.22.4');
   const r = read('README.md');
   for (const w of ['natsu.db', 'data\\backup', '元の JSON', '古い版', '3 日', '2 週']) assert.ok(r.includes(w), w);
 });
@@ -448,13 +449,14 @@ test('0.9.0: README は録音バーの置き場所（8か所・吸い付く・�
   assert.ok(main.includes("label: '録音バーを表示'"), 'トレイに［録音バーを表示］が無い');
 });
 
-test('D28: README の管理者の手順の頭に、会社の回線では Cloudflare の画面の書き込みができず、会社の外の回線で行う1段がある（漏れたときの手順にも）', () => {
-  const D28 = '会社の回線からは、Cloudflare の画面での書き込み（Worker の秘密の欄の追加・変更、Access の決まりの変更など）ができません（会社の通信の検査が止めます）。管理の操作は、会社の外の回線（自宅の回線・スマートフォンのテザリングなど）で行ってください。見るだけの操作と、GitHub の［Run workflow］は会社の回線でもできます。';
+// 0.22.4（計画 docs/plans/2026-12-25-0.22.4.md）で意図して変えた: 2026-12-22 に会社の回線で保存でき、テザリングでは保存できなかったので、「保存できないときは別の回線に切り替える」にした
+test('D28: README の管理者の手順の頭に、Cloudflare の画面で保存できないときは別の回線に切り替える1段がある（漏れたときの手順にも）', () => {
+  const D28 = '会社の回線から Cloudflare の画面に書き込めないこと（Worker の秘密の欄の追加・変更、Access の決まりの変更など）があります。「もう一度お試しください」などと出て保存できないときは、別の回線（会社の回線・自宅の回線・スマートフォンのテザリングなど）に切り替えて、もう一度保存してください（2026-12-22 には、会社の回線で保存でき、テザリングでは保存できませんでした）。見るだけの操作と、GitHub の［Run workflow］は、どの回線でもできます。';
   const admin = secOf(readme, '## 管理者の手順');
   const head = admin.slice(0, admin.indexOf('\n### '));
   assert.ok(head.includes(D28), 'README の管理者の手順の頭に D28 の1段が無い');
   const leak = admin.slice(admin.indexOf('### 鍵とトークンが漏れたかもしれないとき'));
-  assert.ok(leak.slice(0, leak.indexOf('\n### ', 4)).includes('会社の外の回線'), '漏れたときの手順に会社の外の回線の1行が無い');
+  assert.ok(leak.slice(0, leak.indexOf('\n### ', 4)).includes('保存できないときは、別の回線に切り替えて'), '漏れたときの手順に別の回線の1行が無い');
 });
 
 test('D27: README の頭の「このリポジトリについて」に、公開のリポジトリの決まりの1段がある', () => {

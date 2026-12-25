@@ -16,6 +16,8 @@
 // # を許さない）。ready.report は 3 つがそろい形が合ったか。回数は DAILY_USER_REPORT（1人。既定 5 回）・DAILY_ALL_REPORT（全体。既定 30 回）。
 // 試しの宛先 REPORT_GH_BASE（既定 https://api.github.com）・REPORT_SLACK_BASE（Slack の URL の https://hooks.slack.com を置き換える）は、
 // OPENAI_BASE と同じく http://127.0.0.1:<port> の形のときだけ使う（本番で取り違えても、鍵と Webhook の URL をほかのホストへ運ばない）。
+// 2026-12-23（計画 docs/plans/2026-12-23-stt-model.md）: 文字起こしの既定のモデルを gpt-transcribe にした（gpt-4o-transcribe は 2027-02-26 に止まる）。
+// 送る欄の形はモデルの名前で決まる（stt.mjs の OLD_FORM）。秘密 STT_MODEL に gpt-4o-transcribe を入れれば、前の形のまま前のモデルに戻る。
 
 const TEST_BASE = /^http:\/\/127\.0\.0\.1:\d{2,5}(\/[A-Za-z0-9/_-]*)?$/;
 const MODEL = /^[a-z0-9][a-z0-9.-]{1,63}$/;
@@ -28,7 +30,7 @@ const GH_TOKEN_RE = /^[\x21-\x7e]{1,255}$/;
 const DOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
 export const DEFAULTS = Object.freeze({
-  model: 'gpt-4o-transcribe',
+  model: 'gpt-transcribe',      // 2026-12-23 に gpt-4o-transcribe から替えた。戻すならこの1行だけ（2027-02-25 まで）
   tidyModel: 'gpt-6-luna',      // 口述の整え（BQ33。2026-11-02 の持ち主の答え）
   openaiBase: 'https://api.openai.com/v1',
   dailyUserSec: 14400,          // 1人 1日 4 時間

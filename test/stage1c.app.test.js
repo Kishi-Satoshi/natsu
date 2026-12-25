@@ -45,7 +45,7 @@ test('OL4・U-1・RL11: カードに送り先（中継と OpenAI）・オフラ�
   const l = await load(APP, { returns: { claudeStatus: CLAUDE_OK } });
   await l.drain();
   const t = l.byId.get('language').closest('.card').textContent + l.byId.get('claudeTest').closest('.card').textContent;
-  for (const w of ['文字起こしの中継', 'OpenAI（gpt-4o-transcribe）', 'つながっていないときは、いつも PC の中で文字起こしします', '［オフラインモード］']) assert.ok(t.includes(w), w);
+  for (const w of ['文字起こしの中継', 'OpenAI で文字起こしします', 'つながっていないときは、いつも PC の中で文字起こしします', '［オフラインモード］']) assert.ok(t.includes(w), w);
   for (const w of ['Groq', '「使う」', 'まだ決めていない', '管理者用の仮の欄']) assert.ok(!t.includes(w), `${w} が残っている`);
 });
 
