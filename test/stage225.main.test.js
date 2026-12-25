@@ -90,3 +90,18 @@ test('画面の共有に写さない印: 欄を出している間だけ。窓を
   assert.deepStrictEqual(o.mainProtect, [true, true, true, false, true, false, true, false]);
   assert.deepStrictEqual(got(o, 'asks:show'), Array(4).fill({ ok: true }));
 });
+
+test('要約: チェックの無い項目を AI に尋ね、聞けていない項目を最後に並べる。記録に項目の字が無い。ほかの種類に替えて作り直すと、尋ねず、一覧も出ない', T, async () => {
+  const o = await run([['start'], main('meeting:set-type', 'sales'), TICK, ['seg', 2], ['stop'], ['wait-pages', 1], ['sleep', 3000], ['app-call', 'page.get'],
+    ['app-call', 'page.setType', { type: 'standup' }], main('page:summarize', '@page')], [...relayOf(ITEMS), '--sum', '--claude=ok', '--claude-stdin', '--sum-md=sales-asks']);
+  const [first, second, ...more] = o.hc.claude.filter((c) => c.kind === 'p').map((c) => c.stdinText);
+  assert.ok(first.endsWith('\n1. みかんの色\n2. 傘の有無'), first.slice(-200));
+  assert.ok(second && !more.length && !/聞けた項目の番号|みかんの色/.test(second));
+  const pages = [o.ipc.find(([ch]) => ch === 'page.get')[1].page, o.ipc.find(([ch]) => ch === 'page:summarize')[1].page];
+  assert.deepStrictEqual(pages.map((p) => p.meetingType), ['sales', 'standup']);
+  const last = pages[0].blocks[pages[0].blocks.length - 1];
+  assert.deepStrictEqual([last.text, last.children.map((c) => c.text), pages[0].summaryError], ['聞けなかった項目', ['みかんの色'], '文字起こしが短いため、打ち合わせの質の点は付けていません。']);
+  assert.ok(pages[1].blocks.every((b) => b.mark !== 'asks') && pages[1].asked);
+  assert.deepStrictEqual(o.engineLog.filter((l) => /聞けなかった項目/.test(l)).map((l) => l.split(': ').pop()), ['ai']);
+  assert.ok(!/みかん|傘|りんご/.test(o.engineLog.join()));
+});

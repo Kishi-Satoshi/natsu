@@ -42,6 +42,7 @@ const store = require('./store');
 // 0.18.0 CS-1（計画 docs/plans/2026-11-18-180.md の決めたこと 15・16）: 要約の作り方（写しを落とす・印・担当と期限の裏付け・出典・点）は
 // summaryWrite.prepareSummary の1か所（Claude の書き戻しと同じ部品）。出典は要約の材料にした配列と今の配列の両方から付ける（#4）
 const SW = require('./summaryWrite');
+const A = require('./asked');
 const mtype = require('./meetingType');
 const memoTypes = require('./memoTypes');
 const memoDoc = require('./memoDoc');   // 0.14.0 MB-3: メモの行（照らし・素の文字・雛形の行）
@@ -3591,7 +3592,7 @@ function summaryImagesFor(memoDocArg, memo) {
   }
   return { images: out, missing };
 }
-async function summarizeWithClaude(plain, memo, template, memoDocArg) {
+async function summarizeWithClaude(plain, memo, template, memoDocArg, more) {
   const failWith = (r) => {
     // 符号と、-p の返事の副型・状態の番号だけ（claudeCli.runWhy。返事の文と本文は書かない: 第1b回の続き Lane F-a）
     engineLog(`要約: Claude Code → ${claudeCli.runWhy(r)}`);
@@ -3607,7 +3608,7 @@ async function summarizeWithClaude(plain, memo, template, memoDocArg) {
   const auth = await claudeCli.claudeAuthStatus({ cmd: found.cmd, spawn, cwd });
   if (!auth.ok) failWith(auth);
   const memoText = String(memo || '').trim().slice(0, MEMO_MAX);
-  const input = lib.buildClaudeInput({ memoText, plain, template });
+  const input = lib.buildClaudeInput({ memoText, plain, template, more });
   const pics = summaryImagesFor(memoDocArg, memo);
   const r = await claudeCli.claudeSummarize({ cmd: found.cmd, spawn, cwd, input, systemPrompt: MINUTES_SYS, images: pics.images });
   if (r.images || pics.missing) engineLog(`要約: メモの画像 ${r.images ? r.images.sent : 0} 枚を渡した（無い ${pics.missing}・大きさで外した ${r.images ? r.images.dropped : 0}${r.images && r.images.retried ? `・画像を外して呼び直した（${r.images.retried}）` : ''}）`);
@@ -3639,7 +3640,7 @@ let codexOldVersion = false;
 const codexMarked = (s) => (codexOldVersion && s && s.ok === true ? { ...s, oldVersion: true } : s);
 // 利用者の Codex で要約する（探す → login status で ChatGPT のログインを確かめる → exec。文字起こしは標準入力）。指示文は Claude Code と同じ
 // （mainlib.buildClaudeInput）、役の字（MINUTES_SYS）は developer_instructions で渡す。メモの画像は渡さない（AQ220-8）。記録は符号だけ
-async function summarizeWithCodex(plain, memo, template) {
+async function summarizeWithCodex(plain, memo, template, more) {
   const failWith = (r) => {
     engineLog(`要約: ChatGPT（Codex） → ${codexCli.runWhy(r)}`);
     if (r && r.code === 'old-version') codexOldVersion = true;   // 0.22.2 Task O: 要約の道
@@ -3655,7 +3656,7 @@ async function summarizeWithCodex(plain, memo, template) {
   const auth = await codexCli.codexAuthStatus({ cmd: found.cmd, spawn, cwd });
   if (auth.ok !== true) failWith(auth);
   const memoText = String(memo || '').trim().slice(0, MEMO_MAX);
-  const input = lib.buildClaudeInput({ memoText, plain, template });
+  const input = lib.buildClaudeInput({ memoText, plain, template, more });
   const r = await codexCli.codexSummarize({ cmd: found.cmd, spawn, cwd, input, systemPrompt: MINUTES_SYS });
   if (!r.ok) failWith(r);
   codexOldVersion = false;   // 0.22.2 Task O: exec が通った（古い版でない）
@@ -6976,6 +6977,9 @@ async function doRunSummaryNow(pageId) {
   const score = wantScore && plain.length >= quality.MIN_SCORE_CHARS;
   // 0.11.0 M-2（決めたこと 14）: 書式は1回だけ作る（Claude Code に渡す文と写しを落とす文に同じ文字列）
   const template = memoTypes.buildTemplate({ meetingType: page.meetingType, score, labeled: hasLabel });
+  // 商談で、チェックの付いていない「聞くこと」の項目（計画 docs/plans/2026-12-25-type-asks.md の決めたこと 21）。聞けているかを要約の AI に尋ねる
+  const left = page.meetingType === 'sales' ? A.leftOf(page.asked) : [];
+  const more = A.askText(left, (asks.get() || {}).groups);
   const progress = (msg) => sendToMainWin('meeting:progress', { message: msg });
   // 決まらなかったときは「自動として」でなく型の名前で言う（0.11.0 P-12・R15）
   progress(`${ai === 'codex' ? 'ChatGPT（Codex）' : 'Claude Code '}で議事録を作成中…（${mtype.isSelectable(page.meetingType) ? `${mtype.getLabel(page.meetingType)}として` : '決まらなかったので会議の要点の型で'}要約します）`);
@@ -6983,15 +6987,15 @@ async function doRunSummaryNow(pageId) {
     // Claude Code が断った・失敗したら、理由を要約の欄に書いて終える（下の catch。手元の llama へは行かない: D1・D59）
     // 0.22.0 CX-1（F343）: 選んだ方だけを呼ぶ。Codex が失敗しても Claude Code へは回さない（下の catch が Codex の文を欄に書く）
     const { md: answer, truncatedParts, finalTruncated } = ai === 'codex'
-      ? await summarizeWithCodex(labeled, page.memo, template)
-      : await summarizeWithClaude(labeled, page.memo, template, page.memoDoc);   // 0.20.0 IM-5: メモの画像
+      ? await summarizeWithCodex(labeled, page.memo, template, more)
+      : await summarizeWithClaude(labeled, page.memo, template, page.memoDoc, more);   // 0.20.0 IM-5: メモの画像
     // 0.18.0 CS-1（計画 docs/plans/2026-11-18-180.md の決めたこと 15・16）: 要約の作り方（採点の節を外す・出典の印を外す・写しを落とす・印・
     // 担当と期限の裏付け・出典・点）は summaryWrite.prepareSummary の1か所。Claude の書き戻し（DB の mcp.writeSummary）も同じ部品を通る。
     // 要約は数分かかる。その間に文字起こしが編集されているかもしれないので、出典は読み込み時の配列ではなく、いまディスクにある文字起こしに対して付ける
     // （要約の材料にした配列（入口）と今の配列の両方を渡す: #4）。画面へ返す segments も同じもの（古い配列を返すと、編集した行が画面上で戻る）。
     const now = await db.call('page.get', { id: pageId });
     const fresh = now ? now.segments : [];   // ページが消えていれば下の saveIfExists が null を返して捨てる
-    const made = SW.prepareSummary({ md: answer, page, segments: fresh, segmentsAtStart, score, template });
+    const made = SW.prepareSummary({ md: answer, page, segments: fresh, segmentsAtStart, score, template, left });
     const { blocks, citeStat: stat, actionStat: actStat } = made;
     segments = fresh;
     // engine.log には数だけ（要約の文・名前・点の理由の文は書かない）
@@ -6999,6 +7003,7 @@ async function doRunSummaryNow(pageId) {
     if (made.droppedAssignee || made.droppedDue) {
       engineLog(`要約: 文字起こしに無い担当 ${made.droppedAssignee} 件・期限 ${made.droppedDue} 件を外しました`);
     }
+    if (made.asks) engineLog(`聞けなかった項目: ${made.asks}`);
     // 0.11.0 Q-3（決めたこと 29〜34）: 点（付けるときだけ）。読めなければ注 QN1（made.scoreNote）
     const q = made.quality;
     let scoreNote = made.scoreNote;
@@ -7033,6 +7038,7 @@ async function doRunSummaryNow(pageId) {
         // 0.11.0 M-4: どの型で作ったかも書く（書式の文と画面の文の「作っている間に種類を替えたときの注」）
         notes.push(`この要約は「${mtype.getLabel(page.meetingType)}」（メモの型: ${memoTypes.MEMO_TYPES[memoTypes.memoTypeOf(page.meetingType)].label}）として作りました。途中で選んだ「${mtype.getLabel(t.meetingType)}」で作り直すには［要約を再生成］を押してください。`);
       }
+      if (made.asks === 'checks') notes.push(A.NOTE_CHECKS_ONLY);
       if (scoreNote) notes.push(scoreNote);   // 0.11.0 Q-3: QN1・QN2
       saved.summaryError = notes.filter(Boolean).join('\n');
       // 0.11.0 Q-3（決めたこと 33）: 点はページの欄。点を付けない要約で作り直したら前の点を消す

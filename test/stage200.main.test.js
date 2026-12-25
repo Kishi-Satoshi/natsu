@@ -627,7 +627,7 @@ test('IM-5「写しを送る」「無い画像は飛ばす」（F302）: main �
   assert.ok(/const SUMMARY_IMAGES_MAX = 10;/.test(m));
   const sum = m.slice(m.indexOf('async function summarizeWithClaude('), m.indexOf('\n}\n', m.indexOf('async function summarizeWithClaude(')));
   assert.ok(sum.includes('images: pics.images'), '画像を Claude Code に渡していない');
-  assert.ok(m.includes('await summarizeWithClaude(labeled, page.memo, template, page.memoDoc);'));
+  assert.ok(m.includes('await summarizeWithClaude(labeled, page.memo, template, page.memoDoc, more);'));
   assert.ok(!/engineLog\([^)]*(\.data|bytes)/.test(sum), '記録に画像の中身を書いた');
 });
 

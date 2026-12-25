@@ -73,6 +73,7 @@ const MD = require('../memoDoc');
 const CS = require('./claudeSnap');
 // 0.18.0 CS-2（決めたこと 15・17〜22）: Claude の要約の書き戻しも、main の［要約を生成］と同じ要約の作り方（summaryWrite.prepareSummary）を通る
 const SW = require('../summaryWrite');
+const AK = require('../asked');
 const TL = require('../mcp/timeline');
 // 0.18.0 CS-3（決めたこと 23〜26）: Claude の名前の直し（要約・メモ・発言・担当・参加者を1回で。純粋な部品）
 const NF = require('../nameFix');
@@ -3592,8 +3593,13 @@ function mcpWriteSummary(db, a, ctx) {
     const want = asked && quality.shouldScore(p.meetingType, ctx.qualityScore);
     const score = want && plain.length >= quality.MIN_SCORE_CHARS;
     const template = memoTypes.buildTemplate({ meetingType: p.meetingType, score, labeled: rows.some((r) => TL.srcLabel(r)) });
-    const made = SW.prepareSummary({ md: a.md, page: p, segments: segs, segmentsAtStart: segs, score, template, at: ctx.now().toISOString() });
-    p.blocks = made.blocks;
+    // 「聞けなかった項目」（計画 docs/plans/2026-12-25-type-asks.md の決めたこと 24）: 今の一覧をそのまま最後に引き継ぐ。要約の無い議事録ならチェックで作る。
+    // 要約があって一覧が無ければ、人が消したものなので足さない
+    const kept = AK.listIn(p.blocks);
+    const list = p.blocks.length ? kept : AK.listBlocks(p.meetingType === 'sales' ? AK.leftOf(p.asked) : []);
+    const md = p.asked || kept.length ? AK.dropList(a.md, kept) : a.md;
+    const made = SW.prepareSummary({ md, page: p, segments: segs, segmentsAtStart: segs, score, template, at: ctx.now().toISOString() });
+    p.blocks = [...made.blocks, ...list];
     keepTaskMarks(w.was.page, p);   // 作り直した同じ文の ToDo に［タスクにする］の印を引き継ぐ（page.put と同じ: 0.17.0 R67）
     p.citeStat = made.citeStat;
     p.actionStat = made.actionStat;

@@ -18005,7 +18005,7 @@
     if (b.citeSkip) badge = null;
     // 0.11.0 V-1（決めたこと 23）: 印の札。メモよりの行は「メモより」、抜け・重なりチェックと次に気をつけることの行は札なし（「手書き」にしない）
     else if (b.mark === 'memo') badge = ['manual', 'メモより', 'メモにだけ書かれていた内容（文字起こしとの照合はしません）'];
-    else if (b.mark === 'check' || b.mark === 'advice') badge = null;
+    else if (b.mark === 'check' || b.mark === 'advice' || b.mark === 'asks') badge = null;
     else if (b.citeState === 'manual') badge = ['manual', '手書き', '自分で追加した行（出典の照合対象外）'];
     else if (b.citeState === 'stale') badge = ['stale', '編集済み', '編集後に出典を照合し直していません。「要約を再生成」で付け直せます'];
     else if (!cites.length) badge = ['', '根拠なし', '文字起こしに対応する発言が見つかりませんでした'];
@@ -18382,7 +18382,7 @@
         const on = !asksSt.guard;
         let r = null;
         try { r = await window.koeApp.asksShow(on); } catch (_) { r = null; }
-        if (on && !(r && r.ok)) { asksSt.data.hidden = true; toast('「聞くこと」を出せませんでした'); break; }   // 印が付かなければ出さない
+        if (on && !(r && r.ok)) { if (asksSt.data) asksSt.data.hidden = true; toast('「聞くこと」を出せませんでした'); break; }   // 印が付かなければ出さない
         asksSt.guard = on;
       }
     } finally { asksSt.busy = false; }
@@ -18454,6 +18454,7 @@
     a.append(head, list, mk('div', 'asksfoot', ASKS_FOOT));
   }
   function asksHide(hidden) {
+    if (!asksSt.data) return null;
     asksSt.data.hidden = hidden;
     asksSt.float = !hidden;
     window.koeApp.asksSet({ hidden }).catch(() => {});

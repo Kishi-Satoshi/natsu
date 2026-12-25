@@ -183,5 +183,5 @@ function qualityLines(view) {
 
 module.exports = {
   AXES, AI_AXES, MAX, SCORE_HEAD, END_HEADS, MIN_SCORE_CHARS, PERSONAL_TYPES, REASON_CHARS, SCORE_TEMPLATE,
-  scoreTemplate, shouldScore, splitScore, parseScore, ratioScore, todoAxis, fillAxis, buildQuality, qualityView, qualityLines,
+  scoreTemplate, shouldScore, splitScore, parseScore, ratioScore, todoAxis, fillAxis, buildQuality, qualityView, qualityLines, headText, isAnyHead,
 };

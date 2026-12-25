@@ -996,14 +996,14 @@ test('#18 テンプレートの写しを落とす結線（minutes.dropTemplateEc
   // 写しを落とす文と Claude Code に渡す文（summarizeWithClaude の buildClaudeInput）に同じ文字列を渡す（別々に組み立てるとずれる）
   assert.match(prepBody, /dropTemplateEcho\(dropRedundantEmpty\(markdownToBlocks\(md\)\), template\)/);
   const run = fnBody(code(main), 'async function doRunSummary', '\n}\n');
-  assert.ok(run.includes('SW.prepareSummary({ md: answer, page, segments: fresh, segmentsAtStart, score, template })'), 'doRunSummary が同じ書式を要約の作り方の部品に渡していない');
+  assert.ok(run.includes('SW.prepareSummary({ md: answer, page, segments: fresh, segmentsAtStart, score, template, left })'), 'doRunSummary が同じ書式を要約の作り方の部品に渡していない');
   assert.strictEqual((run.match(/buildTemplate\(/g) || []).length, 1, 'doRunSummary の中で書式を1回だけ作っていない');
   assert.strictEqual((code(main).match(/buildTemplate\(/g) || []).length, 1, 'doRunSummary のほかで書式を作っている');
   // 0.12.0 SP-4（決めたこと 143・R27）で意図して直した: Claude Code へは札を付けた文（labeled。札が1つも無い会議は plain と同じ文）を同じ書式で渡す
   // 0.20.0 IM-5（計画 docs/plans/2026-12-02-200.md の「意図して変えるテスト」）で意図して直した: メモの画像を選ぶためにメモの行（page.memoDoc）も渡す
-  assert.ok(run.includes('summarizeWithClaude(labeled, page.memo, template, page.memoDoc)'), 'Claude Code に同じ書式を渡していない');
+  assert.ok(run.includes('summarizeWithClaude(labeled, page.memo, template, page.memoDoc, more)'), 'Claude Code に同じ書式を渡していない');
   const sw = fnBody(code(main), 'async function summarizeWithClaude', '\n}');
-  assert.ok(sw.includes('lib.buildClaudeInput({ memoText, plain, template })'), 'Claude Code に渡す文が受けた書式を使っていない');
+  assert.ok(sw.includes('lib.buildClaudeInput({ memoText, plain, template, more })'), 'Claude Code に渡す文が受けた書式を使っていない');
   assert.ok(!/minutesTemplate|OUTPUT_RULE/.test(code(main)), 'main.js に前の書式の関数が残っている');
   // 0.11.0 M-3: 写しを落とした後に印を付け（markBlocks）、担当・期限の裏付けから型の雛形の行も外す（memoTypes.presetLines）
   assert.ok(prepBody.includes('memoTypes.markBlocks(dropTemplateEcho('), '写しを落とした後に印を付けていない');

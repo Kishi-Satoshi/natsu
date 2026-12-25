@@ -1759,10 +1759,11 @@ function cutAfterRow(doc, id) {
   return go(Array.isArray(doc) ? doc : []);
 }
 
-function buildClaudeInput({ memoText, plain, template }) {
+// more は書式の後ろに足す文（商談の「聞くこと」。template に混ぜると、項目と同じ文の要点が写しとして落ちる）
+function buildClaudeInput({ memoText, plain, template, more = '' }) {
   const memo = memoTypes.fenceLines(memoText);
   const memoBlock = memo ? `【会議メモ・アジェンダ（要約のヒント）】\n${memo}\n\n` : '';
-  return `${memoBlock}【会議の文字起こし】\n${memoTypes.fenceLines(plain)}\n\n上記から、次の構成のMarkdown議事録を作成してください。見出しはこの通りに使い、本文だけを出力してください。\n\n${template}`;
+  return `${memoBlock}【会議の文字起こし】\n${memoTypes.fenceLines(plain)}\n\n上記から、次の構成のMarkdown議事録を作成してください。見出しはこの通りに使い、本文だけを出力してください。\n\n${template}${more}`;
 }
 
 // ページのプロパティの行に出す経路（第1c回 OL6）。route はページの route（main の maybeFinalizeMeeting・doRunSummary が書く）、

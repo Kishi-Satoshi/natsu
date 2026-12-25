@@ -725,11 +725,6 @@ const SCREENS = [
   { name: 'page-type-dark', page: 'app', theme: 'dark', get answers() { return typeAnswers(); }, act: OPEN_TYPE_LIST },
   { name: 'page-type-undecided-light', page: 'app', theme: 'light', get answers() { return undecidedAnswers(); }, act: OPEN_PAGE },
   { name: 'live-type-light', page: 'app', theme: 'light', get answers() { return liveTypeAnswers(); }, act: LIVE_PICK_SALES },
-  // 0.22.5 計画 docs/plans/2026-12-25-type-asks.md: 商談で「聞くこと」の欄（項目は作り話）。録音中の明暗・録音の前・拡大 200%（重ねる形）。足した画面（まだ基準が無い）
-  { name: 'live-asks-light', page: 'app', theme: 'light', get answers() { return asksAnswers(liveTypeAnswers()); }, act: LIVE_ASKS },
-  { name: 'live-asks-dark', page: 'app', theme: 'dark', get answers() { return asksAnswers(liveTypeAnswers()); }, act: LIVE_ASKS },
-  { name: 'live-asks-zoom200-light', page: 'app', theme: 'light', zoom: 2, get answers() { return asksAnswers(liveTypeAnswers()); }, act: LIVE_ASKS },
-  { name: 'live-ready-asks-light', page: 'app', theme: 'light', get answers() { return asksAnswers({ ...readyAnswers(), 'koeApp.meetingSetType': { ok: true, memo: '', inserted: false, meetingType: 'sales' } }); }, act: `(async () => { ${OPEN_READY}; await ${LIVE_ASKS}; return 1; })()` },
   // 0.11.0 V-2: 新しい形の要約（締め → 型の見出し → 抜け・重なりチェック → 次に気をつけること）と打ち合わせの質のカードまで捲った形。足した画面（版を 0.11.0 に上げる commit で基準にした）
   { name: 'page-quality-light', page: 'app', theme: 'light', get answers() { return qualityAnswers(); }, act: OPEN_QUALITY },
   { name: 'page-quality-dark', page: 'app', theme: 'dark', get answers() { return qualityAnswers(); }, act: OPEN_QUALITY },
@@ -934,6 +929,13 @@ const SCREENS = [
   // 0.22.3 Task AN（計画の AN-R3。持ち主の答え「送った後、ボタンの横に「最後に送った報告: 受付 #123（時刻）」を出す（おすすめ）」）: 起動し直した後の設定の左下
   // （appVersion の reportLast。［バグを報告する］の下・版の字の上の1行）の暗。足した画面（まだ基準が無い）
   { name: 'settings-report-last-dark', page: 'app', theme: 'dark', answers: { 'koeApp.appVersion': { version: '0.4.0', repo: '', reportLast: REPORT_LAST_TEXT } }, act: OPEN_SETTINGS },
+  // 0.22.5 計画 docs/plans/2026-12-25-type-asks.md: 商談で「聞くこと」の欄（項目は作り話）。録音中の明暗・録音の前・拡大 200%（重ねる形）。足した画面（まだ基準が無い）
+  { name: 'live-asks-light', page: 'app', theme: 'light', get answers() { return asksAnswers(liveTypeAnswers()); }, act: LIVE_ASKS },
+  { name: 'live-asks-dark', page: 'app', theme: 'dark', get answers() { return asksAnswers(liveTypeAnswers()); }, act: LIVE_ASKS },
+  { name: 'live-asks-zoom200-light', page: 'app', theme: 'light', zoom: 2, get answers() { return asksAnswers(liveTypeAnswers()); }, act: LIVE_ASKS },
+  { name: 'live-ready-asks-light', page: 'app', theme: 'light', get answers() { return asksAnswers({ ...readyAnswers(), 'koeApp.meetingSetType': { ok: true, memo: '', inserted: false, meetingType: 'sales' } }); }, act: `(async () => { ${OPEN_READY}; await ${LIVE_ASKS}; return 1; })()` },
+  // 商談の要約のいちばん下の「聞けなかった項目」。足した画面（まだ基準が無い）
+  { name: 'page-asks-light', page: 'app', theme: 'light', get answers() { return askedAnswers(); }, act: `(async () => { ${OPEN_PAGE}; await new Promise((r) => setTimeout(r, 300)); document.querySelector('#pNote [data-id="a9"]').scrollIntoView({ block: 'end' }); return 1; })()` },
 ];
 // 0.9.0 O-3（RP9）: 録音バーの画面（形 → 地 → 拡大率 → 状態の順。撮る道具は形・地・拡大率の組ごとに窓を1つ開いて状態を act で替える）。
 // 録音は始めずに見た目だけを撮る（act は pill-states の見本を録音バーの DOM に当てる。撮るときだけ体の地にデスクトップの色を塗る）。
@@ -1145,7 +1147,23 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 0.22.4（計画 docs/plans/2026-12-25-0.22.4.md・D240）: 設定の［文字起こし］の ⓘ からモデルの名前を外したので、吹き出しが写る1枚を取り直し待ちにする（今の基準がある）。基準にするのは持ち主の OK の後
 // 0.22.4（取り直し待ちを空にする commit。持ち主の問い「NaTsu 0.22.4 を全員に公開しますか?」への答え「公開する」（2026-12-25。変わる画面を添えた））: CI run 51717606983（dc2577eb）の
 // artifact `shots` の .after.png（1 枚）をバイトのまま基準にし、空に戻した（.before.png は今までの基準とバイトが同じ）
-const RETAKE = new Set([]);
+// 0.22.5 会議の種類のボタンと商談の「聞くこと」（計画 docs/plans/2026-12-25-type-asks.md・D241）: 種類の行が写る 86 枚（今の基準がある）と、足した 5 枚（まだ基準が無い）を
+// 取り直し待ちにする。基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
+const RETAKE = new Set(['notes-page-light', 'notes-page-dark', 'notes-tabs-light', 'notes-collapsed-light', 'live-light', 'live-dark', 'search-palette-light',
+  'live-banner-light', 'live-banner-dark', 'live-banner-zoom200-dark', 'live-quiet-light', 'live-quiet-dark', 'live-wave-light', 'live-wave-dark',
+  'live-silent-light', 'live-paused-dark', 'live-offline-light', 'live-offline-dark', 'live-late-light', 'live-late-dark', 'live-late-zoom200-light',
+  'page-menu-link-light', 'page-menu-link-dark', 'page-summary-lock-light', 'page-type-light', 'page-type-dark', 'page-type-undecided-light',
+  'live-type-light', 'notes-script-spk-light', 'live-ready-light', 'live-ready-dark', 'live-ready-zoom200-light', 'edit-slash-light',
+  'edit-slash-dark', 'edit-slash-recent-light', 'edit-block-menu-light', 'edit-types-light', 'edit-types-dark', 'edit-nested-light',
+  'edit-nested-dark', 'edit-toggle-light', 'live-banner-signin-light', 'page-pending-light', 'page-pending-running-light', 'edit-marks-light',
+  'edit-marks-dark', 'edit-toolbar-light', 'edit-link-light', 'edit-color-menu-light', 'edit-toolbar-zoom200-light', 'edit-select-light',
+  'edit-select-dark', 'memo-blocks-light', 'memo-blocks-dark', 'live-memo-blocks-light', 'sidebar-tree-light', 'sidebar-tree-dark', 'page-kids-light',
+  'move-pop-light', 'new-pop-light', 'trash-pop-light', 'icon-pop-light', 'icon-pop-dark', 'side-private-folded-light', 'side-private-folded-dark',
+  'side-row-menu-light', 'side-row-rename-light', 'trash-pop-rows-light', 'icon-pop-icons-light', 'icon-pop-icons-dark', 'icon-pop-icons-search-light',
+  'todo-task-light', 'page-claude-light', 'page-menu-claude-light', 'page-menu-claude-dark', 'claude-pop-light', 'claude-pop-dark',
+  'search-palette-newtab-light', 'side-row-dup-light', 'memo-image-light', 'memo-image-dark', 'memo-image-viewer-light', 'live-engine-starting-light',
+  'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', 'live-asks-light', 'live-asks-dark',
+  'live-asks-zoom200-light', 'live-ready-asks-light', 'page-asks-light']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
@@ -1677,6 +1695,18 @@ function liveTypeAnswers() {
     'koeApp.meetingSetType': { ok: true, memo: memoTypes.memoPreset('bantc'), inserted: true, meetingType: 'sales' } };
 }
 // 0.22.5 計画 docs/plans/2026-12-25-type-asks.md: 「聞くこと」の項目（作り話。本物の項目はこのリポジトリに書かない）
+function askedAnswers() {
+  const page = fixtures()['koeApp.pageGet'].page;
+  const row = (id, text) => ({ id, type: 'bullet', text, cites: [], citeState: 'manual', mark: 'asks' });
+  const blocks = [
+    { id: 'a1', type: 'heading', level: 2, text: '課題・要望（N）', cites: [] },
+    { id: 'a2', type: 'bullet', text: '受注の画面の結合の試験を今週で終えたい。', cites: ['s2'] },
+    { id: 'a3', type: 'heading', level: 2, text: '次に気をつけること', cites: [] },
+    { id: 'a4', type: 'bullet', text: '次は、先に天気の話を聞く。', cites: [], citeState: 'manual', mark: 'advice' },
+    { id: 'a5', type: 'heading', level: 2, toggle: true, text: '聞けなかった項目', cites: [], mark: 'asks', children: [row('a7', 'みかんの色'), row('a8', 'ぶどうの粒の大きさ'), row('a9', '雪の日の靴')] },
+  ];
+  return { 'koeApp.pageGet': { page: { ...page, meetingType: 'sales', typeAuto: false, blocks }, segments: SEGMENTS } };
+}
 function asksAnswers(base) {
   const item = (name, ex) => ({ name, ex });
   return { ...base, 'koeApp.asksShow': { ok: true }, 'koeApp.asksSet': { ok: true },

@@ -14,6 +14,8 @@
  *       → enrichActionBlocks → groundActionFields（要約の材料にした文字起こし segmentsAtStart ＋ アジェンダの雛形を除いたメモ）
  *       → attachCitationsAcross（今の文字起こし segments と材料にした配列）→ 点（score のときだけ。読めなければ scoreNote と scoreCode）
  *   page は { meetingType, createdAt, memo }。at は点の時刻（無ければ今）。
+ *   left（計画 docs/plans/2026-12-25-type-asks.md の決めたこと 21・22）は、商談でチェックの付いていない「聞くこと」の項目。答えから番号の節を外し、点と出典を
+ *   数えた後に「聞けなかった項目」を最後に足す。asks は 'ai'（答えで作った）・'checks'（チェックだけ）・''（尋ねていない）
  */
 'use strict';
 
@@ -25,6 +27,7 @@ const cite = require('./cite');
 const timeline = require('./mcp/timeline');
 const { enrichActionBlocks, groundActionFields } = require('./actions');
 const { memoEvidence } = require('./mainlib');
+const A = require('./asked');
 
 const { markdownToBlocks, dropRedundantEmpty } = minutes;
 const dropTemplateEcho = minutes.dropTemplateEcho || ((b) => b);
@@ -42,11 +45,12 @@ function stripCiteMarks(md) {
   return String(md ?? '').split('\n').map((line) => line.replace(CITE_TAIL_RE, '')).join('\n');
 }
 
-function prepareSummary({ md: answer, page = {}, segments, segmentsAtStart = segments, score = false, template = '', at } = {}) {
+function prepareSummary({ md: answer, page = {}, segments, segmentsAtStart = segments, score = false, template = '', at, left = [] } = {}) {
   const fresh = Array.isArray(segments) ? segments : [];
   const start = Array.isArray(segmentsAtStart) ? segmentsAtStart : fresh;
   // 採点の節はいつも本文から外す（頼まなかった採点の節も、2つ以上の節も、本文に残さない: 0.11.0 Q-3）
-  const split = quality.splitScore(String(answer ?? ''));
+  const told = left.length ? A.readAnswer(A.dropList(answer), left) : { md: String(answer ?? ''), heard: null };
+  const split = quality.splitScore(told.md);
   const md = stripCiteMarks(split.body);
   // 写しを落とした後に印を付ける（0.11.0 M-3）
   const marked = memoTypes.markBlocks(dropTemplateEcho(dropRedundantEmpty(markdownToBlocks(md)), template), { meetingType: page.meetingType });
@@ -75,7 +79,8 @@ function prepareSummary({ md: answer, page = {}, segments, segmentsAtStart = seg
       scoreCode = parsed.code;
     }
   }
-  return { blocks, citeStat, actionStat: grounded.stat, quality: q, scoreNote, scoreCode, dropped: marked.dropped, folded: marked.folded,
+  blocks.push(...A.listBlocks(left.filter((name) => !(told.heard || []).includes(name))));
+  return { blocks, asks: left.length ? (told.heard ? 'ai' : 'checks') : '', citeStat, actionStat: grounded.stat, quality: q, scoreNote, scoreCode, dropped: marked.dropped, folded: marked.folded,
     droppedAssignee: grounded.droppedAssignee, droppedDue: grounded.droppedDue };
 }
 

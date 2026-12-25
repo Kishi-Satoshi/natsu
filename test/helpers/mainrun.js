@@ -3792,9 +3792,11 @@ process.on('exit', () => {
       else if (k === 'tray-start') { const it = trayItems.find((i) => i && i.label === '議事録の記録を開始'); if (it) it.click(); await sleep(30); }
       else if (k === 'bar-stop') { listeners['overlay:confirm']({}); await sleep(30); }
       else if (k === 'finish') { listeners['audio:segment']({}, { buffer: new Uint8Array(0), durationMs: 0, final: true }); await waitFor(finalized, 15000); await sleep(50); }
+      else if (k === 'app-call') out.ipc.push([a[0], await appCall(a[0], { id: store.listPages()[0].id, ...a[1] })]);   // 画面と同じ口で、初めの議事録に DB の命令
       // 0.14.0 EK-6 直し2（R201）: 送り手の窓を決めて IPC を呼ぶ（'overlay' 録音バー・'main' 本体の窓）。答えは out.ipc へ
       else if (k === 'ipc-from') {
-        const [who, ch, ...args] = a;
+        const [who, ch, ...rest] = a;
+        const args = JSON.parse(JSON.stringify(rest), (_k, x) => (x === '@page' ? store.listPages()[0].id : x));   // 初めの議事録の ID
         const w = who === 'overlay' ? wins[0] : wins[1];
         const ev = { sender: w && w.webContents };
         if (handlers[ch]) out.ipc.push([ch, await handlers[ch](ev, ...args)]);
