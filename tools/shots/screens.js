@@ -1149,23 +1149,9 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // artifact `shots` の .after.png（1 枚）をバイトのまま基準にし、空に戻した（.before.png は今までの基準とバイトが同じ）
 // 0.22.5 会議の種類のボタンと商談の「聞くこと」（計画 docs/plans/2026-12-25-type-asks.md・D241）: 種類の行が写る 86 枚（今の基準がある）と、足した 5 枚（まだ基準が無い）を
 // 取り直し待ちにする。基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
-const RETAKE = new Set(['notes-page-light', 'notes-page-dark', 'notes-tabs-light', 'notes-collapsed-light', 'live-light', 'live-dark', 'search-palette-light',
-  'live-banner-light', 'live-banner-dark', 'live-banner-zoom200-dark', 'live-quiet-light', 'live-quiet-dark', 'live-wave-light', 'live-wave-dark',
-  'live-silent-light', 'live-paused-dark', 'live-offline-light', 'live-offline-dark', 'live-late-light', 'live-late-dark', 'live-late-zoom200-light',
-  'page-menu-link-light', 'page-menu-link-dark', 'page-summary-lock-light', 'page-type-light', 'page-type-dark', 'page-type-undecided-light',
-  'live-type-light', 'notes-script-spk-light', 'live-ready-light', 'live-ready-dark', 'live-ready-zoom200-light', 'edit-slash-light',
-  'edit-slash-dark', 'edit-slash-recent-light', 'edit-block-menu-light', 'edit-types-light', 'edit-types-dark', 'edit-nested-light',
-  'edit-nested-dark', 'edit-toggle-light', 'live-banner-signin-light', 'page-pending-light', 'page-pending-running-light', 'edit-marks-light',
-  'edit-marks-dark', 'edit-toolbar-light', 'edit-link-light', 'edit-color-menu-light', 'edit-toolbar-zoom200-light', 'edit-select-light',
-  'edit-select-dark', 'memo-blocks-light', 'memo-blocks-dark', 'live-memo-blocks-light', 'sidebar-tree-light', 'sidebar-tree-dark', 'page-kids-light',
-  'move-pop-light', 'new-pop-light', 'trash-pop-light', 'icon-pop-light', 'icon-pop-dark', 'side-private-folded-light', 'side-private-folded-dark',
-  'side-row-menu-light', 'side-row-rename-light', 'trash-pop-rows-light', 'icon-pop-icons-light', 'icon-pop-icons-dark', 'icon-pop-icons-search-light',
-  'todo-task-light', 'page-claude-light', 'page-menu-claude-light', 'page-menu-claude-dark', 'claude-pop-light', 'claude-pop-dark',
-  'search-palette-newtab-light', 'side-row-dup-light', 'memo-image-light', 'memo-image-dark', 'memo-image-viewer-light', 'live-engine-starting-light',
-  'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', 'live-asks-light', 'live-asks-dark',
-  'live-asks-zoom200-light', 'live-ready-asks-light', 'page-asks-light',
-  // 会議の種類の行の高さが変わり、スクロールバーのつまみだけが動く8枚
-  'notes-page-zoom200-light', 'page-quality-light', 'page-quality-dark', 'edit-types-zoom150-light', 'edit-nested-zoom200-light', 'sidebar-tree-zoom200-light', 'side-private-zoom200-light', 'page-menu-claude-zoom200-light']);
+// 0.22.5（取り直し待ちを空にする commit。持ち主の問い「できた画面を、NaTsu の新しい見本にしてよいですか？」への答え「見本にする（おすすめ）」（2026-12-25））: 種類の行が写る 86 枚・スクロールバーのつまみだけが動く 8 枚・足した 5 枚を、
+// CI run 51768821925（23b5ceb2）の artifact `shots` の .after.png（99 枚）をバイトのまま基準にし、空に戻した（.before.png の 94 枚はどれも今までの基準とバイトが同じ）
+const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）

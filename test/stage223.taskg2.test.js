@@ -206,10 +206,8 @@ test('Task G2: 足した画面（エンジンの準備の4枚・知らせの2枚
   const eng = (n) => by(n).answers['koeApp.meetingStatus'];
   // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の「作ったときの裁定（持ち主の答えと点検の直し。Task AN）」）で意図して変えた: 送れずファイルに書いた知らせは送れない知らせ（settings-report-fail-dark）に替え、最後に送った報告の行の1枚を足した
   const NEW = ['live-engine-starting-light', 'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', 'settings-report-sent-light', 'settings-report-fail-dark', 'settings-report-last-dark'];
-  // D241（計画 docs/plans/2026-12-25-type-asks.md）で意図して変えた: 会議の種類の行がボタンになり、エンジンの準備の4枚はもう一度取り直し待ち。基準を差し替えるときに、AGAIN を外す
-  const AGAIN = NEW.filter((n) => n.startsWith('live-engine-'));
   for (const n of NEW) {
-    assert.ok(by(n) && SH.RETAKE.has(n) === AGAIN.includes(n), `${n} が撮る画面に無いか、取り直し待ちに残っている`);
+    assert.ok(by(n) && !SH.RETAKE.has(n), `${n} が撮る画面に無いか、取り直し待ちに残っている`);
     assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `${n} の基準が無い`);
   }
   const ST = { 'live-engine-starting-light': { st: 'starting' }, 'live-engine-ready-gpu-light': { st: 'ready', calc: 'gpu' },

@@ -306,7 +306,7 @@ const NEW_BR = ['settings-report-busy-light'];
 // 送れない知らせ settings-report-fail-dark と、最後に送った報告の行の settings-report-last-dark を足した（NEW_AN。まだ基準が無い）
 const NEW_G2 = ['live-engine-starting-light', 'live-engine-ready-gpu-light', 'live-engine-ready-cpu-dark', 'live-engine-failed-light', 'settings-report-sent-light'];
 const NEW_AN = ['settings-report-fail-dark', 'settings-report-last-dark'];
-// 会議の種類のボタンと商談の「聞くこと」（計画 docs/plans/2026-12-25-type-asks.md・D241）: 足した画面（NEW_D241。まだ基準が無い）と、種類の行が変わる画面（今の基準がある）
+// 会議の種類のボタンと商談の「聞くこと」（計画 docs/plans/2026-12-25-type-asks.md・D241）: 足した画面（NEW_D241）と、種類の行が変わる画面（今の基準がある）
 const NEW_D241 = ['live-asks-light', 'live-asks-dark', 'live-asks-zoom200-light', 'live-ready-asks-light', 'page-asks-light'];
 const RETAKE_D241 = ['notes-page-light', 'notes-page-dark', 'notes-tabs-light', 'notes-collapsed-light', 'live-light', 'live-dark', 'search-palette-light',
   'live-banner-light', 'live-banner-dark', 'live-banner-zoom200-dark', 'live-quiet-light', 'live-quiet-dark', 'live-wave-light', 'live-wave-dark',
@@ -466,7 +466,7 @@ test('G2: 撮る画面は決まった並び（第1b回の 13 と第1b2回の検�
     NEW_G2,
     // 0.22.3 Task AN で意図して変えた: 送れずファイルに書いた知らせを送れない知らせに替え、最後に送った報告の行の1枚を足した（取り直し待ち・まだ基準が無い）
     NEW_AN,
-    // 計画 2026-12-25-type-asks（D241）で意図して変えた: 「聞くこと」の欄の4枚と「聞けなかった項目」の1枚を足した（取り直し待ち・まだ基準が無い）
+    // 計画 2026-12-25-type-asks（D241）で意図して変えた: 「聞くこと」の欄の4枚と「聞けなかった項目」の1枚を足した
     NEW_D241));
   assert.deepStrictEqual(SH.SCREENS.filter((s) => s.page === 'overlay').map((s) => s.name), PS.screenNames());
   // 0.9.3 M-7 で意図して変えた: 会議の検出のパネル（page nudge）の5枚を録音バーのあと（いちばん後ろ）に足した
@@ -1065,14 +1065,15 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 取り直し待ちを空に戻した。0.22.3 の画面（RETAKE_223AN）の 36 枚はどれも基準がある
   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: ページがいつも全幅になるので、取り直し待ちはアプリの画面の全部とちょうど同じ（どれも今の基準がある）。
   // 外した6枚（GONE_223FW）は撮る画面にも基準にも無い
-  const RETAKE_223FW = SH.SCREENS.filter((s) => s.page === 'app' && !NEW_D241.includes(s.name)).map((s) => s.name);
+  const RETAKE_223FW = SH.SCREENS.filter((s) => s.page === 'app').map((s) => s.name);
   // 0.22.3 FW で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「新しい画面を見本にして、0.22.3 の枝へマージしますか？」への答え「見本にしてマージする」（2026-12-22））: 取り直し待ちを空に戻した。
   // CI run 51076064617（6817a686）の artifact `shots` の .after.png（115 枚）をバイトのまま基準にした
   // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 取り直し待ちは RETAKE_D239 の 15 枚とちょうど同じ（どれも今の基準がある）
   // D239 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面を新しい見本にし、次の版の枝へ入れますか？」への答え「見本にして枝へ入れる」（2026-12-24））: 取り直し待ちを空に戻した
-  // 計画 2026-12-25-type-asks（D241）で意図して変えた: 取り直し待ちは RETAKE_D241 とちょうど同じ。足した NEW_D241 のほかは今の基準がある
-  assert.deepStrictEqual([...SH.RETAKE], RETAKE_D241);
-  for (const n of RETAKE_D241) assert.strictEqual(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), !NEW_D241.includes(n), n);
+  // D241 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「できた画面を、NaTsu の新しい見本にしてよいですか？」への答え「見本にする（おすすめ）」（2026-12-25））: RETAKE_D241 の 99 枚を基準にし、取り直し待ちを空に戻した
+  assert.deepStrictEqual([...SH.RETAKE], []);
+  assert.strictEqual(RETAKE_D241.length, 99);
+  for (const n of RETAKE_D241) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D241 で取り直した ${n} の基準が無い`);
   for (const n of RETAKE_D239) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D239 で取り直す ${n} の今の基準が無い`);
   for (const n of RETAKE_223FW) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.22.3 FW で取り直す ${n} の今の基準が無い`);
   for (const n of GONE_223FW) assert.ok(!SH.SCREENS.some((s) => s.name === n) && !fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `外した ${n} が残っている`);
@@ -1108,7 +1109,7 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.22.3 FW で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「新しい画面を見本にして、0.22.3 の枝へマージしますか？」への答え「見本にしてマージする」（2026-12-22））: 取り直し待ちを空の形に戻した
   // 相手の声をいつも録る（D239）で意図して変えた: 取り直し待ちの形（1行目が「const RETAKE = new Set([」で始まる）。空にする commit で空の形に戻す
   // D239 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面を新しい見本にし、次の版の枝へ入れますか？」への答え「見本にして枝へ入れる」（2026-12-24））: 取り直し待ちを空の形に戻した
-  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\['notes-page-light', /m, '取り直し待ちの形が違う（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
+  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\[\]\);$/m, '取り直し待ちを空の形に戻していない（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
   assert.deepStrictEqual([RETAKE_180.length, ADDED_180.length, NEW_180.length], [153, 138, 10]);   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の6枚（GONE_223FW）を外した
   assert.ok(ADDED_180.every((n) => SH.SCREENS.find((x) => x.name === n).page === 'app'), '録音バーかパネルの画面が 0.18.0 の画面にある');
   const plan180 = read('docs/plans/2026-11-18-180.md');
@@ -1183,7 +1184,6 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   for (const s of SH.SCREENS) {
     // 0.19.0 EL-3（計画 docs/plans/2026-11-28-190.md の「取り直す画面（RETAKE）」）で意図して変えた: 0.19.0 の取り直し待ち（RETAKE_190）は今の基準を取り直すので、足した画面（NEW_180）にも基準がある（飛ばさない）
     if (NEW_180.includes(s.name) && SH.RETAKE.has(s.name) && !RETAKE_190.includes(s.name)) continue;
-    if (NEW_D241.includes(s.name)) continue;   // 計画 2026-12-25-type-asks（D241）: 取り直し待ちの間は基準が無くてよい
     // 0.22.3 で意図して変えた（取り直し待ちを空にする commit）: 足した画面（NEW_223・NEW_BR・NEW_G2・NEW_AN）も基準にしたので飛ばさない（Task G の「取り直し待ちの間は基準が無くてよい」を外した）
     // 0.22.2 で意図して変えた（取り直し待ちを空にする commit。Task G）: 足した画面（NEW_222）も基準にしたので飛ばさない（Task G の「取り直し待ちの間は基準が無くてよい」を外した）
     // 0.20.0 で意図して変えた（取り直し待ちを空にする commit。Task G・AQ200-15）: 足した画面（NEW_200）も基準にしたので飛ばさない（IM-3 の「取り直し待ちの間は基準が無くてよい」を外した）   // 0.18.0 CU-1 で意図して変えた: 足した画面（NEW_180）は取り直し待ちの間は基準が無くてよい
@@ -1796,7 +1796,7 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）: 説明の1枚と始める前の案内の文は、使える版の時だけ出る。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は 6449b9b6…）
   // lane/220（D239）を取り込んだ後の値
   // 0.22.4（計画 docs/plans/2026-12-25-0.22.4.md・D240）: 設定の［文字起こし］の ⓘ からモデルの名前を外した。見える中身が変わるのは settings-info-stt-dark だけ（取り直した。前の値は 441dda05…）
-  // 会議の種類のボタンと商談の「聞くこと」（計画 docs/plans/2026-12-25-type-asks.md・D241）で意図して変えた: 変わる画面は RETAKE_D241 にある（手元で全部の画面を前と後で撮り比べた）。前の値は eb040da6…
+  // 会議の種類のボタンと商談の「聞くこと」（計画 docs/plans/2026-12-25-type-asks.md・D241）で意図して変えた: 変わる画面は RETAKE_D241 の 99 枚（取り直した。手元で全部の画面を前と後で撮り比べた）。前の値は eb040da6…
   assert.strictEqual(sha, '77d084ca24de7b3084635906539e15ff2b0cd220ccb664a405ec794625a8b843',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });

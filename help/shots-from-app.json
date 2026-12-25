@@ -3,26 +3,26 @@
     {
       "name": "notes-tabs",
       "from": "test/shots/win32/notes-tabs-light.png",
-      "fromSha256": "6ZCk1VS8c3wkGb88lAVyisOMGU8gAut3OQz3wuoQhl0",
+      "fromSha256": "84pRw1q7ADDW51aN0B8epEh6hhxBwbu5SEKxRK2_380",
       "crop": null
     },
     {
       "name": "minutes",
       "from": "test/shots/win32/notes-page-light.png",
-      "fromSha256": "g2i0UHW4qusxVA4zrEFUWx0Xk8b92K1GfcG2RRE0JLM",
+      "fromSha256": "gnytOeZKDmtN4ajm60JKcTs7S2S5UdgtfQvuj2qllAI",
       "crop": [285, 320, 790, 460]
     },
     {
       "name": "ready",
       "from": "test/shots/win32/live-ready-light.png",
-      "fromSha256": "r3nD5mNUAITQyiat81SUOR9LWu2iWd2JqpMriWk4mpM",
-      "crop": [278, 250, 824, 320]
+      "fromSha256": "u_noAabt1SwnsOXqgSNFBd7W_eXAGGWK5awohQwYI84",
+      "crop": [278, 250, 824, 379]
     },
     {
       "name": "live",
       "from": "test/shots/win32/live-light.png",
-      "fromSha256": "lNuuYO5Sr6EinUzxh8-UeTes0Ck6Uaj2SHa5GtGlD_o",
-      "crop": [0, 0, 1084, 700]
+      "fromSha256": "k_aRvTa_7xpCjsO8iQMFL5l5TXUFTCbY8kg1uRYBAeA",
+      "crop": [0, 0, 1084, 757]
     },
     {
       "name": "bar-rec",
@@ -39,14 +39,14 @@
     {
       "name": "status",
       "from": "test/shots/win32/live-banner-light.png",
-      "fromSha256": "LrX3k0VUl1tqiNRvMTolwM-fh9fxRx6IR8kjElDW4Gs",
-      "crop": [298, 388, 804, 115]
+      "fromSha256": "MpTl4QQmVUiVrlFxtQrNOJfJiQG6_tgAxZqC7CJgVVU",
+      "crop": [298, 445, 804, 115]
     },
     {
       "name": "offline",
       "from": "test/shots/win32/live-offline-light.png",
-      "fromSha256": "FIWSkaX4g86jR7kVuHM0yIQU9QaFL7VJsN_XcAc07Jc",
-      "crop": [288, 388, 800, 112]
+      "fromSha256": "TK48G0C9dTYm4ER3svKmDX4brvestTZGX9cgHk65jaA",
+      "crop": [288, 445, 800, 148]
     },
     {
       "name": "login",
@@ -75,8 +75,8 @@
     {
       "name": "ready-page",
       "from": "test/shots/win32/live-ready-light.png",
-      "fromSha256": "r3nD5mNUAITQyiat81SUOR9LWu2iWd2JqpMriWk4mpM",
-      "crop": [0, 0, 1084, 498]
+      "fromSha256": "u_noAabt1SwnsOXqgSNFBd7W_eXAGGWK5awohQwYI84",
+      "crop": [0, 0, 1084, 557]
     }
   ],
   "figures": [
@@ -95,11 +95,11 @@
         },
         {
           "at": [1050, 196],
-          "box": [303, 170, 769, 408]
+          "box": [303, 170, 769, 449]
         },
         {
-          "at": [545, 626],
-          "box": [321, 606, 198, 40]
+          "at": [545, 667],
+          "box": [321, 647, 198, 40]
         }
       ]
     },
@@ -150,17 +150,16 @@
       "shot": "ready",
       "marks": [
         {
-          "at": [712, 140],
-          "box": [650, 164, 124, 36]
+          "at": [712, 199],
+          "box": [650, 223, 124, 36]
         },
         {
-          "at": [577, 140],
-          "box": [507, 164, 141, 36]
+          "at": [577, 199],
+          "box": [507, 223, 141, 36]
         },
         {
-          "at": [440, 56],
-          "box": [188, 79, 208, 30],
-          "to": [396, 84]
+          "at": [564, 125],
+          "box": [28, 106, 518, 38]
         }
       ]
     },
@@ -170,24 +169,24 @@
       "r": 18,
       "marks": [
         {
-          "at": [292, 416],
-          "box": [316, 403, 164, 26]
+          "at": [292, 473],
+          "box": [316, 460, 164, 26]
         },
         {
-          "at": [573, 378],
-          "box": [482, 400, 182, 32]
+          "at": [573, 435],
+          "box": [482, 457, 182, 32]
         },
         {
-          "at": [723, 378],
-          "box": [670, 400, 106, 32]
+          "at": [723, 435],
+          "box": [670, 457, 106, 32]
         },
         {
-          "at": [829, 378],
-          "box": [781, 400, 96, 32]
+          "at": [829, 435],
+          "box": [781, 457, 96, 32]
         },
         {
-          "at": [990, 590],
-          "box": [324, 505, 640, 170]
+          "at": [990, 647],
+          "box": [324, 562, 640, 170]
         },
         {
           "at": [178, 107],
@@ -201,13 +200,13 @@
       "pad": [0, 0, 0, 44],
       "marks": [
         {
-          "at": [-22, 304],
-          "box": [34, 286, 76, 36],
-          "to": [34, 304]
+          "at": [-22, 345],
+          "box": [34, 327, 76, 36],
+          "to": [34, 345]
         },
         {
-          "at": [757, 380],
-          "box": [689, 368, 40, 24]
+          "at": [757, 421],
+          "box": [689, 409, 40, 24]
         },
         {
           "at": [-22, 140],
@@ -224,7 +223,7 @@
       "marks": [
         {
           "at": [-22, 30],
-          "box": [24, 12, 736, 36],
+          "box": [24, 12, 722, 36],
           "to": [24, 30]
         },
         {
@@ -242,7 +241,7 @@
     {
       "name": "offline",
       "shot": "offline",
-      "pad": [0, 44, 0, 44],
+      "pad": [0, 0, 0, 44],
       "r": 12,
       "marks": [
         {
@@ -251,14 +250,13 @@
           "to": [32, 28]
         },
         {
-          "at": [822, 28],
-          "box": [641, 12, 126, 32],
-          "to": [767, 28]
+          "at": [180, 62],
+          "box": [33, 46, 127, 32]
         },
         {
-          "at": [-22, 66],
-          "box": [32, 46, 495, 62],
-          "to": [32, 66]
+          "at": [-22, 109],
+          "box": [32, 79, 495, 62],
+          "to": [32, 109]
         }
       ]
     },
@@ -355,12 +353,12 @@
           "box": [6, 76, 248, 32]
         },
         {
-          "at": [990, 380],
-          "box": [929, 415, 122, 34]
+          "at": [990, 439],
+          "box": [929, 474, 122, 34]
         },
         {
-          "at": [284, 462],
-          "box": [314, 452, 730, 32]
+          "at": [284, 521],
+          "box": [314, 511, 730, 32]
         }
       ]
     }
