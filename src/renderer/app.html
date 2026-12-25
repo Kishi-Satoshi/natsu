@@ -20977,7 +20977,7 @@
 
   // 左下の告知。押すか閉じるまで残るので、トーストと違って見逃さない。
   // 「閉じる」はこのセッション限り（更新確認は起動時の1回なので状態は持たない）。
-  let updDismissed = false;
+  let updDismissed = '';   // ✕ で閉じた版（次の版は出す。0.22.6 UN-C）
 
   // 取り込み済みで、再起動だけが残っている更新の url（第1d回 A-9: 録音中・議事録の保存の間は main の restart が断る）。
   // 次に押したときは取り込み直さずに restart だけを呼ぶ（設定のボタンと左下の知らせで同じ）
@@ -21004,7 +21004,7 @@
   function renderUpdateBadge(r) {
     const el = $('updBadge');
     el.textContent = '';
-    if (!r || updDismissed) { el.hidden = true; return; }
+    if (!r || updDismissed === r.version) { el.hidden = true; return; }
     el.hidden = false;
 
     const hd = document.createElement('div'); hd.className = 'hd';
@@ -21014,7 +21014,7 @@
     const x = document.createElement('button');
     x.className = 'x'; x.textContent = '✕';
     x.title = '閉じる（次回起動時にまた表示します）';
-    x.onclick = () => { updDismissed = true; el.hidden = true; };
+    x.onclick = () => { updDismissed = r.version; el.hidden = true; };
     hd.append(dot, ttl, x);
 
     const st = document.createElement('div'); st.className = 'st';
@@ -21104,7 +21104,7 @@
     const r = await window.koeApp.updateCheck();
     if (!r.ok) { m.textContent = r.error; m.className = 'save-msg ng'; return; }
     if (!r.update) { m.textContent = `最新です（${r.version}）`; m.className = 'save-msg ok'; return; }
-    updDismissed = false; // 自分で確認したときは閉じた後でも出し直す
+    updDismissed = ''; // 自分で確認したときは閉じた後でも出し直す
     showUpdate(r);
   };
 
