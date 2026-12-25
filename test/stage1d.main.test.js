@@ -63,7 +63,7 @@ test('RL11: ログインしてオンラインなら、会議の全部の区間�
   // 中継の後ろの偽の OpenAI が受けた形（モデルは中継が決める・言語とヒントはアプリの見出しから）
   const up = o.stt.filter((r) => r.path.endsWith('/audio/transcriptions'));
   assert.strictEqual(up.length, 2);
-  assert.ok(up.every((r) => r.authOk && r.wavOk && r.fields.language === 'ja' && r.fields.model === 'gpt-4o-transcribe'));
+  assert.ok(up.every((r) => r.authOk && r.wavOk && r.fields['languages[]'] === 'ja' && r.fields.model === 'gpt-transcribe'));
   assert.match(up[1].fields.prompt, /確認です。区間1$/, '2つ目の区間の認識ヒントの終わりに、直前の区間の尻尾が無い（#15）');
   assert.strictEqual(whisperSpawned(o), false, 'オンラインでログインしているのに手元の whisper を起動した');
   assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 2, local: 0, provider: 'openai' });

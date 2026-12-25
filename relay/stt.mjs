@@ -1,6 +1,6 @@
 // 文字起こしの口 POST /v1/audio/transcriptions（第1d回 RL7・RF34・RF38）。Web の標準の部品だけを使う。
 // アプリは生の WAV（Content-Type: audio/wav）を送り、言語と認識ヒントは見出し（X-Natsu-Language・X-Natsu-Prompt）で渡す。
-// 中継がモデル（cfg.model）・response_format・temperature を決めて OpenAI の multipart を自分で組み立て、会社の鍵を付けて送り、
+// 中継がモデル（cfg.model）と欄の形を決めて OpenAI の multipart を自分で組み立て、会社の鍵を付けて送り、
 // 文字だけを返す。アプリから来た欄を解かないので、客はモデルも欄も差し込めない。
 //
 //   handleTranscribe(request, env, { cfg, now, ctx }) → Response（道の関数。worker.mjs の health・me と同じ形。now はミリ秒の時計）
@@ -14,17 +14,24 @@
 //     → wavInfo（アプリの録音の形だけ。ほかは 415 not-wav）
 //     → reserveUsage（1人と全体の秒を送る前に取り置く。越えれば 429 daily-cap。同じ batch で 2 日より前の日の数えの行を片付ける: W-6）
 //     → OpenAI へ（cfg.openaiBase は試しの 127.0.0.1 のほかは本物の固定の URL。redirect: 'manual' で転送に付いていかず、3xx は upstream の失敗にして鍵を別の宛先へ運ばない。Workers は 'error' を受けない）
-//     → 答えの分け方 → 200 でなければ取り置いた秒を戻す（refundUsage）→ 記録 1 行 { ev: 'stt', st, r, ms, sec }（scope は daily-cap だけ）
+//     → 答えの分け方 → 200 でなければ取り置いた秒を戻す（refundUsage）→ 記録 1 行 { ev: 'stt', st, r, ms, sec }（scope は daily-cap だけ。m は OpenAI へ送った行だけ・p と c は 400 だけ）
 //   取り置きの後に Worker が止まると秒は戻らない（使った側に多く数える。費用は越えない側に倒れる）。
-//   OpenAI の答えの本文は、200 の text と、429 の error.code（insufficient_quota を見るため）のほかは読まない・記録に写さない。
+//   OpenAI の答えの本文は、200 の text と、429 の error.code（insufficient_quota を見るため）と、400 の error.param・error.code（下の一覧に
+//   当たるものだけを記録の p・c に残す）のほかは読まない・記録に写さない。OpenAI の誤りの文はどこにも残さない。
 //   音声も文字も D1 にも記録にも残さない。
 //
 //   wavInfo(bytes) → { ok: true, dataBytes, sec } | { ok: false }
 //     受けるのはアプリの録音の形（overlay.html の 44 バイトの頭）だけ: RIFF・WAVE・'fmt ' の長さ 16・PCM（1）・1 チャンネル・16000Hz・
 //     byteRate 32000・blockAlign 2・16 ビット・36 バイト目から 'data'。dataBytes は頭の後に届いたバイト数で、頭の data の長さは見ない
 //     （0 や 1 時間と書いても、届いた分で数える）。sec は dataBytes ÷ 32,000 の切り上げ。届いた data が 0 バイトなら ok: false。
-//   buildForm({ model, language, prompt, wav, boundary }) → Uint8Array（欄は model・language（あれば）・prompt（あれば）・
-//     response_format=json・temperature=0・file（filename="segment.wav"・Content-Type: audio/wav）。文字の欄は UTF-8）
+//   buildForm({ model, language, prompt, wav, boundary }) → Uint8Array（欄は formParts のとおり。最後に file（filename="segment.wav"・
+//     Content-Type: audio/wav）。文字の欄は UTF-8）
+//
+// 2026-12-23 モデルの交換（計画 docs/plans/2026-12-23-stt-model.md の決めたこと 2・4）: 欄の形をモデルの名前で分ける（formParts の1か所。両方の道が通る）
+//   前の形（OLD_FORM の3つの名前だけ）: model・language（あれば）・prompt（あれば）・response_format=json・temperature=0
+//   新しい形（gpt-transcribe と、ほかの全部の名前）: model・languages[]（あれば1つ）・prompt（あれば）・response_format=json
+//     （gpt-transcribe は language でなく languages を受け、両方は受けない。temperature は既定が 0 なので送らない）
+//   refusalOf(j) → { p, c }（400 の答えの error.param・error.code のうち一覧に当たるもの。languages[]・languages[0] は languages。「_」は「-」にする）
 //
 // 0.9.4 S-6（計画 docs/plans/2026-10-22-094.md の決めたこと 23〜28）: 本文を貯めずに流す道。Workers の CPU（Free は 1 要求 10 ms）を、
 // 本文を3回写す（readCapped の貯め・wavInfo・buildForm の写し）作りが使い切って 503 が続いた（2026-10-22）。
@@ -52,6 +59,10 @@ const BUSY_DEFAULT_SEC = 2;
 const UPSTREAM_TIMEOUT_MS = 120000;
 const TEXT_MAX_BYTES = 1024 * 1024;
 const ERROR_MAX_BYTES = 64 * 1024;
+const OLD_FORM = new Set(['gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1']);   // 2027-02-26 の後に、前の形ごと消す
+const REFUSED_FIELDS = new Set(['model', 'language', 'languages', 'prompt', 'temperature', 'response_format', 'file']);
+const REFUSED_CODES = new Set(['invalid_value', 'invalid_type', 'unsupported_value', 'unsupported_parameter', 'unknown_parameter',
+  'missing_required_parameter', 'string_above_max_length', 'context_length_exceeded', 'model_not_found']);
 const enc = new TextEncoder();
 
 export function wavHead(bytes) {
@@ -75,11 +86,12 @@ export function wavInfo(bytes) {
 export function formParts({ model, language, prompt, boundary }) {
   let head = '';
   const field = (name, value) => { head += `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`; };
+  const old = OLD_FORM.has(model);
   field('model', model);
-  if (language) field('language', language);
+  if (language) field(old ? 'language' : 'languages[]', language);
   if (prompt) field('prompt', prompt);
   field('response_format', 'json');
-  field('temperature', '0');
+  if (old) field('temperature', '0');
   head += `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="segment.wav"\r\nContent-Type: audio/wav\r\n\r\n`;
   return { head: enc.encode(head), tail: enc.encode(`\r\n--${boundary}--\r\n`) };
 }
@@ -189,8 +201,15 @@ export async function streamUpstream(cfg, { length, first, reader, form }) {
     return fail(502, 'upstream');
   }
   if (bad) { await discard(res); return fail(400, 'bad-request'); }
-  if (res.status !== 200) await stop();   // OpenAI が本文を読み終える前に断った（読み残しの流れを開いたままにしない）
-  return answerOf(res);
+  const out = await answerOf(res);
+  if (res.status !== 200) await stop();   // OpenAI が本文を読み終える前に断った（読み残しの流れを開いたままにしない。先に止めると答えの本文が切れて p・c を読めない）
+  return out;
+}
+
+function refusalOf(j) {
+  const e = j && typeof j === 'object' && j.error && typeof j.error === 'object' ? j.error : {};
+  const pick = (v, names) => (typeof v === 'string' && names.has(v) ? v.replaceAll('_', '-') : undefined);
+  return { p: pick(typeof e.param === 'string' ? e.param.replace(/\[\d*\]$/, '') : null, REFUSED_FIELDS), c: pick(e.code, REFUSED_CODES) };
 }
 
 // OpenAI の答え → 中継の答え（どちらの道も同じ分け方）
@@ -209,9 +228,9 @@ async function answerOf(res) {
     const retryAfter = RETRY_AFTER.test(ra) ? Number(ra) : BUSY_DEFAULT_SEC;
     return { st: 429, r: 'busy', body: { error: 'busy', retryAfter }, headers: { 'retry-after': String(retryAfter) } };
   }
+  if (st === 400) return { ...fail(400, 'bad-request'), ...refusalOf(await readJsonCapped(res, ERROR_MAX_BYTES)) };
   await discard(res);
   if (st === 401 || st === 403) return fail(502, 'upstream-auth');   // 会社の鍵の誤り。利用者のログイン切れ（401 login）と分ける
-  if (st === 400) return fail(400, 'bad-request');
   if (st === 413) return fail(413, 'too-large');
   return fail(502, 'upstream');
 }
@@ -243,8 +262,8 @@ async function readHead(reader) {
 export async function handleTranscribe(request, env, { cfg, now, ctx }) {
   const started = Date.now();
   let way = 'buf';
-  const done = (st, body, headers = {}, { r, sec = 0, scope } = {}) => {
-    logEvent('stt', { st, r: r || body.error || 'ok', ms: Date.now() - started, sec, scope, v: way });
+  const done = (st, body, headers = {}, { r, sec = 0, scope, m, p, c } = {}) => {
+    logEvent('stt', { st, r: r || body.error || 'ok', ms: Date.now() - started, sec, scope, v: way, m, p, c });
     return json(st, body, headers);
   };
   if (!cfg.ready.openai) return done(503, { error: 'not-ready' });
@@ -296,7 +315,7 @@ export async function handleTranscribe(request, env, { cfg, now, ctx }) {
         try { await refundUsage(db, { userKey, day, sec }); } catch (_) { /* 戻せなければ多く数えたまま（費用は越えない側） */ }
       }
     }
-    return done(out.st, out.body, out.headers, { r: out.r, sec });
+    return done(out.st, out.body, out.headers, { r: out.r, sec, m: cfg.model, p: out.p, c: out.c });
   }
 
   const wav = await readCapped(request, cfg.maxAudioBytes);
@@ -314,5 +333,5 @@ export async function handleTranscribe(request, env, { cfg, now, ctx }) {
       try { await refundUsage(db, { userKey, day, sec: info.sec }); } catch (_) { /* 戻せなければ多く数えたまま（費用は越えない側） */ }
     }
   }
-  return done(out.st, out.body, out.headers, { r: out.r, sec: info.sec });
+  return done(out.st, out.body, out.headers, { r: out.r, sec: info.sec, m: cfg.model, p: out.p, c: out.c });
 }

@@ -73,7 +73,7 @@ test('RL9: transcribeRelay は WAV を生のまま送り、言語とヒントは
     const w = wav(2);
     assert.strictEqual(await C.transcribeRelay(w, cookieCall(rl, session, { prompt: '見積と予算' })), `${SAID}区間1`);
     const r1 = rl.stt.requests.at(-1);
-    assert.deepStrictEqual([r1.fields.model, r1.fields.language, r1.fields.prompt, r1.wavOk], ['gpt-4o-transcribe', 'ja', '見積と予算', true]);
+    assert.deepStrictEqual([r1.fields.model, r1.fields['languages[]'], r1.fields.prompt, r1.wavOk], ['gpt-transcribe', 'ja', '見積と予算', true]);
     const s1 = rl.sent[before];
     assert.strictEqual(`${s1.method} ${s1.url}`, `POST ${relay.RELAY_BASE}/v1/audio/transcriptions`);
     assert.strictEqual(s1.redirect, 'manual');

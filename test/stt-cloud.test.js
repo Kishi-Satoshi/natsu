@@ -81,7 +81,7 @@ test('F15: ヒントを付けた要求が 400 なら、ヒントを外して1回
     const text = await C.transcribeRelay(wav(1), call({ prompt: '見積 検収', onPromptDropped: () => { dropped += 1; } }));
     assert.match(text, SAID);
     assert.deepStrictEqual(posts(rl).map((r) => 'prompt' in r.fields), [true, false]);
-    assert.strictEqual(posts(rl)[1].fields.language, 'ja', '言語まで外した');
+    assert.strictEqual(posts(rl)[1].fields['languages[]'], 'ja', '言語まで外した');
     assert.strictEqual(dropped, 1);
   });
   await withRelay({ mode: '400' }, async (rl, call) => {
