@@ -51,7 +51,7 @@ const minutes = (ms) => {
   return m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 時間${m % 60 ? ` ${m % 60} 分` : ''}`;
 };
 
-function makeHcDesk({ store, flow, used, now = Date.now, allowed, stopped, isOn, waiting, canTell, saveOn, ai, checkClaude, recording, titleOf, notify, changed, askSave, askOpen, fs }) {
+function makeHcDesk({ store, flow, used, now = Date.now, allowed, stopped, isOn, saveOn, ai, checkClaude, recording, titleOf, notify, changed, askSave, askOpen, fs }) {
   const carry = makeHcCarry({ store, flow, now, recording, titleOf, kindOf: (code) => KINDS[code] || '', askSave, askOpen, fs, changed });
   let turn = 0;                        // オン・オフの頼みの番号。後から来た方を守る
   let last = '[]';                     // 前の見回りの後の結果の形。変わった時だけ画面へ合図する
@@ -61,13 +61,12 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, stopped, isOn,
   /** 画面が開いた時に聞く。使っていない人の PC では、置き場の有無を見るだけ */
   function status() {
     const pages = used() ? [...new Set(flow.results().map((r) => r.pageId).filter(Boolean))] : [];
-    const tell = allowed() && canTell();
     const fits = JUDGE_AIS.includes(ai());
-    return { show: show(), allowed: allowed(), on: isOn(), tell, full: allowed() && isOn() && fits, aiNote: allowed() && !fits ? AI_OTHER : '', wait: allowed() && waiting(), pages };
+    return { show: show(), allowed: allowed(), on: isOn(), full: allowed() && isOn() && fits, aiNote: allowed() && !fits ? AI_OTHER : '', pages };
   }
 
   // ---- オン・オフ
-  /** オンにする（1枚の［使う］を押した時と、初めの説明が済んだ時だけ）・オフにする → { ok, warn } か { ok: false, error, newKey } */
+  /** オンにする（注意事項の［OK］を押した時だけ）・オフにする → { ok, warn } か { ok: false, error, newKey } */
   async function setOn(v) {
     turn += 1;
     const mine = turn;
@@ -76,7 +75,7 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, stopped, isOn,
     const key = await store.ready();
     if (mine !== turn) return no('');                         // 鍵を待つ間に、オフにした
     if (!key.ok) {
-      if (key.code === 'unavailable') saveOn(false);          // この PC では使えない。説明を何度も出さない
+      if (key.code === 'unavailable') saveOn(false);          // この PC では使えない
       return no(key.code === 'unavailable' ? NO_CRYPT : KEY_LOST, { newKey: key.code !== 'unavailable' });
     }
     if (!saveOn(true)) return no('設定を保存できませんでした。もう一度押してください。');

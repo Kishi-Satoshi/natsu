@@ -159,8 +159,8 @@ function defaultSettings(cpuCount) {
     // false でなければ入。次にエンジンが起きたときから効く）
     engineNoThrottle: true,
     // ハラスメントチェックを使う（計画 docs/plans/2026-12-22-harassment-check-plan.md のタスク 9）。使えない版では、オンでも何もしない
-    // 計画 docs/plans/2026-12-24-hc-default-on.md: 初めからオン。働くのは、説明を1回出した後（hcTold）から
-    hcOn: true,
+    // 計画 docs/plans/2026-12-25-hc-notice.md: 初めはオフ。働くのは、自分でオンにして注意事項に答えた人だけ（hcTold はその印）
+    hcOn: false,
     hcTold: false,
     hcUntil: 0,   // 配った版で使ってよい期限（ミリ秒）。0 使えない・-1 中継が止めている（計画 docs/plans/2026-12-25-hc-inhouse.md。書くのは main だけ）
   };
@@ -228,7 +228,7 @@ const SETTING_RULES = {
   codexNoticeShown: { label: 'ChatGPT（Codex）を選んだときの知らせ', kind: 'bool' },
   engineNoThrottle: { label: '文字起こしを省エネで遅くしない', kind: 'bool', notFalse: true },   // 0.22.3 Task Q（決めたこと 15）
   hcOn: { label: 'ハラスメントチェックを使う', kind: 'bool', onlyTrue: true },
-  hcTold: { label: 'ハラスメントチェックの説明を出した', kind: 'bool', onlyTrue: true },
+  hcTold: { label: 'ハラスメントチェックの注意事項に答えた', kind: 'bool', onlyTrue: true },
   hcUntil: { label: 'ハラスメントチェックを使ってよい期限', kind: 'until' },
 };
 const SETTING_KEYS = Object.keys(SETTING_RULES);

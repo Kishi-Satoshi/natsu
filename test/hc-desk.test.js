@@ -45,7 +45,7 @@ async function desk(o = {}) {
   const view = makeHcDesk({
     store: r.store, flow: r.flow, used: () => fs.existsSync(r.root), now: () => r.e.t,
     allowed: () => r.e.allowed, stopped: () => r.e.stopped === true, isOn: () => d.on, saveOn: (v) => { if (d.stuck) return false; d.on = v; r.e.on = v; d.saved.push(v); return true; },
-    waiting: () => d.canTell === true, canTell: () => d.canTell === true, ai: () => d.ai, checkClaude: async () => d.claude, recording: () => d.recording,
+    ai: () => d.ai, checkClaude: async () => d.claude, recording: () => d.recording,
     titleOf: async () => '週の打ち合わせ', notify: (t) => d.notices.push(t), changed: () => { d.changed += 1; },
   });
   return { ...r, d, view };
@@ -65,13 +65,13 @@ const FOUND = says('{"items":[{"n":2,"code":"P2"}]}');
 
 test('使えない版で何も残っていなければ、画面に何も出さず、置き場も作らない。残っていれば、使えなくなった後も結果は見られる', async () => {
   const r = await desk({ ready: false, env: { allowed: false } });
-  assert.deepStrictEqual(r.view.status(), { show: false, allowed: false, on: false, tell: false, full: false, aiNote: '', wait: false, pages: [] });
+  assert.deepStrictEqual(r.view.status(), { show: false, allowed: false, on: false, full: false, aiNote: '', pages: [] });
   assert.strictEqual(fs.existsSync(r.root), false);
   assert.strictEqual((await r.view.setOn(true)).ok, false);
   const s = await desk({ answer: FOUND });
   await met(s);
   s.e.allowed = false;
-  assert.deepStrictEqual(s.view.status(), { show: true, allowed: false, on: false, tell: false, full: false, aiNote: '', wait: false, pages: ['p1'] });
+  assert.deepStrictEqual(s.view.status(), { show: true, allowed: false, on: false, full: false, aiNote: '', pages: ['p1'] });
   assert.strictEqual((await s.view.list()).rows.length, 1);
 });
 
@@ -254,9 +254,9 @@ test('会議の半分を超えて残る時は、選んで消すよう出す', as
   assert.ok((await r.view.list()).rows[0].notes.some((t) => /多く残っています/.test(t)));
 });
 
-// ---------------------------------------------------------------- 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）
-test('暗号にできない PC では、訳を返してオフにする（説明を何度も出さない）。鍵を失った時はオフにしない', async () => {
-  const a = await desk({ safe: fakeSafe({ avail: false }), ready: false }); a.d.canTell = true;
+// ---------------------------------------------------------------- オンにする時（計画 docs/plans/2026-12-24-hc-default-on.md・2026-12-25-hc-notice.md）
+test('暗号にできない PC では、訳を返してオフのままにする。鍵を失った時はオフにしない', async () => {
+  const a = await desk({ safe: fakeSafe({ avail: false }), ready: false });
   const r = await a.view.setOn(true);
   assert.deepStrictEqual([r.ok, r.newKey, a.d.saved], [false, false, [false]]);
   assert.match(r.error, /暗号/);
@@ -276,14 +276,14 @@ test('容量を読めない時は、知らせの覚えを変えない（直っ�
   await r.view.afterSweep(); size = null; await r.view.afterSweep(); size = 3 * 1024 ** 3; await r.view.afterSweep();
   assert.strictEqual(r.d.notices.filter((t) => /増えています/.test(t)).length, 1);
 });
-test('説明を出す時は、要約の AI が Claude でない人に、その場で言う。全部残すかは、AI でも変わる', async () => {
-  const r = await desk(); r.d.canTell = true;
-  assert.deepStrictEqual([r.view.status().tell, r.view.status().aiNote, r.view.status().full], [true, '', false]);
+test('注意事項を出す時は、要約の AI が Claude でない人に、その場で言う。全部残すかは、AI でも変わる', async () => {
+  const r = await desk();
+  assert.deepStrictEqual([r.view.status().aiNote, r.view.status().full], ['', false]);
   r.d.ai = 'codex';
   assert.match(r.view.status().aiNote, /Claude を選んでいる会議だけ/);
   r.d.on = true; assert.strictEqual(r.view.status().full, false);
   r.d.ai = 'claude'; assert.strictEqual(r.view.status().full, true);
-  r.e.allowed = false; assert.deepStrictEqual([r.view.status().tell, r.view.status().full], [false, false]);
+  r.e.allowed = false; assert.deepStrictEqual([r.view.status().aiNote, r.view.status().full], ['', false]);
 });
 test('残した音声が 2GB を超えたら1回だけ知らせ、減ってからまた超えたらもう1回。録音中は出さず、機能の名前も言わない', async () => {
   const r = await desk(); await met(r);
