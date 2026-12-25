@@ -1155,7 +1155,9 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // CI run 51768821925（23b5ceb2）の artifact `shots` の .after.png（99 枚）をバイトのまま基準にし、空に戻した（.before.png の 94 枚はどれも今までの基準とバイトが同じ）
 // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）: 絵を差し替えたので、アイコンの写るアプリの画面はほぼ全部変わる。アプリの画面の全部を取り直し待ちにする（どれも今の基準がある。基準と同じだった画面は替えない）。
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
-const RETAKE = new Set([...SCREENS.filter((s) => s.page === 'app').map((s) => s.name)]);
+// D243（取り直し待ちを空にする commit。持ち主の問い「変わった画面を、これからの見本にしますか？」への答え「見本にする」（2026-12-26））: アプリの画面 173 枚のうち変わった 170 枚を、CI run 51857929826（0aea4a6b）の
+// artifact `shots` の .after.png をバイトのまま基準にし、空に戻した（settings-info-zoom200-light・settings-record-zoom200-light・settings-zoom200-dark は前と同じ）
+const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
