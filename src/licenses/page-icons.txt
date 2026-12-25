@@ -36,9 +36,9 @@ chevron-right, copy, download, menu, external-link, search, refresh-cw,
 settings, trash-2, library
 
 [Feather から来た絵]
-calendar, chevron-down, chevron-left, chevron-right, chevron-up, clock, code,
-database, download, external-link, headphones, info, link, lock, monitor,
-music, percent, plus, search, smartphone, target, trash-2
+calendar, chevron-down, chevron-left, chevron-right, chevron-up, circle-alert,
+circle-question-mark, clock, code, database, download, external-link, headphones,
+info, link, lock, monitor, music, percent, plus, search, smartphone, target, trash-2
 
 ------------------------------------------------------------------------
 

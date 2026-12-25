@@ -1071,7 +1071,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 取り直し待ちは RETAKE_D239 の 15 枚とちょうど同じ（どれも今の基準がある）
   // D239 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面を新しい見本にし、次の版の枝へ入れますか？」への答え「見本にして枝へ入れる」（2026-12-24））: 取り直し待ちを空に戻した
   // D241 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「できた画面を、NaTsu の新しい見本にしてよいですか？」への答え「見本にする（おすすめ）」（2026-12-25））: RETAKE_D241 の 99 枚を基準にし、取り直し待ちを空に戻した
-  assert.deepStrictEqual([...SH.RETAKE], []);
+  // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D242）で意図して変えた: 絵を差し替えたので、取り直し待ちはアプリの画面の全部とちょうど同じ（どれも今の基準がある: 下の RETAKE_223FW の照らし）
+  assert.deepStrictEqual([...SH.RETAKE], RETAKE_223FW);
   assert.strictEqual(RETAKE_D241.length, 99);
   for (const n of RETAKE_D241) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D241 で取り直した ${n} の基準が無い`);
   for (const n of RETAKE_D239) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D239 で取り直す ${n} の今の基準が無い`);
@@ -1109,7 +1110,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.22.3 FW で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「新しい画面を見本にして、0.22.3 の枝へマージしますか？」への答え「見本にしてマージする」（2026-12-22））: 取り直し待ちを空の形に戻した
   // 相手の声をいつも録る（D239）で意図して変えた: 取り直し待ちの形（1行目が「const RETAKE = new Set([」で始まる）。空にする commit で空の形に戻す
   // D239 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面を新しい見本にし、次の版の枝へ入れますか？」への答え「見本にして枝へ入れる」（2026-12-24））: 取り直し待ちを空の形に戻した
-  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\[\]\);$/m, '取り直し待ちを空の形に戻していない（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
+  // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D242）で意図して変えた: 取り直し待ちはアプリの画面の全部の形。空にする commit で空の形に戻す
+  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\[\.\.\.SCREENS\.filter\(\(s\) => s\.page === 'app'\)\.map\(\(s\) => s\.name\)\]\);$/m, '取り直し待ちの形が違う（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
   assert.deepStrictEqual([RETAKE_180.length, ADDED_180.length, NEW_180.length], [153, 138, 10]);   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の6枚（GONE_223FW）を外した
   assert.ok(ADDED_180.every((n) => SH.SCREENS.find((x) => x.name === n).page === 'app'), '録音バーかパネルの画面が 0.18.0 の画面にある');
   const plan180 = read('docs/plans/2026-11-18-180.md');
@@ -1800,7 +1802,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // ハラスメントチェックの注意事項（計画 docs/plans/2026-12-25-hc-notice.md）: 変わるのは、使える版の時だけ出るカードの中。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は eb040da6…）
   // 著作権の注意書き（計画 docs/plans/2026-12-25-ip-notice.md）: 設定の［更新］の行は、字が届くまで隠れている。撮る画面の答えには字が無いので変わらない見込み。値を今の app.html に合わせた（前の値は 5e191ce5…）
   // 0.22.5: 上の3つを1つにした値
-  assert.strictEqual(sha, '81962d976bf1a900bf33637bcb4e40d329644a77259d0b28337e1399a9a25d95',
+  // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D242）で意図して変えた: 絵を Lucide に差し替え、選びの窓に色の丸を足し、会議の種類のアイコンを出した。アプリの画面の全部を取り直し待ちにした（前の値は 81962d97…）
+  assert.strictEqual(sha, '9b43b028105bf8c13635fd0a713906f53aa1ddb93ddd0f10e77b854e7c4b0850',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

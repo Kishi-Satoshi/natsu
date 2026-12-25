@@ -76,7 +76,7 @@ test('IG-2・F179: page.setIcon は ic:<名前>（表にある絵）を書ける
   // 絵文字は今どおり・ic: に戻せる・外せる
   ok(call(db, 'page.setIcon', { id: P, icon: '🚀' }), '絵文字');
   assert.strictEqual(attrsOf(db, P).icon, '🚀');
-  ok(call(db, 'page.setIcon', { id: P, icon: 'ic:certification_with_seal' }), 'デジタル庁の絵');
+  ok(call(db, 'page.setIcon', { id: P, icon: 'ic:certification_with_seal' }), '線の絵');
   assert.strictEqual(listOf(db).find((p) => p.id === P).icon, 'ic:certification_with_seal');
   ok(call(db, 'page.setIcon', { id: 'pa1', icon: 'ic:groups' }), '議事録にも付く');
   assert.strictEqual(listOf(db).find((p) => p.id === 'pa1').icon, 'ic:groups');

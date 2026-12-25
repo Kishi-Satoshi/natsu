@@ -2,7 +2,7 @@
 tools/page-icons.js がここから src/pageIconPaths.js を書く。元のファイルは手を加えずに置いた（表の sha は各ファイルの sha256）。
 
 lucide/<名前>.svg（190。うち settings・trash-2・library の3つは画面の飾りだけ）
-  Lucide https://lucide.dev （ISC License。うち 22 は Feather から来た絵で MIT License。全文は src/licenses/page-icons.txt）
+  Lucide https://lucide.dev （ISC License。うち 24 は Feather から来た絵で MIT License。全文は src/licenses/page-icons.txt）
   配る物: https://registry.npmjs.org/lucide-static/-/lucide-static-1.96.0.tgz
   大きさ 8365302 バイト・sha256 55faf332b704730797ac13af8158324f35ac6e700076f9850c537d342a21ee58
   取り出した日: 2026-12-25（日本の 2026-12-26）

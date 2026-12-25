@@ -3021,7 +3021,7 @@
   // 並びと選んでいるタブは変わるたびに uiSave({ tabs }) で覚え、起動のときに uiState() のタブを戻す（N6）
   let openTabs = [];          // [{ key }] 帯の並び
   let activeTab = '';         // 選んでいるタブの鍵（無ければ ''）
-  let liveTypeNow = '';       // 録音の前・録音中の会議で選んでいる種類（記録中のタブとパンくずのアイコン）
+  let liveTypeNow = '';       // 録音の前・録音中の会議で選んでいる種類（記録中のタブ・パンくず・頭のアイコン）
   let beforeLiveTab = '';     // 記録中のタブを選ぶ前に選んでいたタブ（記録中のタブの代わりに覚える）
   let tabsTouched = false;    // 覚えたタブが届く前に利用者が動かしたら、届いた並びで上書きしない
   let liveShownSent = null;   // main へ最後に知らせた「録音中のページを開いていて、窓が隠れていない」（第1d回 A-8。変わったときだけ送る）
@@ -3030,7 +3030,8 @@
   const hasTab = (k) => openTabs.some((t) => t.key === k);
   // 0.15.0 PL-3: ページのタブのアイコン（一覧の行か開いているページ。無ければ既定）
   const liveIcon = () => pageIconView.pageIconOf({ iconType: liveTypeNow });
-  function setLiveIcon(v) { if (v === liveTypeNow) return; liveTypeNow = v; renderTabs(); }   // renderTabs がパンくずも描き直す
+  function setLiveIcon(v) { if (v === liveTypeNow) return; liveTypeNow = v; renderTabs(); if (activeTab === 'live' && !curPage) paintLiveHead(); }   // renderTabs がパンくずも描き直す
+  function paintLiveHead() { $('pIcon').replaceChildren(iconEl(liveIcon(), ICON_HEAD)); }   // 記録中のページの頭（タブとパンくずと同じ絵）
   function tabIcon(id) {
     if (rowPages.has(id)) return pageIconValue({ kind: 'row', db: rowPages.get(id) });   // 0.16.0 DV-4: 行のページは書類（0.17.0 IV-1）
     return pageIconValue(pages.find((p) => p && p.id === id) || (curPage && curId === id ? curPage : null));
@@ -7814,7 +7815,7 @@
   // 0.17.0 IV-1（決めたこと 7・19・F181・F186）: アイコンの値を描く1つの部品 → <span class="pgi" data-icon="値" aria-hidden="true">。ic: の値は SVG の名前空間で
   // <svg>（24 の座標の線の絵・線は currentColor・大きさは size・focusable="false"）を組む。色は外側の span の data-color（色を変えても絵は同じ物を写す）。同じ名前と大きさの <svg> は1回だけ組み、2回目からは
   // cloneNode(true) で写す（2,000 行のサイドバーで組み直さない）。id を持つ要素は作らない。絵文字（と表に無い値）は textContent。innerHTML は使わない
-  const ICON_ROW = 16;    // 行・タブ・パンくず・検索・窓の中（デジタル庁の手引きの 8 の倍数）
+  const ICON_ROW = 16;    // 行・タブ・パンくず・検索・窓の中（8 の倍数）
   const ICON_HEAD = 64;   // ページの頭（今の絵文字の 64px と同じ枠）
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const strokeOf = (size) => (size <= 16 ? '2' : size <= 24 ? '1.75' : '1.5');   // 線の太さ（大きい絵ほど細く: 決めたこと 14）
@@ -8548,7 +8549,7 @@
   const ICON_RECENT_MAX = 24;
   const ICON_NONE = '当てはまるアイコンはありません';
   let iconRecent = [];
-  let iconPop = null;   // 開いているとき { id, at: 並びの番号, color: 選んでいる色の鍵, def: このページの選んでいないときの値 }
+  let iconPop = null;   // 開いているとき { id, at: 並びの番号, saved: 保存してある値, color: 選んでいる色の鍵, def: このページの選んでいないときの値 }
   let iconPopOn = false;
   const iconOpts = () => [...$('iconList').querySelectorAll('.icopt')];
   function iconLocked() { return !curPage || isLiveCopy(curPage) || isRowPage(curPage); }   // 0.16.0 DV-4（R92）: 行のページのアイコンは既定（書類）のまま   // 巻き上がる宣言（renderPage から呼ぶ）。記録中のタブ・録音の前のページでは curPage が null（showLive）
@@ -8562,7 +8563,7 @@
   const iconWant = new Map();   // ページの id → { want, done }
   const iconSavedOf = (id) => {
     const q = iconWant.get(id);
-    return q ? q.want : curPage && curId === id && typeof curPage.icon === 'string' ? curPage.icon : '';
+    return q ? q.want : iconPop && iconPop.id === id ? iconPop.saved : '';
   };
   function iconSend(id, v) {
     const was = iconWant.get(id);
@@ -8580,6 +8581,7 @@
       let r = null;
       try { r = await window.koeApp.pageSetIcon(id, sent); } catch (_) { r = null; }
       ok = Boolean(r && typeof r === 'object');
+      if (ok && iconPop && iconPop.id === id) iconPop.saved = typeof r.icon === 'string' ? r.icon : '';
       if (ok && curId === id && curPage) {
         if (typeof r.icon === 'string' && r.icon) curPage.icon = r.icon; else delete curPage.icon;
         $('pIcon').replaceChildren(iconEl(pageIconValue(curPage), ICON_HEAD));
@@ -8661,7 +8663,9 @@
   function openIconPop() {
     if (iconPopOn || iconLocked() || popOpen()) return;
     popCloseAll('modal');   // 0.17.1 OD-2（決めたこと 10）
-    iconPop = { id: curId, at: 0, color: iconColorOf(iconSavedOf(curId)), def: pageIconValue({ ...curPage, icon: '' }) };
+    // saved は保存してある値。窓を開いたまま main が別のページを前に出しても（録音の締めなど）、開いたページの値で比べる
+    iconPop = { id: curId, at: 0, color: '', saved: typeof curPage.icon === 'string' ? curPage.icon : '', def: pageIconValue({ ...curPage, icon: '' }) };
+    iconPop.color = iconColorOf(iconSavedOf(curId));
     iconPopOn = true;
     $('iconSearch').value = '';
     $('iconPop').hidden = false;   // 先に見せてから欄にフォーカス（R59）
@@ -19160,6 +19164,7 @@
     t.textContent = text;
     t.setAttribute('contenteditable', 'false');
     $('pIcon').hidden = false;
+    paintLiveHead();
     $('pageWrap').classList.add('live-on');
     syncIconBtn();
   }

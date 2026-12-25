@@ -76,7 +76,7 @@ test('IC-T: 手で選んだ種類（iconType）を、一覧・「議事録」の
   const minutes = call(db, 'pages.list', {}).find((p) => p.minutes).id;
   const D = call(db, 'db.create', {}).id;
   const rel = call(db, 'col.add', { db: D, type: 'rel', name: '会議', target: minutes }).col.id;
-  const row = call(db, 'row.add', { db: D, title: '一' }).id;
+  const row = call(db, 'row.add', { db: D, title: '一' }).id;   // 行の題名（D77 の外）
   call(db, 'rel.link', { db: D, id: row, col: rel, ids: ['pm1', 'pm2'] });
   const viewOf = (id) => call(db, 'db.get', { id }).views[0].id;
   const tableRow = (id) => call(db, 'db.view', { id: minutes, viewId: viewOf(minutes), from: 0, count: 50 }).rows.find((r) => r.id === id);
