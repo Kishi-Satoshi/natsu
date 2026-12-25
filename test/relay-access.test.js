@@ -98,7 +98,7 @@ test('RL5・RF42: 正しい JWT のメールで /v1/me は 200 { email, exp, via
     const jwt = await sign({ email, exp });
     const r = await me({ jwt });
     assert.strictEqual(r.status, 200, r.text);
-    assert.deepStrictEqual(r.body, { email: email.toLowerCase(), exp, via: 'hdr', hc: false });
+    assert.deepStrictEqual(r.body, { email: email.toLowerCase(), exp, via: 'hdr', hc: false, asks: null });
     assert.strictEqual(r.headers.get('content-type'), 'application/json; charset=utf-8');
     assert.strictEqual(r.headers.get('cache-control'), 'no-store');
     // aud の無い JWT は通さない（署名は合うので 503 not-ready: F28）
@@ -185,7 +185,7 @@ test('RF42: サービストークンの JWT（email なし・common_name）は /
     const jwt = await service();
     const h = await health({ jwt });
     assert.strictEqual(h.status, 200, h.text);
-    assert.deepStrictEqual(h.body, { ok: true, relay: 2, ready: { db: true, openai: true, access: true, domains: true, report: false } });
+    assert.deepStrictEqual(h.body, { ok: true, relay: 2, ready: { db: true, openai: true, access: true, domains: true, report: false, asks: false } });
     for (const [name, r] of [['/v1/me', await me({ jwt })], ['/auth/done', await done({ jwt })], [PATH, await stt1({ jwt })]]) {
       assert.strictEqual(r.status, 403, name);
       assert.deepStrictEqual(r.body, { error: 'denied' }, name);
@@ -391,7 +391,7 @@ test('RL1: /health は access がそろっていなければだれにでも read
   await R.withRelay({}, async ({ call }) => {
     const r = await call('GET', '/health');
     assert.strictEqual(r.status, 200);
-    assert.deepStrictEqual(await r.json(), { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true, report: false } });
+    assert.deepStrictEqual(await r.json(), { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true, report: false, asks: false } });
   });
   await scene({ env: { POLICY_AUD: 'zz' } }, async ({ health }) => {
     const r = await health();
@@ -404,7 +404,7 @@ test('RL1: /health は access がそろっていなければだれにでも read
       assert.strictEqual(r.status, 401, why);
       assert.deepStrictEqual(r.body, { error: 'login' }, why);
     }
-    const want = { ok: true, relay: 2, ready: { db: true, openai: true, access: true, domains: true, report: false } };
+    const want = { ok: true, relay: 2, ready: { db: true, openai: true, access: true, domains: true, report: false, asks: false } };
     for (const [why, opts] of [['人', { jwt: await sign() }], ['サービストークン', { jwt: await service() }], ['人の cookie', { cookie: await sign() }]]) {
       const r = await health(opts);
       assert.strictEqual(r.status, 200, why);

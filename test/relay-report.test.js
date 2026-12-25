@@ -134,7 +134,7 @@ test('RR-1: REPORT_GH_TOKEN・REPORT_REPO・REPORT_SLACK_URL がそろい形が�
     assert.deepStrictEqual([fr.gh.length, fr.slack.length], [0, 0]);
     assert.deepStrictEqual(await rowsOf(db, "SELECT key FROM counters WHERE key LIKE 'a:r:%'"), []);
     const h = await (await call('GET', '/health', { jwt: a.token })).json();
-    assert.deepStrictEqual(h.ready, { db: true, openai: true, access: true, domains: true, report: false });
+    assert.deepStrictEqual(h.ready, { db: true, openai: true, access: true, domains: true, report: false, asks: false });
   });
   await scene({ env: { REPORT_REPO: REPO + '.git' } }, async ({ login, report, fr }) => {
     const a = await login();
@@ -144,7 +144,7 @@ test('RR-1: REPORT_GH_TOKEN・REPORT_REPO・REPORT_SLACK_URL がそろい形が�
   await scene({}, async ({ login, call }) => {
     const a = await login();
     const h = await (await call('GET', '/health', { jwt: a.token })).json();
-    assert.deepStrictEqual(h, { ok: true, relay: 2, ready: { db: true, openai: true, access: true, domains: true, report: true } });
+    assert.deepStrictEqual(h, { ok: true, relay: 2, ready: { db: true, openai: true, access: true, domains: true, report: true, asks: false } });
   });
 });
 

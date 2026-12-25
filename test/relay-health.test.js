@@ -16,13 +16,13 @@ test('RL1: GET /health は 200 で、秘密の有無と D1 の表だけを真偽
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.headers.get('cache-control'), 'no-store');
     const j = await res.json();
-    assert.deepStrictEqual(j, { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true, report: false } });
+    assert.deepStrictEqual(j, { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true, report: false, asks: false } });
     const all = JSON.stringify(j) + logs.join('\n');
     for (const s of [env.OPENAI_API_KEY, 'example.com']) assert.ok(!all.includes(s), `答えか記録に ${s}`);
   });
   await R.withRelay({ env: { OPENAI_API_KEY: undefined, ALLOWED_EMAIL_DOMAINS: ' , ' } }, async ({ call }) => {
     const j = await (await call('GET', '/health')).json();
-    assert.deepStrictEqual(j.ready, { db: true, openai: false, access: false, domains: false, report: false });
+    assert.deepStrictEqual(j.ready, { db: true, openai: false, access: false, domains: false, report: false, asks: false });
   });
   // （第1d回 W-6 で、Resend の秘密の欄の場面は下の「RL2: RESEND_API_KEY・MAIL_FROM・MAIL_DAILY_MAX を入れても…」に移した）
   await R.withRelay({ noSchema: true }, async ({ call }) => {
@@ -298,7 +298,7 @@ test('RL2: RESEND_API_KEY・MAIL_FROM・MAIL_DAILY_MAX を入れても ready に
   await R.withRelay({ env: old }, async ({ call, logs }) => {
     const res = await call('GET', '/health');
     const text = await res.text();
-    assert.deepStrictEqual(JSON.parse(text), { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true, report: false } });
+    assert.deepStrictEqual(JSON.parse(text), { ok: true, relay: 2, ready: { db: true, openai: true, access: false, domains: true, report: false, asks: false } });
     for (const v of Object.values(old)) assert.ok(!(text + logs.join('\n')).includes(v), `答えか記録に ${v}`);
   });
 });

@@ -27,7 +27,7 @@ try { CFG = JSON.parse(read('relay/deploy-config.json')); } catch (_) { /* 無�
 // ヘルプの出し方 help-deploy が natsu-help に上げる。中継の Worker には上げない）
 const MJS = fs.readdirSync(path.join(ROOT, 'relay')).filter((f) => f.endsWith('.mjs') && !f.startsWith('help-')).sort();
 // 0.22.3 BR-1（計画 docs/plans/2026-12-14-private-report.md の K8）で意図して変えた: 中継の /health の ready に report（報告の秘密がそろったか）が増えた
-const READY_ALL = { db: true, openai: true, access: true, domains: true, report: true };   // W-5 の /health の ready（mail は外れた）
+const READY_ALL = { db: true, openai: true, access: true, domains: true, report: true, asks: true };   // W-5 の /health の ready（mail は外れた）
 
 // ---------------------------------------------------------------- 偽の Cloudflare の API（127.0.0.1）
 // opts: subdomain（'' なら無い）・dbExists・scriptExists・health（'ok'｜'partial'｜'no-db'｜'503'｜'redirect'｜D-2 の下の形）・
