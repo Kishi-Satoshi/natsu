@@ -54,7 +54,7 @@ const POPS = {
   // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 「議事録で相手の声も録る」の行を外し、その吹き出しの3つを「録音されるスピーカー」へ移した
   setPopSpk: { help: 'record/start-stop', must: ['既定の再生デバイス', 'アプリの側からは選べない', '［Windowsの設定］', '追いかけません', '通知音や動画の音', 'イヤホン', 'Windows でだけ動きます'] },
   setPopQuiet: { help: 'record/start-stop', must: ['5 分たっても答えが無ければ、録音を止めて議事録を作ります', '録音中のページ・録音バー・Windows の知らせ', '所要時間に入れません', '一時停止の間は数えません'] },
-  setPopStt: { help: 'record/pc-only', must: ['中継も OpenAI も、音声と文字を保存しません。', '文字起こしの中継', 'OpenAI（gpt-4o-transcribe）', 'つながっていないときは、いつも PC の中で文字起こしします', 'ネットワークが不安定なとき', '［オフラインモード］'] },   // 0.9.3 M-0（D54）・0.10.0 LS-5（D62。守秘のボタンでない）で意図して変えた
+  setPopStt: { help: 'record/pc-only', must: ['中継も OpenAI も、音声と文字を保存しません。', '文字起こしの中継', 'OpenAI で文字起こしします', 'つながっていないときは、いつも PC の中で文字起こしします', 'ネットワークが不安定なとき', '［オフラインモード］'] },   // 0.9.3 M-0（D54）・0.10.0 LS-5（D62。守秘のボタンでない）で意図して変えた
   setPopTerms: { help: 'settings/appearance', must: ['「不具合」「改修」「結合テスト」「今週」', '上の辞書が優先で、余った分だけ使われます'] },
   // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の TG-R11。持ち主の答え「説明に条件とヘルプを足す（おすすめ）」）で意図して足した: ChatGPT（Codex）の行の ⓘ
   codexHelp: { help: 'summary/how-summaries', must: ['各自の ChatGPT のログインで Codex を使います（試しの機能。守りがすべて効くかは、まだ確かめていません）。', '選ぶ前に、情報システムの承認と OpenAI の規約を確かめてください（ヘルプの「要約の作られ方」）。'] },
@@ -398,7 +398,7 @@ test('I7: 吹き出しの中にだけある言葉で検索すると、その行�
   assert.deepStrictEqual(shownRows(l), ['Claude Code']);
   assert.ok(hit('claudeHelp'));
   // カードの見出しの ⓘ の吹き出し（文字起こし）: カードの見出しと頭の説明が出る
-  await search(l, 'gpt-4o');
+  await search(l, '音声と文字を保存しません');   // 0.22.4 で意図して変えた: モデルの名前を外したので、吹き出しの別の語
   assert.deepStrictEqual(shownCards(l), ['文字起こし']);
   const lead = $(l, 'setPopStt').closest('.card').querySelector('.setlead');
   assert.ok(lead && visible(lead), 'カードの頭の説明が出ない');

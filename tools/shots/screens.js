@@ -1126,7 +1126,8 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 // D239（取り直し待ちを空にする commit。持ち主の問い「変わった画面を新しい見本にし、次の版の枝へ入れますか？」への答え「見本にして枝へ入れる」（2026-12-24））: CI run 51505349418（6c7db347）の artifact `shots` の .after.png（14 枚）をバイトのまま基準にし、空に戻した
 // （.before.png はどれも今までの基準とバイトが同じ。settings-record-zoom200-light は基準と同じで、替えていない）
-const RETAKE = new Set([]);
+// 0.22.4（計画 docs/plans/2026-12-25-0.22.4.md・D240）: 設定の［文字起こし］の ⓘ からモデルの名前を外したので、吹き出しが写る1枚を取り直し待ちにする（今の基準がある）。基準にするのは持ち主の OK の後
+const RETAKE = new Set(['settings-info-stt-dark']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
