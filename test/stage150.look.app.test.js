@@ -12,6 +12,7 @@ const { titleAt } = require('./helpers/titles');
 const { parseHTML } = require('./helpers/simdom');
 const S = require('./helpers/simcss');
 const D = require('../src/emojiDict');
+const P = require('../src/pageIcons');
 
 const APP = path.join(__dirname, '..', 'src', 'renderer', 'app.html');
 const HTML = fs.readFileSync(APP, 'utf8');
@@ -80,8 +81,8 @@ test('PL-3: 画面の写し（app.html の emojiView）は src/emojiDict.js と�
 });
 
 // ---------------------------------------------------------------- アイコンの選び
-test('PL-3: #pIcon は button（aria-label）・押すと #iconPop・よみで探す・最近使ったもの・［外す］→ pageSetIcon(id, \'\')・Esc でフォーカスが #pIcon に戻る・描くのは textContent', T, async () => {
-  const l = await boot({ returns: { uiState: () => ({ emojiRecent: ['🌸', 'x', '🦕', '🚀'] }) } });
+test('PL-3: #pIcon は button（aria-label）・押すと #iconPop・よみで探す・最近使ったもの・［アイコンと色をリセット］→ pageSetIcon(id, \'\')・Esc でフォーカスが #pIcon に戻る・描くのは textContent', T, async () => {
+  const l = await boot({ returns: { uiState: () => ({ emojiRecent: ['ic:star', 'x', '🚀', 'ic:key'] }) } });
   await open(l, 'g1');
   const btn = $(l, 'pIcon');
   assert.strictEqual(String(btn.tagName).toLowerCase(), 'button');
@@ -93,14 +94,13 @@ test('PL-3: #pIcon は button（aria-label）・押すと #iconPop・よみで�
   const pop = $(l, 'iconPop');
   assert.strictEqual(pop.hidden, false, '押しても選びの窓が出ない');
   assert.ok(l.document.activeElement === $(l, 'iconSearch'), '探す欄にフォーカスが無い');
-  // 0.17.0 IV-2（決めたこと 13・計画 docs/plans/2026-11-13-170.md の R60）で意図して直した: 窓はいつも［アイコン］で開くので、絵文字の確かめは［絵文字］のタブで
-  $(l, 'iconTabEmoji').dispatchEvent({ type: 'click' }); await l.drain();
-  assert.deepStrictEqual(heads(l), ['最近使ったもの', ...D.CATS.map((c) => c.label)], '最近使ったもの・分類の見出しが違う');
-  assert.deepStrictEqual(opts(l).slice(0, 2).map((b) => b.textContent), ['🌸', '🚀'], '最近使ったもの（辞書に無い値は落とす）が違う');
-  assert.strictEqual(opts(l).length, 2 + D.EMOJI.length);
-  const doc = opts(l).find((b) => b.textContent === '📄');
+  // 計画 docs/plans/2026-12-26-icon-color.md の決めたこと 1・2 で意図して直した: 窓は線の絵だけ（絵文字とタブは無い）
+  assert.deepStrictEqual(heads(l), ['最近使ったもの', ...P.ICON_CATS.map((c) => c.label)], '最近使ったもの・分類の見出しが違う');
+  assert.deepStrictEqual(opts(l).slice(0, 2).map(ico), ['ic:star', 'ic:key'], '最近使ったもの（表に無い値と絵文字は落とす）が違う');
+  assert.strictEqual(opts(l).length, 2 + 187);
+  const doc = opts(l).find((b) => ico(b) === DOC);
   assert.strictEqual(doc.getAttribute('aria-label'), '書類');
-  for (const b of opts(l)) assert.strictEqual(b.childNodes.length, 1, '絵文字の他の子を描いた（textContent だけ）');
+  for (const b of opts(l)) assert.deepStrictEqual([b.childNodes.length, b.textContent], [1, ''], '絵の他の子を描いた');
   // 窓の間は後ろを替えない（R58 の I-1 と同じ）
   l.key({ key: 'p', code: 'KeyP', ctrlKey: true }); await l.drain();
   assert.strictEqual($(l, 'palette').hidden, true, 'アイコンの選びの上に検索の窓を開いた');
@@ -110,40 +110,40 @@ test('PL-3: #pIcon は button（aria-label）・押すと #iconPop・よみで�
   l.key({ key: 'U', code: 'KeyU', ctrlKey: true, shiftKey: true }); await l.drain();
   assert.strictEqual(l.called('pageGet').length, g0, 'アイコンの選びの間に Ctrl+Shift+U で親（k1）へ移った');
   assert.strictEqual(pop.hidden, false);
-  // Tab は窓の中で回る（探す欄 →［外す］→ 選んでいる絵文字 → 探す欄。Shift+Tab は逆）
+  // Tab は窓の中で回る（探す欄 → 並び → 色 → リセット → 探す欄。Shift+Tab は逆）
   $(l, 'iconSearch').focus();
   const ring = [];
-  for (let i = 0; i < 3; i++) { l.key({ key: 'Tab' }, l.document.activeElement); ring.push(l.document.activeElement); }
-  assert.deepStrictEqual(ring.map((e) => e.id || e.className), ['iconClear', 'icopt', 'iconTabEmoji'], 'Tab が窓の中で回らない');   // 0.17.0 IV-2: 輪に選んでいるタブ
+  for (let i = 0; i < 4; i++) { l.key({ key: 'Tab' }, l.document.activeElement); ring.push(l.document.activeElement); }
+  assert.deepStrictEqual(ring.map((e) => e.id || e.className), ['icopt', 'icdot', 'iconClear', 'iconSearch'], 'Tab が窓の中で回らない');
   l.key({ key: 'Tab', shiftKey: true }, l.document.activeElement);
-  assert.ok(l.document.activeElement.className === 'icopt', 'Shift+Tab が逆に回らない');
+  assert.ok(l.document.activeElement === $(l, 'iconClear'), 'Shift+Tab が逆に回らない');
   $(l, 'iconSearch').focus();
   // よみで探す（カタカナ・ひらがな）
   const box = $(l, 'iconSearch');
   box.value = 'ショルイ'; box.oninput(); await l.drain();
   assert.deepStrictEqual(heads(l), ['見つかったもの']);
-  assert.deepStrictEqual(opts(l).map((b) => b.textContent), D.findEmoji('しょるい'));
+  assert.deepStrictEqual(opts(l).map(ico), P.findIcons('しょるい'));
   box.value = 'あいうえおかきく'; box.oninput(); await l.drain();
   assert.strictEqual($(l, 'iconList').textContent, '当てはまるアイコンはありません');
   // ↓ と ← → で選び、Enter で付ける（pageSetIcon の1回・最近使ったものの頭へ・覚える）
-  box.value = 'ね'; box.oninput(); await l.drain();
+  box.value = 'お'; box.oninput(); await l.drain();
   l.key({ key: 'ArrowDown' }, box);
-  assert.ok(l.document.activeElement === opts(l)[0], '↓ で最初の絵文字へ移らない');
+  assert.ok(l.document.activeElement === opts(l)[0], '↓ で最初のアイコンへ移らない');
   l.key({ key: 'ArrowRight' }, opts(l)[0]);
-  const want = opts(l)[1].textContent;
-  assert.ok(l.document.activeElement === opts(l)[1], '→ で次の絵文字へ移らない');
+  const want = ico(opts(l)[1]);
+  assert.ok(l.document.activeElement === opts(l)[1], '→ で次のアイコンへ移らない');
   l.key({ key: 'Enter' }, opts(l)[1]); await l.drain(); await l.drain();
   assert.deepStrictEqual(l.called('pageSetIcon').map((c) => c.args), [['g1', want]]);
   assert.strictEqual(pop.hidden, true, '選んでも窓が閉じない');
   assert.ok(l.document.activeElement === btn, '選んだ後のフォーカスが #pIcon でない');
-  assert.strictEqual(btn.textContent, want, 'ページの頭のアイコンが替わらない');
+  assert.strictEqual(ico(btn), want, 'ページの頭のアイコンが替わらない');
   const recent = l.called('uiSave').map((c) => c.args[0]).filter((p) => p && p.emojiRecent).pop();
-  assert.deepStrictEqual(recent, { emojiRecent: [want, '🌸', '🚀'] }, '最近使ったものを覚えない（頭へ・重なり無し）');
-  // ［外す］→ 既定に戻る
+  assert.deepStrictEqual(recent, { emojiRecent: [want, 'ic:star', 'ic:key'] }, '最近使ったものを覚えない（頭へ・重なり無し）');
+  // ［アイコンと色をリセット］→ 既定に戻る
   btn.dispatchEvent({ type: 'click' }); await l.drain();
   $(l, 'iconClear').dispatchEvent({ type: 'click' }); await l.drain(); await l.drain();
   assert.deepStrictEqual(l.called('pageSetIcon').pop().args, ['g1', '']);
-  assert.strictEqual(ico(btn), DOC, '［外す］で既定のアイコンに戻らない');
+  assert.strictEqual(ico(btn), DOC, 'リセットで既定のアイコンに戻らない');
   // Esc で閉じてフォーカスを #pIcon へ（付けない）
   const n0 = l.called('pageSetIcon').length;
   btn.dispatchEvent({ type: 'click' }); await l.drain();
@@ -161,15 +161,14 @@ test('PL-3: #pIcon は button（aria-label）・押すと #iconPop・よみで�
 // PL-3 直し（R77・2026-11-04 の 023c176..307bd5a の点検 2・3）: ↑↓ は見える行（分類ごとの 10 列の並び。最後の行は短い）で動き、列を保つ（短い行では行の最後へ）。
 // ↑ で探す欄へ戻るのは、いちばん上の見える行からだけ。Home/End・後ろの全面を押すと閉じる
 test('PL-3 直し（R77）: 並びの ↑↓ は見える行と列で分類をまたぐ（短い行は行の最後へ）・いちばん上の行の ↑ だけ探す欄へ・Home/End・後ろの全面を押すと閉じ、中を押しても閉じない', T, async () => {
-  const l = await boot({ returns: { uiState: () => ({ emojiRecent: ['🌸', '🚀'] }) } });
+  const l = await boot({ returns: { uiState: () => ({ emojiRecent: ['ic:star', 'ic:key'] }) } });
   await open(l, 'g1');
   const btn = $(l, 'pIcon');
   btn.dispatchEvent({ type: 'click' }); await l.drain();
-  $(l, 'iconTabEmoji').dispatchEvent({ type: 'click' }); await l.drain();   // 0.17.0 IV-2（R60）で意図して直した: 絵文字の並びの確かめは［絵文字］のタブで
   $(l, 'iconSearch').focus();
   const at = () => opts(l).indexOf(l.document.activeElement);
   const key = (k) => l.key({ key: k }, l.document.activeElement);
-  const nFace = D.EMOJI.filter((x) => x.c === D.CATS[0].key).length;   // 顔の数（10 で割り切れない: 最後の行が短い）
+  const nFace = P.ICON_LIST.filter((x) => !x.ui && x.cat === P.ICON_CATS[0].key).length;   // 最初の分類（書類と仕事。計画 docs/plans/2026-12-26-icon-color.md で絵文字の「顔」から替えた）の数（10 で割り切れない: 最後の行が短い）
   assert.ok(nFace % 10 !== 0, '前提: 顔の最後の行が短い');
   const face = (r, c) => 2 + r * 10 + c;   // 最近使ったもの（2つ・1行）の後ろの顔の r 行 c 列
   const lastRow = Math.floor((nFace - 1) / 10);
@@ -270,8 +269,7 @@ test('PL-3・F120: アイコンの答えを待つ間にほかのページへ替�
   const l = await boot({ returns: { pageSetIcon: (id, icon) => new Promise((res) => { iconDone = () => res({ ...PAGE(id).page, icon }); }) } });
   await open(l, 'pa1');
   $(l, 'pIcon').dispatchEvent({ type: 'click' }); await l.drain();
-  $(l, 'iconTabEmoji').dispatchEvent({ type: 'click' }); await l.drain();
-  opts(l).find((b) => b.textContent === '📄').dispatchEvent({ type: 'click' }); await l.drain();
+  opts(l).find((b) => ico(b) === 'ic:star').dispatchEvent({ type: 'click' }); await l.drain();
   await open(l, 'pa2');
   iconDone(); await l.drain();
   assert.strictEqual($(l, 'pIcon').textContent, '📊', 'ほかのページの頭に答えのアイコンが出た');
