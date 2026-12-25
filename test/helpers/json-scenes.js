@@ -1455,11 +1455,12 @@ module.exports = {
     } },
   // 0.15.0 PL-1（計画 docs/plans/2026-11-03-150.md の決めたこと 37・F119）: ui:get はアイコンの選びの最近使ったもの（emojiRecent）も返す（辞書に無い値・重なりは
   // 読むときに落とす）。ui:set で足した値も同じ照らしで覚え、次の ui:get に出る
+  // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 覚えるのは色を外した線の絵だけ（絵文字は落とす）
   'ws-emoji-get': { files: { 'settings.json': pretty(TYPICAL) },
-    local: { [WS_FILE]: WS({ emojiRecent: ['🚀', 'x', '🚀', '\u202e', '📄'] }) },
+    local: { [WS_FILE]: WS({ emojiRecent: ['ic:star', 'x', 'ic:star:red', '\u202e', '🚀', 'ic:key'] }) },
     act: async (c) => {
       c.out.ui = await c.handlers['ui:get']({});
-      c.out.set = await c.handlers['ui:set']({}, { emojiRecent: ['🌸', '🦕', '🚀'] });
+      c.out.set = await c.handlers['ui:set']({}, { emojiRecent: ['ic:mic', '🦕', 'ic:star'] });
       c.out.again = await c.handlers['ui:get']({});
     } },
   // 0.15.1 PS-1（計画 docs/plans/2026-11-04-151.md の決めたこと 24・32・F158）: ui:get はサイドバーのセクション（sections）を照らして渡す（壊れた項目だけ既定）。

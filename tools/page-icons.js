@@ -5,13 +5,12 @@
 //   node tools/page-icons.js   … src/pageIcons.js の名前の表（ICON_LIST）にある絵だけを、assets/page-icons/ の元の SVG から読み、
 //                                 src/pageIconPaths.js と、src/renderer/app.html の写し（COPY_START と COPY_END の間）を書く
 //
-// 読めるのは、デジタル庁の「イラストレーション・アイコン素材」と Material Symbols の決まった形だけ:
-//   - 要素は <svg>・<path>・切り抜きの <g clip-path>・<defs>・<clipPath>・<rect> だけ。属性も決まった物だけ
-//   - 切り抜きは絵の全面（viewBox と同じ大きさ）の四角だけ（外しても絵が変わらない）。外して、表に残さない（id が同じ画面で重ならない）
-//   - 色の指定（#rrggbb）は捨てる（画面で currentColor にする）。fill-rule="evenodd" は残す（穴が埋まらない）
-//   - viewBox の無い絵は、width="24" height="24" の座標（0 0 24 24）として持つ
-//   - path の d は、数と命令の字だけ。1字も変えない（丸めない）
-// それ以外（script・use・image・style・foreignObject・href・on…・transform・知らない属性・文字）は、黙って飛ばすと絵や守りが変わるので投げる。
+// 読めるのは、Lucide（lucide-static）の決まった形だけ（計画 docs/plans/2026-12-26-icon-color.md の決めたこと 14）:
+//   - 頭の許諾の注釈1つと、<svg>・<path>・<circle>・<rect>・<line>・<polyline>・<ellipse> だけ。属性も決まった物だけ
+//   - <svg> の線の指定は決まった値だけ（24 の座標・塗りなし・線は currentColor・角は丸）。画面で同じ指定を付ける（太さは大きさで変える）
+//   - 図形の fill="currentColor"（小さな丸の塗り）は表に残す（捨てると穴が開く）
+//   - 数と path の d は、1字も変えない（丸めない）
+// それ以外（script・use・image・style・href・on…・transform・知らない属性・文字）は、黙って飛ばすと絵や守りが変わるので投げる。
 // 1つでも読めなければ、どのファイルも書かない（全部を先にメモリに作ってから書く）。npm の依存は使わない。
 
 const fs = require('fs');
@@ -19,29 +18,37 @@ const path = require('path');
 const crypto = require('crypto');
 
 const ROOT = path.resolve(__dirname, '..');
-const VERSION = 1;
+const VERSION = 2;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COPY_START = '  // ---- pageIconPaths の写し';
 const COPY_END = '  // ---- pageIconPaths の写しはここまで';
 
-// 要素ごとに読める属性
-const ATTRS = {
-  svg: new Set(['xmlns', 'width', 'height', 'viewBox', 'fill']),
-  g: new Set(['clip-path']),
-  path: new Set(['d', 'fill', 'fill-rule', 'clip-rule']),
-  defs: new Set([]),
-  clipPath: new Set(['id']),
-  rect: new Set(['width', 'height', 'fill']),
-};
-const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+// 頭の許諾の注釈（この形の1つだけを読み飛ばす。許諾の文は src/licenses/page-icons.txt）
+const NOTICE_RE = /^<!-- @license lucide-static v\d+\.\d+\.\d+ - ISC -->\s*/;
+// <svg> の決まった値（class は絵の名前なので捨てる）
+const SVG_FIXED = Object.freeze({ xmlns: SVG_NS, width: '24', height: '24', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+const NUM_RE = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
+const POINTS_RE = /^-?[\d.]+(?:[ ,]+-?[\d.]+)+$/;
 const D_RE = /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+-]+$/;
-const NUM4_RE = /^-?\d+(?:\.\d+)? -?\d+(?:\.\d+)? \d+(?:\.\d+)? \d+(?:\.\d+)?$/;
+// 図形ごとに読める属性（先の並びは、無ければ投げる。後の並びはあってもよい）
+const SHAPES = Object.freeze({
+  path: [['d'], []],
+  circle: [['cx', 'cy', 'r'], []],
+  ellipse: [['cx', 'cy', 'rx', 'ry'], []],
+  rect: [['width', 'height'], ['x', 'y', 'rx', 'ry']],
+  line: [['x1', 'y1', 'x2', 'y2'], []],
+  polyline: [['points'], []],
+});
+const ATTRS = Object.fromEntries([
+  ['svg', new Set(['class', ...Object.keys(SVG_FIXED)])],
+  ...Object.entries(SHAPES).map(([t, [need, may]]) => [t, new Set([...need, ...may, 'fill'])]),
+]);
 
 // 元の絵のファイル（リポジトリの根からの相対）
 function fileOf(entry) {
-  if (entry.src === 'dg') return `assets/page-icons/dg/${entry.id}_line.svg`;
-  if (entry.src === 'ms') return `assets/page-icons/ms/${entry.id}_wght300_24px.svg`;
-  throw new Error(`${entry.id}: 知らない出どころ（${entry.src}）`);
+  if (entry.src !== 'lucide') throw new Error(`${entry.id}: 知らない出どころ（${entry.src}）`);
+  if (!/^[a-z0-9-]{1,60}$/.test(entry.file || '')) throw new Error(`${entry.id}: 元の絵の名前を読めない（${entry.file}）`);
+  return `assets/page-icons/lucide/${entry.file}.svg`;
 }
 
 function attrsOf(src, tag, where) {
@@ -56,86 +63,50 @@ function attrsOf(src, tag, where) {
   return out;
 }
 
-// 1つの SVG の文字を読み → { vb, p: [[d] | [d, 1]] }
+// 1つの SVG の文字を読み → [[図形, { 属性: 値 }], …]
 function parseIconSvg(text, where = 'svg') {
-  const src = String(text);
-  const tags = [];
+  const src = String(text).replace(NOTICE_RE, '');
+  if (/<[!?]/.test(src)) throw new Error(`${where}: 宣言や注釈は読めない`);
+  const shapes = [];
+  let state = 'before';   // before → in → after
   let last = 0;
   for (const m of src.matchAll(/<(\/?)([A-Za-z][\w:-]*)((?:\s+[\w:-]+\s*=\s*"[^"]*")*)\s*(\/?)>/g)) {
     if (src.slice(last, m.index).trim()) throw new Error(`${where}: 要素の外に文字がある（${src.slice(last, m.index).trim().slice(0, 20)}）`);
     last = m.index + m[0].length;
-    const tag = m[2];
+    const [, close, tag, rawAttrs, self] = m;
     if (!Object.hasOwn(ATTRS, tag)) throw new Error(`${where}: <${tag}> は読めない`);
-    tags.push({ close: m[1] === '/', tag, attrs: m[1] ? {} : attrsOf(m[3], tag, where), self: m[4] === '/' });
-  }
-  if (src.slice(last).trim()) throw new Error(`${where}: 要素の外に文字がある`);
-  if (/<[!?]/.test(src)) throw new Error(`${where}: 宣言や注釈は読めない`);
-  // 入れ子を照らす: svg > (g[clip-path] > path+ | path+) と defs > clipPath > rect
-  const stack = [];
-  let svg = null;
-  const paths = [];
-  const clips = new Set();
-  const used = new Set();
-  let clipId = null;
-  for (const t of tags) {
-    if (t.close) {
-      const top = stack.pop();
-      if (!top || top.tag !== t.tag) throw new Error(`${where}: </${t.tag}> の相手が無い`);
-      if (t.tag === 'clipPath') clipId = null;
+    if (tag === 'svg') {
+      if (close) { if (state !== 'in') throw new Error(`${where}: </svg> の相手が無い`); state = 'after'; continue; }
+      if (state !== 'before' || self) throw new Error(`${where}: <svg> が2つか、中が空`);
+      const a = attrsOf(rawAttrs, tag, where);
+      for (const [k, v] of Object.entries(SVG_FIXED)) if (a[k] !== v) throw new Error(`${where}: <svg> の ${k} が決まった値でない（${a[k]}）`);
+      state = 'in';
       continue;
     }
-    const parent = stack.length ? stack[stack.length - 1].tag : null;
-    const allowed = { svg: [null], g: ['svg'], path: ['svg', 'g'], defs: ['svg'], clipPath: ['defs'], rect: ['clipPath'] }[t.tag];
-    if (!allowed.includes(parent)) throw new Error(`${where}: <${t.tag}> は <${parent || '（根）'}> の中に置けない`);
-    if (t.tag === 'svg') {
-      if (svg) throw new Error(`${where}: <svg> が2つ`);
-      svg = t.attrs;
-      if (svg.xmlns !== SVG_NS) throw new Error(`${where}: xmlns が違う`);
-      if (svg.fill !== undefined && svg.fill !== 'none') throw new Error(`${where}: <svg> の fill は none だけ`);
-    } else if (t.tag === 'g') {
-      const m = /^url\(#([\w-]+)\)$/.exec(t.attrs['clip-path'] || '');
-      if (!m) throw new Error(`${where}: <g> は切り抜きだけ`);
-      used.add(m[1]);
-    } else if (t.tag === 'path') {
-      const a = t.attrs;
-      if (typeof a.d !== 'string' || !a.d.trim() || !D_RE.test(a.d)) throw new Error(`${where}: d を読めない`);
-      if (a.fill !== undefined && !COLOR_RE.test(a.fill)) throw new Error(`${where}: path の色は #rrggbb だけ（${a.fill}）`);
-      for (const k of ['fill-rule', 'clip-rule']) if (a[k] !== undefined && a[k] !== 'evenodd' && a[k] !== 'nonzero') throw new Error(`${where}: ${k} が読めない（${a[k]}）`);
-      paths.push(a['fill-rule'] === 'evenodd' ? [a.d, 1] : [a.d]);
-    } else if (t.tag === 'clipPath') {
-      if (!t.attrs.id) throw new Error(`${where}: clipPath に id が無い`);
-      clipId = t.attrs.id;
-    } else if (t.tag === 'rect') {
-      const a = t.attrs;
-      if (a.fill !== undefined && a.fill !== 'white' && !COLOR_RE.test(a.fill)) throw new Error(`${where}: rect の色を読めない`);
-      clips.add(`${clipId}\u0000${a.width}\u0000${a.height}`);
+    if (state !== 'in') throw new Error(`${where}: <${tag}> は <svg> の中にだけ置ける`);
+    if (close || !self) throw new Error(`${where}: <${tag}> は閉じた形だけ`);
+    const a = attrsOf(rawAttrs, tag, where);
+    for (const k of SHAPES[tag][0]) if (!Object.hasOwn(a, k)) throw new Error(`${where}: <${tag}> に ${k} が無い`);
+    for (const [k, v] of Object.entries(a)) {
+      const ok = k === 'fill' ? v === 'currentColor' : k === 'd' ? D_RE.test(v) && v.trim() !== '' : k === 'points' ? POINTS_RE.test(v) : NUM_RE.test(v);
+      if (!ok) throw new Error(`${where}: <${tag}> の ${k} を読めない（${v.slice(0, 20)}）`);
     }
-    if (!t.self) stack.push(t);
+    shapes.push([tag, a]);
   }
-  if (stack.length) throw new Error(`${where}: <${stack[stack.length - 1].tag}> が閉じていない`);
-  if (!svg) throw new Error(`${where}: <svg> が無い`);
-  if (!paths.length) throw new Error(`${where}: path が無い`);
-  let vb = svg.viewBox;
-  if (vb === undefined) {
-    if (svg.width !== '24' || svg.height !== '24') throw new Error(`${where}: viewBox が無く、24 の大きさでもない`);
-    vb = '0 0 24 24';
-  }
-  if (!NUM4_RE.test(vb)) throw new Error(`${where}: viewBox を読めない（${vb}）`);
-  // 切り抜きは絵の全面の四角だけ（外しても絵が変わらない）
-  const [, , w, h] = vb.split(' ');
-  for (const id of used) if (!clips.has(`${id}\u0000${w}\u0000${h}`)) throw new Error(`${where}: 切り抜き ${id} が絵の全面でない`);
-  return { vb, p: paths };
+  if (src.slice(last).trim()) throw new Error(`${where}: 要素の外に文字がある`);
+  if (state !== 'after') throw new Error(`${where}: <svg> が無いか、閉じていない`);
+  if (!shapes.length) throw new Error(`${where}: 図形が無い`);
+  return shapes;
 }
 
-// 名前の表（[{ id, src }]）の絵を元の SVG から読む → { v, icons: { <名前>: { src, vb, p, sha } } }（純粋。readFile(rel) は Buffer か文字）
+// 名前の表（[{ id, src, file }]）の絵を元の SVG から読む → { v, icons: { <名前>: { src, s, sha } } }（純粋。readFile(rel) は Buffer か文字）
 function buildPaths(list, readFile) {
   const icons = {};
   for (const entry of list) {
     const rel = fileOf(entry);
     const raw = readFile(rel);
     const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(String(raw), 'utf8');
-    const { vb, p } = parseIconSvg(buf.toString('utf8'), rel);
-    icons[entry.id] = { src: entry.src, vb, p, sha: crypto.createHash('sha256').update(buf).digest('hex') };
+    icons[entry.id] = { src: entry.src, s: parseIconSvg(buf.toString('utf8'), rel), sha: crypto.createHash('sha256').update(buf).digest('hex') };
   }
   return { v: VERSION, icons };
 }
@@ -149,7 +120,7 @@ function renderModule(table) {
   return [
     "'use strict';",
     '// ページのアイコンの絵の表（0.17.0 IG-1）。tools/page-icons.js が assets/page-icons/ の元の SVG から書いた物で、手で直さない。',
-    '// { v, icons: { <名前>: { src: 出どころ（dg: デジタル庁・ms: Material Symbols）, vb: viewBox, p: [[d, evenodd なら 1]], sha: 元のファイルの sha256 } } }',
+    '// { v, icons: { <名前>: { src: 出どころ（lucide）, s: [[図形, { 属性 }]]（24 の座標の線の絵）, sha: 元のファイルの sha256 } } }',
     '// 出典と加工の内容は src/licenses/page-icons.txt。test/stage170.icons.lib.test.js が元の絵から作り直して1字も同じかを見る',
     'const freeze = (o) => { for (const v of Object.values(o)) if (v && typeof v === \'object\') freeze(v); return Object.freeze(o); };',
     `module.exports = freeze({ v: ${table.v}, icons: Object.assign(Object.create(null), {`,
@@ -186,12 +157,12 @@ function writeAll(root = ROOT) {
   const mod = renderModule(table);
   fs.writeFileSync(path.join(root, 'src', 'pageIconPaths.js'), mod);
   if (nextHtml !== html) fs.writeFileSync(htmlFile, nextHtml);
-  return { icons: Object.keys(table.icons).length, bytes: Object.values(table.icons).reduce((n, x) => n + x.p.reduce((m, q) => m + q[0].length, 0), 0) };
+  return { icons: Object.keys(table.icons).length, shapes: Object.values(table.icons).reduce((n, x) => n + x.s.length, 0) };
 }
 
 module.exports = { VERSION, COPY_START, COPY_END, fileOf, parseIconSvg, buildPaths, renderModule, renderCopy, writeAll };
 
 if (require.main === module) {
   const r = writeAll();
-  process.stdout.write(`絵 ${r.icons}・d の文字 ${r.bytes} 字を書いた\n`);
+  process.stdout.write(`絵 ${r.icons}・図形 ${r.shapes} を書いた\n`);
 }
