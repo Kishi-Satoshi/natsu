@@ -1800,7 +1800,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // ハラスメントチェックの注意事項（計画 docs/plans/2026-12-25-hc-notice.md）: 変わるのは、使える版の時だけ出るカードの中。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は eb040da6…）
   // 著作権の注意書き（計画 docs/plans/2026-12-25-ip-notice.md）: 設定の［更新］の行は、字が届くまで隠れている。撮る画面の答えには字が無いので変わらない見込み。値を今の app.html に合わせた（前の値は 5e191ce5…）
   // 0.22.5: 上の3つを1つにした値
-  assert.strictEqual(sha, '81962d976bf1a900bf33637bcb4e40d329644a77259d0b28337e1399a9a25d95',
+  // 更新の知らせの ✕（計画 docs/plans/2026-12-26-update-notice.md の決めたこと 4）: <script> の updDismissed を版の字にしただけ。見た目は変わらない見込み（Windows の CI の比べで確かめる）。値を今の app.html に合わせた（前の値は 81962d97…）
+  assert.strictEqual(sha, '13cb84012700803ad91eb48e82070a2a929c6c84a963c7689aeaed01dd100b15',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 
