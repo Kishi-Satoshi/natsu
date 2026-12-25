@@ -31,6 +31,37 @@ permissions:
   contents: read
 
 jobs:
+  # 一時の仕事（2026-12-25。持ち主の答え「公開する」。カードに、画像を GitHub の一時の仕事に置かせると書いた）: 取り直した画面1枚を、この作業の枝の test/shots/win32 に置く。
+  # 書き込みの権限はこの仕事だけ・この枝だけ。画像が置けたら、すぐこの仕事ごと消す。
+  put-shots:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/claude/project-thread-o8jm9f'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: 画像を置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 51717606983 -n shots -D "$RUNNER_TEMP/shots"
+          cd "$RUNNER_TEMP/shots"
+          find . -name '*.after.png' | sort
+          [ "$(find . -name '*.after.png' | wc -l)" = 1 ]
+          A="$(find . -name 'settings-info-stt-dark.after.png')"
+          D="$GITHUB_WORKSPACE/test/shots/win32/settings-info-stt-dark.png"
+          cmp "${A%.after.png}.before.png" "$D"
+          cp "$A" "$D"
+          cd "$GITHUB_WORKSPACE"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add test/shots/win32
+          git commit -m '見本の画面 settings-info-stt-dark を、CI run 51717606983 の .after.png にバイトのまま替える（0.22.4・D240）'
+          git push origin HEAD:refs/heads/claude/project-thread-o8jm9f
+
   test:
     strategy:
       fail-fast: false # 片方が落ちても、もう片方の結果を見られるようにする
