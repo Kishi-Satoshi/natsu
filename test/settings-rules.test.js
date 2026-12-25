@@ -69,7 +69,8 @@ Object.assign(TODAY, { engineNoThrottle: true });
 Object.assign(UI, { engineNoThrottle: false });
 // ハラスメントチェック（計画 docs/plans/2026-12-22-harassment-check-plan.md の「意図して変えるテスト」）で意図して変えた: hcOn（既定 false）を足した（35 のキー。D239 を取り込んで 34）。画面の保存では送らない（main の hc:set-on だけが替える）
 // 計画 docs/plans/2026-12-24-hc-default-on.md で意図して変えた: hcOn の既定を true にし、説明が済んだ印 hcTold（既定 false）を足した（36 のキー。D239 を取り込んで 35）
-Object.assign(TODAY, { hcOn: true, hcTold: false, hcUntil: 0 });   // hcUntil は計画 docs/plans/2026-12-25-hc-inhouse.md（36 のキー）
+// 計画 docs/plans/2026-12-25-hc-notice.md で意図して変えた: hcOn の既定を false に戻した（自分でオンにした人だけ）
+Object.assign(TODAY, { hcOn: false, hcTold: false, hcUntil: 0 });   // hcUntil は計画 docs/plans/2026-12-25-hc-inhouse.md（36 のキー）
 // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 議事録で相手の声も録る useSystemAudio を表と既定から外した（33 のキー）。保存に残っていれば知らないキーとして値のまま残る
 // （test/sysaudio.on.main.test.js）。画面は送らない
 delete TODAY.useSystemAudio; delete UI.useSystemAudio;

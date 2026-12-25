@@ -2478,7 +2478,7 @@ function openLoginWindow({ auto = '' } = {}) {
   st.stop = (r) => {
     if (st.done) return;
     st.done = true;
-    if (loginOpen === st) { loginOpen = null; hcAskTell(); }
+    if (loginOpen === st) loginOpen = null;
     if (r.ok) loginSnoozed = false;   // 0.13.2 LN-4: ログインしたら「今はしない」を忘れる
     else if (st.auto) loginSnoozed = true;   // 0.13.2 LN-4（LR4・LR19）: 自動の窓をログインせずに閉じた（× も失敗も）
     try { if (!win.isDestroyed()) win.close(); } catch (_) { /* 閉じた */ }
@@ -3230,16 +3230,9 @@ const hcGate = makeHcGate({
 /** この機能を使えるか。読むのはここの1か所。試し版の口か、配った版で中継が入にしている時だけ */
 const hcAllowed = () => hcTrial.open() || (!hcTrial.on && app.isPackaged && hcGate.open());
 const hcStopped = () => !hcTrial.on && hcGate.stopped();
-// 初めからオン。ただし、説明を1回出すまでは働かない（計画 docs/plans/2026-12-24-hc-default-on.md の決めたこと 2）
+// 自分でオンにした人だけ（計画 docs/plans/2026-12-25-hc-notice.md）。hcTold は、注意事項に答えた印。0.22.4 までは初めの設定がオンだったので、
+// 答えていない人の hcOn: true を、オンと読まない
 const hcOn = () => Boolean(settings) && settings.hcOn === true && settings.hcTold === true;
-// 会議アプリがマイクを使っているか。見張りの読み（2 秒ごと）が止まったら、分からないので「いいえ」
-const inCall = () => Boolean(nudgeShown) || (micSeen.n > 0 && Date.now() - micSeen.at < 10000);
-const hcAskTell = () => { if (hcAllowed() && hcWaiting()) sendToMainWin('hc:changed'); };   // 説明を出せるか、画面に聞き直させる
-const hcWaiting = () => Boolean(settings) && settings.hcOn === true && settings.hcTold !== true;   // 説明を待っている
-// 説明の1枚を、今出してよいか（決めたこと 4）。起動の途中・窓が前に無い時・録音の前後・ログインの窓・会議アプリの通話の間は出さない
-const hcCanTell = () => startupDone && !quitting && settingsState !== 'unreadable' && hcWaiting()
-  && Boolean(mainWin) && !mainWin.isDestroyed() && mainWin.isVisible() && mainWin.isFocused()
-  && state === 'idle' && meetingStarting === 0 && !prep && !loginOpen && !inCall();
 const HC_FILES = { html: '相談用のファイル', 'natsu-hc': 'PC を替える時のファイル' };
 const HC_NOTICE = {
   lost: '音声を残せなかった所があります。議事録の作成は続けています。',
@@ -3290,7 +3283,7 @@ async function hcSweep() {
 function makeDesk() {
   const { store: files, flow, used } = hc;
   return makeHcDesk({
-    store: files, flow, used, allowed: hcAllowed, stopped: hcStopped, isOn: hcOn, waiting: hcWaiting, canTell: hcCanTell, ai: summaryAiOf, checkClaude: hcClaudeTrouble, saveOn: hcSaveOn,
+    store: files, flow, used, allowed: hcAllowed, stopped: hcStopped, isOn: hcOn, ai: summaryAiOf, checkClaude: hcClaudeTrouble, saveOn: hcSaveOn,
     recording: recordingNow, notify: hcNotify, changed: () => sendToMainWin('hc:changed'), fs,
     askSave: async ({ name, ext }) => {
       const r = await dialog.showSaveDialog(mainWin, { defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: HC_FILES[ext], extensions: [ext] }] });
@@ -3909,7 +3902,6 @@ function onMicLine(line) {
   }
   if (micErr) { micErr = ''; engineLog('会議の検出: マイクの記録をまた読めた'); }
   micFails = 0;
-  micSeen = { n: r.items.length, at: Date.now() };
   // 0.9.4 D-1（診断の記録）: 一覧のアプリでマイクを使っている数が変わったときだけ1行（名前は書かない: 0.9.3 の K3）
   if (r.items.length !== micCount) { micCount = r.items.length; engineLog(`会議の検出: マイクの記録 ${micCount} 件`); }
   nudgeEvent({ type: 'sample', items: r.items });
@@ -3920,7 +3912,6 @@ function onMicLine(line) {
 let nudgeSt = lib.nudgeInit({ on: true, mute: [] });
 let micErr = '';         // 0.22.3: 続いている「読めない」の符号（直ったら ''）
 let micAudioLogged = false;   // 0.22.3: 「録音のセッションを読めません」をこの起動で書いたか
-let micSeen = { n: 0, at: 0 };   // 最後の読みの、マイクを使っている会議アプリの数と時刻
 let micCount = null;     // 0.9.4 D-1: 最後に記録に書いたマイクの記録の数
 let nudgeWhyLast = '';   // 0.9.4 D-1: 最後に記録に書いた「出さない」の理由の符号（mainlib.nudgeWhy）
 function nudgeEvent(ev) {
@@ -7386,7 +7377,6 @@ async function checkUpdateFromTray() {
 function updateTray() {
   updatePowerBlock();
   noteDetectState();   // 0.9.3 M-2: 録音の状態が変わったら、会議の検出の見張りを起こす・止める
-  if (state === 'idle') hcAskTell();
   syncLevelAsk();      // 0.9.3 M-5: 録音中のページの音の波のために聞くか
   if (!tray) return;
   // 0.15.1 ND-2（D114・決めたこと 8）: 音声入力の項目（［● 音声入力を開始］ほか）を外した。待機は［議事録の記録を開始］から始まる
@@ -7488,7 +7478,7 @@ function setupIpc() {
     const merged = readSettings({ ...settings, ...pickSavable(next), accountEmail: settings.accountEmail }, DEFAULT_SETTINGS).settings;
     // 0.22.0 CX-1（AQ220-7）: Codex を選んだときの知らせの印（codexNoticeShown）も main だけが書く（画面の値で消したり立てたりさせない）
     merged.codexNoticeShown = settings.codexNoticeShown === true;
-    // ハラスメントチェックの2つは hc:set-on だけが替える。ここは生の値を写す（hcOn() だと、説明の前の人のオンが消える）
+    // ハラスメントチェックの2つは hc:set-on だけが替える。ここは生の値を写す
     merged.hcOn = settings.hcOn === true;
     merged.hcTold = settings.hcTold === true;
     merged.hcUntil = settings.hcUntil;
@@ -8415,7 +8405,6 @@ if (!gotLock) {
     startupWork.then(() => { recoveryTriggerAsk = 'boot'; return transcribeRecovered(); }).catch((e) => engineLog(`復旧の文字起こしに失敗: ${logReason(e)}`));   // 0.13.2 LN-2（LR11）
     // 0.13.2 LN-4（LA1）: 起動の仕事が済んだら、ログインしていなければログインの窓を自動で開く（準備を選んでいない PC は今どおり画面が「アカウント」を開く: LR3）
     startupWork.then(() => askLogin('boot')).catch(() => {});
-    startupWork.then(hcAskTell).catch(() => {});   // ログインの窓の後。ハラスメントチェックの説明を出せるか、画面に聞き直させる
     ensurePaster();
     createMainWindow({ quiet: lib.isAutostart(process.argv) && settings.stayInTray });   // 0.22.3 SU-C: サインインで起きたときは、出さずにタスクトレイで待つ
     syncLoginItem({ changed: startupLoginChanged });   // 0.22.3 SU-B

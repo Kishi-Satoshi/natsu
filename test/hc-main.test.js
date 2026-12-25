@@ -13,7 +13,7 @@ const { execScene, sceneTimeout } = require('./helpers/scene-slots');
 
 const RUN = path.join(__dirname, 'helpers', 'mainrun.js');
 const T = { timeout: sceneTimeout(60000) };
-const ON = { hcOn: true, hcTold: true };   // 説明が済んだ人（計画 docs/plans/2026-12-24-hc-default-on.md）
+const ON = { hcOn: true, hcTold: true };   // 注意事項に OK と答えた人（計画 docs/plans/2026-12-25-hc-notice.md）
 const OFF = { hcOn: false, hcTold: true };
 const run = (steps, { trial = true, set = ON, env = {}, more = [], claude = 'ok' } = {}) => new Promise((resolve, reject) => {
   const args = [RUN, 'text', `--mic-feed=${JSON.stringify(steps)}`, `--settings-add=${JSON.stringify(set)}`, `--claude=${claude}`, ...(trial ? ['--argv=["--hc-trial"]'] : []), ...more];
@@ -151,7 +151,7 @@ test('オンにできるのは hc:set-on だけ。設定の保存・録音バー
   assert.deepStrictEqual(got(on, 'hc:list')[0].rows.map((r) => [r.state, Boolean(r.title)]), [['done', true]]);
   quiet(on);
   assert.deepStrictEqual([got(bar, 'hc:set-on')[0].ok, got(bar, 'hc:list')[0].ok, got(bar, 'hc:status')[0].on, bar.hc.root], [false, false, false, null]);
-  assert.deepStrictEqual([got(shut, 'hc:set-on')[0].ok, got(shut, 'hc:status')[0], shut.hc.root], [false, { show: false, allowed: false, on: false, tell: false, full: false, aiNote: '', wait: false, pages: [] }, null]);
+  assert.deepStrictEqual([got(shut, 'hc:set-on')[0].ok, got(shut, 'hc:status')[0], shut.hc.root], [false, { show: false, allowed: false, on: false, full: false, aiNote: '', pages: [] }, null]);
 });
 
 test('オンにする時、Claude にログインしていなければその場で知らせる', T, async () => {
@@ -248,52 +248,28 @@ test('この機能の口は、Claude・ChatGPT が読む道とバグの報告の
   }
 });
 
-// ---------------------------------------------------------------- 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）
-test('初めの設定はオン。説明が済むまでは、置き場も問いも判定も無く、設定を保存しても変わらない', T, async () => {
+// ---------------------------------------------------------------- 自分でオンにした人だけ（計画 docs/plans/2026-12-25-hc-notice.md）
+test('初めの設定はオフ。0.22.4 で説明に答えていない人もオフで、置き場も問いも判定も無い。答えてオンの人は、そのまま働く', T, async () => {
   const st = main('hc:status');
-  const [fresh, forged, off] = await Promise.all([
-    run([['wait-settled'], st, ['wait-login', 1], ['login-close'], st, ['save', { hcOn: false, hcTold: true, soundFeedback: false }], st, ...MEETING.filter(([k]) => k !== 'hc-wait')], { set: {} }),
-    run([['wait-settled'], ['wait-login', 1], ['login-close'], st], { set: { hcOn: true, hcTold: 'false' } }),       // 手で書いた字を、真と読まない
-    run([['wait-settled'], ['wait-login', 1], ['login-close'], st], { set: { hcOn: false } }),                       // 先にオフにした人には出さない
-  ]);
-  assert.deepStrictEqual(got(fresh, 'hc:status').map((s) => [s.on, s.tell, s.full]), [[false, false, false], [false, true, false], [false, true, false]]);   // ログインの窓が先
-  const saved = JSON.parse(fresh.settingsText);
-  assert.deepStrictEqual([saved.hcOn, saved.hcTold, saved.soundFeedback], [true, false, false]);
-  assert.deepStrictEqual([fresh.hc.root, asked(fresh), fresh.pageSegs.length, fresh.dbCmds.includes('page.lines')], [null, [], 1, false]);
-  assert.deepStrictEqual([forged, off].map((o) => got(o, 'hc:status').map((s) => [s.on, s.tell])), [[[false, true]], [[false, false]]]);
+  const go = [['wait-settled'], ...MEETING.filter(([k]) => k !== 'hc-wait'), st];
+  const [fresh, unread, forged, kept] = await Promise.all([{}, { hcOn: true, hcTold: false }, { hcOn: true, hcTold: 'false' }, ON].map((set) => run(go, { set })));
+  for (const o of [fresh, unread, forged]) {
+    assert.deepStrictEqual(got(o, 'hc:status').map((s) => [s.on, s.full]), [[false, false]]);
+    assert.deepStrictEqual([o.hc.root, asked(o), o.pageSegs.length, o.dbCmds.includes('page.lines')], [null, [], 1, false]);
+  }
+  assert.deepStrictEqual([got(kept, 'hc:status')[0].on, asked(kept).length], [true, 1]);
 });
 
-test('説明が済むと次の会議から働き、［使わない］と答えると二度と聞かない。会議の途中で済ませても、その会議は残さない', T, async () => {
+test('OK と答えると次の会議から働く。会議の途中で答えても、その会議は残さない。設定を保存しても変わらない', T, async () => {
   const st = main('hc:status');
-  const [yes, no, mid] = await Promise.all([
-    run([['wait-settled'], main('hc:set-on', true), st, ...MEETING], { set: {} }),
-    run([['wait-settled'], main('hc:set-on', false), st], { set: {} }),
+  const [yes, mid] = await Promise.all([
+    run([['wait-settled'], main('hc:set-on', true), ['save', { hcOn: false, hcTold: false, soundFeedback: false }], st, ...MEETING], { set: {} }),
     run([['wait-settled'], ['start'], ['seg', 2], main('hc:set-on', true), ['seg', 2], ['stop'], ['wait-pages', 1], ['sleep', 300], ['hc-tick']], { set: {} }),
   ]);
-  assert.deepStrictEqual(got(yes, 'hc:status').map((s) => [s.on, s.tell, s.full]), [[true, false, true]]);
-  assert.strictEqual(asked(yes).length, 1);
-  assert.deepStrictEqual(got(no, 'hc:status').map((s) => [s.on, s.tell]), [[false, false]]);
-  assert.deepStrictEqual([JSON.parse(no.settingsText).hcOn, JSON.parse(no.settingsText).hcTold, no.hc.root], [false, true, null]);
+  assert.deepStrictEqual([got(yes, 'hc:status').map((s) => [s.on, s.full]), asked(yes).length], [[[true, true]], 1]);
+  const saved = JSON.parse(yes.settingsText);
+  assert.deepStrictEqual([saved.hcOn, saved.hcTold, saved.soundFeedback], [true, true, false]);
   assert.deepStrictEqual([mid.hc.files, asked(mid)], [[], []]);
-});
-
-test('説明を出してよいのは、窓が前にあって、録音も始める途中も無い時だけ', T, async () => {
-  const st = main('hc:status');
-  const [rec, prep, back] = await Promise.all([
-    run([['wait-settled'], ['wait-login', 1], ['login-close'], ['start'], ['seg', 2], st], { set: {} }),
-    run([['wait-settled'], ['wait-login', 1], ['login-close'], main('meeting:prepare'), st], { set: {} }),
-    run([['wait-settled'], ['wait-login', 1], ['login-close'], st], { set: {}, more: ['--main-unfocused'] }),
-  ]);
-  for (const o of [rec, prep, back]) assert.deepStrictEqual(got(o, 'hc:status').map((s) => s.tell), [false]);
-});
-
-test('会議アプリの通話中は説明を出さず、終われば出せる。見張りの読みが止まっても、出せないままにしない。録音の後は画面に聞き直させる', T, async () => {
-  const st = main('hc:status');
-  const o = await run([['wait-settled'], ['wait-login', 1], ['login-close'], ['line', 'mic teams:1'], st, ['line', 'mic -'], st, ['line', 'mic teams:2'], ['clock', 11000], st], { set: { meetingDetectMute: ['teams'] } });
-  assert.deepStrictEqual(got(o, 'hc:status').map((s) => s.tell), [false, true, true]);
-  assert.ok(o.mainSentAll.filter(([ch]) => ch === 'hc:changed').length >= 1);
-  const told = await run([['wait-settled'], ['start'], ['seg', 2], ['stop'], ['wait-pages', 1]], { set: OFF });
-  assert.strictEqual(told.mainSentAll.filter(([ch]) => ch === 'hc:changed').length, 0);       // 待っていない人には送らない
 });
 
 // 配った版（計画 docs/plans/2026-12-25-hc-inhouse.md）。中継は本物のコード（relay/）、Access は偽物

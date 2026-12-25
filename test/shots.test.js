@@ -1773,7 +1773,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）: 説明の1枚と始める前の案内の文は、使える版の時だけ出る。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は 6449b9b6…）
   // lane/220（D239）を取り込んだ後の値
   // 0.22.4（計画 docs/plans/2026-12-25-0.22.4.md・D240）: 設定の［文字起こし］の ⓘ からモデルの名前を外した。見える中身が変わるのは settings-info-stt-dark だけ（取り直した。前の値は 441dda05…）
-  assert.strictEqual(sha, 'eb040da6c5061c317321fc4e27f8809d28b300ff16276a70aad9b7b160f3d46f',
+  // ハラスメントチェックの注意事項（計画 docs/plans/2026-12-25-hc-notice.md）: 変わるのは、使える版の時だけ出るカードの中。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は eb040da6…）
+  assert.strictEqual(sha, '5e191ce5605a37edf4402140da3b63fe2381e21189d48344517b40387c13638b',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

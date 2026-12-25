@@ -32,9 +32,9 @@ async function open(st = {}, { page } = {}) {
   const l = await load(APP, { returns: {
     pagesSearch: () => (page ? [{ id: 'p1', title: titleAt('2026-10-16T01:00:00Z'), createdAt: '2026-10-16T01:00:00Z' }] : []), uiState: () => ({ sidebar: { width: 260, collapsed: false }, tabs: { open: [], active: '' } }),
     ...(page ? { pageGet: () => ({ page: { id: 'p1', title: titleAt('2026-10-16T01:00:00Z'), createdAt: '2026-10-16T01:00:00Z', blocks: [] }, segments: [] }) } : {}),
-    hcStatus: () => ({ show: s.show, allowed: s.allowed, on: s.on, tell: s.tell === true, full: s.full === true, aiNote: s.aiNote || '', wait: s.wait === true || s.tell === true, pages: s.pages }),
-    hcList: () => ({ show: s.show, allowed: s.allowed, on: s.on, wait: s.wait === true || s.tell === true, full: s.full === true, aiNote: s.aiNote || '', pages: s.pages, ...s.list }),
-    hcSetOn: (on) => { if (s.setOn.ok) { s.on = on; s.tell = false; s.wait = false; } return s.setOn; },
+    hcStatus: () => ({ show: s.show, allowed: s.allowed, on: s.on, full: s.full === true, aiNote: s.aiNote || '', pages: s.pages }),
+    hcList: () => ({ show: s.show, allowed: s.allowed, on: s.on, full: s.full === true, aiNote: s.aiNote || '', pages: s.pages, ...s.list }),
+    hcSetOn: (on) => { if (s.setOn.ok) s.on = on; return s.setOn; },
     hcPlay: (o) => s.play || { ok: true, from: o.from, to: o.to, bad: 0, wav: wavOf(16000) },
     ...(st.returns || {}),
   } });
@@ -54,34 +54,66 @@ test('使えない版では、設定の項目も、検索の当たりも、録�
   for (const el of l.document.body.children.filter((e) => e.tagName !== 'script')) assert.ok(!norm(el).includes('ハラスメントチェック'));
 });
 
-test('オンにする: 1枚を読んで［使う］を押した時だけ。閉じた・やめた時はオフのまま。文は写せる', T, async () => {
-  const { l, s, card } = await open();
+test('オンにする: 注意事項だけを出し、［OK］を押した時だけ。［キャンセル］・閉じる・押し直しではオフのまま', T, async () => {
+  const { l, s, card } = await open({ list: LIST });
   await s.go();
   assert.strictEqual(norm($(l, 'setTitle')), 'ハラスメントチェック');
   const sw = () => card().querySelector('#hcOn');
-  const flip = async () => { sw().checked = !sw().checked; sw().dispatchEvent({ type: 'change', target: sw() }); await l.drain(); };
-  assert.strictEqual(sw().checked, false);
+  const flip = async () => { sw().focus(); sw().checked = !sw().checked; sw().dispatchEvent({ type: 'change', target: sw() }); await l.drain(); };
+  const notice = () => norm(card()).includes('オンにする前に');
+  assert.deepStrictEqual([sw().checked, notice(), Boolean(btn(card(), '文を写す'))], [false, false, false]);
   await flip();
-  const t = norm(card());
-  for (const w of ['残すもの', '残す場所', '消える時', 'AI に送るもの', '間違い', '後で AI が文字を読み', '認定ではありません', '伝える']) assert.ok(t.includes(w), w);
-  assert.deepStrictEqual(l.called('hcSetOn'), []);
-  await click(l, btn(card(), '文を写す'));
-  assert.match(l.called('copy').pop().args[0], /録音し、文字起こしします.*ハラスメントに当たるかもしれない発言/);
-  await click(l, btn(card(), 'やめる'));
-  assert.deepStrictEqual([l.called('hcSetOn'), sw().checked], [[], false]);
+  const items = card().querySelectorAll('li').map(norm);
+  assert.strictEqual(items.length, 5);
+  for (const [i, w] of ['もう一度 Claude（あなたのプラン）に送ります', 'あなたが消すまで残ります', '会社や NaTsu の担当には送りません', '参加者へ伝えてください', '間違えることもあります'].entries()) assert.ok(items[i].includes(w), w);
+  assert.ok(!norm(card()).includes(ROW.title) && !norm(card()).includes('PC を替える時'));     // 注意事項の間は、ほかの物を出さない
+  assert.deepStrictEqual([sw().checked, l.called('hcSetOn')], [false, []]);                    // まだ働いていない
+  assert.ok(l.document.activeElement.classList.contains('schead'));                            // 開いた直後のキーで進まない
+  await click(l, btn(card(), 'くわしく（ヘルプ）'));
+  assert.deepStrictEqual(l.called('openHelp').pop().args, ['record/harassment-check']);
+  l.fire('onHcChanged'); await l.drain();
+  assert.ok(notice());                                                                         // 背景の描き直しで閉じない
+  await click(l, btn(card(), 'キャンセル'));
+  assert.deepStrictEqual([notice(), sw().checked, norm(card()).includes(ROW.title)], [false, false, true]);
+  await flip(); await flip();
+  assert.deepStrictEqual([notice(), sw().checked], [false, false]);
   await flip();
   await click(l, $(l, 'setClose')); await s.go();
-  assert.deepStrictEqual([l.called('hcSetOn'), sw().checked], [[], false]);      // 閉じて開き直すと、1枚でなく初めの画面
+  assert.deepStrictEqual([notice(), sw().checked, l.called('hcSetOn')], [false, false, []]);
   await flip();
-  await click(l, btn(card(), '使う'));
-  assert.deepStrictEqual([l.called('hcSetOn').map((c) => c.args), sw().checked], [[[true]], true]);
+  await click(l, btn(card(), 'OK'));
+  assert.deepStrictEqual([l.called('hcSetOn').map((c) => c.args), sw().checked, notice()], [[[true]], true, false]);
   assert.deepStrictEqual(l.errors, []);
+});
+
+test('注意事項の間に使えなくなったら、スイッチも［OK］も消える（残した物がある人）', T, async () => {
+  const { l, s, card } = await open({ list: LIST });
+  await s.go();
+  const sw = card().querySelector('#hcOn'); sw.checked = true; sw.dispatchEvent({ type: 'change', target: sw }); await l.drain();
+  assert.ok(btn(card(), 'OK'));
+  s.allowed = false; l.fire('onHcChanged'); await l.drain();
+  assert.ok(!btn(card(), 'OK') && !card().querySelector('#hcOn') && norm(card()).includes(ROW.title));
+});
+
+test('参加者に伝える文は、オンの間いつでも写せる', T, async () => {
+  const { l, s, card } = await open({ on: true });
+  await s.go();
+  await click(l, btn(card(), '文を写す'));
+  assert.match(l.called('copy').pop().args[0], /録音し、文字起こしします.*ハラスメントに当たるかもしれない発言/);
+});
+
+test('要約の AI に Claude を選んでいない人の注意事項は、当たらない2つの文を替わりの1文にする', T, async () => {
+  const { l, s, card } = await open({ aiNote: '要約の AI に Claude を選んでいる会議だけを調べます。' });
+  await s.go();
+  const sw = card().querySelector('#hcOn'); sw.checked = true; sw.dispatchEvent({ type: 'change', target: sw }); await l.drain();
+  const items = card().querySelectorAll('li').map(norm);
+  assert.deepStrictEqual([items.length, items[0], items[1].startsWith('Claude を選んだ後は、'), items.some((t) => t.startsWith('会議の'))], [5, '要約の AI に Claude を選んでいる会議だけを調べます。', true, false]);
 });
 
 test('オンにできない訳と、使えるが困る事は、その場に出す。鍵を開けない時だけ［新しく始める］', T, async () => {
   const { l, s, card } = await open({ setOn: { ok: false, error: '鍵を開けません。', newKey: true } });
   await s.go();
-  const turnOn = async () => { const sw = card().querySelector('#hcOn'); sw.checked = true; sw.dispatchEvent({ type: 'change', target: sw }); await l.drain(); await click(l, btn(card(), '使う')); };
+  const turnOn = async () => { const sw = card().querySelector('#hcOn'); sw.checked = true; sw.dispatchEvent({ type: 'change', target: sw }); await l.drain(); await click(l, btn(card(), 'OK')); };
   await turnOn();
   assert.ok(norm(card()).includes('鍵を開けません。') && card().querySelector('#hcOn').checked === false);
   s.setOn = { ok: true, warn: 'ログインしていません。' };
@@ -327,63 +359,17 @@ test('設定の検索: 使える版では名前で当たり、結果の中の文
   assert.deepStrictEqual([await find('ハラスメント'), await find(ROW.title)], [true, false]);
 });
 
-// ---------------------------------------------------------------- 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）
-const focus = async (l) => { l.focusWindow(); await l.drain(); };
-const sheet = (l, card) => !$(l, 'settingsModal').hidden && !card().hidden && norm(card()).includes('ハラスメントチェックが働き始めます');
-
-test('説明は、出してよくなった時に自動で1回出る。［分かりました］でも、閉じても、ほかの項目へ移っても、次の会議から働く', T, async () => {
-  const ways = {
-    ok: (l, card) => click(l, btn(card(), '分かりました')),
-    close: (l) => click(l, $(l, 'setClose')),
-    move: (l) => click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'general')),
-  };
-  for (const [name, leave] of Object.entries(ways)) {
-    const { l, s, card } = await open({ wait: true });
-    assert.strictEqual($(l, 'settingsModal').hidden, true, name);
-    s.tell = true; await focus(l);
-    assert.ok(sheet(l, card), name);
-    for (const w of ['残すもの', '消える時', 'AI に送るもの', '伝える']) assert.ok(norm(card()).includes(w), w);
-    assert.deepStrictEqual(l.called('hcSetOn'), [], name);          // 出しただけでは働かない
-    await leave(l, card);
-    assert.deepStrictEqual(l.called('hcSetOn').map((c) => c.args), [[true]], name);
-    await click(l, $(l, 'setClose')); await focus(l);
-    assert.deepStrictEqual([l.called('hcSetOn').length, $(l, 'settingsModal').hidden], [1, true], name);
-    assert.deepStrictEqual(l.errors, []);
-  }
-});
-
-test('［使わない］はオフにする。閉じた時に働かせない', T, async () => {
-  const { l, card } = await open({ tell: true });
-  assert.ok(sheet(l, card));                                          // 起動の時から出してよければ、その場で
-  await click(l, btn(card(), '使わない'));
-  await click(l, $(l, 'setClose'));
-  assert.deepStrictEqual(l.called('hcSetOn').map((c) => c.args), [[false]]);
-});
-
-test('ほかの問い・設定を開いている時・使えない版では、説明を出さない', T, async () => {
-  const a = await open({ wait: true });
-  await click(a.l, $(a.l, 'tabBtnSettings')); a.s.tell = true; await focus(a.l);
-  assert.ok(!sheet(a.l, a.card));
-  await click(a.l, $(a.l, 'setClose'));
-  assert.ok(sheet(a.l, a.card));                                      // 閉じたら出す
-  const b = await open({ wait: true });
-  $(b.l, 'trashPop').hidden = false; b.s.tell = true; await focus(b.l);
-  assert.strictEqual($(b.l, 'settingsModal').hidden, true);
-  const c = await open({ show: false, allowed: false }); await focus(c.l);
-  assert.strictEqual($(c.l, 'settingsModal').hidden, true);
-});
-
-test('働かせられなかった訳は、閉じた後でも左下に出し、起動の間は出し直さない。AI が合わない人にはその場で言う', T, async () => {
-  const { l, s, card } = await open({ tell: true, aiNote: '要約の AI に Claude を選んでいる会議だけを調べます。', setOn: { ok: false, error: '鍵を開けません。', newKey: true } });
-  assert.ok(norm(card()).includes('Claude を選んでいる会議だけ'));
-  await click(l, $(l, 'setClose'));
-  assert.ok(norm(l.document.body).includes('鍵を開けません。'));
-  await focus(l);
-  assert.deepStrictEqual([$(l, 'settingsModal').hidden, l.called('hcSetOn').length], [true, 1]);
-  await s.go();
-  assert.ok(norm(card()).includes('説明の後に働き始めます') && card().querySelector('#hcOn').checked === false);
-  await click(l, btn(card(), '説明を読む'));
-  assert.ok(sheet(l, card));
+// ---------------------------------------------------------------- 自分でオンにした時だけ（計画 docs/plans/2026-12-25-hc-notice.md）
+test('ひとりでには何も出ない。起動の後・窓に戻った時・設定を閉じた時・main の合図のどれでも', T, async () => {
+  // tell・wait は 0.22.4 の main が返していた合図。前の画面なら、これで説明がひとりでに出る
+  const old = { show: true, allowed: true, on: false, wait: true, tell: true, full: false, aiNote: '', pages: [] };
+  const { l, s } = await open({ returns: { hcStatus: () => old, hcList: () => ({ ...LIST, ...old, rows: [] }) } });
+  const shut = () => assert.strictEqual($(l, 'settingsModal').hidden, true);
+  shut();
+  l.focusWindow(); await l.drain(); shut();
+  l.fire('onHcChanged'); await l.drain(); shut();
+  await s.go(); await click(l, $(l, 'setClose')); l.focusWindow(); await l.drain(); shut();
+  assert.deepStrictEqual(l.called('hcSetOn'), []);
 });
 
 test('始める前の案内は、音声を全部残す時だけ1文増え、機能の名前は出ない', T, async () => {
@@ -397,53 +383,12 @@ test('始める前の案内は、音声を全部残す時だけ1文増え、機�
   }
 });
 
-test('始める前のページでは、説明を出さない', T, async () => {
-  const { l, s } = await open({ wait: true, returns: { meetingStatus: () => ({ active: false, cloud: true, prep: { memo: '', meetingType: null } }) } });
-  s.tell = true;
-  await focus(l);
-  assert.strictEqual($(l, 'settingsModal').hidden, true);
-});
-
-test('NaTsu が画面を替えた時は、読んだと見ない。起動でアカウントへ連れて行く人には、閉じた後に出す', T, async () => {
-  const { l, card } = await open({ tell: true, returns: { engineFetchStatus: () => ({ supported: true, chosen: false, mode: {}, missing: [] }), accountStatus: () => ({ signedIn: false }) } });
-  await l.drain();
-  if (!$(l, 'settingsModal').hidden && !sheet(l, card)) await click(l, $(l, 'setClose'));
-  assert.ok(sheet(l, card));
-  assert.deepStrictEqual(l.called('hcSetOn'), []);
-  l.fire('onOpenSettings', { sec: 'account' }); await l.drain();                  // 知らせなどが、ほかの項目を開いた
-  assert.ok(!sheet(l, card));
-  assert.deepStrictEqual(l.called('hcSetOn'), []);
-  await click(l, $(l, 'setClose'));
-  assert.ok(sheet(l, card));                                                      // 出し直す
-});
-
-test('開いた直後のキーで進まない。同じ項目を押し直しても、検索を消しても、説明のまま。フォーカスは見出しにある', T, async () => {
-  const { l, card } = await open({ tell: true });
-  assert.ok(l.document.activeElement.classList.contains('schead'));
-  await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'hc'));
-  const q = $(l, 'setSearch'); q.value = '録音'; q.dispatchEvent({ type: 'input', target: q }); q.value = ''; q.dispatchEvent({ type: 'input', target: q }); await l.drain();
-  assert.ok(sheet(l, card));
-  assert.deepStrictEqual(l.called('hcSetOn'), []);
-});
-
-test('字を打っている欄からは奪わない。自分で開いた説明を閉じた後に、もう一度は出さない', T, async () => {
-  const a = await open({ wait: true });
-  const box = a.l.document.createElement('textarea'); a.l.document.body.append(box); box.focus();
-  a.s.tell = true; await focus(a.l);
-  assert.strictEqual($(a.l, 'settingsModal').hidden, true);
-  let done; const b = await open({ wait: true, returns: { hcSetOn: () => new Promise((ok) => { done = ok; }) } });
-  await b.s.go(); b.s.tell = true;
-  await click(b.l, btn(b.card(), '説明を読む'));
-  await click(b.l, $(b.l, 'setClose'));                                           // 答えが来る前
-  assert.strictEqual($(b.l, 'settingsModal').hidden, true);
-  done({ ok: true, warn: '' }); await b.l.drain();
-  assert.strictEqual($(b.l, 'settingsModal').hidden, true);
-});
-
 test('確かめている間はボタンを押せず、その間に閉じても訳は左下に出る', T, async () => {
-  let done; const { l, card } = await open({ tell: true, returns: { hcSetOn: () => new Promise((ok) => { done = ok; }) } });
-  await click(l, btn(card(), '分かりました'));
-  assert.ok(card().querySelectorAll('button').every((b) => b.disabled));
+  let done; const { l, s, card } = await open({ returns: { hcSetOn: () => new Promise((ok) => { done = ok; }) } });
+  await s.go();
+  const sw = card().querySelector('#hcOn'); sw.checked = true; sw.dispatchEvent({ type: 'change', target: sw }); await l.drain();
+  await click(l, btn(card(), 'OK'));
+  assert.ok(card().querySelectorAll('button, input').every((b) => b.disabled));
   await click(l, $(l, 'setClose'));
   done({ ok: true, warn: 'ログインしていません。' }); await l.drain();
   assert.ok(norm(l.document.body).includes('ログインしていません。'));
