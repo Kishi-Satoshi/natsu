@@ -720,9 +720,7 @@ test('G2・F14・RP9・G-3: 第1a回の録音バーの画面と基準は無い�
 // 取り直し待ちを空にする commit で、この許しの枝を外して「取り直し待ちが残る間は 0.22.3 のまま」に戻す（下の F14・CR49 にも 0.22.3 を足す）
 // 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 取り直し待ちを空にし、0.22.3 の許しの枝を外した。次の版も、取り直し待ちが残る間は 0.22.3 のまま
 test('F14: 取り直し待ちが残っている間は、版を上げられない（取り直し待ちのまま次の版を出さない）', { timeout: 5000 }, () => {
-  // 0.22.4（計画 docs/plans/2026-12-25-0.22.4.md）: 持ち主の OK を待つ間だけ、取り直し待ちが ⓘ の1枚ちょうどなら 0.22.4 を許す。空にする commit で外す
-  if ([...SH.RETAKE].join() === 'settings-info-stt-dark' && JSON.parse(read('package.json')).version === '0.22.4') return;
-  if (SH.RETAKE.size) assert.strictEqual(JSON.parse(read('package.json')).version, '0.22.3', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
+  if (SH.RETAKE.size) assert.strictEqual(JSON.parse(read('package.json')).version, '0.22.4', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
 });
 // Task G の後の点検（2026-11-30。計画 docs/plans/2026-11-28-190.md の「別のモデルの点検（Task G の後、2026-11-30）」の TG2・CR49）: 上の F14 の 0.19.0 の許し（CR44）は、
 // 取り直し待ちが撮る画面の全部の間だけのもの。基準にして RETAKE を空にする commit で許しの枝を外し忘れると、次に全部を取り直し待ちにしたときに
@@ -1052,8 +1050,7 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // CI run 51076064617（6817a686）の artifact `shots` の .after.png（115 枚）をバイトのまま基準にした
   // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 取り直し待ちは RETAKE_D239 の 15 枚とちょうど同じ（どれも今の基準がある）
   // D239 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面を新しい見本にし、次の版の枝へ入れますか？」への答え「見本にして枝へ入れる」（2026-12-24））: 取り直し待ちを空に戻した
-  // 0.22.4: 持ち主の OK を待つ ⓘ の1枚だけ。基準にする commit で空に戻す
-  assert.deepStrictEqual([...SH.RETAKE], ['settings-info-stt-dark']);
+  assert.deepStrictEqual([...SH.RETAKE], []);
   for (const n of RETAKE_D239) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D239 で取り直す ${n} の今の基準が無い`);
   for (const n of RETAKE_223FW) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `0.22.3 FW で取り直す ${n} の今の基準が無い`);
   for (const n of GONE_223FW) assert.ok(!SH.SCREENS.some((s) => s.name === n) && !fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `外した ${n} が残っている`);
@@ -1089,8 +1086,7 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // 0.22.3 FW で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「新しい画面を見本にして、0.22.3 の枝へマージしますか？」への答え「見本にしてマージする」（2026-12-22））: 取り直し待ちを空の形に戻した
   // 相手の声をいつも録る（D239）で意図して変えた: 取り直し待ちの形（1行目が「const RETAKE = new Set([」で始まる）。空にする commit で空の形に戻す
   // D239 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面を新しい見本にし、次の版の枝へ入れますか？」への答え「見本にして枝へ入れる」（2026-12-24））: 取り直し待ちを空の形に戻した
-  // 0.22.4 で意図して変えた: 取り直し待ちは ⓘ の1枚の形。空にする commit で空の形に戻す
-  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\['settings-info-stt-dark'\]\);$/m, '取り直し待ちの形が違う（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
+  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\[\]\);$/m, '取り直し待ちを空の形に戻していない（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
   assert.deepStrictEqual([RETAKE_180.length, ADDED_180.length, NEW_180.length], [153, 138, 10]);   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の6枚（GONE_223FW）を外した
   assert.ok(ADDED_180.every((n) => SH.SCREENS.find((x) => x.name === n).page === 'app'), '録音バーかパネルの画面が 0.18.0 の画面にある');
   const plan180 = read('docs/plans/2026-11-18-180.md');
@@ -1776,7 +1772,7 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 画面が作る。撮る画面ではどれも作られず、足した CSS もその中だけなので、見た目は変わらない見込み（Windows の CI の比べで確かめる）。値を今の app.html に合わせた（前の値は 68c115ac…）
   // 初めからオン（計画 docs/plans/2026-12-24-hc-default-on.md）: 説明の1枚と始める前の案内の文は、使える版の時だけ出る。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は 6449b9b6…）
   // lane/220（D239）を取り込んだ後の値
-  // 0.22.4（計画 docs/plans/2026-12-25-0.22.4.md・D240）: 設定の［文字起こし］の ⓘ からモデルの名前を外した。見える中身が変わるのは settings-info-stt-dark だけで、RETAKE にある（前の値は 441dda05…）
+  // 0.22.4（計画 docs/plans/2026-12-25-0.22.4.md・D240）: 設定の［文字起こし］の ⓘ からモデルの名前を外した。見える中身が変わるのは settings-info-stt-dark だけ（取り直した。前の値は 441dda05…）
   assert.strictEqual(sha, 'eb040da6c5061c317321fc4e27f8809d28b300ff16276a70aad9b7b160f3d46f',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
