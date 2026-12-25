@@ -333,7 +333,8 @@ test('DG-S3・点検 L6: app:version の答えが win: false なら行と見出�
     assert.deepStrictEqual(l.errors.map(fmt), []);
   }
   // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R3）で意図して変えた: 答えに最後に送った報告の行（reportLast）を足した
-  assert.ok(MAIN.includes("ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK, win: process.platform === 'win32', reportLast: reportLastNow() }));"));
+  // 著作権の注意書き（計画 docs/plans/2026-12-25-ip-notice.md）で意図して変えた: 答えに注意書きの全文（notice）を足した
+  assert.ok(MAIN.includes("ipcMain.handle('app:version', () => ({ version: app.getVersion(), repo: updater.REPO, build: BUILD_MARK, win: process.platform === 'win32', reportLast: reportLastNow(), notice: APP_NOTICE }));"));
 });
 
 test('DG-S3・AQ2213-11: 設定の検索で「省エネ」と「電池」が［詳細設定］の行に当たる（今の検索の仕組みのまま）', T, async () => {

@@ -26,6 +26,7 @@
   "build": {
     "appId": "local.natsu.app",
     "productName": "NaTsu",
+    "copyright": "Copyright © 2026 NaTsu の権利者",
     "files": [
       "src/**/*",
       "assets/icon.png",
