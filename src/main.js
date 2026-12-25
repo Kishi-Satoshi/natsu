@@ -50,7 +50,7 @@ const media = require('./media');   // 0.20.0 IM-2: メモの画像のファイ�
 const dictTidy = require('./dictTidy');   // 0.14.0 DQ-1。0.15.1 ND-2 から会議の区間の文のつなぎ言葉の決まり（dropFillers）だけを使う
 const quality = require('./quality');
 // 試し版では、更新を確かめない（当てる物は確かめた更新だけなので、当ても起きない）
-const updater = hcTrial.on ? { ...require('./updater'), check: async () => ({ ok: false, error: '試し版では、更新を確かめません' }) } : require('./updater');
+const updater = hcTrial.on ? { ...require('./updater'), peek: async () => ({ ok: false }), check: async () => ({ ok: false, error: '試し版では、更新を確かめません' }) } : require('./updater');
 const { chooseDisplayMedia } = require('./loopback');
 // オンラインの文字起こし（第1c回 OL1〜OL4）: オンラインかの判定と経路・OpenAI と同じ形の口・鍵の保管
 const { makeOnline, decideStt, decideSummary } = require('./online');
@@ -4539,6 +4539,7 @@ function createMainWindow(o) {
   });
   // 議事録の DB の口は読み込みのたびに新しく渡す（読み込み直すと前の口は閉じる。第2a1回 ST7）
   mainWin.webContents.on('did-finish-load', sendDbPort);
+  mainWin.webContents.on('did-finish-load', retellUpdate);   // 0.22.6 UN-B
   // 読み込み直した画面はまだ録音中のページを開いていない（開けば画面が meeting:live-shown で知らせ直す。第1d回 A-8）
   mainWin.webContents.on('did-start-loading', () => { liveShownByUi = false; });
   // 「聞くこと」の欄の印（共有に写さない）は、欄の無い画面から始める。窓を隠して戻すと OS の印が落ちることがあるので、出す時に付け直す
@@ -7180,26 +7181,39 @@ let updateSeen = null;   // { at, kind: 'latest' | 'newer' | 'reinstall' | 'fail
 // 0.22.0 AUDIT A2-3・A3-6（総点検の結果）: 当ててよい更新（mainlib.updateOfferOf: https の住所・SHA-256・版）。確かめが答えたときだけ替える
 // （つながらなかった確かめは前の値を残す）。設定の画面の当ても、トレイの当ても、この値だけを使う（画面から来た住所と SHA-256 は使わない）
 let updateOffer = null;
+// 0.22.6 UN-B（計画 docs/plans/2026-12-26-update-notice.md の決めたこと 4）: 画面に出し直すための最後の答え（新しい版があるときだけ）。updateOffer と同じ所で替える（知らせの版と当てる版をずらさない）
+let updateNews = null;
 async function checkUpdateNow() {
   const r = await updater.check(app.getVersion(), app.getPath('userData'));
   updateSeen = { at: Date.now(), kind: !r || !r.ok ? 'failed' : !r.update ? 'latest' : r.reinstall ? 'reinstall' : 'newer', version: r && r.ok && typeof r.version === 'string' ? r.version : '' };
-  if (r && r.ok) updateOffer = lib.updateOfferOf(r);
+  if (r && r.ok) { updateOffer = lib.updateOfferOf(r); updateNews = r.update ? r : null; }
   return r;
 }
 // 0.22.3 SU-F（計画 docs/plans/2026-12-22-startup-on.md の決めたこと 8）: 画面に新しい版を知らせる。同じ版は起動ごとに1回だけ
 let updateTold = '';
 function tellUpdate(r) {
-  if (!r || !r.ok || !r.update || r.version === updateTold) return;
+  if (!r || !r.ok || !r.update || updateApplied || r.version === updateTold) return;
   updateTold = r.version;
   sendToMainWin('update:available', withNotice(r));
 }
-// タスクトレイに残したまま使う人にも新しい版が届くように、1時間ごとに見て、前の確かめから1日（失敗なら1時間）たっていたら確かめる
-// （mainlib.updateCheckDue。スリープの間は時計が止まるので、24 時間の時計1つにしない）。録音中・要約中と、当て終えた後は飛ばす。名前はこのまま（mainrun が時計を捕まえる）
+// 0.22.6 UN-B: 画面を読み終えるたびに出し直す（読み込み中に見つけた知らせと、読み込み直す前の知らせは、画面に残らない）
+function retellUpdate() {
+  if (updateNews && !updateApplied) sendToMainWin('update:available', withNotice(updateNews));
+}
+// タスクトレイに残したまま使う人にも新しい版が届くように、1時間ごとに軽く確かめ（updater.peek）、新しい版が出たときだけ API で確かめて知らせる（0.22.6 UN-A）。
+// 軽い確かめに失敗したら、前の確かめから1日（失敗なら1時間）たっていたときに API で確かめる（mainlib.updateCheckDue）。見回りは1つずつ。録音中・要約中と、当て終えた後は飛ばす。名前はこのまま（mainrun が時計を捕まえる）
 const UPDATE_TICK_MS = 3600 * 1000;
+let updateTicking = false;
 async function updateTick() {
-  if (quitting || updateApplied || !lib.updateCheckDue(updateSeen, Date.now())) return;
+  if (updateTicking || quitting || updateApplied) return;
   if (restartBlock({ state, finalizing: finalizingPageIds.size, pendingSegs, summarizing: isSummarizing() })) return;
-  try { tellUpdate(await checkUpdateNow()); } catch (e) { engineLog(`更新の確かめ: 失敗（${errCode(e)}）`); }
+  updateTicking = true;
+  try {
+    const p = await updater.peek(app.getVersion(), app.getPath('userData'));
+    if (p.ok && !p.newer) { updateSeen = { at: Date.now(), kind: 'latest', version: p.version }; return; }
+    if (p.ok ? p.version === updateTold : !lib.updateCheckDue(updateSeen, Date.now())) return;
+    tellUpdate(await checkUpdateNow());
+  } catch (e) { engineLog(`更新の確かめ: 失敗（${errCode(e)}）`); } finally { updateTicking = false; }
 }
 // 0.22.0 AUDIT A3-4・A3-9: 当て終えた版（再起動まで）。同じ版をもう一度当てない（2回目の当ては前の版の控えを消す）。当て終えた後に再起動を断るときは
 // 「次の起動で使われます」の字（restartRefusal）

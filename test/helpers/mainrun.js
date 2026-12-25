@@ -2184,6 +2184,8 @@ process.on('exit', () => {
   const relaunchDb = [];
   let updateChecks = 0;   // 0.22.3 SU-F: 偽の更新の確かめの回数
   let updateNext = '';     // 0.22.3 SU-F: 次からの確かめの版（fail は失敗）
+  let peekNext = '';       // 0.22.6 UN-A: 次からの軽い確かめの答え（fail は失敗・same は新しい版なし・空は偽の確かめと同じ版）
+  let updatePeeks = 0;
   const relaunchOpts = [];   // 0.22.3 SU-C: app.relaunch に渡したもの
   let applyCalls = 0;
   const applyArgs = [];   // 0.22.0 AUDIT A2-3: 偽の取り込みが受けた { url, sha256 }
@@ -2670,6 +2672,7 @@ process.on('exit', () => {
       const mod = orig.call(this, req, ...rest);
       // 0.22.0 AUDIT A2-3: 確かめは決まった更新（https の住所と SHA-256）を返し（--update-check の値を足す）、取り込みは受けた住所と SHA-256 を覚える
       return { ...mod,
+        peek: async () => { updatePeeks += 1; const v = peekNext || updateNext || '0.8.1'; await new Promise((r) => setTimeout(r, 5)); return v === 'fail' ? { ok: false } : v === 'same' ? { ok: true, newer: false, version: '0.0.1' } : { ok: true, newer: true, version: v }; },
         check: async () => { updateChecks += 1; if (updateNext === 'fail') return { ok: false, error: '確かめられません（試験）' }; return ({ ok: true, update: true, version: '0.8.1', notes: '', url: UPDATE_URL, size: 2000, publishedAt: '', reinstall: false, requires: '', sha256: UPDATE_SHA, test: false, ...updateCheckFlag, ...(updateNext ? { version: updateNext } : {}) }); },   // 0.22.3 SU-F: 手順 update-next
         apply: async (url, _root, _ud, _p, o) => { applyCalls += 1; applyArgs.push({ url, sha256: (o && o.sha256) || '' }); return { ok: true }; } };
     }
@@ -3679,7 +3682,11 @@ process.on('exit', () => {
       else if (k === 'close-main') { out.closes = [...(out.closes || []), pressClose()]; await sleep(30); }
       else if (k === 'clock') advanceClock(a[0]);
       else if (k === 'update-next') updateNext = a[0];
+      else if (k === 'peek-next') peekNext = a[0];
       else if (k === 'update-tick') { for (const t of updateTicks) await t(); await sleep(30); }
+      else if (k === 'update-tick2') { await Promise.all(updateTicks.flatMap((t) => [t(), t()])); await sleep(30); }   // 0.22.6 UN-A: 見回りが重なる
+      else if (k === 'update-apply') { out.ipc.push(['update:apply', await handlers['update:apply']({ sender: wins[1].webContents }, '')]); }   // 0.22.6 UN-B: 本体の窓から当てる
+      else if (k === 'reload-main') { wins[1].webContents.emit('did-finish-load'); await sleep(30); }   // 0.22.6 UN-B: 画面の読み込み直し
       // 0.10.0 LN-4: 2つ目の起動（Windows がリンクで NaTsu を起こした）と、引数の付いた IPC
       else if (k === 'second-instance') { appEvents.emit('second-instance', {}, a[0], ''); await sleep(20); }
       else if (k === 'ipc-raw') out.ipc.push([a[0], handlers[a[0]] ? await handlers[a[0]]({}, a[1]) : 'no-such-channel']);
@@ -3705,7 +3712,7 @@ process.on('exit', () => {
       mainSent: sent.filter(([ch]) => ch === 'page:open-link'), mainWinCalls: mainWinCalls.slice(),
       qualityTrace: trace.filter((t) => t.kind === 'quality'),   // 0.18.0 AQ41
       winGuards: wins.map((w) => w.guarded === true),   // 0.22.0 AUDIT A2-2
-      loginCalls, loginItem, relaunchOpts, updateTickN: updateTicks.length, updateSent: sent.filter(([ch]) => ch === 'update:available').map(([, p]) => p.version), updateChecks,   // 0.22.3 SU
+      loginCalls, loginItem, relaunchOpts, updateTickN: updateTicks.length, updateSent: sent.filter(([ch]) => ch === 'update:available').map(([, p]) => p.version), updateChecks, updatePeeks,   // 0.22.3 SU
       ...launchOut(),   // 0.22.2 Task L（engineLog は上と同じ行）
       ...(codexMcpFlag ? { codexConfig: codexConfigNow(), codexCalls: codexLines() } : {}),   // 0.22.2 Task C
     });

@@ -32,6 +32,8 @@ const J = require('./jsonfile');
 // 0.19.0 から、配る物だけを置く公開のリポジトリ（ソースのリポジトリとは別。D102）。エンジンの URL・［ダウンロード］・release.yml もここから読む
 const REPO = 'Kishi-Satoshi/natsu-releases';
 const API_LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;
+// 最新のリリースの natsu-update.json（下の INFO_ASSET）の決まった住所。API ではないので、ログインの無い呼び出しの回数（1つの IP で1時間 60 回）に入らない
+const INFO_LATEST = `https://github.com/${REPO}/releases/latest/download/natsu-update.json`;
 // release.yml がリリースに添える、入れ直しが要るかを見分けるための小さな JSON（tools/update-info.js が作る）
 const INFO_ASSET = 'natsu-update.json';
 // 実機の確かめ用の取得先。手元の natsu-update.json のパスか owner/repo（下書きのリリースは API から見えないため）
@@ -327,6 +329,29 @@ async function check(currentVersion, userDataPath, opts = {}) {
   }
 }
 
+/**
+ * 新しい版があるかだけを軽く確かめる（起動したままの1時間ごとの見回り。計画 docs/plans/2026-12-26-update-notice.md の決めたこと 1）。
+ * 知らせと当てる物は作らない（新しいと分かったら check() を通す）。テスト用の取得先のあいだは何も取りに行かない。投げない。
+ * 記録は、結果が前と変わったときだけ1行（1時間ごとに書かない）。
+ * @returns {{ok:false}|{ok:true, newer:boolean, version:string}}
+ */
+let peekSaid = '';
+async function peek(currentVersion, userDataPath, opts = {}) {
+  if (readFeed((opts && opts.env) || process.env).kind !== 'default') return { ok: false };
+  const say = (line) => { if (line !== peekSaid) { peekSaid = line; log(userDataPath, `peek: ${line}`); } };
+  try {
+    const res = await httpFetch(INFO_LATEST, { headers: { 'User-Agent': 'NaTsu' }, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { version } = parseUpdateInfo(await res.text());
+    const newer = cmpVersion(version, currentVersion) > 0;
+    say(`current=${currentVersion} latest=${version} newer=${newer}`);
+    return { ok: true, newer, version };
+  } catch (e) {
+    say(`failed: ${e.message}`);
+    return { ok: false };
+  }
+}
+
 /** 再試行つきダウンロード。細切れでも落とし切る */
 async function download(url, dest, onProgress) {
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -536,7 +561,7 @@ async function applyOnce(url, appRoot, userDataPath, onProgress, opts) {
 }
 
 module.exports = {
-  check, apply, bumpVersion, cmpVersion, satisfiesRange, pickFetch, REPO, TAG_PATTERN, ASSET_PATTERN,
+  check, peek, apply, bumpVersion, cmpVersion, satisfiesRange, pickFetch, REPO, TAG_PATTERN, ASSET_PATTERN,
   INFO_ASSET, FEED_ENV, REINSTALL_MESSAGE, readFeed, parseUpdateInfo, needsReinstall, updateNotice,
   NO_APPLY_MESSAGE, expandZip,   // 0.22.0 AUDIT A2-3・A3-3・A3-8
 };
