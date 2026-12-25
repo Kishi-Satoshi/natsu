@@ -31,6 +31,39 @@ permissions:
   contents: read
 
 jobs:
+  # 一時の仕事（2026-12-26。持ち主の答え「見本にする」と「GitHub に置かせる」）: 取り直した 170 枚を、この作業の枝の test/shots/win32 に置く。
+  # 書き込みの権限はこの仕事だけ・この枝だけ。画像が置けたら、すぐこの仕事ごと消す。
+  put-shots:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/claude/project-thread-nxzhvg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: 画像を置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 51857929826 -n shots -D "$RUNNER_TEMP/shots"
+          node -e "for (const n of require('./tools/shots/screens').RETAKE) console.log(n)" | sort > "$RUNNER_TEMP/want"
+          find "$RUNNER_TEMP/shots" -name '*.after.png' -printf '%f\n' | sed 's/\.after\.png$//' | sort > "$RUNNER_TEMP/got"
+          [ -z "$(comm -13 "$RUNNER_TEMP/want" "$RUNNER_TEMP/got")" ]
+          [ "$(wc -l < "$RUNNER_TEMP/got")" = 170 ]
+          while read -r n; do
+            A="$(find "$RUNNER_TEMP/shots" -name "$n.after.png")"
+            D="test/shots/win32/$n.png"
+            cmp "${A%.after.png}.before.png" "$D"
+            cp "$A" "$D"
+          done < "$RUNNER_TEMP/got"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add test/shots/win32
+          git commit -m '見本の画面 170 枚を、CI run 51857929826 の .after.png にバイトのまま替える（D243）'
+          git push origin HEAD:refs/heads/claude/project-thread-nxzhvg
+
   test:
     strategy:
       fail-fast: false # 片方が落ちても、もう片方の結果を見られるようにする
