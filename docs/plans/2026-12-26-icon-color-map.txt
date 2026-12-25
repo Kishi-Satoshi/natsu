@@ -4,7 +4,7 @@ documents folder
 fillable_card square-pen
 invoice receipt-japanese-yen
 work briefcase
-laws scale
+laws gavel
 stamp stamp
 certification id-card
 e_application file-up
@@ -59,7 +59,7 @@ co_present presentation
 school school
 support_agent headset
 badge id-card-lanyard
-waving_hand person-arms-spread
+waving_hand hand
 psychology brain
 history history
 calendar_month calendar-days
@@ -138,7 +138,7 @@ code code
 terminal square-terminal
 bug_report bug
 build wrench
-construction hammer
+construction construction
 design_services pencil-ruler
 palette palette
 brush brush
