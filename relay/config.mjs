@@ -70,6 +70,7 @@ export function readConfig(env = {}) {
   const e = env || {};
   const domains = new Set(text(e.ALLOWED_EMAIL_DOMAINS).split(',').map((d) => d.trim().toLowerCase()).filter((d) => DOMAIN.test(d)));
   const openaiKey = text(e.OPENAI_API_KEY);
+  const hcPilot = new Set(text(e.HC_PILOT).split(',').map((m) => m.trim().toLowerCase()).filter(Boolean));
   const model = MODEL.test(text(e.STT_MODEL)) ? text(e.STT_MODEL) : DEFAULTS.model;
   const tidyModel = MODEL.test(text(e.TIDY_MODEL)) ? text(e.TIDY_MODEL) : DEFAULTS.tidyModel;
   const teamDomain = TEAM_RE.test(text(e.TEAM_DOMAIN)) ? text(e.TEAM_DOMAIN) : '';
@@ -80,6 +81,8 @@ export function readConfig(env = {}) {
   const certsBase = teamDomain && typeof e.ACCESS_CERTS_BASE === 'string' && CERTS_TEST_BASE.test(e.ACCESS_CERTS_BASE) ? e.ACCESS_CERTS_BASE : teamDomain;
   return {
     domains,
+    hcOn: text(e.HC_ENABLED) === '1',   // ハラスメントチェックの入り切り。1 のほかは切（計画 docs/plans/2026-12-25-hc-inhouse.md）
+    hcPilot,                             // 切の間も、先に試す人のメール
     openaiKey,
     model,
     tidyModel,

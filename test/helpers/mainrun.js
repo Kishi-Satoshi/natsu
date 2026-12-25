@@ -284,6 +284,7 @@ const { titleAt } = require('./titles');
 //                        300 ミリ秒止める。待ちが積もる背圧の場面）
 //     --signed-out   … ログインの種をまかない（ログインしていない PC）
 //     --revoked      … 種をまいた cookie の人を、main を読む前に偽の Access で取り消す（A-11 から。Access の前が 401: ログインが切れた PC）
+//     --relay-env=<JSON> … 中継の設定の値を足す（計画 docs/plans/2026-12-25-hc-inhouse.md の HC_ENABLED など）
 //     --relay-down   … RELAY_BASE を、だれも聞いていない 127.0.0.1 の口へ書き換える（中継が落ちている・届かない）
 //     --relay-cert   … RELAY_BASE への要求は net::ERR_CERT_AUTHORITY_INVALID で死ぬ（会社の通信の検査が証明書を差し替えた）
 //     --key-for=<id> … --relay と組むと、前の版の鍵（groq・openai・custom）も secrets.json に置く（中継へ送らないことを見る）
@@ -759,6 +760,10 @@ const loginCalls = [];
 let loginItem = loginItemFlag && loginItemFlag !== 'refuse' ? { name: 'local.natsu.app', scope: 'user', path: process.execPath, enabled: true, args: [], ...JSON.parse(loginItemFlag) } : null;
 // 0.10.0 LN-4: --argv=<JSON>（main を読む前の process.argv の後ろ。起動の引数にリンクを渡す形）
 const argvFlag = flagVal('--argv') ? JSON.parse(flagVal('--argv')) : null;
+// ハラスメントチェックの試し版（計画 docs/plans/2026-12-22-harassment-check-plan.md）: --argv に --hc-trial があれば、場面の userData を
+// main が移す先（<appData>/natsu-hc-trial）に置き、main が setPath するまでは別のフォルダを答える。出力に hc を足す（置き場の中・呼んだ setPath・LOCALAPPDATA）。
+// --mic-feed の手順に足す: ["hc-wait", 本当になる式の名前, 引数]（下の hcWaits）・["dialog-answer", n]（次からの showMessageBox の答え）・["raw-seg", 秒, final]（片付くのを待たずに送る）・["hc-tick"]（見回り hcSweep を1回）
+const hcTrialFlag = Boolean(argvFlag) && argvFlag.includes('--hc-trial') && !flags.includes('--packaged');
 // 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・14・15。頭の注釈）
 const defaultAppFlag = flags.includes('--default-app');   // process.defaultApp を真に（開発の起動 electron . の形）
 const freshFlag = flags.includes('--fresh');               // settings.json を置かない（何も無い userData。初めての PC）
@@ -1094,7 +1099,7 @@ process.on('exit', () => {
   // userData は日本語と 𠮷 の名前（利用者名が日本語の PC と同じ。計画の決まり）。偽のエンジンの置き場（engine）は英数字のまま
   // （whisper は英数字以外のパスを読めない: RF1。main はそのとき起動しない）
   // --keep-user-data: 呼び手のフォルダ（日本語と 𠮷 の名前）を使い、終わっても消さない。data/ がもうあれば前の起動の続き
-  const userData = keepUserData || path.join(tmp, 'userData-日本語𠮷');
+  const userData = keepUserData || (hcTrialFlag ? path.join(tmp, 'AppData-Roaming-設定𠮷', 'natsu-hc-trial') : path.join(tmp, 'userData-日本語𠮷'));
   fs.mkdirSync(userData, { recursive: true });
   const reuseData = Boolean(keepUserData) && fs.existsSync(path.join(userData, 'data'));
   // 前の起動が残した下書き（data/draft*.json）。今の中身を返す（無い・読めないなら null）
@@ -1115,7 +1120,7 @@ process.on('exit', () => {
   const claudeReach = (claudeMode || codexMode) && !sttMode && !relayMode ? await require('./fake-stt').startFakeStt({ mode: 'text', key: STT_KEY }) : null;
   const fakeEnc = (s) => Buffer.from(`ENC1:${Buffer.from(s, 'utf8').toString('hex')}`);
   // 本物の中継のコードを 127.0.0.1 で（--relay。第1d回 A-2）。終わるときに閉じなくても、process.exit で消える
-  const relayLocal = relayMode ? await require('./relay-local').startRelayLocal({ stt: { mode: relaySttMode, ...(relayMode === 'tagged' ? { textOf: streamTextOf } : {}), ...(relayTextFlag ? { text: relayTextFlag } : {}) }, env: { ...(RELAY_ENV[relayMode] || {}), ...reportEnv }, access: true, report: reportFlag }) : null;
+  const relayLocal = relayMode ? await require('./relay-local').startRelayLocal({ stt: { mode: relaySttMode, ...(relayMode === 'tagged' ? { textOf: streamTextOf } : {}), ...(relayTextFlag ? { text: relayTextFlag } : {}) }, env: { ...(RELAY_ENV[relayMode] || {}), ...reportEnv, ...JSON.parse(flagVal('--relay-env') || '{}') }, access: true, report: reportFlag }) : null;
   // 0.14.0 DQ-3: 偽の中継の整えの口（頭の注。--relay の場面だけ）
   const tidyFake = relayLocal ? await startFakeTidy(tidyFlag) : null;
   const tidyWaits = [];   // main の tidyTimeUp の時計に渡した ms
@@ -1284,7 +1289,7 @@ process.on('exit', () => {
   // 取り込んだ組（--managed）。置き場所は main と同じ LOCALAPPDATA の下（日本語と 𠮷 の名前。RF1）
   const localAppData = path.join(claudeRootFlag || tmp, 'LocalAppData-取込𠮷');
   // 0.10.0 C-2: %APPDATA%（app.getPath('appData')）と Claude デスクトップの設定ファイル（--claude-config。頭の注釈）
-  const appDataDir = path.join(claudeRootFlag || tmp, 'AppData-Roaming-設定𠮷');
+  const appDataDir = hcTrialFlag && keepUserData ? path.dirname(keepUserData) : path.join(claudeRootFlag || tmp, 'AppData-Roaming-設定𠮷');
   // 0.10.1 点検の直し: --claude-root の2回目の起動では、置いた場面のファイルをそのまま使う（印 .scene-placed）
   const claudeScenePlaced = Boolean(claudeRootFlag) && fs.existsSync(path.join(claudeRootFlag, '.scene-placed'));
   fs.mkdirSync(appDataDir, { recursive: true });
@@ -2145,12 +2150,15 @@ process.on('exit', () => {
   // 1 番目（［移す］）を押す（JSON のページを置く今の場面は、そのまま移されてから動く）。ほかの dialog の関数は今どおり何でも返す
   const dialogs = [];
   const heldDialogs = [];
+  let dialogAnswer = null;   // ハラスメントチェック: 手順 ["dialog-answer", n]
   const syncDialogs = [];
   const dialog = withFallback({
     showMessageBox: (...a) => {
       const o = a.find((x) => x && typeof x === 'object' && Array.isArray(x.buttons)) || a[a.length - 1] || {};
       dialogs.push({ message: String(o.message || ''), detail: String(o.detail || ''), buttons: Array.isArray(o.buttons) ? o.buttons.slice() : [], defaultId: o.defaultId, cancelId: o.cancelId });
       const pick = scene ? scene.dialog : undefined;
+      if (dialogAnswer === 'hold') return new Promise((resolve) => { heldDialogs.push(resolve); });
+      if (dialogAnswer !== null) return Promise.resolve({ response: dialogAnswer, checkboxChecked: false });
       if (pick === 'hold') return new Promise((resolve) => { heldDialogs.push(resolve); });
       return Promise.resolve({ response: pick === 'quit' ? 1 : 0, checkboxChecked: false });
     },
@@ -2198,13 +2206,15 @@ process.on('exit', () => {
       clipText = String(d['text/plain'] ?? ''); clipHtml = String(d['text/html'] ?? ''); clipWrites.push(clipText);
     },
     read: async () => [new FakeClipboardItem(clipHtml ? { 'text/plain': clipText, 'text/html': clipHtml } : { 'text/plain': clipText })] });
+  const setPaths = {};   // --hc-trial: main が替えた置き場
   const electron = withFallback({
     screen,
     dialog,
     clipboard,
     ClipboardItem: FakeClipboardItem,
     app: withFallback(Object.assign(appEvents, {
-      getPath: (name) => (name === 'appData' ? appDataDir : userData),   // 0.10.0 C-2: appData
+      getPath: (name) => (name === 'appData' ? appDataDir : hcTrialFlag && !setPaths.userData ? path.join(tmp, 'before-set-path') : userData),
+      setPath: (name, p) => { setPaths[name] = p; },   // 0.10.0 C-2: appData
       whenReady: () => { whenReadyCalls += 1; return ready; }, requestSingleInstanceLock: () => { lockCalls += 1; return true; },   // 0.22.2 Task L: 数える
       exit(code) { exitCalls.push(code); },   // 0.22.2 Task L: 番号を覚える（終わらない。第1d回 A-9 の再起動の場面も同じ）
       getVersion: () => require(path.join(ROOT, 'package.json')).version, isPackaged: packagedFlag,   // 0.10.0 LN-3: --packaged
@@ -2703,6 +2713,7 @@ process.on('exit', () => {
     if (fn && fn.name === 'updateTick') updateTicks.push(fn);   // 0.22.3 SU-F
     if (fn && fn.name === 'releaseIdleEngines') ticks.push(fn);
     if (fn && fn.name === 'retryKeptWhenBack') keptTicks.push(fn);
+    if (fn && fn.name === 'hcSweep') hcTicks.push(fn);
     const h = realSetInterval.call(this, fn, ms, ...a);
     if (fn && fn.name === 'watchPanelHover') { hoverIntervals.push(ms); hoverHandles.add(h); hoverFn = fn; }   // 0.9.0 O-4
     return h;
@@ -2713,6 +2724,7 @@ process.on('exit', () => {
     if (hoverHandles.delete(h)) hoverCleared += 1;
     return realClearInterval.call(this, h);
   };
+  const hcTicks = [];   // ハラスメントチェックの見回り
   let keptTicksCalled = 0;
   const keptTick = async () => { keptTicksCalled += 1; for (const t of keptTicks) await t(); };
   // 0.15.1 GV-2（--old-set）: 起動のときの自動の取り込み（main の 10 秒後の時計）は走らせずに覚える（会議を始めた直後に呼ぶ）。
@@ -3734,6 +3746,14 @@ process.on('exit', () => {
     // 0.13.2 点検の直し 2: 起動の片付け（startupWork）が済んだか。下書きの復旧（recoverDraftIfAny）が返ると、同じ手番で meeting.settle を頼む
     const settledNow = () => trace.some((t) => t.kind === 'call' && t.cmd === 'meeting.settle');
     let later = null;   // --hold-ack の ipc-later が持つ答え
+    // ハラスメントチェックの置き場の中（会議ごとの区間の数・印の有無）
+    const hcRoot = path.join(userData, 'data', 'hc');
+    const ls = (d) => { try { return fs.readdirSync(d).sort(); } catch (_) { return null; } };
+    const hcFiles = () => { const all = ls(hcRoot); return all && all.filter((n) => /^[0-9a-f]{16}/.test(n)).map((id) => ({ id, segs: (ls(path.join(hcRoot, id)) || []).filter((n) => /^\d+\.hc$/.test(n)).length, names: ls(path.join(hcRoot, id)) })); };
+    const hcWaits = {
+      segs: (n) => (hcFiles() || []).some((m) => m.segs >= n),
+      meetings: (n) => (hcFiles() || []).length === n,
+    };
     for (const step of micSteps) {
       const [k, ...a] = step;
       if (k === 'release-ack') { if (holdAck) holdAck.release(); await sleep(15); }
@@ -3856,6 +3876,16 @@ process.on('exit', () => {
       // 0.12.1 LV-3: 一時停止（画面と同じ meeting:set-paused。偽の録音バーが答える）・n 番目の偽の Windows の知らせを押す
       else if (k === 'pause') { out.ipc.push(['pause', await handlers['meeting:set-paused']({}, Boolean(a[0]))]); await sleep(40); }
       else if (k === 'click-notice') { const n = noticeObjs[a[0]]; if (n) n.emit('click', {}); await sleep(30); }
+      else if (k === 'dialog-answer') dialogAnswer = a[0];                                   // 'hold' なら ['dialog-free', n] まで答えない
+      else if (k === 'dialog-free') { answerDialog(a[0]); await sleep(60); }
+      else if (k === 'ipc-held') { const [ch, ...args] = a; handlers[ch]({ sender: wins[1].webContents }, ...args).then((r) => out.ipc.push([ch, r])); await sleep(30); }   // 答えを待たずに進む
+      else if (k === 'hc-key') { const on = registered.has('Alt+K'); (out.hcKeys = out.hcKeys || []).push(on); if (on) { shortcuts['Alt+K'](); await sleep(60); } }   // 近道のキー（登録していれば押す）
+      else if (k === 'hc-tick') { for (const t of hcTicks) await t(); }
+      else if (k === 'ipc-later-hc') { for (const t of hcTicks) t(); await sleep(600); }   // 見回りを起こし、待たずに進む
+      else if (k === 'hc-wait') { if (!await waitFor(() => hcWaits[a[0]](a[1]), 15000)) out.hcTimeout = a; await sleep(30); }
+      else if (k === 'raw-seg') listeners['audio:segment']({}, { buffer: new Uint8Array(audioWav(a[0])), durationMs: a[0] * 1000, final: Boolean(a[1]) });
+      else if (k === 'tray-discard') { const it = trayItems.find((i) => i && i.label === '議事録を破棄'); if (it) it.click(); await sleep(60); }
+      else if (k === 'hc-files') (out.hcFiles = out.hcFiles || []).push(hcFiles());
       else if (k === 'discard') { out.ipc.push(['discard', await handlers['meeting:discard']()]); await sleep(30); }
       // 0.12.1 点検の直し 3: main の客の次の1回のその命令（cmd）を断る（締めの後の pages.list が投げた形）
       else if (k === 'db-fail') { const c = dbClient; const call = c.call; c.call = function (cmd, ...rest) { if (cmd === a[0]) { c.call = call; return Promise.reject(Object.assign(new Error('偽の失敗'), { code: 'test' })); } return call.call(this, cmd, ...rest); }; }
@@ -3885,6 +3915,8 @@ process.on('exit', () => {
       panelCalls: panelCalls.slice(), registerLog: registerLog.slice(), escapeLog: escapeLog.slice(), pasterLines: pasterLines.slice(), clipWrites: clipWrites.slice(), overlaySent: overlaySent.slice(),
       relayCalls: relayPaths.slice(), handles: Object.keys(handlers).sort(), ons: Object.keys(listeners).sort(),
       userKeepBefore, userKeep: userKeepBefore ? snapUserKeep() : null,
+      hc: { root: ls(hcRoot), files: hcFiles(), setPaths, localAppData: process.env.LOCALAPPDATA, log: (() => { try { return fs.readFileSync(path.join(hcRoot, 'hc.log'), 'utf8').split('\n').filter(Boolean); } catch (_) { return null; } })(),
+        appData: appDataDir, claude: fs.existsSync(claudeLog) ? fs.readFileSync(claudeLog, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [] }, dbCmds: trace.filter((t) => t.kind === 'call' || t.kind === 'send').map((t) => t.cmd), dialogs,
       pageSegs: store.listPages().map((p) => store.getTranscript(p.id).map((x) => x.text)),   // 0.15.1 ND-2: 議事録の区間の文
     });
     process.stdout.write(`\n${JSON.stringify(out)}\n`);

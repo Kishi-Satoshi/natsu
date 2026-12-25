@@ -13,6 +13,7 @@ test('RF41: 録音中（会議・音声入力の録音と文字起こし）は r
   assert.deepStrictEqual(['meeting', 'recording', 'processing'].map((state) => B({ state })), ['recording', 'recording', 'recording']);
   assert.deepStrictEqual([B({ state: 'meeting-finalizing' }), B({ finalizing: 1 }), B({ pendingSegs: 2 })], ['finalizing', 'finalizing', 'finalizing']);
   assert.strictEqual(B({ summarizing: true }), 'summary');
+  assert.deepStrictEqual([B({ checking: true }), B({ checking: true, summarizing: true })], ['checking', 'summary']);   // ハラスメントチェックの判定中
   assert.strictEqual(B({}), '');
   assert.strictEqual(B({ state: 'meeting', summarizing: true }), 'recording', '録音中を要約より先に言う');
 });

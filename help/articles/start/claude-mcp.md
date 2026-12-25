@@ -1,7 +1,7 @@
 ---
 title: Claude や ChatGPT から議事録を読む・書き戻す（MCP）
 description: Claude デスクトップや ChatGPT のデスクトップアプリに議事録を読んでもらい、頼んだときは書き戻してもらう。登録・戻し方・送られるもの・入れ直しの前・勝手に立ち上がるとき・つながらないとき
-updated: 2026-12-12
+updated: 2026-12-25
 sources: README.md, src/renderer/app.html, src/main.js, src/mcp-config.js, src/codex-mcp.js, src/mcp/tools.js, src/mcp/format.js, src/mcp/rpc.js, src/mcp/prompts.js, src/mcp/door.js, src/db/door.js
 related: summary/how-summaries, record/pc-only, find/delete-and-backups
 ---
@@ -107,6 +107,7 @@ ChatGPT にも同じ指示書を渡します。ChatGPT のアプリでの選び�
 - 「出典を付けて」と頼みます。
 - 見つからないと言われたら、言い換え・略語でもう一度探すように頼みます。
 - 1on1・採用面接・事前面談の議事録は、頼んだとき（会議の種類や会議を指したとき）だけ探します。
+- ハラスメントチェックの結果は、AI のアプリからは読めません。ただし、使っている人の会議は、1on1・採用面接・事前面談も、会議の後に毎回 Claude（Anthropic）が文字起こしを読みます（[ハラスメントチェック](record/harassment-check.md#kept)）。
 
 ## 登録する（Claude デスクトップ） {#register}
 

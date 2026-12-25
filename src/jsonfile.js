@@ -417,4 +417,4 @@ function flushAll() {
   return out;
 }
 
-module.exports = { BUSY, READ_WAITS, RENAME_WAITS, SMALL_MAX, sleepSync, decodeJsonBytes, readJsonFile, brokenName, quarantine, pruneBroken, loadJsonFile, isReadOnly, writeJsonFile, cleanTemps, makeBatchWriter, flushAll };
+module.exports = { BUSY, FSYNC_UNSUPPORTED, READ_WAITS, RENAME_WAITS, SMALL_MAX, sleepSync, decodeJsonBytes, readJsonFile, brokenName, quarantine, pruneBroken, loadJsonFile, isReadOnly, writeJsonFile, cleanTemps, makeBatchWriter, flushAll };

@@ -7,7 +7,7 @@
 //     access（TEAM_DOMAIN・POLICY_AUD）がそろったら、確かめた JWT（人かサービストークン。見出しも cookie も無いときは ctx.access の aud）の
 //     ときだけ答え、ほかは requireAccess の 401 login・403 denied・503 not-ready（W-5。中継の様子をだれにでも見せない）
 //   GET /auth/done → 人の JWT で 200 の小さな HTML（ログインの窓が着くページ。script なし・外の物を読まない・クエリを読まない）（W-5）
-//   GET /v1/me → 人の JWT で 200 { email, exp, via }（email は小文字・exp は JWT の exp・via は 'hdr'|'cookie'）（W-5）
+//   GET /v1/me → 人の JWT で 200 { email, exp, via, hc }（hc はハラスメントチェックを使ってよいか。email は小文字・exp は JWT の exp・via は 'hdr'|'cookie'）（W-5）
 //   POST /v1/audio/transcriptions → stt.mjs の handleTranscribe（W-4。ログインした人の WAV を送り、文字だけを返す。認めは Access の JWT だけ: W-6）
 //   POST /v1/text/tidy → tidy.mjs の handleTidy（0.14.0 DQ-2。ログインした人の口述の文を整えて { text, lines } だけを返す。認めは Access の人の JWT だけ）
 //   POST /v1/report・POST /v1/report/part → report.mjs の handleReport・handleReportPart（0.22.3 BR-1。バグの報告を報告専用の非公開のリポジトリの
@@ -70,7 +70,7 @@ async function me(request, env, { cfg, now, ctx }) {
   const a = await requireAccess(request, env, cfg, { now, ctx });   // ctx.access は need: 'any'（/health）のほかでは見ない
   logEvent('me', { st: a.ok ? 200 : a.st });
   if (!a.ok) return json(a.st, { error: accessError(a.st) });
-  return json(200, { email: a.email, exp: a.exp, via: a.via });
+  return json(200, { email: a.email, exp: a.exp, via: a.via, hc: cfg.hcOn || cfg.hcPilot.has(a.email) });
 }
 
 const ROUTES = new Map([

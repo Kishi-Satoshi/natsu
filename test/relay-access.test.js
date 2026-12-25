@@ -97,7 +97,7 @@ test('RL5・RF42: 正しい JWT のメールで /v1/me は 200 { email, exp, via
     const jwt = await sign({ email, exp });
     const r = await me({ jwt });
     assert.strictEqual(r.status, 200, r.text);
-    assert.deepStrictEqual(r.body, { email: email.toLowerCase(), exp, via: 'hdr' });
+    assert.deepStrictEqual(r.body, { email: email.toLowerCase(), exp, via: 'hdr', hc: false });
     assert.strictEqual(r.headers.get('content-type'), 'application/json; charset=utf-8');
     assert.strictEqual(r.headers.get('cache-control'), 'no-store');
     // aud の無い JWT は通さない（署名は合うので 503 not-ready: F28）
@@ -663,4 +663,12 @@ test('F9: どの場面の記録にも JWT・メール・チームの名前・kid
   // 答えの本文にも JWT とチームの名前は無い（/v1/me の email だけがメールを返す）
   const bodies = ALL.bodies.join('\n');
   assert.ok(!/eyJ|cloudflareaccess|natsu-test/.test(bodies), '答えの本文に JWT かチームの名前');
+});
+
+test('ハラスメントチェックの入り切り（計画 docs/plans/2026-12-25-hc-inhouse.md）: HC_ENABLED が 1 の時だけ全員に真。切の間は HC_PILOT の人だけ真', { timeout: 5000 }, async () => {
+  const ask = async (env, email) => { let r; await scene({ env }, async ({ sign, me }) => { r = (await me({ jwt: await sign({ email }) })).body.hc; }); return r; };
+  const a = R.mail('test.user'); const b = R.mail('other');
+  for (const v of [undefined, '', '0', 'true', '１', '11']) assert.strictEqual(await ask({ HC_ENABLED: v }, a), false, String(v));
+  assert.strictEqual(await ask({ HC_ENABLED: ' 1 ' }, a), true);
+  assert.deepStrictEqual([await ask({ HC_PILOT: ` ${a.toUpperCase()} , x` }, a), await ask({ HC_PILOT: a }, b)], [true, false]);
 });

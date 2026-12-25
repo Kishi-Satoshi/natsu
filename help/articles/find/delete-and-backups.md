@@ -1,7 +1,7 @@
 ---
 title: ページを消す・戻す・毎日の控え
 description: 「···」の［削除］でページをゴミ箱へ入れる（中のページも一緒に）。［ゴミ箱］から戻す。消した中身の行き先と、AI の変更の控え・毎日の控え・保存が壊れたときの戻り方・PC を替えるとき
-updated: 2026-12-12
+updated: 2026-12-25
 sources: CHANGELOG.md, README.md, src/renderer/app.html, src/main.js, src/db/snapshot.js, src/db/commands.js, src/media.js
 related: find/search, find/page-tree, record/start-stop
 ---
@@ -50,6 +50,7 @@ AI のアプリ（Claude デスクトップや ChatGPT）に NaTsu を登録し�
 > ゴミ箱のページの中身は、保存のファイルに残ります。今の版には、ゴミ箱を空にする・ゴミ箱のページを開いて見る画面はありません。
 
 - まだ文字起こししていない音声がある議事録（つながらなかった会議など）をゴミ箱へ入れても、その音声は PC に残ります（0.22.0 から）。ゴミ箱から戻すと、続きから文字起こしします（ゴミ箱を空にする機能ができるまで、この音声は PC に残ります）。
+- ハラスメントチェックのために残した音声は、議事録をゴミ箱へ入れても消えません。消すときは、［設定］→「ハラスメントチェック」で消します（[削除する](record/harassment-check.md#delete)）。毎日の控えには入りません。
 
 ## AI の変更の控え {#claude}
 

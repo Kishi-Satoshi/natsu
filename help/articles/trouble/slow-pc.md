@@ -1,7 +1,7 @@
 ---
 title: 文字起こしが遅い・「文字起こし待ち」が出る
 description: ローカル AI の文字起こしが録音に追いつかないとき。会議中は音声を残し、会議が終わってから PC で文字起こしする仕組みと、帯・区間の文の意味
-updated: 2026-12-15
+updated: 2026-12-25
 sources: src/main.js, src/mainlib.js, src/renderer/app.html
 related: trouble/transcription-stops, record/status-line, settings/offline
 ---
@@ -46,6 +46,7 @@ related: trouble/transcription-stops, record/status-line, settings/offline
 ## 文字起こしできなかった音声 {#kept}
 
 - PC の文字起こしが何度も失敗する区間（時間内に終わらなかった区間も）は、3 回まで試して、その後は自動ではやり直さずに音声を残します。［もう一度文字起こし］ を押すと、その区間ももう一度試します。議事録を消すと、その音声も消えます。
+- ハラスメントチェックを使っているときは、その機能のために残した音声が別にあります。議事録を消しても消えません（[削除する](record/harassment-check.md#delete)）。
 - 時間内に終わらなかった区間は、待ち行列の後ろへ回し、ほかの区間を先に文字起こしします。1 つの区間に時間がかかっても、ほかの区間と要約は進みます。
 - 文字起こし待ちの仕組みは [文字起こしが止まる](trouble/transcription-stops.md) も見てください。
 

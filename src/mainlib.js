@@ -968,11 +968,13 @@ function keptDifferent(sent, saved) {
 // ---------------------------------------------------------------- 更新の再起動を断る理由（第1d回 A-9。RL16・RF41）
 // 録音中（会議 meeting・音声入力の録音 recording と文字起こし processing）は 'recording'、議事録の保存の間（録音を止めて残りの区間を
 // 文字起こし中 meeting-finalizing・締めの返事を待つページの数 finalizing・待ちの区間 pendingSegs）は 'finalizing'、要約中は 'summary'、
+// ハラスメントチェックの判定を頼んでいる間は 'checking'、
 // どれでもなければ ''。録音中を先に言う（要約中でも録音が切れるほうが重い）。待って自動で再起動はしない（断って文を出す: K12）
-function restartBlock({ state, finalizing, pendingSegs, summarizing } = {}) {
+function restartBlock({ state, finalizing, pendingSegs, summarizing, checking } = {}) {
   if (['recording', 'processing', 'meeting'].includes(state)) return 'recording';
   if (state === 'meeting-finalizing' || Number(finalizing) > 0 || Number(pendingSegs) > 0) return 'finalizing';
   if (summarizing) return 'summary';
+  if (checking) return 'checking';
   return '';
 }
 
@@ -2031,7 +2033,7 @@ function keyLabel(accel) {
 // 一覧にちょうどある文字だけ「<記事>/」を返し、ほか（文字でない・空・住所・../・#・前後の空白・大文字）は ''（ヘルプのホーム）
 const HELP_ARTICLES = Object.freeze([
   'start/overview', 'start/getting-started', 'start/what-natsu-does', 'start/install-update', 'start/login', 'start/claude-code', 'start/claude-mcp', 'start/tester-guide',
-  'record/start-stop', 'record/pause', 'record/pc-only', 'record/status-line', 'record/meeting-detect',
+  'record/start-stop', 'record/pause', 'record/pc-only', 'record/status-line', 'record/meeting-detect', 'record/harassment-check',
   'summary/how-summaries', 'summary/summary-types', 'summary/meeting-quality', 'summary/citations', 'summary/edit-summary',
   'dictation/dictation',
   'find/search', 'find/page-tree', 'find/database', 'find/minutes-db', 'find/tasks', 'find/page-look', 'find/delete-and-backups',
@@ -3824,7 +3826,7 @@ module.exports = {
   // 0.9.0 レーン O（録音バー）
   PANEL_EDGE, PANEL_FIRST, slotForm, slotOrigin, nearestSlot, PANEL_PAD, PANEL_MAX, PANEL_QUIET_MS, panelBounds, snapsOnQuiet, keyLabel,
   // 0.9.1 Q-1（話し声の無い区間）
-  QUIET_WIN_MS, QUIET_HOP_MS, SILENT_DBFS, SPEECH_DBFS, wavLoudestDbfs, HINT_TAIL_MIN, hintFold, hintEcho, QUIET_GRACE_MS, quietStep, quietTrimEnd, clockText,
+  QUIET_WIN_MS, QUIET_HOP_MS, SILENT_DBFS, SPEECH_DBFS, wavLoudestDbfs, pcmOf, HINT_TAIL_MIN, hintFold, hintEcho, QUIET_GRACE_MS, quietStep, quietTrimEnd, clockText,
   // 0.9.2 I-1（ヘルプセンターの記事）
   HELP_ARTICLES, helpPath,
   // 0.9.3 M-1（会議の検出と音の波）

@@ -158,6 +158,11 @@ function defaultSettings(cpuCount) {
     // 0.22.3 Task Q（計画 docs/plans/2026-12-13-0.22.3.md の決めたこと 15・AQ2213-5）: 起こした文字起こしのエンジンを Windows の省エネの絞りから外す（既定は入。
     // false でなければ入。次にエンジンが起きたときから効く）
     engineNoThrottle: true,
+    // ハラスメントチェックを使う（計画 docs/plans/2026-12-22-harassment-check-plan.md のタスク 9）。使えない版では、オンでも何もしない
+    // 計画 docs/plans/2026-12-24-hc-default-on.md: 初めからオン。働くのは、説明を1回出した後（hcTold）から
+    hcOn: true,
+    hcTold: false,
+    hcUntil: 0,   // 配った版で使ってよい期限（ミリ秒）。0 使えない・-1 中継が止めている（計画 docs/plans/2026-12-25-hc-inhouse.md。書くのは main だけ）
   };
 }
 
@@ -168,7 +173,7 @@ function defaultSettings(cpuCount) {
 //   language: auto か英小文字 2〜3 字。違えば 'ja'
 //   hotkey:   空でない文字列（本当の確かめは今どおり登録で）。違えば既定
 //   enum:     values のどれか。違えば既定（形が違うときの why は typeWhy があればそれ。theme は計画の表のとおり enum だけ）
-//   bool:     真偽値。今の判定で直す（notFalse は「false でなければオン」、ほかは「値があればオン」）
+//   bool:     真偽値。今の判定で直す（notFalse は「false でなければオン」、onlyTrue は「true でなければオフ」、ほかは「値があればオン」）
 //   words:    normalizeSettings が文字の並びに整える。配列でなければ []
 //   exe:      文字列。.cmd・.bat・.ps1 で終われば ''（shell を通さないと起こせないので使わない。F12。大小を問わない）。
 //             string の kind は全部のパスの欄が共有するので、この決まりは claudeExe と codexExe（0.22.0 CX-1）の exe にだけ入れる
@@ -222,6 +227,9 @@ const SETTING_RULES = {
   codexExe: { label: 'ChatGPT（Codex）の場所', kind: 'exe' },
   codexNoticeShown: { label: 'ChatGPT（Codex）を選んだときの知らせ', kind: 'bool' },
   engineNoThrottle: { label: '文字起こしを省エネで遅くしない', kind: 'bool', notFalse: true },   // 0.22.3 Task Q（決めたこと 15）
+  hcOn: { label: 'ハラスメントチェックを使う', kind: 'bool', onlyTrue: true },
+  hcTold: { label: 'ハラスメントチェックの説明を出した', kind: 'bool', onlyTrue: true },
+  hcUntil: { label: 'ハラスメントチェックを使ってよい期限', kind: 'until' },
 };
 const SETTING_KEYS = Object.keys(SETTING_RULES);
 // 会議の検出の一覧の id（src/mainlib.js の MEET_APPS と同じ並び。settings.js は mainlib を読まないので写しを持つ: test/stage093.lib が照らす）
@@ -261,7 +269,11 @@ const FIX = {
   },
   bool(v, { rule }) {
     if (typeof v === 'boolean') return { value: v, why: null };
+    if (rule.onlyTrue) return { value: false, why: 'type' };
     return { value: rule.notFalse ? v !== false : Boolean(v), why: 'type' };
+  },
+  until(v) {
+    return Number.isSafeInteger(v) && v >= -1 ? { value: v, why: null } : { value: 0, why: 'type' };
   },
   words(v, { norm }) {
     return { value: norm, why: Array.isArray(v) ? null : 'type' };

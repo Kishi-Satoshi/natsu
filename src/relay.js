@@ -64,7 +64,7 @@ const ME_EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}$/;
 
 /**
  * makeAccessApi({ request, session, base = RELAY_BASE, timeoutMs }) → {
- *   me() → { ok: true, email, exp, via } | { ok: false, code }
+ *   me() → { ok: true, email, exp, via, hc（前の中継には無い） } | { ok: false, code }
  * }
  * cookie（session の partition）で GET {base}/v1/me を開く（redirect: 'manual'・X-Requested-With）。投げない。
  * code: classifyAuth の 'login'・'denied'・'server'（3xx・401・403）、中継の 503 not-ready → 'not-ready'、ほかの答え → 'server'、
@@ -84,7 +84,7 @@ function makeAccessApi({ request, session, base = RELAY_BASE, timeoutMs = ACCOUN
         try { j = JSON.parse(res.body.toString('utf8')); } catch (_) { j = null; }
         if (!j || typeof j !== 'object' || Array.isArray(j) || typeof j.email !== 'string' || !ME_EMAIL.test(j.email)
           || !Number.isInteger(j.exp) || (j.via !== 'hdr' && j.via !== 'cookie')) return { ok: false, code: 'bad-reply' };
-        return { ok: true, email: j.email, exp: j.exp, via: j.via };
+        return { ok: true, email: j.email, exp: j.exp, via: j.via, ...(typeof j.hc === 'boolean' ? { hc: j.hc } : {}) };
       }
       const auth = classifyAuth(res);
       if (auth) return { ok: false, code: auth };

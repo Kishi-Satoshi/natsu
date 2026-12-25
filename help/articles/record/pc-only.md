@@ -1,7 +1,7 @@
 ---
 title: ネットワークが不安定なときの会議（［オフラインモード］）
 description: ネットワークが不安定なとき・つながらないときに、その会議の文字起こしを PC の中に固定するボタン。押すときと、効く範囲（守秘の機能ではありません）
-updated: 2026-12-12
+updated: 2026-12-25
 sources: README.md, INSTALL.md, src/renderer/app.html, src/main.js, src/mainlib.js, docs/plans/2026-10-24-130.md
 related: start/what-natsu-does, record/start-stop, start/login
 ---
@@ -42,6 +42,7 @@ Web 会議の始めに出るパネルの ⌄ から「オフラインモード�
 - その会議の要約は、ほかの会議と同じく、選んだ AI（既定は Claude Code）で作ります（0.10.0 から。0.9.x までは PC の中で作っていました）。会議の終わりにつながっていなければ、要約の欄に「要約待ち（つながったら作ります）」と出し、つながったら自動で1回作ります。
 - ローカル AI の準備をしていない PC では、押した後の音声を PC に残すだけで、中継へは送りません（押す前に残していた音声も送りません）。［設定］→［ローカル AI］で取り込むと、残した音声を PC の中で文字起こしします。
 - 印は会議ごとです。戻すボタンはありません。次の会議では、送る側に戻ります。
+- ハラスメントチェックは、オフラインモードの会議の文を AI へ送りません（[ハラスメントチェック](record/harassment-check.md#kept)）。
 - 落ちて復旧した会議でも、印は残ります。
 - オフラインモードの会議も、AI のアプリ（Claude デスクトップや ChatGPT）に NaTsu を登録していれば、ほかの会議と同じに AI から読めます。AI が読んだ議事録の文は、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（[Claude や ChatGPT から議事録を読む](start/claude-mcp.md)）。
 

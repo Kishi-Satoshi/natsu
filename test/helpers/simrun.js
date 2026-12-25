@@ -277,9 +277,10 @@ async function load(htmlPath, opt = {}) {
     return { got, events };
   };
   /** 0.17.1 OD-1: 窓のフォーカスが外れた（ほかのアプリへ移った・タイトルバーを押した）。window の blur の受け口を呼ぶ */
-  log.blurWindow = () => {
-    const ev = { type: 'blur', target: window, currentTarget: window, preventDefault() {}, stopPropagation() {} };
-    for (const fn of [...(winListeners.blur || [])]) { try { fn.call(window, ev); } catch (e) { log.errors.push(e); } }
+  log.focusWindow = () => log.blurWindow('focus');   // 窓が前に戻った
+  log.blurWindow = (type = 'blur') => {
+    const ev = { type, target: window, currentTarget: window, preventDefault() {}, stopPropagation() {} };
+    for (const fn of [...(winListeners[type] || [])]) { try { fn.call(window, ev); } catch (e) { log.errors.push(e); } }
     return ev;
   };
 
@@ -349,7 +350,18 @@ async function load(htmlPath, opt = {}) {
     for (const b of bs) { out.set(b, off); off += b.length; }
     return out;
   }
+  // 鳴らす側（残した録音の再生）: 始めた音・止めた音・左右の大きさを log.audioLog に残す。時計は advance で進める
+  const played = { starts: [], live: new Set(), split: null, ctx: null };
+  log.hideWindow = (hidden) => { document.visibilityState = hidden ? 'hidden' : 'visible'; for (const fn of docListeners.visibilitychange || []) fn.call(document, { type: 'visibilitychange' }); };   // 窓を隠す・出す
+  log.audioLog = { starts: played.starts, playing: () => played.live.size, gains: () => played.split.outs.map((n) => n.gain.value), finish: () => { for (const s of [...played.live]) { played.live.delete(s); if (s.onended) s.onended(); } }, advance: (sec) => { played.ctx.currentTime += sec; } };
   class FakeAudioContext {
+    createBuffer(ch, frames, rate) { const data = Array.from({ length: ch }, () => new Float32Array(frames)); return { numberOfChannels: ch, length: frames, sampleRate: rate, duration: frames / rate, getChannelData: (i) => data[i] }; }
+    createChannelSplitter() { const n = { outs: [], connect: (to, i) => { n.outs[i] = to; return to; }, disconnect: noop }; played.split = n; played.ctx = this; return n; }
+    createBufferSource() {
+      const src = { buffer: null, onended: null, connect: (x) => x, disconnect: noop, stop: () => { played.live.delete(src); },
+        start: (_when, offset = 0) => { const b = src.buffer; played.live.add(src); played.starts.push({ offset, channels: b.numberOfChannels, first: [...Array(b.numberOfChannels).keys()].map((i) => b.getChannelData(i)[0]) }); } };
+      return src;
+    }
     constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; this.sampleRate = 48000; }
     createOscillator() { return { type: '', frequency: { value: 0 }, connect: () => ({ connect: noop }), start: noop, stop: noop }; }
     createGain() { return { gain: { value: 1, setValueAtTime: noop, exponentialRampToValueAtTime: noop, linearRampToValueAtTime: noop }, connect: (x) => x || { connect: noop }, disconnect: noop }; }
