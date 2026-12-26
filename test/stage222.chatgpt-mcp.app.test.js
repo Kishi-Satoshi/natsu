@@ -52,7 +52,7 @@ const G_SHORT = {
 };
 const G_LONG = {
   none: '［ChatGPT に登録］を押すと、ChatGPT から議事録を読めるようになります。',
-  same: '登録されています。ChatGPT に NaTsu が出ないときは、ChatGPT のアプリを終了して起動し直してください。',
+  same: '',   // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md）で意図して変えた: 登録済みの間は字を出さない（案内は行の ⓘ）
   stale: 'NaTsu を別の場所に入れ直したときなどに起きます。［ChatGPT に登録し直す］を押してください。',
   'stale-env': 'NaTsu を別の場所に入れ直したときなどに起きます。［ChatGPT に登録し直す］を押してください。',
   off: 'ChatGPT の設定で natsu がオフになっています。使うときは、ChatGPT の設定でオンにしてから、NaTsu の設定を開き直してください（NaTsu はオンに戻しません）。',
@@ -72,7 +72,7 @@ const G_HOME = '（この PC は CODEX_HOME の場所の設定を使います。
 const G_DONE = '登録しました。ChatGPT のアプリを終了して、起動し直してください。';
 const G_OFF = '登録を外しました。ChatGPT のアプリを起動し直すと、NaTsu の道具が消えます。';
 const C_DONE = '登録しました。Claude デスクトップを起動してください（動いていたなら、タスクトレイのアイコンからも終了してから起動し直してください）。';
-const POP_HEAD = 'Claude や ChatGPT に「10/20 の議事録を読んでレポートして」のように頼めます。';
+const POP_HEAD = `${LEAD}「10/20 の議事録を読んでレポートして」のように頼めます。`;
 // 0.22.2 字の点検（AQ2212-12「8 箇条・約 600 字に縮め、危うさを前に出す（おすすめ）」）で意図して変えた: 箇条を持ち主の 8 つに（危うさの4つ（送り先・
 // Codex と IDE の拡張・聞かずに書く4つ・Windows のアプリだけと承認と規約）は 3〜5 番目と 7 番目。登録の前の終了・入れ直し・勝手に立ち上がるときはヘルプへ）
 const POP = [
@@ -96,28 +96,27 @@ test('CG-U1・cg-ui-notice-openai・cg-ui-notice-anthropic（決めたこと 8�
   assert.strictEqual(norm(h2.textContent), HEAD);
   const info = h2.querySelector('.setinfo');
   assert.ok(info && info.getAttribute('aria-controls') === 'setPopMcp' && info.getAttribute('aria-label') === '「AI との連携（MCP）」の説明', '見出しの ⓘ が違う');
-  const lead = card.children.find((k) => k.classList.contains('setlead'));
-  assert.deepStrictEqual(lead.querySelectorAll('.desc').map((d) => norm(d.textContent)), [LEAD], '頭は両方の話の1行だけ（注意は行へ移す）');
+  // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md）で意図して変えた: 頭の1行は見出しの ⓘ の頭へ、行の説明と注意は行の ⓘ へ（注意がいちばん上）
+  assert.ok(!card.children.some((k) => k.classList.contains('setlead')) && !card.querySelector('.warn'), '見える説明が残っている');
+  assert.ok(norm(card.querySelector('#setPopMcp').querySelector('.setpop-head').textContent).startsWith(LEAD));
   const rows = card.querySelectorAll('[data-row]');
   assert.deepStrictEqual(rows.map((r) => r.dataset.row), ['Claude デスクトップから読む', 'ChatGPT から読む']);
   for (const r of rows) assert.ok(r.parentNode === card && r.classList.contains('fstack'), r.dataset.row);
   const [c, g] = rows;
-  const warns = (r) => r.querySelectorAll('.warn').map((w) => norm(w.textContent));
-  const hiddenUp = (el) => { for (let n = el; n && n !== card; n = n.parentNode) if (n.hasAttribute('hidden')) return true; return false; };
+  const warns = (r) => r.querySelectorAll('.setpop-head').map((w) => norm(w.textContent));
   // 行1（Claude デスクトップ。今の行のまま）
   assert.strictEqual(norm(c.querySelector('label').textContent), 'Claude デスクトップから読む');
-  assert.deepStrictEqual(c.querySelector('.flead').querySelectorAll('.desc').filter((d) => !d.classList.contains('warn')).map((d) => norm(d.textContent)), [C_DESC]);
+  assert.deepStrictEqual([norm(c.querySelector('li').textContent)], [C_DESC]);
   assert.deepStrictEqual(warns(c), [W_ANTHROPIC]);
   for (const id of ['mcpDesktopState', 'mcpRegister', 'mcpUnregister', 'mcpMsg']) assert.ok(c.querySelector(`#${id}`), `#${id} が行1に無い`);
   // 行2（ChatGPT。試しの機能）
   assert.strictEqual(norm(g.querySelector('label').textContent), 'ChatGPT から読む（試しの機能）');
-  assert.deepStrictEqual(g.querySelector('.flead').querySelectorAll('.desc').filter((d) => !d.classList.contains('warn')).map((d) => norm(d.textContent)), [G_DESC]);
+  assert.deepStrictEqual([norm(g.querySelector('li').textContent)], [G_DESC]);
   assert.deepStrictEqual(warns(g), [W_OPENAI]);
   for (const id of ['mcpGptState', 'mcpGptRegister', 'mcpGptUnregister', 'mcpGptInstall', 'mcpGptMsg']) assert.ok(g.querySelector(`#${id}`), `#${id} が行2に無い`);
   // AQ2212-14「画面から外し、「［ChatGPT（Codex）を入れる］を押してください」だけにする（おすすめ）」: 手で入れる値と［値を写す］は無い
   for (const id of ['mcpGptManual', 'mcpGptValues', 'mcpGptCopy']) assert.ok(!doc.querySelector(`#${id}`), `#${id} が残っている`);
   assert.ok(!/値を写す|手で入れ/.test(g.textContent), '手で入れる値の字が残っている');
-  for (const w of [...c.querySelectorAll('.warn'), ...g.querySelectorAll('.warn')]) assert.ok(!hiddenUp(w), '注意が隠れている');
   assert.ok(!warns(c).some((t) => t.includes('OpenAI')) && !warns(g).some((t) => t.includes('Anthropic')), '送り先の注意が逆の行にある');
   assert.strictEqual(norm($id(g, 'mcpGptRegister').textContent), 'ChatGPT に登録');
   assert.strictEqual(norm($id(g, 'mcpGptInstall').textContent), 'ChatGPT（Codex）を入れる');

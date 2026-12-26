@@ -388,7 +388,8 @@ test('CX-1: 設定の「要約」に「要約に使う AI」を置く。既定�
   $(l, 'summaryAi').dispatchEvent({ type: 'change' });
   $(l, 'tabSettings').dispatchEvent({ type: 'change' });
   await l.drain();
-  assert.ok(!$(l, 'codexRow').hidden && !$(l, 'codexExeRow').hidden && $(l, 'claudeRow').hidden);
+  // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md）で意図して変えた: 場所の欄は、使えていれば出ない（出る条件は test/stage228.settings-info.test.js）
+  assert.ok(!$(l, 'codexRow').hidden && $(l, 'codexExeRow').hidden && $(l, 'claudeRow').hidden);
   assert.ok(l.called('saveSettings').some((c) => c.args[0] && c.args[0].summaryAi === 'codex'), '選んだ AI を保存しない');
   const m = await boot('codex');
   assert.ok(!$(m, 'codexRow').hidden && $(m, 'claudeRow').hidden);

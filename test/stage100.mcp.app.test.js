@@ -49,7 +49,7 @@ const C2 = '※ 読んだ議事録は Claude（Anthropic）へ送られます。
 const C3 = 'Claude デスクトップの設定に NaTsu の MCP を足します。';
 // 0.22.2 字の点検（計画の「字の点検と持ち主の答え（2026-12-12）」の AQ2212-12「8 箇条・約 600 字に縮め、危うさを前に出す（おすすめ）」）で意図して変えた:
 // 吹き出しを持ち主の 8 箇条に（登録の前に Claude デスクトップを終了する1行は、ヘルプへの案内の箇条に入れた。全文は test/stage222.chatgpt-mcp.app.test.js の CG-U2）
-const POP = ['Claude や ChatGPT に「10/20 の議事録を読んでレポートして」のように頼めます。',
+const POP = ['「10/20 の議事録を読んでレポートして」のように頼めます。',
   'AI は、頼んだときだけ議事録に書き戻します（消すことはしません）。書き換えは「···」の［AI の変更を戻す］で戻せ、作ったページと足した行は［削除］でゴミ箱へ入れられます。',
   'NaTsu を閉じている間は、AI は読むだけで、書けません。',
   'AI が読んだ題名・要約・メモ（画像も）・文字起こしは、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。議事録を消しても、読んだ内容はその AI の会話に残ります。',
@@ -87,14 +87,10 @@ test('MR8: 項目「要約」の、要約（Claude Code）の次にカード「A
   const info = h2.querySelector('.setinfo');
   assert.ok(info && info.getAttribute('aria-controls') === 'setPopMcp' && info.getAttribute('aria-label') === '「AI との連携（MCP）」の説明', '見出しの ⓘ が無い');
   assert.strictEqual(norm(h2.textContent), 'AI との連携（MCP）');
-  const lead = card.children.find((k) => k.classList.contains('setlead'));
-  assert.ok(lead, 'カードの頭が無い');
-  assert.strictEqual(norm(lead.querySelectorAll('.desc').filter((d) => !d.classList.contains('warn'))[0].textContent), C0);
-  assert.strictEqual(lead.querySelectorAll('.warn').length, 0, '頭に注意が残っている（行へ移す）');
-  const w = card.querySelector('[data-row="Claude デスクトップから読む"]').querySelectorAll('.warn');
-  assert.strictEqual(w.length, 1);
-  assert.strictEqual(norm(w[0].textContent), C2);
-  for (let n = w[0]; n && n !== card; n = n.parentNode) assert.ok(!n.hasAttribute('hidden'), '注意が隠れている');
+  // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md）で意図して変えた: 頭の1行 C0 は見出しの ⓘ の頭へ、注意 C2 は行の ⓘ の頭へ
+  assert.ok(!card.children.some((k) => k.classList.contains('setlead')) && !card.querySelector('.warn'), '見える説明が残っている');
+  assert.ok(norm(card.querySelector('#setPopMcp').querySelector('.setpop-head').textContent).startsWith(C0));
+  assert.strictEqual(norm(card.querySelector('#setPopMcpClaude').querySelector('.setpop-head').textContent), C2);
   const pop = card.children.find((k) => k.id === 'setPopMcp');
   assert.ok(pop && pop.hasAttribute('hidden') && pop.classList.contains('setpop'), '吹き出しがカードの直の子に無い');
   const t = norm(pop.textContent);
@@ -104,7 +100,7 @@ test('MR8: 項目「要約」の、要約（Claude Code）の次にカード「A
   assert.deepStrictEqual(rows.map((r) => r.dataset.row), ['Claude デスクトップから読む', 'ChatGPT から読む']);
   const row = rows[0];
   assert.ok(row.classList.contains('field') && row.classList.contains('frow') && row.classList.contains('fstack'));
-  assert.strictEqual(norm(row.querySelector('.flead .desc').textContent), C3);
+  assert.strictEqual(norm(row.querySelector('#setPopMcpClaude').querySelector('li').textContent), C3);
   const st = row.querySelector('#mcpDesktopState');
   assert.ok(st && st.classList.contains('eng-state') && st.tagName === 'span');
   for (const id of ['mcpRegister', 'mcpUnregister']) { const b = row.querySelector(`#${id}`); assert.ok(b && b.tagName === 'button' && b.getAttribute('type') === 'button', id); }
@@ -191,11 +187,9 @@ test('MR8: 設定の検索で「MCP」と打つとこのカード（見出しと
   const card = $(l, 'mcpCard');
   assert.ok(visible(card), 'カードが出ない');
   assert.ok(shownRows(l).includes('Claude デスクトップから読む'), shownRows(l).join(' / '));
-  const lead = card.children.find((k) => k.classList.contains('setlead'));
-  // 検索は見出しの文を見ない（0.9.2 の決まり）。頭の1行と吹き出しに「MCP」は無いので、頭は出さず、見出しと行だけ（計画の Ruling）
-  assert.ok(!visible(lead), 'MCP の語の無いカードの頭が出た');
+  // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md）で意図して変えた: カードの頭の1行は無い（見出しと行だけ）
   await search(l, '学習');
-  assert.ok(visible(card) && visible(lead), '吹き出しの語でカードの頭が出ない');
+  assert.ok(visible(card), '吹き出しの語でカードが出ない');
   assert.ok(!shownRows(l).includes('Claude デスクトップから読む'));
   assert.ok(card.querySelector('.setinfo[aria-controls="setPopMcp"]').classList.contains('hit'), 'ⓘ に hit の印が無い');
   assert.deepStrictEqual(l.errors.map(fmt), []);

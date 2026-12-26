@@ -22,7 +22,7 @@ related: start/claude-code, summary/how-summaries, trouble/banners
 | Claude の利用の上限に達しました（… に戻ります）。 | 出た時刻まで待ちます。Claude のチャットと同じ上限（5時間ごと・週ごと）です |
 | Claude Code が API キー（従量課金）で動く設定になっているため、… | 従量課金を避けるため、要約を作りません。ターミナルで `claude auth login` を実行し、claude.ai のアカウントでログインします |
 | Claude Code が古いため、NaTsu から呼べませんでした。 | ターミナルで `claude update` を実行します |
-| Claude Code が `claude.cmd` の形（npm 版など）でしか見つからないため、… | ［Claude Code を入れる］ で入れ直すか、「Claude Code の場所」に `claude.exe` を指定します |
+| Claude Code が `claude.cmd` の形（npm 版など）でしか見つからないため、… | ［Claude Code を入れる］ で入れ直すか、［設定］の「要約」に出る「Claude Code の場所」に `claude.exe` を指定します |
 | Claude が混み合っているため、要約を作れませんでした。 | 少し待ってから作り直します |
 | Claude Code が 15 分たっても要約を返さなかったため、止めました。 | もう一度作り直します |
 | Claude のアカウントか組織の設定で Claude Code が使えません。 | Claude の管理者に確かめます |

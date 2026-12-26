@@ -7982,6 +7982,8 @@ function setupIpc() {
     const at = r && typeof r.resetAt === 'string' ? r.resetAt.trim().slice(0, 40) : '';
     return `Claude の利用の上限に達しています${at ? `（${at} に戻ります）` : ''}。ログインはできています。戻ってから議事録の要約を作れます。`;
   };
+  // 使える exe が無いときだけ、答えに needPath の印を足す（画面が場所の欄を出す。計画 docs/plans/2026-12-26-settings-info.md の決めたこと 4）
+  const pathMark = (code) => (claudeCli.needsPath(code) ? { needPath: true } : {});
   let claudeChecking = null;
   async function claudeStatusNow() {
     const f = claudeCli.findClaude({ configured: settings.claudeExe });
@@ -7989,7 +7991,7 @@ function setupIpc() {
       engineLog(`Claude Code の確かめ: ${f.code}`);
       // 場所を手で入れていて見つからないときは、その欄のことも添える（空にすると自動で探す）
       const hint = f.code === 'not-found' && settings.claudeExe ? '「Claude Code の場所」に入れたファイルが見つからないときは、場所を空にすると自動で探します。' : '';
-      return { ok: true, found: false, cmdOnly: f.code === 'cmd-only', method: '', message: claudeStatusText(f.code) + hint };
+      return { ok: true, found: false, cmdOnly: f.code === 'cmd-only', method: '', message: claudeStatusText(f.code) + hint, ...pathMark(f.code) };
     }
     // 作業フォルダは要約と同じ claudeRunDir()（NaTsu が作る空のフォルダ）。利用者のフォルダの設定を読ませない
     let cwd;
@@ -7998,7 +8000,7 @@ function setupIpc() {
     engineLog(`Claude Code の確かめ: ${r.ok ? `ok（${r.method}）` : r.code}`);
     const method = typeof r.method === 'string' ? r.method : '';
     if (r.ok) return { ok: true, found: true, cmdOnly: false, method, message: '' };
-    return { ok: true, found: r.code !== 'not-found', cmdOnly: false, method, message: claudeStatusText(r.code) };
+    return { ok: true, found: r.code !== 'not-found', cmdOnly: false, method, message: claudeStatusText(r.code), ...pathMark(r.code) };
   }
   const claudeStatus = () => {
     if (!claudeChecking) claudeChecking = claudeStatusNow().finally(() => { claudeChecking = null; });
@@ -8016,8 +8018,8 @@ function setupIpc() {
     const r = await claudeCli.claudePing({ cmd: f.cmd, spawn, cwd });
     engineLog(`Claude Code の確かめの要求: ${claudeCli.runWhy(r)}`);   // 符号・副型・状態の番号だけ
     if (r.ok) return { ...s, verified: true };
-    if (r.code === 'not-found') return { ...s, found: false, message: claudeStatusText('not-found') };
-    return { ...s, message: r.code === 'limit' ? claudeLimitText(r) : claudeStatusText(r.code) };
+    if (r.code === 'not-found') return { ...s, found: false, message: claudeStatusText('not-found'), ...pathMark('not-found') };
+    return { ...s, message: r.code === 'limit' ? claudeLimitText(r) : claudeStatusText(r.code), ...pathMark(r.code) };
   }
   const claudeTest = () => {
     if (!claudeTesting) claudeTesting = claudeTestNow().finally(() => { claudeTesting = null; });
@@ -8108,14 +8110,14 @@ function setupIpc() {
     if (!f.ok) {
       engineLog(`ChatGPT（Codex）の確かめ: ${f.code}`);
       const hint = f.code === 'not-found' && settings.codexExe ? `「${CX}の場所」に入れたファイルが見つからないときは、場所を空にすると自動で探します。` : '';
-      return { ok: true, found: false, cmdOnly: f.code === 'cmd-only', method: '', message: codexStatusText(f.code) + hint };
+      return { ok: true, found: false, cmdOnly: f.code === 'cmd-only', method: '', message: codexStatusText(f.code) + hint, ...pathMark(f.code) };
     }
     const r = await codexCli.codexAuthStatus({ cmd: f.cmd, spawn, cwd: codexCwd() });
     engineLog(`ChatGPT（Codex）の確かめ: ${r.ok ? `ok（${r.method}）` : r.code}`);
     if (r.code === 'old-version') codexOldVersion = true;   // 0.22.2 Task O: 状態の確かめの道
     const method = typeof r.method === 'string' ? r.method : '';
     if (r.ok) return { ok: true, found: true, cmdOnly: false, method, message: '' };
-    return { ok: true, found: r.code !== 'not-found', cmdOnly: false, method, message: codexStatusText(r.code) };
+    return { ok: true, found: r.code !== 'not-found', cmdOnly: false, method, message: codexStatusText(r.code), ...pathMark(r.code) };
   }
   const codexStatus = () => {
     if (!codexChecking) codexChecking = codexStatusNow().finally(() => { codexChecking = null; });
@@ -8132,8 +8134,8 @@ function setupIpc() {
     if (r.ok) codexOldVersion = false;   // 0.22.2 Task O: exec が通った（古い版でない）
     if (r.code === 'old-version') codexOldVersion = true;   // 0.22.2 Task O: ［確かめる］の道
     if (r.ok) return { ...s, verified: true };
-    if (r.code === 'not-found') return { ...s, found: false, message: codexStatusText('not-found') };
-    return { ...s, message: r.code === 'limit' ? codexLimitText(r) : codexStatusText(r.code) };
+    if (r.code === 'not-found') return { ...s, found: false, message: codexStatusText('not-found'), ...pathMark('not-found') };
+    return { ...s, message: r.code === 'limit' ? codexLimitText(r) : codexStatusText(r.code), ...pathMark(r.code) };
   }
   const codexTest = () => {
     if (!codexTesting) codexTesting = codexTestNow().finally(() => { codexTesting = null; });

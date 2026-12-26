@@ -29,7 +29,8 @@ test('OL5・OL7: 設定のカード「オンライン」の IPC（Claude Code �
   assert.deepStrictEqual([saved.cloudTranscribe, saved.sttProvider, saved.sttBaseUrl, saved.sttModel], ['off', 'groq', undefined, undefined]);
   // Claude Code: 場所が無いファイルなら子を起こさず、入れ方の文（S1）を返す。-p は呼ばない
   for (const c of [o.claude, o.claudeTest]) {
-    assert.deepStrictEqual({ ...c, message: '' }, { ok: true, found: false, cmdOnly: false, method: '', message: '' });
+    // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md）で意図して変えた: 使える exe が無いときは needPath の印（下の pingNotFound・unknown・noexec も）
+    assert.deepStrictEqual({ ...c, message: '' }, { ok: true, found: false, cmdOnly: false, method: '', message: '', needPath: true });
     // 設定の画面の文: 入れ方を示し、議事録の［要約を生成］へは誘わない（要約の失敗の文をそのまま出さない）
     assert.match(c.message, /^Claude Code が見つかりません。［Claude Code を入れる］を押すと、PowerShell の窓で Anthropic の公式の入れ方（`irm https:\/\/claude\.ai\/install\.ps1 \| iex`）を実行します。入れ終わったら［Claude Code にログイン］を押してください。/);
     assert.ok(!/要約を生成|要約を作れませんでした/.test(c.message), `設定の画面に要約の失敗の文が出る: ${c.message}`);
@@ -85,7 +86,7 @@ test('OL5・RF25・RF31: 設定の［Claude Code を確かめる］を偽の cla
   assert.deepStrictEqual(o.overloaded, { ok: true, found: true, cmdOnly: false, method: 'claude.ai', message: 'Claude が混み合っています（ログインはできています）。少し待ってから［Claude Code を確かめる］を押してください。' });
   assert.deepStrictEqual(o.pingTimeout, { ok: true, found: true, cmdOnly: false, method: 'claude.ai', message: 'Claude Code が 60 秒たっても返事をしませんでした。少し待ってから［Claude Code を確かめる］を押してください。' });
   // auth status は通ったのに -p を起こせない（消された・ウイルス対策）: 見つからない扱い（カードは［Claude Code を入れる］を出す）
-  assert.deepStrictEqual({ ...o.pingNotFound, message: '' }, { ok: true, found: false, cmdOnly: false, method: 'claude.ai', message: '' });
+  assert.deepStrictEqual({ ...o.pingNotFound, message: '' }, { ok: true, found: false, cmdOnly: false, method: 'claude.ai', message: '', needPath: true });
   assert.match(o.pingNotFound.message, /^Claude Code が見つかりません。［Claude Code を入れる］を押すと、/);
   assert.ok(!o.pingNotFound.message.includes('場所を空にすると'), o.pingNotFound.message);
   assert.ok(o.engineLog.includes('Claude Code の確かめの要求: timeout') && o.engineLog.includes('Claude Code の確かめの要求: not-found'), o.engineLog.join('\n'));
@@ -99,11 +100,11 @@ test('OL5・RF25・RF31: 設定の［Claude Code を確かめる］を偽の cla
   assert.deepStrictEqual({ ...o.apiKey, message: '' }, { ok: true, found: true, cmdOnly: false, method: 'api_key', message: '' });
   assert.match(o.apiKey.message, /^Claude Code が API キー（従量課金）で動く設定になっています。/);
   settingsText(o.apiKey);
-  assert.deepStrictEqual({ ...o.unknown, message: '' }, { ok: true, found: true, cmdOnly: false, method: 'mystery', message: '' });
+  assert.deepStrictEqual({ ...o.unknown, message: '' }, { ok: true, found: true, cmdOnly: false, method: 'mystery', message: '', needPath: true });
   assert.match(o.unknown.message, /^Claude Code の状態を確かめられませんでした。/);
   settingsText(o.unknown);
   // 場所のファイルはあるが起こせない（実行できない中身）: 入れ方の文。場所の欄の添え書きは無い（ファイルはある）
-  assert.deepStrictEqual({ ...o.noexec, message: '' }, { ok: true, found: false, cmdOnly: false, method: '', message: '' });
+  assert.deepStrictEqual({ ...o.noexec, message: '' }, { ok: true, found: false, cmdOnly: false, method: '', message: '', needPath: true });
   assert.match(o.noexec.message, /^Claude Code が見つかりません。［Claude Code を入れる］を押すと、PowerShell の窓で Anthropic の公式の入れ方（`irm https:\/\/claude\.ai\/install\.ps1 \| iex`）を実行します。入れ終わったら［Claude Code にログイン］を押してください。/);
   assert.ok(!o.noexec.message.includes('場所を空にすると'), `ファイルがあるのに場所の欄の添え書きが出た: ${o.noexec.message}`);
   settingsText(o.noexec);
