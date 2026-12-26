@@ -1,8 +1,8 @@
 ---
 title: ログインできない・コードが届かない
-description: コードのメールが届かない・「already been used」と出る・会社のネットワークでつながらないときに見るところと、管理者に知らせること
-updated: 2026-11-07
-sources: README.md, INSTALL.md, src/renderer/app.html, src/main.js, src/mainlib.js
+description: コードのメールが届かない・「already been used」と出る・会社のネットワークでつながらない・パスキーで入れないときに見るところと、管理者に知らせること
+updated: 2026-12-26
+sources: README.md, INSTALL.md, src/renderer/app.html, src/main.js, src/mainlib.js, docs/plans/2026-12-26-passkey-help.md
 related: start/login, settings/account, admin/stop-person
 ---
 
@@ -18,6 +18,15 @@ related: start/login, settings/account, admin/stop-person
 
 コードは1回だけ使えます。会社のメールの検査が、先にメールの中の印を開いてコードを使ってしまうことがあります。
 **Request new code** で頼み直してください。続くときは、管理者に知らせてください（管理者が情報システムに、送り元のメールを検査から外すよう頼みます）。
+
+## パスキーで入れない・登録できない {#passkey}
+
+急ぐときは、メールのコードで入れます。
+
+- PC の「Windows セキュリティ」に「パスキーを保存するときにエラーが発生しました」と出る: PC から登録しようとしています。**キャンセル** を押し、スマートフォンだけで登録します（[登録する](start/login.md#passkey-add)）。
+- QR コードを読み取っても進まない: PC とスマートフォンの両方で、Bluetooth とインターネットを確かめます。
+- スマートフォンに、使えるパスキーが無いと出る: まだ登録していないか、別のスマートフォンで登録しています。
+- スマートフォンをなくした: すぐ管理者に知らせてください。
 
 ## 会社のネットワークでつながらない {#network}
 

@@ -196,7 +196,9 @@ LLM が創作した内容をそこで見分けられるようにするためで�
 | OpenAI（中継の先） | 音声と認識ヒント・整える口述の文と辞書の語（0.14.0 から 0.15.0 までのアプリだけ） | 会社が持つ（文字起こしは1分 約 1 円、口述の整え（0.14.0 から 0.15.0 までのアプリだけ）は1回 約 0.05 円） | OpenAI の API の規約のとおり（整えは残させない印 `store: false` を付ける） |
 | Claude Code（要約と、使う人だけのハラスメントチェック） | 文字起こしの文・メモ | ご自分の Claude のプランの中（API の従量課金は使わない） | Claude（Anthropic）の規約のとおり |
 
-### ログインの仕方（Cloudflare Access の One-time PIN）
+### ログインの仕方（Cloudflare Access の One-time PIN とパスキー）
+
+メールのコード（One-time PIN）の手順です。スマートフォンのパスキーでも入れます（下の「パスキーで入る」）。
 
 1. ［設定］の「アカウント」の［ログイン］を押します。NaTsu の上に小さな窓が開き、Cloudflare（中継を守る仕組み）のログインの画面が出ます。画面は英語です。
 2. 会社のメールアドレスを入れて［Send login code］を押します。数分以内に、Cloudflare から英語のメール（差出人は `noreply＠notify.cloudflare.com`。＠ は半角の @）が届きます。届かなければ迷惑メールのフォルダも見てください。
@@ -204,6 +206,7 @@ LLM が創作した内容をそこで見分けられるようにするためで�
 4. 窓に「ログインできました。この窓は自動で閉じます。」と出て閉じ、カードが「ログイン中: {メール}（{M} 月 {D} 日まで、このままです）」になります。
 5. ［ログアウト］でログアウトできます。中継に届かないときも、PC のログインは消します。ログアウトは、同じ人のほかの PC の NaTsu の Cloudflare Access のログインも切ります（Cloudflare の仕組み）。
 
+- **パスキーで入る（2026-12-26 から）:** ログインの画面の［Sign in with a passkey］を押し、PC に出た QR コードをスマートフォンで読み取ります。先に1回、スマートフォンだけで登録します（PC の QR コードからの登録は、エラーで止まることがあります）。手順はヘルプの「ログインする」にあります。Android と Windows 10 では、まだ確かめていません。
 - 使えるのは会社のメールアドレスだけです。会社のものでないアドレスでも画面は「A code has been emailed to you」と出ますが、メールは届きません（送ったかを明かさない Cloudflare の作りです）。
 - **ログインの窓が自動で開くとき（0.13.2 から）:** インターネットにつながっていてログインしていない（切れた・しまったログインを読めない）ときは、NaTsu を起動したときと、会議を始めるときに、同じログインの窓が自動で開きます。前には出ず、使っているアプリの入力の邪魔をしません（録音は待たずにすぐ始まります）。今ログインしないときは × で閉じてください。NaTsu を起動し直すまで自動では開きません。オフラインのとき・オフラインモードの会議・録音の途中でログインが切れたときは開きません（録音の途中で切れたときは帯で知らせます）。ほかには、帯の［ログイン］か設定の［ログイン］を押したときに開きます。録音中に窓を開いたままでも、録音中のページの［■ 終了して作成］は押せます。
 - ログインしていない間の会議では、録音中のページの頭に「ログインしていないため PC で文字起こししています。［ログイン］を押してログインすると、クラウドで文字起こしします。」の帯が、ほかの帯より先に出続けます。
@@ -338,10 +341,12 @@ NaTsu を閉じても数分おきに NaTsu が立ち上がった（窓が前に�
    - 「Cookie settings」は既定のまま（Binding Cookie を有効にしない・HttpOnly は有効のまま・Cookie Path Attribute を有効にしない）。
    - 「Additional settings」の「Application Audience (AUD) Tag」（64 字）は、12 で `POLICY_AUD` を入れるときに、この画面をもう一度開いてコピーします（秘密ではなく、いつでも見られます）。
    - 全体のログインの長さ（［Access controls］→［Access settings］の「global session duration」）は「Same as application session timeout」にします（それぞれの app の長さに任せる形。2026-12-11 の持ち主の設定と同じ）。
+   - **パスキーも使えるようにする（任意。2026-12-26 から）:** 7 と同じ［Identity providers］で Passkeys を足します。「ログインの画面で自動で出す」の欄は入れません（コードだけの人の窓にも出る恐れがあるため）。次に、Allow の決まりをもう1つ作り（今の名前は `natsu-passkey-trial`）、Include は「Emails ending in」`@<会社のドメイン>`、［Add require］は「Login Methods」→「Passkeys」にして、`natsu-relay` と `natsu-help` の両方の app に付けます。app の「Login methods」が全部を受け入れる形でなければ、そこにも Passkeys を足します。**One-time PIN の決まりに Passkeys を足さない**でください（Require は全部を満たす決まりなので、だれも入れなくなります）。
 10. **ログインの画面の見た目:** ［Zero Trust］→［Reusable components］→［Custom pages］→「Access login page」の［Manage］。
     - 組織の名前（Your Organization's name）: `NaTsu`
     - 頭の文（header）: `NaTsu（議事録アプリ）のログイン ─ 会社のメールアドレスを入れて［Send login code］を押してください`
     - 足の文（footer）: `メールで届く 6 けたのコードを入れて［Sign in］を押します。コードは 10 分で切れます。届かないときは迷惑メールのフォルダを見てください`
+    - パスキーも使えるようにしたときは、足の文に「パスキーを登録した方は、「Sign in with a passkey」を押すとコードなしで入れます。パスキーの登録は、PCではなくスマートフォンで行ってください。」を足します。
     - （任意・0.13.2 から）ログインしていないと NaTsu はこの画面を自動で開くので（起動と会議の始め）、なぜ開いたかを頭の文と足の文に1行ずつ足せます。文の案: 頭「NaTsu のログイン: ログインすると、会議をクラウドで文字起こしします。」・足「今ログインしないときは × で閉じてください（NaTsu を起動し直すまで出ません）。」（字数の上限は Cloudflare の資料「Customize the login page」で確かめてください。この文は設定の［ログイン］で開いた窓にも出ます）。
     - ［Save］。画面の英語そのものとコードのメールは変えられません（英語のまま）。この見た目はアカウントの全部の Access の app に効きます（ほかの app があるときは、頭の文を「NaTsu などのログイン」のように広くします）。
     - 会社の PC の Edge の InPrivate の窓で中継の住所の後ろに `/health` を付けて開き、英語のログインの画面 → コードのメール → 中継の答え、まで通るかを見ます。会社のものでないメールアドレスでは、画面は「A code has been emailed to you」と出ますが、メールは届きません（決まりのとおり）。
@@ -404,14 +409,18 @@ NaTsu を閉じても数分おきに NaTsu が立ち上がった（窓が前に�
 ### 取り消しと止め方
 
 - **ある人を今すぐログアウトさせる:** ［Zero Trust］→［Team & Resources］→［Users］→ その人に印 →［Action］→［Revoke］。［Revoke］だけでは、その人はまたログインできます（止めるには次の「使えなくする」）。取り消された人の PC は、次の区間で「ログインが切れたため…」と［ログインし直す］を出し、PC の中で文字起こしを続けます。
-- **ある人を使えなくする:** 9 の決まりに［Add exclude］で「Emails」→ その人のメールを足して［Save］し、続けて上の［Revoke］をします。**中継の止めたメールにも必ず入れます**（Access の Exclude はメールちょうどしか見ないため）:
+- **ある人を使えなくする:** 会社のメールを止めるだけでは止まりません（パスキーを登録した人は、メールが届かなくてもログインできます）。次の 1〜5 を全部します。中継の止めたメールは、ログインの方法に関係なく、中継とヘルプの両方で効きます（パスキーの分は Cloudflare の資料で確かめた手順で、通しではまだ試していません）:
   1. Cloudflare の画面で［Storage & Databases］→［D1］→ `natsu-relay` →［Console］を開く。
   2. `INSERT INTO blocked_emails (email, at) VALUES ('<メール（小文字）>', CAST(strftime('%s','now') AS INTEGER));` を入れて［Execute］。中継はそのメールを 403 で断ります。
-  3. 戻すときは Exclude を消し、`DELETE FROM blocked_emails WHERE email = '<メール>';` を［Execute］。
+  3. `natsu-relay` と `natsu-help` の両方の app の、Allow の決まり全部（One-time PIN 用と、2つの app で共通のパスキー用）に［Add exclude］で「Emails」→ その人のメールを足して［Save］。
+  4. ［Zero Trust］→［Team & Resources］→［Users］→ その人の名前 →［User identity］→［Passkeys］の［…］→［Delete］→ 確かめの画面でもう一度［Delete］。2つ以上あれば全部消します。
+  5. 上の［Revoke］をします（パスキーを消しただけでは、開いているログインは切れません）。
+  - 戻すときは Exclude を足した決まり全部から消し、`DELETE FROM blocked_emails WHERE email = '<メール>';` を［Execute］。
   - `'<…>'` の所は、引用符を残して、中をその人のメールアドレス（小文字）に替えて入れてください。
   - `+` の付いた別名（`名前+何か@<会社のドメイン>`）は、中継がいつも断ります（Exclude と止めたメールをすり抜けられないため）。
-  - いちばん確かなのは、会社のメールのアカウントが止まることです（コードが届かなくなります）。
-- **辞めた人の席を空ける（Free は 50 人まで）:** 同じ［Users］で［Action］→［Remove users］→［Remove］。
+  - 辞めた人は、会社のメールも止まっていることを確かめます（コードが届くと、新しいパスキーを登録できます）。
+- **スマートフォンをなくした人:** 上の 4 と 5 をします。メールのコードで入り直してもらい、新しいスマートフォンで登録し直してもらいます。
+- **辞めた人の席を空ける（Free は 50 人まで）:** 同じ［Users］で［Action］→［Remove users］→［Remove］。席を空けても、パスキーは残ることがあります（上の 4 で消します）。
 - **全員を一度ログアウトさせる:** ［Applications］→ `natsu-relay` の［Configure］→［Revoke existing tokens］。
 - **Worker 単位の Access は外さない:** 外すと、取り消した人のログインも期限（1 か月）まで中継で通ります（中継の止めたメールだけが残る守りになります）。外して止まるのは新しいログインだけで、もう出たログインは期限まで中継で通ります（外すことは止め方になりません）。
 
@@ -437,13 +446,13 @@ NaTsu を閉じても数分おきに NaTsu が立ち上がった（窓が前に�
 
 ## ヘルプセンター
 
-NaTsu の使い方の記事を集めた、ログインの要るサイトです（`https://natsu-help.natsu-code.workers.dev/`）。会社のメールアドレスでログインした人だけが読めます（中継と同じ Cloudflare Access の One-time PIN）。アプリにも自動更新の zip にも入りません。
+NaTsu の使い方の記事を集めた、ログインの要るサイトです（`https://natsu-help.natsu-code.workers.dev/`）。会社のメールアドレスでログインした人だけが読めます（中継と同じ Cloudflare Access の One-time PIN か、パスキー）。アプリにも自動更新の zip にも入りません。
 
 - **記事の元:** `help/articles/<分類>/<名前>.md`。分類と並びは `help/site.json`、見た目（白黒・同梱の Noto Sans JP と Noto Sans Mono の書体。リンクと輪はデジタル庁デザインシステムに寄せた: `DADS-PROTECT.md`）は `help/assets/`。リポジトリは公開なので、記事の元は誰でも読めます。会社の固有の情報（人・社名・会社のドメイン・チームの名前）は記事に書きません。
 - **書き方:** 実装計画 `docs/plans/2026-10-20-help.md` の「記事の書き方」。記事の ［…］ は NaTsu の画面の言葉だけで、どれもアプリのコードにちょうどその文字があることを `npm test` が確かめます（ほかの画面のボタンは太字）。
 - **作り方:** `npm run help:build` で `help/dist` にサイトができます（git には入りません）。
 - **見た目を変えたら:** `node tools/help-shots.js` で写真を撮り直します（作業環境の Playwright と Chromium の場所を `HELP_SHOTS_PLAYWRIGHT`・`HELP_SHOTS_CHROMIUM` で渡す）。ホーム・全体像・分類・記事・試験利用の手順・リリースノートを明るい版だけで幅 1280・390 で撮り、全部を目で見てから `help/shots.json` を commit します（CSS を変えたのに撮り直していなければ `npm test` が赤になります）。
-- **画面の写真と図:** 記事の画面の写真は、アプリの画像の比べの明るい版の基準の写真（`test/shots/win32/`。作り物の会議のデータ）からだけ作ります。`help/shots-from-app.json` に元の写真・指紋・切り抜き・番号の丸の位置を書き、`node tools/help-appshots.js` で `help/assets/shots/` の写真（PNG）と、番号の丸を重ねた図（SVG）を作り直します。アプリの画面を撮り直すと `npm test` が赤になるので、作り直して写真の変わった記事を読み直します。仕組みの図は `help/assets/diagrams/` に手で描きます（図の中に文字を書かず、記事の図の下に番号の説明を置く）。1枚 100KB までです。
+- **画面の写真と図:** 記事の画面の写真は、アプリの画像の比べの明るい版の基準の写真（`test/shots/win32/`。作り物の会議のデータ）からだけ作ります。`help/shots-from-app.json` に元の写真・指紋・切り抜き・番号の丸の位置を書き、`node tools/help-appshots.js` で `help/assets/shots/` の写真（PNG）と、番号の丸を重ねた図（SVG）を作り直します。アプリの画面を撮り直すと `npm test` が赤になるので、作り直して写真の変わった記事を読み直します。仕組みの図は `help/assets/diagrams/` に手で描きます（図の中に文字を書かず、記事の図の下に番号の説明を置く。QR コード `*-qr.svg` だけは番号の丸を付けず、中身を読み取って確かめてから `npm test` の指紋を直す）。1枚 100KB までです。
 - **出し方:** GitHub の［Actions］→［help-deploy］→［Run workflow］（main だけ・環境 `relay`）。main に `help/` などの変更が入ったときも自動で出します。最後に、ログインしていない要求で中身が返らないことを確かめ、返れば赤で止まります。
 
 ### 初めて出すとき（利用者の用意）
@@ -457,7 +466,7 @@ NaTsu の使い方の記事を集めた、ログインの要るサイトです�
 4. **AUD を見る:** 同じ app の「Additional settings」の「Application Audience (AUD) Tag」。中継（`natsu-relay`）の AUD とは違います。
 5. **Worker の秘密を入れる:** ［Workers & Pages］→ `natsu-help` →［Settings］→［Variables and Secrets］。種類はどれも「Secret」（「Text」にすると次の出し直しで消えます）。`TEAM_DOMAIN`（中継と同じ `https://<チームの名前>.cloudflareaccess.com`）・`POLICY_AUD`（4 の natsu-help の AUD）・`ALLOWED_EMAIL_DOMAINS`（中継と同じ）→［Deploy］。
 6. **2回目を出す:** ［Run workflow］→ 緑で「Access に守られています」。会社の PC の InPrivate の窓でサイトを開き、ログインの画面が出ること・ログインすると読めること・ログインせずに `…/search-index.json` を開くとログインの画面になることを確かめます。
-7. **覚えておくこと:** 人を止める手順は「取り消しと止め方」と同じです。Exclude は app ごとなので、**natsu-relay と natsu-help の両方の決まり**に足します（中継の止めたメールはヘルプにも効きます）。Worker の Access は外しません。
+7. **覚えておくこと:** 人を止める手順は「取り消しと止め方」と同じです。Exclude は、natsu-relay と natsu-help の両方の決まり全部に足します。Worker の Access は外しません。
 
 ## セットアップ
 
