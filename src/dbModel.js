@@ -12,7 +12,7 @@
 // 投げる誤りは code 'bad-args'（DB の命令の断りと同じ名前）。
 
 // ================================================================ 表
-const TYPES = Object.freeze(['title', 'text', 'number', 'select', 'multi', 'status', 'date', 'person', 'check', 'url', 'email', 'phone', 'rel', 'ctime', 'mtime', 'cby', 'mby', 'no', 'mdate', 'msum']);
+const TYPES = Object.freeze(['title', 'text', 'number', 'select', 'multi', 'status', 'date', 'person', 'check', 'url', 'email', 'phone', 'rel', 'ctime', 'mtime', 'cby', 'mby', 'no', 'mdate', 'msum', 'secret']);
 const OPT_COLORS = Object.freeze(['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red']);
 const NUM_FMTS = Object.freeze(['plain', 'comma', 'percent', 'yen', 'dollar']);
 const WHO = Object.freeze(['me', 'claude', 'system']);            // 作成者・最終更新者の値（並べ替えもこの順: 決めたこと 11）
@@ -29,6 +29,7 @@ const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const PREFIX_RE = /^[A-Za-z]{0,10}$/;
 const PHONE_RE = /^[0-9+\-() ]+$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+$/;
+const SECRET_RE = /^NV1\.[0-9a-f]{8}\.[A-Za-z0-9_-]{40,4000}$/;      // パスワードの列の値（main が閉じた暗号の字: src/vault.js）
 const OPT_COMMA_RE = /[,，]/;                                       // 選択肢の名前に入れない（J-20）
 const NAME_SPLIT_RE = /[、,，]/;                                    // 文字 → 複数選択・ユーザーの区切り（R7）
 // 名前と住所に入れない文字: 制御の文字・書式の文字（幅の無い文字・向きの制御の文字・ソフトハイフンなど \p{Cf}）・行と段落の区切り・
@@ -180,6 +181,13 @@ const statusDefaults = () => ({
   opts: [{ id: 'o1', name: '未着手', color: 'default' }, { id: 'o2', name: '進行中', color: 'blue' }, { id: 'o3', name: '完了', color: 'green' }],
   groups: { todo: ['o1'], doing: ['o2'], done: ['o3'] },
 });
+const isSecret = (v) => typeof v === 'string' && SECRET_RE.test(v);
+// パスワード: 暗号の字だけを受ける（平文が DB に入る道を作らない）
+function secretCell(col, v) {
+  if (missing(v) || v === '') return null;
+  if (!isSecret(v)) throw fail('secret');
+  return v;
+}
 const kind = (label, cell, more = {}) => Object.freeze({
   label, writable: cell !== null, cell, keys: [], defaults: () => ({}), check: always, fold: noFold, ...more,
 });
@@ -209,6 +217,8 @@ const COLS = Object.freeze({
   // 0.17.0 MG-1（計画 docs/plans/2026-11-13-170.md の決めたこと 50・SQ1）: 「議事録」データベースの議事録から読む列（行の欄 mdate・msum から読む。auto: 足せない）
   mdate: kind('日付', null, { auto: true }),   // 会議の日付と始めた時刻（{ start, time }。並べ替えと絞り込みは日付の列と同じ）
   msum: kind('要約', null, { auto: true }),    // 要約の最初の要点（一覧の preview。検索の欄 fold には入れない）
+  // パスワード（計画 docs/plans/2026-12-26-password.md の決めたこと 7〜11。auto: 列のメニューからは足せない・種類も替えられない）
+  secret: kind('パスワード', secretCell, { auto: true }),
 });
 const defOf = (col) => (isObj(col) && typeof col.type === 'string' && Object.hasOwn(COLS, col.type) ? COLS[col.type] : null);
 
@@ -348,6 +358,7 @@ function convertCell(fromCol, toCol, v) {
   const fd = defOf(fromCol); const td = defOf(toCol);
   if (!fd || !td) throw fail('col-type');
   if (!fd.writable || !td.writable) throw fail('col-read-only');
+  if (fromCol.type === 'secret' || toCol.type === 'secret') throw fail('col-secret');   // 平文が操作の記録に残るので、どちらの向きも替えない
   if (fromCol.type === 'rel' && toCol.type === 'rel') return { value: tryCell(toCol, v), col: toCol };   // リレーションどうしは値のまま（DS-1 直し F11）
   if (fromCol.type === 'rel' || toCol.type === 'rel') throw fail('col-rel');
   // 消えた選択肢の ID は外して、分かる名前だけを読み替える（DS-1 直し F8）
@@ -399,6 +410,7 @@ const SHOW = Object.freeze({
   yen: '¥',
   dollar: '$',
   percent: '%',
+  secret: '••••••••',                                               // パスワード（字の数も見せない）
 });
 const pad2 = (n) => String(n).padStart(2, '0');
 const showDay = (day) => day.replace(/-/g, '/');                    // 2026-11-04 → 2026/11/04
@@ -453,6 +465,7 @@ function fmtCell(col, v, opts) {
   if (isBlank(v)) return '';
   switch (col.type) {
     case 'text': case 'url': case 'email': case 'phone': case 'msum': return typeof v === 'string' ? v : '';
+    case 'secret': return SHOW.secret;
     case 'number': return Number.isFinite(v) ? (SHOW_NUMBER[col.fmt] || SHOW_NUMBER.plain)(v) : '';
     case 'select': case 'status': return optFold(col, v);
     case 'multi': return Array.isArray(v) ? v.map((id) => optFold(col, id)).filter(Boolean).join(SHOW.join) : '';
@@ -497,5 +510,5 @@ function cellValue(row, col) {
 
 module.exports = {
   TYPES, COLS, OPT_COLORS, NUM_FMTS, WHO, STATUS_GROUPS, MAX, foldName,
-  colOk, cellOf, optNameOk, addOpt, newCol, convertCell, fmtCell, foldCells, cellValue,
+  colOk, cellOf, optNameOk, addOpt, newCol, convertCell, fmtCell, foldCells, cellValue, isSecret,
 };

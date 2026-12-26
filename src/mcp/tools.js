@@ -78,6 +78,7 @@ const conflictText = (rev) => `議事録が、読んだ後に変わりました�
 // 決めたこと 46: bad-cell・read-only-col の文（列と選択肢の名前は F.safeLine）
 const badCellText = (col, opts) => `${F.safeLine(String(col))} には、その値を書けません。${Array.isArray(opts) ? `選べる名前: ${opts.map((o) => F.safeLine(String(o))).join('・')}` : ''}`;
 const readOnlyColText = (col) => `${F.safeLine(String(col))} は NaTsu が書く列なので、書けません。`;
+const secretColText = (col) => `${F.safeLine(String(col))} はパスワードの列なので、AI からは読み書きできません。NaTsu の画面で入れてください。`;
 // AQ39 (a)（2026-11-22「下の字で作る（おすすめ）」）: bad-filter の文。理由の符号ごとの字。列の名前の無い形は括弧ごと外す（CR68）
 const FILTER_WHY = Object.freeze({
   'no-col': 'その名前の列がありません', 'no-op': 'その列では使えない条件です', 'no-opt': 'その名前の選択肢がありません',
@@ -888,6 +889,7 @@ function cellsCheck(cells, d, minutes) {
   if (cells === undefined) return null;
   const m = DQ.cellsFromNames(cells, d.cols, { minutes });
   if (m.ok) return null;
+  if (m.why === 'secret') return { text: secretColText(m.col), code: 'read-only-col' };
   if (m.why === 'read-only') return { text: readOnlyColText(m.col), code: 'read-only-col' };
   if (m.why === 'no-col') return { text: `${F.safeLine(String(m.col))} という列はありません。`, code: 'no-col' };   // AQ43 (a): K10 の (4) の字
   return { text: badCellText(m.col, m.why === 'no-opt' ? m.opts : null), code: 'bad-cell' };
