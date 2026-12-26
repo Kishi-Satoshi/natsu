@@ -186,7 +186,7 @@ test('窓口の人: 宛先でない・切れた・移すファイル・別のフ
 
 test('窓口の人: だれでも作れるファイルなので、形・件数・音声の大きさがおかしければ開かない', async () => {
   const w = await reader('desk');
-  const good = { t: 'item', title: '題', startedAt: 1, by: 'hand', kind: '', atMs: 0, from: 0, to: 1000, fullFrom: 0, fullTo: 1000, cut: false, bad: 0, lines: [{ atMs: 0, src: 'mic', text: 'あ' }] };
+  const good = { t: 'item', title: '題', startedAt: 1, by: 'hand', kind: '', atMs: 0, from: 0, to: 1000, fullFrom: 0, fullTo: 1000, cut: false, bad: 0, lines: [{ atMs: 0, src: 'mic', text: 'あ' }] };   // 利用者が付け直した題名（D77）
   const head = { t: 'head', madeAt: 1, note: '', items: 1 };
   w.d.open = path.join(w.d.out, 'f');
   const tryOpen = async (rows) => {
@@ -267,6 +267,12 @@ test('PC を替える: 受け取り証が無い・窓口の物・この PC の�
   assert.deepStrictEqual(await r.carry.moveOut(w.card), { ok: false, error: '' });
   r.d.save = path.join(r.d.out, 'nai', 'm.natsu-hc');
   assert.match((await r.carry.moveOut(w.card)).error, /書けません/);
+  r.d.save = path.join(r.d.out, 'm.natsu-hc');
+  const { readSeg } = r.store;
+  r.store.readSeg = () => { throw new Error('ENOSPC'); };
+  assert.match((await r.carry.moveOut(w.card)).error, /書けません/);
+  assert.deepStrictEqual(left(r), [], '途中でだめなら、書きかけを残さない');
+  r.store.readSeg = readSeg;
   assert.deepStrictEqual(await r.carry.moveIn(), { ok: false, error: '' });
 });
 

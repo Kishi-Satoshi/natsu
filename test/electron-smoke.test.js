@@ -124,7 +124,7 @@ const STT_REQ = { method: 'POST', path: '/openai/v1/audio/transcriptions', authO
 const ONLINE_GOOD = {
   text: '本日の議題は進捗の確認です。区間1', sttRequests: [STT_REQ],
   redirects: [{ status: 302, reached: true, cloud: true, code: 'net', targetHits: 0 }, { status: 307, reached: true, cloud: true, code: 'net', targetHits: 0 }],
-  platform: 'win32', asyncAvailable: true, backend: '', roundTrip: true, setCode: 'ok', getBack: true, plainInFile: false, reEncryptBack: true,
+  platform: 'win32', asyncAvailable: true, backend: '', roundTrip: true, setCode: 'ok', getBack: true, plainInFile: false, reEncryptBack: true, receipt: true,
 };
 const LINUX_BASIC = { platform: 'linux', asyncAvailable: true, backend: 'basic_text', roundTrip: true, setCode: 'unavailable', getBack: false, plainInFile: false };
 test('electron-smoke: 13・14 の判定は、よい観測で OK。1つ崩すとその番号だけ NG（いつも OK を出す確かめではない）', { timeout: 5000 }, () => {
@@ -152,7 +152,7 @@ test('electron-smoke: 13・14 の判定は、よい観測で OK。1つ崩すと�
     // safeStorage: 使えるのに戻らない・secrets.js で保存できない・読み返せない・ファイルに鍵の文字がある
     [14, { roundTrip: false }], [14, { setCode: 'unavailable' }], [14, { getBack: false }], [14, { plainInFile: true }],
     // shouldReEncrypt: true のときに secrets.get が暗号にし直して書き、読み戻せる（計画の「確かめられなかったこと」）
-    [14, { reEncryptBack: false }], [14, { reEncryptBack: undefined }],
+    [14, { receipt: false }], [14, { receipt: undefined }], [14, { reEncryptBack: false }], [14, { reEncryptBack: undefined }],
     // Windows で使えない は NG（Linux の basic_text だけを「使えない」で OK とする）
     [14, { asyncAvailable: false }], [14, { platform: 'win32', backend: 'basic_text', setCode: 'unavailable', getBack: false }],
     // Linux で使えないのに保存した（平文と同じ）・ファイルに鍵の文字がある
@@ -166,7 +166,7 @@ test('electron-smoke: 13・14 の判定は、よい観測で OK。1つ崩すと�
   // Linux の CI（basic_text・使えない）は「使えない」で OK。鍵の保存を断り、ファイルを作らない
   // 暗号にし直す確かめ（reEncryptBack）は、しまえない Linux では求めない
   for (const linux of [LINUX_BASIC, { ...LINUX_BASIC, asyncAvailable: false, roundTrip: false }, { ...LINUX_BASIC, backend: 'unknown', roundTrip: false },
-    { ...LINUX_BASIC, reEncryptBack: false }, { ...LINUX_BASIC, reEncryptBack: undefined }]) {
+    { ...LINUX_BASIC, reEncryptBack: false }, { ...LINUX_BASIC, reEncryptBack: undefined, receipt: undefined }]) {
     const r = S.onlineResults({ ...ONLINE_GOOD, ...linux });
     assert.deepStrictEqual(r.map((x) => [x.n, x.ok]), [[13, true], [14, true]], JSON.stringify(linux));
     assert.match(r[1].note, /使えない/);
@@ -227,7 +227,7 @@ test('electron-smoke: 13・14 は本物の net.request を postForm（buildMulti
     'const request = (opts) => net.request(opts)', 'smokeTranscribe(lib.silentWav(0.5), { request, base', 'sttCloud.buildMultipart(', 'sttCloud.postForm({ request', "set('relay'", 'makeSecrets(', 'isAsyncEncryptionAvailable()', 'encryptStringAsync(', 'decryptStringAsync(',
     'getSelectedStorageBackend()', "listen(0, '127.0.0.1'", 'onlineResults(', 'onlineChecks(',
     // 暗号にし直す道: 本物の decryptStringAsync の返りに shouldReEncrypt: true を足す包みで secrets.get を呼ぶ
-    'shouldReEncrypt: true', 'o.reEncryptBack =', 'cloud = e instanceof sttCloud.CloudSttError', 'writeJsonFile: (...a) => { const r = J.writeJsonFile(...a); writes += 1;'])
+    'shouldReEncrypt: true', 'o.reEncryptBack =', 'o.receipt = await receiptCheck(', 'cloud = e instanceof sttCloud.CloudSttError', 'writeJsonFile: (...a) => { const r = J.writeJsonFile(...a); writes += 1;'])
     assert.ok(m.includes(k), k);
   assert.ok(!/\bfetch\(/.test(m), 'fetch( を使っている');
   // 1〜12 の後に足す（守りの確かめの install より後。finish の前）

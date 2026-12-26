@@ -92,6 +92,7 @@ const security = require('../../src/security');
 const sttCloud = require('../../src/stt-cloud');
 const { makeSecrets } = require('../../src/secrets');
 const J = require('../../src/jsonfile');
+const { makeUke, readCard, cardText, wrapFor } = require('../../src/hc/uke');
 const { startFakeStt } = require('../../test/helpers/fake-stt');
 const { execFile } = require('child_process');
 const { versionIssue, versionGate } = require('../electron-version');
@@ -110,7 +111,7 @@ const CHECKS = [
   [11, '許可: 録音バーの窓の画面の取り込み（44 では media・mediaTypes が空）は、受け口まで届く'],
   [12, '移動と新しい窓: location の書き換え・リンク・window.open で、窓は元のページのまま、新しい窓は開かない'],
   [13, 'net.request の POST: 127.0.0.1 の偽の送り先へ postForm で multipart を送り、文字が返る。302・307 の転送は失敗になり、先へ届かない'],
-  [14, 'safeStorage の非同期: 暗号にして同じ文字に戻り、secrets.js でしまって読み返せる（Linux の basic_text は「使えない」で OK）'],
+  [14, 'safeStorage の非同期: 暗号にして同じ文字に戻り、secrets.js でしまって読み返せる。受け取り証（src/hc/uke.js）を作り、公開鍵で閉じた鍵を別の係で開ける（Linux の basic_text は「使えない」で OK）'],
   [15, '本物の src/db/server.js（utilityProcess・NaTsu DB）に main の口で締めを書き、本物の src/preload.js（sandbox の窓）の koeApp.pageGet が routeText 付きで返す。'
     + '口は window に出ない。子を落とすと読みは失敗で返り、書き込みは起こし直した後に1回だけ効く'],
   [16, 'Access の cookie: メモリの partition に cookies.set で置いた cookie を、本物の net.request が postForm（session・useSessionCookies）で 127.0.0.1 へ付け、'
@@ -290,9 +291,10 @@ function onlineResults(o) {
     n14 = `Linux で使えない（${base}）。${tail}`;
   } else {
     ok14 = x.asyncAvailable === true && x.roundTrip === true && x.setCode === 'ok' && x.getBack === true && x.plainInFile === false
-      && x.reEncryptBack === true;
+      && x.reEncryptBack === true && x.receipt === true;
     n14 = `${base}、暗号にして ${x.roundTrip === true ? '同じ文字に戻った' : '戻らない'}、${tail}、別の係で読み返して ${x.getBack === true ? '同じ' : '違う'}`
-      + `、暗号にし直した後に読み戻して ${x.reEncryptBack === true ? '同じ' : (x.reEncryptBack === false ? '違う' : '確かめられない')}`;
+      + `、暗号にし直した後に読み戻して ${x.reEncryptBack === true ? '同じ' : (x.reEncryptBack === false ? '違う' : '確かめられない')}`
+      + `、受け取り証で閉じた鍵を${x.receipt === true ? '開けた' : '開けない'}`;
   }
   return [
     { n: 13, ok: reqOk && textOk && redOk, note: n13 },
@@ -808,11 +810,22 @@ async function onlineChecks({ app, net, safeStorage }) {
     o.getBack = (await within(makeSecrets({ file, safeStorage, J }).get('relay'), 10000, 'secrets.get')) === SMOKE_STT.key;
     o.plainInFile = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').includes(SMOKE_STT.key) : false;
     if (o.setCode === 'ok') o.reEncryptBack = await reEncryptCheck({ file, safeStorage });
+    if (o.setCode === 'ok') o.receipt = await receiptCheck({ file: path.join(dir, 'hc-uke.json'), safeStorage });
   } catch (e) {
     o.error14 = msgOf(e);
   }
   for (const c of closers.reverse()) { try { await within(Promise.resolve(c()), 5000, '送り先を閉じる'); } catch (_) { /* 閉じられなくても判定は出す */ } }
   return onlineResults(o);
+}
+
+/** 14 の続き（計画 docs/plans/2026-12-26-hc-receipt.md の F5）: Electron の中の node:crypto で、X25519 の受け取り証を作り、閉じて、開けるか */
+async function receiptCheck({ file, safeStorage }) {
+  const key = Buffer.alloc(32, 7);
+  const r = await within(makeUke({ file, safeStorage, J }).make({ use: 'desk', name: '試し' }), 10000, 'uke.make');
+  if (!r.ok) return false;
+  const slot = wrapFor(readCard(cardText(r.card)).card, key);
+  const got = await within(makeUke({ file, safeStorage, J }).open('desk', [slot]), 10000, 'uke.open');
+  return got.ok && got.key.equals(key);
 }
 
 /**

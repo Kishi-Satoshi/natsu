@@ -1326,9 +1326,10 @@
   .hcmsg { font-size: 12px; line-height: 1.6; color: var(--text); background: var(--tint); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
   .hcmsg.ng { color: var(--danger); }
   .hcacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-  .hcpass { font-family: "Cascadia Mono", Consolas, monospace; font-size: 16px; letter-spacing: 1px; user-select: text; }
+  .hcno { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; color: var(--text); user-select: text; white-space: nowrap; }
   .hcacts .hcdel { margin-left: auto; }
   button.ghost.hcdel { color: var(--danger); }
+  .hcacts + .hcsub { margin-top: 10px; }
   .hcfact { display: flex; gap: 16px; min-height: 32px; align-items: baseline; font-size: 13px; padding: 4px 0; }
   .hcfact > b { flex: none; width: 128px; font-weight: 400; color: var(--muted); }
   .hcrow { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
@@ -1340,6 +1341,7 @@
   .hcbox { border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; margin-top: 12px; }
   .hcbox h3 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
   .hcbox h3 .hcsub { font-weight: 400; margin-left: 8px; }
+  .hcnote { font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
   .hcline { display: flex; align-items: baseline; gap: 10px; font-size: 13px; line-height: 1.6; padding: 3px 8px; border-radius: 6px; color: var(--text-2); }
   .hcline.on { background: var(--tint); color: var(--text); font-weight: 600; }
   .hcline > .t { flex: none; width: 48px; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
@@ -2661,7 +2663,7 @@
       if (on && focus && typeof b.focus === 'function') b.focus();
     }
     $('setTitle').textContent = hit.name;
-    if (hit.sec !== 'hc') hcStop(); else hcOpen();   // 見えない所で鳴らし続けない
+    if (hit.sec !== 'hc') hcLeave(); else hcOpen();   // 見えない所で鳴らし続けない
     $('openDataBtn').classList.toggle('set-miss', hit.sec === 'hc');   // 残した音声は暗号で、フォルダを開いても聞けない。聞き方はカードの中で言う
   }
   // 検索（0.9.0 U-2・SP5・決めたこと 18）: 行（data-row）の名前で絞る。全角と半角・大文字と小文字は同じ（NFKC と小文字）。
@@ -2749,7 +2751,7 @@
   function closeSettings() {
     if (!settingsOpen()) return;
     closeInfo(false);   // 0.9.2 I-2
-    hcStop();
+    hcLeave();
     $('settingsModal').hidden = true;
     $('tabSettings').classList.remove('active');
     $('tabBtnSettings').classList.remove('active');
@@ -19003,7 +19005,7 @@
     mtPausedMs = st.pausedMs || 0;
     mtPausedAt = st.paused ? Date.now() : null;
     mtSt = st;
-    if (st.active) hcStop();   // 残した録音を鳴らしたままにすると、会議に入る
+    if (st.active) hcLeave('録音が始まったので、開いていたファイルを閉じました。');   // 残した録音を鳴らしたままにすると、会議に入る。画面の共有で見えるので、届いたファイルも閉じる
     // PH-5 直し 2（R56 M-4）・PH-5 直し 4（R62）: 録音の状態で［議事録］の灰色が替わるときだけ描き直す（区間ごとの知らせのたびに描き直して読み上げ・押す手を邪魔しない）
     if (newPopOn && newBusyKey() !== newBusyShown) { const items = menuItems($('newList')); renderNewItems(Math.max(0, items.indexOf(document.activeElement))); }
     const phase = meetingPhase(st);
@@ -19610,7 +19612,8 @@
 
   // ================= ハラスメントチェック（計画 docs/plans/2026-12-22-harassment-check-plan.md のタスク 9〜12。中身は src/hc/） =================
   // 設定の項目とカードは、使える版か、前に残した物がある時だけ作る（使わない人の画面・検索・試験には何も足さない）。
-  // 画面は3つ: 初めの画面（オン・オフと一覧）・オンにする時の注意事項・会議ごとの結果。どれも同じカードの中で描き替える。
+  // 画面: 初めの画面（オン・オフと一覧）・オンにする時の注意事項・会議ごとの結果・相談用のファイルを作る・窓口の人・届いたファイル・PC を替える時。
+  // どれも同じカードの中で描き替える。ファイルは受け取り証で守る（計画 docs/plans/2026-12-26-hc-receipt.md）。
   // 文字はすべて textContent で入れる。音は IPC で受けた物を Web Audio で直に鳴らす（blob: はディスクへ逃げることがある）
   const HC_RESULT = 'ハラスメントチェックの結果';
   const HC_TELL = 'この会議は録音し、文字起こしします。後で AI が文字を読み、要約と、ハラスメントに当たるかもしれない発言の確認に使います。';
@@ -19622,9 +19625,11 @@
   let hcSt = { show: false, allowed: false, on: false, full: false, aiNote: '', pages: [] };
   let hcCard = null;
   let hcData = null;                 // 一覧（main の hc:list の答え）
-  let hcAt = '';                     // '' 初めの画面・'sheet' 注意事項・'pack' 相談用のファイル・'pass' 合い言葉・会議の印 結果
+  let hcAt = '';                     // '' 初めの画面・'sheet' 注意事項・'pack' 相談用のファイル・'desk' 窓口の人・'case' 届いたファイル・'move' PC を替える時・会議の印 結果
   let hcPackOf = '';                 // 相談用のファイルを作っている会議の印
-  let hcPass = null;                 // 今できたファイルと合い言葉 { pass, files, text }。［控えました］を押すまで持つ
+  let hcCase = null;                 // 窓口の人が開いているファイル。画面を離れたら捨てる
+  let hcMoveCard = null;             // 前の PC で選んだ、新しい PC の受け取り証 { text, card }
+  let hcNeedPass = false;            // 選んだ移すファイルが、前の版の物だった（合い言葉を聞く）
   let hcNote = null;                 // 画面の頭に出す文 { text, ng, acts }
   let hcPlayer = null;               // 今鳴らしている物
   let hcStale = false;               // 鳴らしている間に、一覧が変わった
@@ -19677,7 +19682,7 @@
     if (!hcCard) return;
     hcStop();
     Object.assign(hcCard, { hidden: true });
-    hcAt = ''; hcNote = null; hcPass = null; hcData = null;
+    hcLeave(); hcAt = ''; hcNote = null; hcData = null;
     const here = setSec === 'hc';
     SETTINGS_SECS.splice(SETTINGS_SECS.findIndex((x) => x.sec === 'hc'), 1);
     $('setNavHc').remove(); hcCard.remove(); hcCard = null;
@@ -19689,13 +19694,12 @@
   }
   // 設定のこの項目を開いた。いつも初めの画面から（注意事項を出したまま閉じても、オンにはならない）
   async function hcOpen(id = '') {
-    hcStop();
-    if (hcPass) { hcAt = 'pass'; hcNote = null; hcDraw(); await hcLoad(); return; }   // 控える前の合い言葉がある。どこから開いても、先に見せる
-    hcAt = id; hcNote = null;
+    hcLeave();
+    hcAt = id; hcNote = null; hcMoveCard = null; hcNeedPass = false;
     hcDraw();
     await hcLoad();
     hcDraw();
-    if (id) hcSeen(id);
+    if (id && hcData && hcData.rows.some((r) => r.id === id)) hcSeen(id);
   }
   function hcOpenPage(pageId) {
     openSettings('hc');
@@ -19711,7 +19715,9 @@
     hcCard.replaceChildren();
     const packed = hcAt === 'pack' && hcData ? hcData.rows.find((r) => r.id === hcPackOf) : null;
     if (hcAt === 'sheet') hcSheet();
-    else if (hcAt === 'pass' && hcPass) hcPassPage();
+    else if (hcAt === 'case' && hcCase) hcCasePage();
+    else if (hcAt === 'desk' && hcData) hcDeskPage();
+    else if (hcAt === 'move' && hcData) hcMovePage();
     else if (packed) hcPackPage(packed);
     else if (row) hcResult(row);
     else hcHome();
@@ -19754,7 +19760,7 @@
         hcAdd(hcEl('div', 'hcacts'), hcBtn('文を写す', async () => { await window.koeApp.copy(HC_TELL); toast('文を写しました。'); })));
     }
     if (!d) return;
-    if (!d.rows.length) { hcMove(false); return; }
+    if (!d.rows.length) { hcMore(); return; }
     if (d.big) hcCard.append(hcSay('残している音声が 2 GB を超えました。要らない物を消すと、PC の空きが増えます。'));
     if (d.review) hcCard.append(hcSay('90 日より前の音声があります。見直しませんか。勝手に消すことはありません。', { acts: [hcBtn('このまま残す', () => hcDo(window.koeApp.hcReviewed()))] }));
     const fact = (k, v) => hcAdd(hcEl('div', 'hcfact'), hcEl('b', '', k), hcEl('span', '', v));
@@ -19767,57 +19773,114 @@
       hcCard.append(hcAdd(hcEl('div', 'hcrow'), hcAdd(hcEl('div'), name, hcEl('div', 'hcsub', r.line)), hcBtn('開く', () => hcOpen(r.id))));
     }
     hcAdd(hcCard, hcAdd(hcEl('div', 'hcacts'), hcBtn('チェックの結果と録音をすべて削除する', hcWipe, 'ghost hcdel')));
-    hcMove(true);
+    hcMore();
   }
 
-  // ---- PC を替える時
-  function hcMove(some) {
-    const pass = hcPassBox('hcMovePass', '移すファイルの合い言葉');
-    const load = hcBtn('読み込む', () => hcCarry(load, window.koeApp.hcMoveIn(pass.input.value), (r) => {
-      hcNote = { text: r.added ? `${r.added} つの会議を読み込みました。${r.same ? `${r.same} つは、もうありました。` : ''}` : 'どの会議も、もうこの PC にあります。' };
-    }));
-    const make = some ? hcBtn('移すファイルを作る', () => hcCarry(make, window.koeApp.hcMoveOut(), (r) => {
-      hcPass = { ...r, text: `新しい PC の NaTsu で、設定のこの画面から読み込んでください。この PC の音声は残ったままです。${r.left ? `開けない ${r.left} つの会議は入っていません。` : ''}${r.bad ? `読めなかった音声が ${r.bad} か所あり、入っていません。この PC の音声は消さずに、少し待ってから、もう一度作ってください。` : ''}` };
-      hcAt = 'pass';
-    })) : null;
-    hcAdd(hcCard, hcEl('div', 'schead', 'PC を替える時'),
-      hcEl('div', 'hcsub', '音声の鍵はこの PC にしかないので、フォルダを写しても開けません。PC を替える前に、移すファイルを作ってください。'),
-      make ? hcAdd(hcEl('div', 'hcacts'), make) : null, pass.label, hcAdd(hcEl('div', 'hcacts'), pass.input, load));
+  // ---- 窓口の人の画面と、PC を替える時の画面への入口
+  function hcMore() {
+    const row = (name, text, label, at) => hcAdd(hcEl('div', 'hcrow'), hcAdd(hcEl('div'), hcEl('div', '', name), hcEl('div', 'hcsub', text)), hcBtn(label, () => hcOpen(at)));
+    hcAdd(hcCard, hcEl('div', 'schead', 'ファイルの受け渡し'),
+      row('窓口の人', '相談を受ける人が使います。受け取り証を作り、届いた相談用のファイルを開きます。', '窓口の人の画面へ', 'desk'),
+      row('PC を替える時', '音声の鍵はこの PC にしかないので、フォルダを写しても開けません。替える前に、ここから移してください。', '移す画面へ', 'move'));
   }
-  function hcPassBox(id, name) {
-    const label = hcEl('label', 'hcsub', name); label.htmlFor = id;
-    const input = hcEl('input'); input.type = 'text'; input.id = id; input.autocomplete = 'off'; input.spellcheck = false;
-    return { label, input };
-  }
-  // ファイルを作る・読み込む。終わるまで押せない。本人が窓でやめた時（error が空）は、何も言わない。途中でこの画面を離れたら、結果は左下に出す
+  const hcCardLine = (c) => hcAdd(hcEl('div', 'hcsub', `${hcDay(c.madeAt)} に作成・確かめ番号 `), hcEl('span', 'hcno', c.no));
+  // ファイルを作る・読み込む。終わるまで押せない。本人が窓でやめた時（error が空）は、何も言わない。done は、画面に出す文を返す。
+  // 途中でこの画面を離れたら、その文を左下に出す
   async function hcCarry(button, job, done) {
     const was = hcAt; const label = button.textContent;
     button.disabled = true; button.textContent = '進めています…';
     const r = await job;
     if (r && !r.ok && !r.error) { button.disabled = false; button.textContent = label; return; }
-    if (hcAt !== was || !settingsOpen() || setSec !== 'hc') {
-      if (r && r.pass) { done(r); toast('ファイルができました。設定のこの項目を開いて、合い言葉を控えてください。'); return; }
-      toast(r && r.ok ? '読み込みが終わりました。' : (r && r.error) || 'うまくいきませんでした。もう一度押してください。');
-      return;
-    }
-    hcNote = null;
-    if (r && r.ok) done(r); else hcNote = { text: (r && r.error) || 'うまくいきませんでした。もう一度押してください。', ng: true };
-    if (r && r.ok) await hcLoad();
-    if (hcAt === 'pack' && !(r && r.ok)) { const say = $('hcPackSay'); if (say) { say.textContent = hcNote.text; button.disabled = false; button.textContent = label; return; } }
+    const here = hcAt === was && settingsOpen() && setSec === 'hc';
+    const ok = Boolean(r && r.ok);
+    const text = ok ? done(r, here) : (r && r.error) || 'うまくいきませんでした。もう一度押してください。';
+    if (!here) { if (text) toast(text); return; }
+    const say = ok ? null : $('hcPackSay');
+    if (hcAt === 'pack' && say) { say.textContent = text; button.disabled = false; button.textContent = label; return; }   // 選んだ物を消さない
+    hcNote = text ? { text, ng: !ok } : null;
+    await hcLoad();
     hcDraw();
   }
-  function hcPassPage() {
-    const { pass, files, text } = hcPass;
-    const code = hcEl('span', 'hcpass', '••••-••••-••••-••••');
-    code.setAttribute('aria-label', '合い言葉（伏せています）');
-    const see = hcBtn('表示', () => {
-      const on = see.textContent === '表示';
-      code.textContent = on ? pass : '••••-••••-••••-••••'; code.setAttribute('aria-label', on ? pass : '合い言葉（伏せています）'); see.textContent = on ? '隠す' : '表示';
+
+  // ---- 窓口の人（受け取り証を作る・届いたファイルを開く）
+  function hcDeskPage() {
+    const { cards } = hcData;
+    hcAdd(hcCard, hcBtn('‹ 一覧へ', () => hcOpen(), 'hclink'), hcEl('div', 'schead', '窓口の人'),
+      hcEl('div', 'hcsub', '相談を受ける人のための画面です。受け取り証を作って配ると、この PC の NaTsu だけが開けるファイルを受け取れます。'),
+      hcNote ? hcSay(hcNote.text, hcNote) : null);
+    if (cards.length) {
+      const open = hcBtn('相談用のファイルを開く', () => hcCarry(open, window.koeApp.hcCaseOpen(), (r, here) => {
+        if (!here || (mtSt && mtSt.active)) { window.koeApp.hcCaseClose(); return ''; }
+        hcCase = r; hcAt = 'case';
+        return '';
+      }), 'action');
+      hcAdd(hcCard, hcAdd(hcEl('div', 'hcacts'), open), hcEl('div', 'schead', 'この PC の受け取り証'),
+        hcEl('div', 'hcsub', 'ファイルを、相談する人に配ってください。人に見られても困りません。確かめ番号を聞かれたら、下の番号を口頭で伝えてください。'));
+    }
+    for (const c of cards) {
+      const save = hcBtn('ファイルに書き出す', () => hcCarry(save, window.koeApp.hcCardSave(c.id), (r) => `${r.file} に書き出しました。`));
+      hcCard.append(hcAdd(hcEl('div', 'hcbox'), hcEl('h3', '', c.name), hcCardLine(c), hcAdd(hcEl('div', 'hcacts'), save, hcBtn('この PC の受け取り証をやめる', () => {
+        if (window.confirm(`「${c.name}」の受け取り証をやめます。この受け取り証で作られたファイルは、この PC では二度と開けません。元には戻せません。`)) hcDo(window.koeApp.hcCardDrop(c.id));
+      }, 'ghost hcdel'))));
+    }
+    const label = hcEl('label', 'hcsub', '名前（例: 相談窓口）'); label.htmlFor = 'hcDeskName';
+    const name = hcEl('input'); name.type = 'text'; name.id = 'hcDeskName'; name.maxLength = 40; name.autocomplete = 'off';
+    const make = hcBtn('この PC の受け取り証を作る', () => hcCarry(make, window.koeApp.hcCardMake({ use: 'desk', name: name.value }), (r) => (r.file
+      ? `受け取り証を ${r.file} に書き出しました。このファイルを、相談する人に配ってください。` : '受け取り証を作りました。配る時は［ファイルに書き出す］を押してください。')));
+    hcAdd(hcCard, hcEl('div', 'schead', cards.length ? 'もう 1 つ作る' : '受け取り証を作る'), label, hcAdd(hcEl('div', 'hcacts'), name, make),
+      hcEl('div', 'hcsub', 'この PC が壊れるか、Windows を入れ直すと、届いたファイルは開けなくなります。窓口が 2 人なら、それぞれの PC で作って、両方を配ってください。'));
+  }
+  // 届いたファイル。中身は、だれでも作れるファイルの字なので、textContent でだけ置く
+  function hcCasePage() {
+    const c = hcCase;
+    hcAdd(hcCard, hcBtn('‹ 閉じる', () => hcOpen('desk'), 'hclink'), hcEl('div', 'schead', '届いた相談用のファイル'),
+      hcEl('div', 'hcsub', `${c.file}・${hcDay(c.madeAt)} に作成`),
+      hcSay('中身はこの PC に写していません。この画面を離れると閉じます。聞く時はイヤホンをお勧めします。'),
+      c.note ? hcAdd(hcEl('div', 'hcbox'), hcEl('h3', '', '渡した人の一言'), hcEl('div', 'hcnote', c.note)) : null);
+    c.items.forEach((i, n) => {
+      const mark = { atMs: i.atMs };
+      const range = `${fmtClock(i.from)}〜${fmtClock(i.to)}`;
+      hcCard.append(hcAdd(hcEl('div', 'hcbox'), hcAdd(hcEl('h3', '', hcName(i)), hcEl('span', 'hcsub', `${fmtClock(i.atMs)} ごろ`)),
+        hcEl('div', 'hcsub', i.by === 'ai' ? `AI が挙げた候補・${i.kind}` : '本人が手で残した所'),
+        hcEl('div', 'hcsub', i.cut ? `入っている範囲 ${range}（渡した人が縮めました。元の範囲は ${fmtClock(i.fullFrom)}〜${fmtClock(i.fullTo)}）` : `入っている範囲 ${range}`),
+        i.bad ? hcEl('div', 'hcsub', `読めなかった音声が ${i.bad} か所あり、そこは無音です。`) : null,
+        ...i.lines.map((l) => hcLine(l, mark)),
+        i.audio ? hcPlay({ from: i.from, to: i.to, mark: i.atMs, ask: () => window.koeApp.hcCasePlay(n) }) : hcEl('div', 'hcsub', 'この所の音声はありません。')));
     });
-    hcAdd(hcCard, hcEl('div', 'schead', 'ファイルを作りました'), hcEl('div', 'hcsub', files.join('・')), hcEl('div', 'hcsub', text),
-      hcEl('div', 'schead', '合い言葉'), hcAdd(hcEl('div', 'hcacts'), code, see, hcBtn('写す', async () => { await window.koeApp.copy(pass); toast('合い言葉を写しました。'); })),
-      hcSay('［控えました］を押すと、合い言葉はもう出せません。先に控えてください。合い言葉を無くすと、だれにも開けません。', { ng: true }),
-      hcAdd(hcEl('div', 'hcacts'), hcBtn('控えました', () => { hcPass = null; hcOpen(); })));
+    hcAdd(hcCard, hcEl('div', 'schead', '読む時に'), hcAdd(hcEl('ul', 'hcwarn'), ...c.terms.map((t) => hcEl('li', '', t))));
+  }
+
+  // ---- PC を替える時
+  function hcMovePage() {
+    const mine = hcData.moveCards[0];
+    hcAdd(hcCard, hcBtn('‹ 一覧へ', () => hcOpen(), 'hclink'), hcEl('div', 'schead', 'PC を替える時'),
+      hcEl('div', 'hcsub', '残した音声と、窓口の人の受け取り証を、新しい PC に移します。前の PC が動くうちに行ってください。'),
+      hcNote ? hcSay(hcNote.text, hcNote) : null);
+    // 新しい PC
+    const make = hcBtn(mine ? '受け取り証をもう一度書き出す' : 'この PC の受け取り証を作る', () => hcCarry(make, window.koeApp.hcCardMake({ use: 'move' }), (r) => (r.file
+      ? `受け取り証を ${r.file} に書き出しました。前の PC に写して、同じ画面で選んでください。` : '受け取り証を作りました。前の PC に写す時は［受け取り証をもう一度書き出す］を押してください。')));
+    const pass = hcEl('input'); pass.type = 'text'; pass.id = 'hcMovePass'; pass.autocomplete = 'off'; pass.spellcheck = false; pass.setAttribute('aria-label', '移すファイルの合い言葉');
+    const old = hcNeedPass;
+    const load = hcBtn('読み込む', () => hcCarry(load, window.koeApp.hcMoveIn(old ? pass.value : undefined).then((r) => {
+      hcNeedPass = Boolean(r && r.needPass);
+      return hcNeedPass ? { ...r, error: r.error || '前の版の NaTsu で作ったファイルです。作った時の合い言葉を入れて、もう一度［読み込む］を押してください。' } : r;
+    }), (r) => {
+      const got = [r.added ? `${r.added} つの会議を読み込みました。` : '', r.same ? `${r.same} つの会議は、もうこの PC にあります。` : '', r.keys ? `窓口の人の受け取り証を ${r.keys} つ読み込みました。` : ''].join('');
+      return `${got || '新しく読み込む物はありませんでした。'}写した移すファイルは、もう要りません。消してください。`;
+    }));
+    hcCard.append(hcAdd(hcEl('div', 'hcbox'), hcEl('h3', '', '新しい PC で'),
+      hcEl('div', 'hcsub', '1. 受け取り証を作り、そのファイルを前の PC に写します。'), mine ? hcCardLine(mine) : null, hcAdd(hcEl('div', 'hcacts'), make),
+      hcEl('div', 'hcsub', '2. 前の PC で作った移すファイルを写してきて、読み込みます。'), hcAdd(hcEl('div', 'hcacts'), old ? pass : null, load)));
+    // 前の PC
+    if (!hcData.rows.length && !hcData.cards.length) return;
+    const pick = hcBtn('新しい PC の受け取り証を選ぶ', () => hcCarry(pick, window.koeApp.hcCardPick('move'), (r, here) => { if (here) hcMoveCard = r; return ''; }));
+    const to = hcMoveCard;
+    const out = to ? hcBtn('移すファイルを作る', () => hcCarry(out, window.koeApp.hcMoveOut(to.text), (r) => {
+      hcMoveCard = null;
+      return `${r.files[0]} を作りました。新しい PC に写して、同じ画面の［読み込む］で選んでください。この PC の音声は残ったままです。${r.keys ? '窓口の人の受け取り証も入っています。' : ''}${r.left ? `開けない ${r.left} つの会議は入っていません。` : ''}${r.lostKeys ? `開けない受け取り証が ${r.lostKeys} つあり、入っていません。` : ''}${r.bad ? `読めなかった音声が ${r.bad} か所あり、入っていません。この PC の音声は消さずに、少し待ってから、もう一度作ってください。` : ''}`;
+    }), 'action') : null;
+    hcCard.append(hcAdd(hcEl('div', 'hcbox'), hcEl('h3', '', '前の PC で'), hcEl('div', 'hcsub', '1. 新しい PC で作った受け取り証を選びます。'), to ? hcCardLine(to.card) : null, hcAdd(hcEl('div', 'hcacts'), pick),
+      hcEl('div', 'hcsub', '2. 新しい PC に出ている確かめ番号と同じことを見てから、移すファイルを作ります。'), out ? hcAdd(hcEl('div', 'hcacts'), out) : null));
   }
 
   // ---- 相談用のファイル
@@ -19831,7 +19894,7 @@
       return s;
     };
     hcAdd(hcCard, hcBtn('‹ 結果へ', () => hcOpen(r.id), 'hclink'), hcEl('div', 'schead', '相談用のファイルを作る'),
-      hcEl('div', 'hcsub', '選んだ所の音声と文字を、合い言葉で開く 1 つのファイルにします。窓口の人は、NaTsu が無くてもブラウザで開けます。NaTsu は送りません。渡すかどうかは、あなたが決めます。選ぶと、入る音声と文字が下に出ます。'));
+      hcEl('div', 'hcsub', '選んだ所の音声と文字を、窓口の人だけが開ける 1 つのファイルにします。開く人の PC にも NaTsu が要ります。NaTsu は送りません。渡すかどうかは、あなたが決めます。選ぶと、入る音声と文字が下に出ます。'));
     for (const m of r.marks) {
       const p = { on: false, before: 5 * 60000, after: 5 * 60000 };
       const place = hcEl('div');
@@ -19845,16 +19908,35 @@
     const note = hcEl('textarea'); note.id = 'hcPackNote'; note.rows = 3; note.maxLength = 2000;
     const label = hcEl('label', 'hcsub', '一言（書かなくてもかまいません）'); label.htmlFor = 'hcPackNote';
     const say = hcEl('span', 'hcsub'); say.id = 'hcPackSay'; say.setAttribute('role', 'status');
+    // 渡す相手の受け取り証
+    let to = [];
+    const chosen = hcEl('div');
+    const pick = hcBtn('受け取り証を選ぶ', async () => {
+      pick.disabled = true;
+      const a = await window.koeApp.hcCardPick('desk');
+      pick.disabled = false;
+      if (!a || !a.ok) { say.textContent = (a && a.error) || ''; return; }
+      say.textContent = '';
+      to = [...to.filter((x) => x.card.no !== a.card.no), a];
+      showTo();
+    });
+    const showTo = () => {
+      chosen.replaceChildren(...to.map((x) => hcAdd(hcEl('div', 'hcrow'), hcAdd(hcEl('div'), hcEl('div', '', x.card.name), hcCardLine(x.card)), hcBtn('外す', () => { to = to.filter((y) => y !== x); showTo(); }))),
+        ...(to.length ? [hcEl('div', 'hcsub', '番号が、窓口の人の画面に出ている確かめ番号と同じことを、本人に聞いて確かめてください。')] : []));
+      pick.hidden = to.length >= 5;
+    };
     const go = hcBtn('ファイルを作る', () => {
       const list = [...picks].filter(([, p]) => p.on).map(([markId, p]) => ({ markId, before: p.before, after: p.after }));
       if (!list.length) { say.textContent = '入れる所を選んでください。'; return; }
+      if (!to.length) { say.textContent = '渡す相手の受け取り証を選んでください。'; return; }
       hcStop(); say.textContent = '';
-      hcCarry(go, window.koeApp.hcPack({ id: r.id, picks: list, note: note.value }), (a) => {
-        hcPass = { ...a, text: `${a.bad ? `読めなかった音声が ${a.bad} か所あり、そこは無音です。少し待ってから、作り直してみてください。` : ''}${a.files.length > 1 ? `大きいので ${a.files.length} つに分けました。全部を渡してください。合い言葉は同じです。` : ''}会社の守りが、添付を止めることがあります。渡す前に、窓口の人へ口頭で知らせ、合い言葉はファイルと別の方法で伝えてください。` };
-        hcAt = 'pass';
+      hcCarry(go, window.koeApp.hcPack({ id: r.id, picks: list, note: note.value, cards: to.map((x) => x.text) }), (a, here) => {
+        if (here) hcAt = r.id;
+        return `${a.files[0]} を作りました。${a.bad ? `読めなかった音声が ${a.bad} か所あり、そこは無音です。少し待ってから、作り直してみてください。` : ''}渡す前に、窓口の人へ口頭で知らせてください。会社の守りが、添付を止めることがあります。`;
       });
     }, 'action');
-    hcAdd(hcCard, label, note, hcEl('div', 'hcsub', '範囲を縮めると、縮めたことと、元の範囲がファイルに書かれます。関係のない人の声は、前と後を縮めて外してください。作ったファイルは、NaTsu からは消せません。'),
+    hcAdd(hcCard, hcEl('div', 'schead', '渡す相手'), hcEl('div', 'hcsub', '窓口の人から受け取り証のファイルをもらって、選んでください。5 つまで選べて、選んだ人のだれでも開けます。'), chosen, hcAdd(hcEl('div', 'hcacts'), pick),
+      label, note, hcEl('div', 'hcsub', '範囲を縮めると、縮めたことと、元の範囲がファイルに書かれます。関係のない人の声は、前と後を縮めて外してください。作ったファイルは、NaTsu からは消せません。'),
       hcAdd(hcEl('div', 'hcacts'), go, say));
   }
   function hcWipe() {
@@ -19969,10 +20051,18 @@
   }
 
   // ---- 聞く。左がマイク、右が PC の音の1本を受け、ふつうは両方の耳で両方を鳴らす
-  // 選んでいる途中・合い言葉を見せている間・打っている間は、描き直して消さない
-  const hcHeld = () => ['sheet', 'pack', 'pass'].includes(hcAt) || Boolean($('hcMovePass') && $('hcMovePass').value);
+  // 選んでいる途中・届いたファイルを見せている間・打っている間は、描き直して消さない
+  const hcHeld = () => ['sheet', 'pack', 'case'].includes(hcAt) || ['hcDeskName', 'hcMovePass'].some((id) => { const e = hcCard && hcCard.querySelector(`#${id}`); return Boolean(e && e.value); });
   async function hcReload() { await hcLoad(); if (hcAt === 'sheet' && !hcSt.allowed) hcAt = ''; if (!hcHeld()) hcDraw(); }
   function hcStop() { const p = hcPlayer; hcPlayer = null; if (p) p.halt(); }
+  // 画面を離れる・録音が始まる: 止めて、届いたファイルを忘れる
+  function hcLeave(why = '') {
+    hcStop();
+    if (!hcCase) return;
+    hcCase = null; hcAt = 'desk'; hcNote = why ? { text: why } : null;
+    window.koeApp.hcCaseClose();
+    hcDraw();
+  }
   function hcPlay(o) {
     const box = hcEl('div', 'hcplay');
     const span = (o.to - o.from) / 1000;
@@ -20006,7 +20096,7 @@
       hcStop();
       hcPlayer = me;
       msg.textContent = '読んでいます…';
-      const r = await window.koeApp.hcPlay({ id: o.id, from: o.from, to: o.to });
+      const r = await (o.ask ? o.ask() : window.koeApp.hcPlay({ id: o.id, from: o.from, to: o.to }));
       if (hcPlayer !== me) { msg.textContent = ''; return; }          // 待つ間に、ほかを押した・閉じた
       if (!r || !r.ok) { hcPlayer = null; msg.textContent = (r && r.error) || '再生できませんでした。'; return; }
       msg.textContent = r.bad ? '開けない所は無音です。' : '';
