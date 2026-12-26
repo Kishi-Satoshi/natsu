@@ -127,3 +127,13 @@ test('窓口の鍵は別の PC へ移せる。移し替え用の鍵は持ち出�
   a.safe.down = true;
   assert.deepStrictEqual(await a.uke.takeOut(), { keys: [], left: 1 });
 });
+
+test('長い名前を切った端が、すき間や 𠮷 の途中になっても、作った受け取り証を読み直せる', async () => {
+  const { ukeRig } = require('./helpers/hc');
+  for (const name of [`${'あ'.repeat(39)} い`, `${'あ'.repeat(39)}𠮷野`]) {
+    const r = ukeRig();
+    const card = await r.card('desk', name);
+    assert.ok(card, name);
+    assert.deepStrictEqual(r.uke.cards().map((c) => c.no), [card.no]);
+  }
+});

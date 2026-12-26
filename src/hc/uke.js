@@ -82,8 +82,8 @@ function unwrap(privRaw, use, slot) {
 }
 
 // ---------------------------------------------------------------- 受け取り証
-/** 名前の形をそろえる。画面の並びを変える字（制御文字・向きを変える字）は外す */
-const cleanName = (t) => String(t || '').normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+/** 名前の形をそろえる。画面の並びを変える字（制御文字・向きを変える字）は外す。2度かけても同じ（切った後の端のすき間も外す。残すと、書いた物を読み直せない） */
+const cleanName = (t) => Array.from(String(t || '').normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('').trim();
 const isCard = (v) => isObj(v) && v.v === 1 && USES.includes(v.use) && typeof v.name === 'string' && v.name.length > 0 && v.name === cleanName(v.name)
   && Number.isSafeInteger(v.madeAt) && v.madeAt > 0 && v.madeAt < 8.64e15 && raw32(v.pub) !== null;
 const plain = ({ use, name, madeAt, pub }) => ({ v: 1, use, name, madeAt, pub });
