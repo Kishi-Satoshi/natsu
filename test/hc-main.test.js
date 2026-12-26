@@ -171,11 +171,12 @@ test('録音中にオフにすると、その場で残すのをやめ、近道�
 
 test('［この会議の音声は残さない］: いつも1回聞き、残さず、判定せず、録音は続く。やめれば何も変わらない', T, async () => {
   const begin = [['wait-settled'], ['start'], ['seg', 2], ['hc-wait', 'segs', 1]];
-  const rest = [['ipc', 'meeting:status'], ['hc-key'], ['seg', 2], ['stop'], ['wait-pages', 1], ['sleep', 400], ['hc-tick'], ['hc-tick']];
+  const rest = [['ipc', 'meeting:status'], ['hc-key'], ['seg', 2], ['stop'], ['wait-pages', 1]];
+  const ticks = [['sleep', 400], ['hc-tick'], ['hc-tick']];
   const [out, stay, keep] = await Promise.all([
-    run([...begin, ['dialog-answer', 0], main('hc:opt-out'), ...rest]),
-    run([...begin, ['dialog-answer', 1], main('hc:opt-out'), ...rest]),
-    run([...begin, main('hc:mark'), ['dialog-answer', 0], main('hc:opt-out'), ...rest]),
+    run([...begin, ['dialog-answer', 0], main('hc:opt-out'), ...rest, ...ticks]),
+    run([...begin, ['dialog-answer', 1], main('hc:opt-out'), ...rest, ['hc-asked', 1], ['hc-tick']]),   // 頼むはずの会議は、頼むまで見回る（遅い PC で 400ms では足りなかった）
+    run([...begin, main('hc:mark'), ['dialog-answer', 0], main('hc:opt-out'), ...rest, ...ticks]),
   ]);
   assert.deepStrictEqual([out, stay, keep].map((o) => [got(o, 'meeting:status')[0].keep, asked(o).length, o.pageSegs[0].length]),
     [[{ n: 0, out: true }, 0, 2], [{ n: 0, out: false }, 1, 2], [{ n: 0, out: true }, 0, 2]]);
