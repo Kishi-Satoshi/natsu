@@ -33,7 +33,7 @@ async function open(st = {}, { page } = {}) {
     pagesSearch: () => (page ? [{ id: 'p1', title: titleAt('2026-10-16T01:00:00Z'), createdAt: '2026-10-16T01:00:00Z' }] : []), uiState: () => ({ sidebar: { width: 260, collapsed: false }, tabs: { open: [], active: '' } }),
     ...(page ? { pageGet: () => ({ page: { id: 'p1', title: titleAt('2026-10-16T01:00:00Z'), createdAt: '2026-10-16T01:00:00Z', blocks: [] }, segments: [] }) } : {}),
     hcStatus: () => ({ show: s.show, allowed: s.allowed, on: s.on, full: s.full === true, aiNote: s.aiNote || '', pages: s.pages }),
-    hcList: () => ({ show: s.show, allowed: s.allowed, on: s.on, full: s.full === true, aiNote: s.aiNote || '', pages: s.pages, ...s.list }),
+    hcList: () => ({ show: s.show, allowed: s.allowed, on: s.on, full: s.full === true, aiNote: s.aiNote || '', pages: s.pages, cards: [], moveCards: [], ...s.list }),
     hcSetOn: (on) => { if (s.setOn.ok) s.on = on; return s.setOn; },
     hcPlay: (o) => s.play || { ok: true, from: o.from, to: o.to, bad: 0, wav: wavOf(16000) },
     ...(st.returns || {}),
@@ -258,7 +258,7 @@ test('題名に会議の日が入っていれば、日付を2回出さない。�
   const named = { ...ROW, id: 'bbbbbbbbbbbbbbbb', title: '定例' };   // 利用者が付け直した題名（D77）
   const { l, s, card } = await open({ on: true, list: { ...LIST, rows: [ROW, named] } });
   await s.go();
-  assert.deepStrictEqual(card().querySelectorAll('.hcrow').map((r) => norm(r.children[0].children[0]).replace('●', '').trim()), [ROW.title, '2026/10/16 定例']);
+  assert.deepStrictEqual(card().querySelectorAll('.hcrow').map((r) => norm(r.children[0].children[0]).replace('●', '').trim()), [ROW.title, '2026/10/16 定例', '窓口の人', 'PC を替える時']);
   await click(l, btn(card(), '開く'));
   assert.ok(card().querySelectorAll('.schead').map(norm).includes(ROW.title));
 });
@@ -411,86 +411,201 @@ const openResult = async (o) => {
   await click(x.l, btn(x.card(), '開く'));
   return x;
 };
-const PASS = 'ABCD-EFGH-JKLM-NPQR';
+const CARD = { id: 'c1', name: '相談窓口', madeAt: Date.parse('2026-10-16T01:00:00Z'), no: 'ABCD-EFGH-JKLM-NPQR', use: 'desk' };
+const PICKED = { ok: true, text: 'CARD-1', card: CARD };
+const tick = (box, i = 0) => { const e = box.querySelectorAll('input').filter((x) => x.type === 'checkbox')[i]; e.checked = true; e.dispatchEvent({ type: 'change', target: e }); };
+const toMore = async (x, label) => { await x.s.go(); await click(x.l, btn(x.card(), label)); };
+const away = (l) => click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'record'));
 
-test('相談用のファイル: 選んだ所と縮めた範囲だけを頼み、合い言葉は伏せて出し、写せる。［控えました］を押すまでは、離れて戻っても出る', T, async () => {
-  const x = await openResult({ returns: { hcPack: () => ({ ok: true, pass: PASS, files: ['a.html', 'a (2).html'], bad: 2 }) } });
+test('相談用のファイル: 選んだ所・縮めた範囲・選んだ受け取り証だけを頼む。できたら結果に戻り、控える物は無い', T, async () => {
+  let picked = PICKED;
+  const x = await openResult({ returns: { hcPack: () => ({ ok: true, files: ['a.natsu-soudan'], bad: 2 }), hcCardPick: () => picked } });
   const { l, card } = x;
   await click(l, btn(card(), '相談用のファイルを作る'));
   await click(l, btn(card(), 'ファイルを作る'));
   assert.match(norm(card()), /入れる所を選んでください/);
-  assert.strictEqual(l.called('hcPack').length, 0);
-  const boxes = card().querySelectorAll('input').filter((e) => e.type === 'checkbox');
-  assert.strictEqual(boxes.length, 2);
-  boxes[0].checked = true; boxes[0].dispatchEvent({ type: 'change', target: boxes[0] });
+  assert.strictEqual(card().querySelectorAll('input').filter((e) => e.type === 'checkbox').length, 2);
+  tick(card());
   const sel = card().querySelectorAll('select')[0];
   sel.value = '60000'; sel.dispatchEvent({ type: 'change', target: sel });
   const words = () => card().querySelectorAll('.hcline').map((e) => (norm(e).includes('直します') ? '19 分' : '20 分'));
   assert.deepStrictEqual(words(), ['19 分', '20 分']);
   for (const [v, want] of [['30000', ['20 分']], ['60000', ['19 分', '20 分']]]) { sel.value = v; sel.dispatchEvent({ type: 'change', target: sel }); assert.deepStrictEqual(words(), want, '入る文だけを見せる'); }
+  await click(l, btn(card(), 'ファイルを作る'));
+  assert.match(norm(card()), /受け取り証を選んでください/);
+  assert.strictEqual(l.called('hcPack').length, 0);
+  await click(l, btn(card(), '受け取り証を選ぶ'));
+  assert.deepStrictEqual(l.called('hcCardPick')[0].args, ['desk']);
+  for (const w of ['相談窓口', '2026/10/16', CARD.no, '本人に聞いて確かめて']) assert.ok(norm(card()).includes(w), w);
+  picked = { ok: false, error: '受け取り証のファイルではありません。' };
+  await click(l, btn(card(), '受け取り証を選ぶ'));
+  assert.ok(norm(card()).includes('受け取り証のファイルではありません。') && norm(card()).includes(CARD.no));
+  picked = PICKED;
+  await click(l, btn(card(), '受け取り証を選ぶ'));
+  assert.strictEqual(card().querySelectorAll('.hcno').length, 1, '同じ物は1つ');
+  picked = { ok: true, text: 'CARD-2', card: { ...CARD, no: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ' } };
+  await click(l, btn(card(), '受け取り証を選ぶ'));
+  await click(l, btn(card(), '外す'));
+  picked = PICKED;
+  await click(l, btn(card(), '受け取り証を選ぶ'));
   l.fire('onHcChanged'); await l.drain();
   assert.strictEqual(card().querySelectorAll('input').filter((e) => e.type === 'checkbox')[0].checked, true, '知らせが来ても、選んだ物が消えない');
   await click(l, btn(card(), 'ファイルを作る'));
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(l.called('hcPack')[0].args[0])), { id: ROW.id, picks: [{ markId: 'k1', before: 60000, after: 300000 }], note: '' });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(l.called('hcPack')[0].args[0])), { id: ROW.id, picks: [{ markId: 'k1', before: 60000, after: 300000 }], note: '', cards: ['CARD-2', 'CARD-1'] });
   const t = norm(card());
-  for (const w of ['a.html・a (2).html', '2 つに分けました', '口頭で知らせ', 'もう出せません', '2 か所']) assert.ok(t.includes(w), w);
-  assert.ok(!t.includes(PASS));
-  await click(l, btn(card(), '表示'));
-  assert.ok(norm(card()).includes(PASS));
-  await click(l, btn(card(), '写す'));
-  assert.deepStrictEqual(l.called('copy').pop().args, [PASS]);
-  await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'record'));
-  await x.s.go();
-  assert.ok(btn(card(), '控えました'), '離れて戻ったら、合い言葉が消えた');
-  await click(l, btn(card(), '控えました'));
-  assert.ok(!norm(card()).includes(PASS) && btn(card(), '開く'));
+  for (const w of ['a.natsu-soudan を作りました', '口頭で知らせ', '2 か所', ROW.title]) assert.ok(t.includes(w), w);
+  assert.ok(!t.includes('合い言葉'));
+  assert.deepStrictEqual(l.errors, []);
 });
 
-test('相談用のファイル: やめた時は選んだまま。だめな時は訳を出し、選んだ物は消えない', T, async () => {
-  let r = { ok: false, error: '' };
-  const { l, card } = await openResult({ returns: { hcPack: () => r } });
+test('相談用のファイル: 受け取り証は 5 つまで', T, async () => {
+  let n = 0;
+  const { l, card } = await openResult({ returns: { hcCardPick: () => { n += 1; return { ok: true, text: `C${n}`, card: { ...CARD, no: `N${n}` } }; } } });
   await click(l, btn(card(), '相談用のファイルを作る'));
-  const box = card().querySelectorAll('input').find((e) => e.type === 'checkbox');
-  box.checked = true; box.dispatchEvent({ type: 'change', target: box });
+  for (let i = 0; i < 5; i += 1) await click(l, btn(card(), '受け取り証を選ぶ'));
+  assert.ok(!btn(card(), '受け取り証を選ぶ'));
+  await click(l, btn(card(), '外す'));
+  assert.ok(btn(card(), '受け取り証を選ぶ'));
+});
+
+test('相談用のファイル: やめた時は選んだまま。だめな時は訳を出し、選んだ物は消えない。途中で離れたら左下で知らせる', T, async () => {
+  let r = { ok: false, error: '' };
+  const { l, card } = await openResult({ returns: { hcPack: () => r, hcCardPick: () => PICKED } });
+  await click(l, btn(card(), '相談用のファイルを作る'));
+  tick(card());
+  await click(l, btn(card(), '受け取り証を選ぶ'));
   await click(l, btn(card(), 'ファイルを作る'));
   assert.strictEqual(btn(card(), 'ファイルを作る').disabled, false);
   r = { ok: false, error: 'ファイルを書けませんでした。' };
   await click(l, btn(card(), 'ファイルを作る'));
   assert.match(norm(card()), /ファイルを書けませんでした。/);
   assert.strictEqual(card().querySelectorAll('input').find((e) => e.type === 'checkbox').checked, true);
-  assert.strictEqual(btn(card(), 'ファイルを作る').disabled, false);
-});
-
-test('作っている間に画面を離れても、合い言葉を失わない。次に開いた時に出る', T, async () => {
+  assert.ok(norm(card()).includes(CARD.no));
   let done;
-  const { l, s, card } = await openResult({ returns: { hcPack: () => new Promise((ok) => { done = ok; }) } });
-  await click(l, btn(card(), '相談用のファイルを作る'));
-  const box = card().querySelectorAll('input').find((e) => e.type === 'checkbox');
-  box.checked = true; box.dispatchEvent({ type: 'change', target: box });
+  r = new Promise((ok) => { done = ok; });
   await click(l, btn(card(), 'ファイルを作る'));
-  await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec !== 'hc'));
-  done({ ok: true, pass: PASS, files: ['a.html'] });
+  await away(l);
+  done({ ok: true, files: ['a.natsu-soudan'], bad: 0 });
   await l.drain();
-  await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'hc'));
-  await click(l, btn(card(), '表示'));
-  assert.ok(norm(card()).includes(PASS));
+  assert.ok(norm(l.document.body).includes('a.natsu-soudan を作りました'));
 });
 
-test('PC を替える時: 移すファイルを作る・読み込む。残した物が無い PC では読み込みだけ。使えない版では出ない', T, async () => {
-  const returns = { hcMoveOut: () => ({ ok: true, pass: PASS, files: ['m.natsu-hc'], left: 1, bad: 3 }), hcMoveIn: () => ({ ok: true, added: 2, same: 1 }) };
-  const a = await open({ on: true, list: LIST, returns });
-  await a.s.go();
-  await click(a.l, btn(a.card(), '移すファイルを作る'));
-  for (const w of ['m.natsu-hc', '新しい PC の NaTsu', '開けない 1 つの会議', '読めなかった音声が 3 か所', 'もう一度作って']) assert.ok(norm(a.card()).includes(w), w);
+test('窓口の人: 受け取り証を作る・書き出す・やめる。無いうちは、ファイルを開くボタンを出さない', T, async () => {
+  const returns = { hcCardMake: () => ({ ok: true, card: CARD, file: 'u.natsu-uke' }), hcCardSave: () => ({ ok: true, file: 'v.natsu-uke' }), hcCardDrop: () => ({ ok: true }) };
+  const x = await open({ returns });
+  const { l, s, card } = x;
+  await toMore(x, '窓口の人の画面へ');
+  assert.ok(!btn(card(), '相談用のファイルを開く'));
+  const name = () => card().querySelector('#hcDeskName');
+  name().value = '相談窓口';
+  l.fire('onHcChanged'); await l.drain();
+  assert.strictEqual(name().value, '相談窓口', '打っている間に消えない');
+  s.list = { ...s.list, cards: [CARD] };
+  await click(l, btn(card(), 'この PC の受け取り証を作る'));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(l.called('hcCardMake')[0].args[0])), { use: 'desk', name: '相談窓口' });
+  for (const w of ['u.natsu-uke に書き出しました', CARD.no, '相談窓口']) assert.ok(norm(card()).includes(w), w);
+  assert.ok(btn(card(), '相談用のファイルを開く'));
+  await click(l, btn(card(), 'ファイルに書き出す'));
+  assert.deepStrictEqual(l.called('hcCardSave')[0].args, ['c1']);
+  s.confirm = false;
+  await click(l, btn(card(), 'この PC の受け取り証をやめる'));
+  assert.strictEqual(l.called('hcCardDrop').length, 0);
+  assert.match(s.asks.pop(), /二度と開けません/);
+  s.confirm = true;
+  await click(l, btn(card(), 'この PC の受け取り証をやめる'));
+  assert.deepStrictEqual(l.called('hcCardDrop')[0].args, ['c1']);
+  assert.deepStrictEqual(l.errors, []);
+});
+
+const CASE = { ok: true, file: 'x.natsu-soudan', madeAt: CARD.madeAt, note: '<b>一言</b>', terms: ['認定したものではありません。', 'だれが作ったかは、ファイルからは確かめられません。'], items: [
+  { title: '<img src=x>', startedAt: ROW.startedAt, by: 'ai', kind: '種類', atMs: 20 * MIN, from: 19 * MIN, to: 21 * MIN, fullFrom: 15 * MIN, fullTo: 25 * MIN, cut: true, bad: 1, audio: true, lines: MARK.lines },   // 利用者が付け直した題名（D77）
+  { title: '題', startedAt: ROW.startedAt, by: 'hand', kind: '', atMs: 5 * MIN, from: 0, to: 10 * MIN, fullFrom: 0, fullTo: 10 * MIN, cut: false, bad: 0, audio: false, lines: [] },   // 利用者が付け直した題名（D77）
+] };
+const openCase = async (o = {}) => {
+  const x = await open({ list: { ...LIST, rows: [], cards: [CARD] }, returns: { hcCaseOpen: () => CASE, hcCasePlay: () => ({ ok: true, from: 0, to: 1000, bad: 0, wav: wavOf(16000) }), ...o } });
+  await toMore(x, '窓口の人の画面へ');
+  await click(x.l, btn(x.card(), '相談用のファイルを開く'));
+  return x;
+};
+test('窓口の人: 届いたファイルの音声・文・日時・一言・断り書きを出す。中の字はタグとして働かない。離れると捨てる', T, async () => {
+  const { l, s, card } = await openCase();
+  const t = norm(card());
+  for (const w of ['x.natsu-soudan', '<b>一言</b>', '<img src=x>', 'AI が挙げた候補・種類', '19:00〜21:00', '元の範囲は 15:00〜25:00', '1 か所', '<b>向いてない</b>', '本人が手で残した所', 'この所の音声はありません', '認定したものではありません', 'ファイルからは確かめられません']) assert.ok(t.includes(w), w);
+  assert.deepStrictEqual([card().querySelectorAll('img').length, card().querySelectorAll('b').length], [0, 0]);
+  l.fire('onHcChanged'); await l.drain();
+  assert.ok(norm(card()).includes('x.natsu-soudan'), '知らせが来ても閉じない');
+  await click(l, btn(card(), '再生'));
+  assert.deepStrictEqual([l.called('hcCasePlay').map((c) => c.args), l.called('hcPlay').length], [[[0]], 0]);
+  await click(l, btn(card(), '‹ 閉じる'));
+  assert.strictEqual(l.called('hcCaseClose').length, 1);
+  assert.ok(!norm(card()).includes('<img') && btn(card(), '相談用のファイルを開く'));
+  for (const leave of [() => away(l), () => click(l, $(l, 'setClose')), async () => { Object.assign(s, { show: false, allowed: false }); l.fire('onHcChanged'); await l.drain(); }]) {
+    await toMore({ s, l, card }, '窓口の人の画面へ');
+    await click(l, btn(card(), '相談用のファイルを開く'));
+    const before = l.called('hcCaseClose').length;
+    await leave();
+    assert.strictEqual(l.called('hcCaseClose').length, before + 1);
+    assert.ok(!norm(card()).includes('x.natsu-soudan'));
+  }
+  assert.deepStrictEqual(l.errors, []);
+});
+
+test('窓口の人: 開くのを待つ間に離れたら、見せずに閉じる。録音が始まったら、開いているファイルを閉じる', T, async () => {
+  let done;
+  const a = await openCase({ hcCaseOpen: () => new Promise((ok) => { done = ok; }) });
+  await away(a.l);
+  done(CASE); await a.l.drain();
+  assert.strictEqual(a.l.called('hcCaseClose').length, 1);
+  assert.ok(!norm(a.card()).includes('x.natsu-soudan'));
+  const b = await openCase();
+  b.l.fire('onMeetingUpdate', { active: true, startedAt: Date.now() }); await b.l.drain();
+  assert.strictEqual(b.l.called('hcCaseClose').length, 1);
+  assert.ok(!norm(b.card()).includes('<img') && norm(b.card()).includes('録音が始まったので'));
+});
+
+test('PC を替える時: 新しい PC で受け取り証を作り、前の PC で番号を見てから移すファイルを作り、新しい PC で読み込む', T, async () => {
+  const returns = { hcCardMake: () => ({ ok: true, card: CARD, file: 'n.natsu-uke' }), hcCardPick: () => PICKED,
+    hcMoveOut: () => ({ ok: true, files: ['m.natsu-hc'], left: 1, bad: 3, keys: 1, lostKeys: 0 }), hcMoveIn: () => ({ ok: true, added: 2, same: 1, keys: 1 }) };
   const b = await open({ returns });
-  await b.s.go();
-  assert.ok(!btn(b.card(), '移すファイルを作る'));
-  $(b.l, 'hcMovePass').value = 'abcd';
-  b.l.fire('onHcChanged'); await b.l.drain();
-  assert.strictEqual($(b.l, 'hcMovePass').value, 'abcd', '打っている間に消えない');
+  await toMore(b, '移す画面へ');
+  assert.ok(!btn(b.card(), '新しい PC の受け取り証を選ぶ') && b.card().querySelector('#hcMovePass') === null, '移す物が無い PC では、受け取る側だけ。合い言葉は聞かない');
+  b.s.list = { ...b.s.list, moveCards: [CARD] };
+  await click(b.l, btn(b.card(), 'この PC の受け取り証を作る'));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(b.l.called('hcCardMake')[0].args[0])), { use: 'move' });
+  for (const w of ['n.natsu-uke に書き出しました', CARD.no]) assert.ok(norm(b.card()).includes(w), w);
+  const a = await open({ on: true, list: LIST, returns });
+  await toMore(a, '移す画面へ');
+  assert.ok(!btn(a.card(), '移すファイルを作る'));
+  await click(a.l, btn(a.card(), '新しい PC の受け取り証を選ぶ'));
+  assert.deepStrictEqual(a.l.called('hcCardPick')[0].args, ['move']);
+  assert.ok(norm(a.card()).includes(CARD.no));
+  await click(a.l, btn(a.card(), '移すファイルを作る'));
+  assert.deepStrictEqual(a.l.called('hcMoveOut')[0].args, ['CARD-1']);
+  for (const w of ['m.natsu-hc を作りました', '開けない 1 つの会議', '読めなかった音声が 3 か所', 'もう一度作って', '窓口の人の受け取り証も']) assert.ok(norm(a.card()).includes(w), w);
   await click(b.l, btn(b.card(), '読み込む'));
-  assert.deepStrictEqual(b.l.called('hcMoveIn')[0].args, ['abcd']);
-  assert.match(norm(b.card()), /2 つの会議を読み込みました。1 つは、もうありました。/);
+  assert.deepStrictEqual(b.l.called('hcMoveIn')[0].args, [undefined]);
+  for (const w of ['2 つの会議を読み込みました', '1 つの会議は、もう', '受け取り証を 1 つ']) assert.ok(norm(b.card()).includes(w), w);
+  assert.deepStrictEqual([a.l.errors, b.l.errors], [[], []]);
+});
+
+test('PC を替える時: 前の版の移すファイルを選んだ時だけ、合い言葉を聞く', T, async () => {
+  let r = { ok: false, error: '', needPass: true };
+  const x = await open({ returns: { hcMoveIn: () => r } });
+  const { l, card } = x;
+  const pass = () => card().querySelector('#hcMovePass');
+  await toMore(x, '移す画面へ');
+  await click(l, btn(card(), '読み込む'));
+  assert.match(norm(card()), /前の版の NaTsu で作ったファイル/);
+  pass().value = 'abcd';
+  l.fire('onHcChanged'); await l.drain();
+  assert.strictEqual(pass().value, 'abcd', '打っている間に消えない');
+  r = { ok: false, error: '開けませんでした。合い言葉を確かめてください。', needPass: true };
+  await click(l, btn(card(), '読み込む'));
+  assert.deepStrictEqual(l.called('hcMoveIn').pop().args, ['abcd']);
+  assert.ok(pass() && norm(card()).includes('合い言葉を確かめて'));
+  r = { ok: true, added: 1, same: 0, keys: 0 };
+  await click(l, btn(card(), '読み込む'));
+  assert.ok(pass() === null && norm(card()).includes('1 つの会議を読み込みました'));
 });
 
 test('使えなくなって、残した物も無くなったら、起動し直さなくても項目・始める前の1文が消える。また使えるようになれば戻る', T, async () => {
@@ -510,23 +625,6 @@ test('使えなくなって、残した物も無くなったら、起動し直�
   Object.assign(s, { allowed: false, full: false, list: LIST }); l.fire('onHcChanged'); await l.drain();
   await click(l, l.document.querySelectorAll('.setnav-item').find((b) => b.dataset.sec === 'hc'));
   assert.ok(card().querySelector('#hcOn') === null && btn(card(), '開く'));
-});
-
-test('作っている間に閉じ、議事録の「···」から開いても、合い言葉を先に見せる', T, async () => {
-  let done;
-  const { l, s, card } = await open({ on: true, pages: ['p1'], list: LIST, returns: { hcPack: () => new Promise((ok) => { done = ok; }) } }, { page: true });
-  l.fire('onPageOpen', 'p1'); await l.drain();
-  await s.go(); await click(l, btn(card(), '開く'));
-  await click(l, btn(card(), '相談用のファイルを作る'));
-  const box = card().querySelectorAll('input').find((e) => e.type === 'checkbox');
-  box.checked = true; box.dispatchEvent({ type: 'change', target: box });
-  await click(l, btn(card(), 'ファイルを作る'));
-  await click(l, $(l, 'setClose'));
-  done({ ok: true, pass: PASS, files: ['a.html'], bad: 0 });
-  await l.drain();
-  await click(l, $(l, 'pMenu').querySelectorAll('.mitem').find((b) => norm(b) === 'ハラスメントチェックの結果'));
-  await click(l, btn(card(), '表示'));
-  assert.ok(norm(card()).includes(PASS));
 });
 
 test('この項目を開いている間も、Tab は見えている部品だけを回る（隠した［データ保存先を開く］で止まらない）', T, async () => {

@@ -51,13 +51,14 @@ const minutes = (ms) => {
   return m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 時間${m % 60 ? ` ${m % 60} 分` : ''}`;
 };
 
-function makeHcDesk({ store, flow, used, now = Date.now, allowed, stopped, isOn, saveOn, ai, checkClaude, recording, titleOf, notify, changed, askSave, askOpen, fs }) {
-  const carry = makeHcCarry({ store, flow, now, recording, titleOf, kindOf: (code) => KINDS[code] || '', askSave, askOpen, fs, changed });
+function makeHcDesk({ store, flow, uke, used, now = Date.now, allowed, stopped, isOn, saveOn, ai, checkClaude, recording, titleOf, notify, changed, askSave, askOpen, fs }) {
+  const carry = makeHcCarry({ store, flow, uke, now, recording, titleOf, kindOf: (code) => KINDS[code] || '', askSave, askOpen, fs, changed });
   let turn = 0;                        // オン・オフの頼みの番号。後から来た方を守る
   let last = '[]';                     // 前の見回りの後の結果の形。変わった時だけ画面へ合図する
   let due = false;                     // 出していない知らせがある（録音中に来た・まだ見回りの途中）
 
-  const show = () => allowed() || (used() && flow.results().length > 0);
+  // 受け取り証を持つ人には、止めた後もログアウトの間も出す（届いたファイルを開けるように）
+  const show = () => allowed() || (used() && flow.results().length > 0) || uke.has();
   /** 画面が開いた時に聞く。使っていない人の PC では、置き場の有無を見るだけ */
   function status() {
     const pages = used() ? [...new Set(flow.results().map((r) => r.pageId).filter(Boolean))] : [];
@@ -132,7 +133,7 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, stopped, isOn,
   const old = (rows, last) => now() - oldest(rows) >= REVIEW_MS && !(now() - (last || 0) < REVIEW_MS);
   /** 設定の画面の全部 */
   async function list() {
-    const base = { ...status(), spots: 0, meetings: 0, oldest: 0, bytes: 0, big: false, review: false, rows: [] };
+    const base = { ...status(), cards: uke.cards('desk'), moveCards: uke.cards('move'), spots: 0, meetings: 0, oldest: 0, bytes: 0, big: false, review: false, rows: [] };
     if (!used()) return base;
     const all = flow.results();
     const bytes = store.usage() || 0;
@@ -202,7 +203,9 @@ function makeHcDesk({ store, flow, used, now = Date.now, allowed, stopped, isOn,
   /** 画面で［このまま残す］を押した */
   const reviewed = () => ({ ok: store.writeState({ ...store.readState(), reviewedAt: now() }).ok });
 
-  return { status, setOn, newKey, list, play, markAt, retry, dropMark, shrink, drop, dropAll, seen, tell, afterSweep, reviewed, pack: carry.pack, moveOut: carry.moveOut, moveIn: carry.moveIn, carrying: carry.busy };
+  return { status, setOn, newKey, list, play, markAt, retry, dropMark, shrink, drop, dropAll, seen, tell, afterSweep, reviewed, carrying: carry.busy,
+    pack: carry.pack, pickCard: carry.pickCard, makeCard: carry.makeCard, saveCard: carry.saveCard, dropCard: carry.dropCard,
+    caseOpen: carry.caseOpen, casePlay: carry.casePlay, caseClose: carry.caseClose, moveOut: carry.moveOut, moveIn: carry.moveIn };
 }
 
 module.exports = { makeHcDesk, KINDS, DAY };
