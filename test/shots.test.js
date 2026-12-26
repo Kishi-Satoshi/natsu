@@ -1807,7 +1807,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 更新の知らせの ✕（計画 docs/plans/2026-12-26-update-notice.md の決めたこと 4）: <script> の updDismissed を版の字にしただけ。見た目は変わらない見込み（Windows の CI の比べで確かめる）。値を今の app.html に合わせた（前の値は 81962d97…）
   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 絵を Lucide に差し替え、選びの窓に色の丸を足し、会議の種類のアイコンを出した。アプリの画面の全部を取り直し待ちにした。値は更新の知らせの直しと1つにしたもの（前の値は 13cb8401…）
   // 受け取り証（計画 docs/plans/2026-12-26-hc-receipt.md）: 変わるのは、使える版の時だけ出るハラスメントチェックのカードの中。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は 9086bba3…）
-  assert.strictEqual(sha, 'ee23eb75afbb23e6d8b9e66a93e45207b064eb53782d34c7d2da6cb1ccf45d26',
+  // パスキーの説明（計画 docs/plans/2026-12-26-passkey-help.md の G）: 変わるのは、閉じている「ログイン」の ⓘ の中の1行だけ。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は ee23eb75…）
+  assert.strictEqual(sha, '03170a2f7da04641163afc49f747804dbe34d1cbfd8ae1e6484c2204f6069f07',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 
