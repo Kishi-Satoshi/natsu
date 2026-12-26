@@ -565,7 +565,7 @@ test('窓口の人: 開くのを待つ間に離れたら、見せずに閉じる
 
 test('PC を替える時: 新しい PC で受け取り証を作り、前の PC で番号を見てから移すファイルを作り、新しい PC で読み込む', T, async () => {
   const returns = { hcCardMake: () => ({ ok: true, card: CARD, file: 'n.natsu-uke' }), hcCardPick: () => PICKED,
-    hcMoveOut: () => ({ ok: true, files: ['m.natsu-hc'], left: 1, bad: 3, keys: 1, lostKeys: 0 }), hcMoveIn: () => ({ ok: true, added: 2, same: 1, keys: 1 }) };
+    hcMoveOut: () => ({ ok: true, files: ['m.natsu-hc'], left: 1, bad: 3, keys: 1, lostKeys: 0 }), hcMoveIn: () => ({ ok: true, added: 2, same: 1, keys: [CARD] }) };
   const b = await open({ returns });
   await toMore(b, '移す画面へ');
   assert.ok(!btn(b.card(), '新しい PC の受け取り証を選ぶ') && b.card().querySelector('#hcMovePass') === null, '移す物が無い PC では、受け取る側だけ。合い言葉は聞かない');
@@ -585,6 +585,9 @@ test('PC を替える時: 新しい PC で受け取り証を作り、前の PC �
   await click(b.l, btn(b.card(), '読み込む'));
   assert.deepStrictEqual(b.l.called('hcMoveIn')[0].args, [undefined]);
   for (const w of ['2 つの会議を読み込みました', '1 つの会議は、もう', '受け取り証を 1 つ']) assert.ok(norm(b.card()).includes(w), w);
+  // 0.22.7（計画 docs/plans/2026-12-27-0.22.7.md の決めたこと 4）: すり替えられた物に気づけるように、入った受け取り証の名前と番号を出す
+  const say = b.card().querySelectorAll('.hcmsg').map(norm).join('');
+  for (const w of [`「${CARD.name}」${CARD.no}`, '前の PC の窓口の人の画面と同じ番号か確かめてから配ってください', 'その受け取り証をやめてください']) assert.ok(say.includes(w), `${w}: ${say}`);
   assert.deepStrictEqual([a.l.errors, b.l.errors], [[], []]);
 });
 
@@ -603,7 +606,7 @@ test('PC を替える時: 前の版の移すファイルを選んだ時だけ、
   await click(l, btn(card(), '読み込む'));
   assert.deepStrictEqual(l.called('hcMoveIn').pop().args, ['abcd']);
   assert.ok(pass() && norm(card()).includes('合い言葉を確かめて'));
-  r = { ok: true, added: 1, same: 0, keys: 0 };
+  r = { ok: true, added: 1, same: 0, keys: [] };
   await click(l, btn(card(), '読み込む'));
   assert.ok(pass() === null && norm(card()).includes('1 つの会議を読み込みました'));
 });

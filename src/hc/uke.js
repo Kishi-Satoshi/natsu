@@ -179,17 +179,17 @@ function makeUke({ file, safeStorage, J, fs = require('node:fs'), platform = pro
   }
   /** 別の PC から来た鍵の形か */
   const isMoved = (k) => isKey(k) && k.use === 'desk' && raw32(k.priv) !== null && rawPub(privOf(raw32(k.priv))).toString('base64') === k.pub;
-  /** 別の PC の鍵を足す。もうある物には触らない → { ok, added } */
+  /** 別の PC の鍵を足す。もうある物には触らない → { ok, added }。added は足した受け取り証（番号を前の PC と見比べるため） */
   const putIn = (list) => inLine(async () => {
     const keys = read();
     if (!keys) return no('unreadable');
-    const fresh = list.filter((k) => !keys.some((x) => x.pub === k.pub || x.id === k.id));
-    if (!fresh.length) return { ok: true, added: 0 };
+    const fresh = list.filter((k, i) => ![...keys, ...list.slice(0, i)].some((x) => x.pub === k.pub || x.id === k.id));
+    if (!fresh.length) return { ok: true, added: [] };
     if (keys.length + fresh.length > KEYS_MAX || !(await available())) return no('unavailable');
     try {
       const wrapped = [];
       for (const k of fresh) wrapped.push({ id: k.id, ...plain(k), priv: await wrap(raw32(k.priv)) });
-      return write([...keys, ...wrapped]) ? { ok: true, added: fresh.length } : no('write-failed');
+      return write([...keys, ...wrapped]) ? { ok: true, added: fresh.map(shown) } : no('write-failed');
     } catch (_) { return no('unavailable'); }
   });
 
