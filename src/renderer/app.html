@@ -2076,8 +2076,17 @@
             <h2>要約（Claude Code）</h2>
             <div class="field frow" data-row="要約に使う AI">
               <div class="flead">
-                <label for="summaryAi">要約に使う AI</label>
-                <div class="desc">選んだ方だけを使います（うまくいかなくても、もう一方には回しません）。</div>
+                <div class="fname"><label for="summaryAi">要約に使う AI</label><button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopSummaryAi" aria-label="「要約に使う AI」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></div>
+                <div class="setpop" id="setPopSummaryAi" hidden>
+                  <span class="setpop-arrow" aria-hidden="true"></span>
+                  <div class="setpop-body">
+                    <p class="setpop-head">選んだ方だけを使います。</p>
+                    <ul>
+                      <li>うまくいかなくても、もう一方には回しません。</li>
+                    </ul>
+                  </div>
+                  <div class="setpop-foot"><button type="button" class="setpop-help" data-help="summary/how-summaries">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
+                </div>
               </div>
               <select id="summaryAi">
                 <option value="claude">Claude Code</option>
@@ -2088,7 +2097,6 @@
             <div class="field frow fstack" data-row="Claude Code" id="claudeRow">
               <div class="flead">
                 <div class="fname"><label for="claudeTest">要約（Claude Code）</label><button type="button" class="setinfo" aria-expanded="false" aria-controls="claudeHelp" aria-label="「要約（Claude Code）」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></div>
-                <div class="desc">要約は各自の Claude Code で作ります。</div>
                 <div class="setpop" id="claudeHelp" hidden>
                   <span class="setpop-arrow" aria-hidden="true"></span>
                   <div class="setpop-body">
@@ -2096,6 +2104,7 @@
                     <ul>
                       <li>［Claude Code を入れる］は、PowerShell の窓で Anthropic の公式の入れ方（<code>irm https://claude.ai/install.ps1 | iex</code>）を実行します。インターネットから取った命令をそのまま実行します。Git for Windows は無くても動きます。</li>
                       <li>［Claude Code にログイン］はログインの窓を開きます（NaTsu はログインの情報を読みません）。</li>
+                      <li>Claude Code が見つからないときなどは、下に「Claude Code の場所」の欄が出ます（ふだんは自動で探します）。</li>
                       <li>要約は各自の Claude のプランの上限（5 時間ごと・週ごと）を使います。</li>
                       <li>メモの画像も、要約のため Claude Code に渡します（メモの頭にある画像を 10 枚まで。大きい画像が多いときは後ろから外します）。</li>
                       <li>要約のモデルは Claude の Sonnet の最新版に固定しています（選べません。新しい Sonnet が出ると自動で切り替わります）。</li>
@@ -2111,7 +2120,7 @@
                 <button class="ghost" id="claudeInstall" type="button" hidden>Claude Code を入れる</button>
               </div>
             </div>
-            <div class="field frow" data-row="Claude Code の場所" id="claudeExeRow">
+            <div class="field frow" data-row="Claude Code の場所" id="claudeExeRow" hidden>
               <div class="flead">
                 <label for="claudeExe">Claude Code の場所<span class="lhint"><span class="lp">（</span>空なら自動で探します<span class="lp">）</span></span></label>
               </div>
@@ -2122,13 +2131,13 @@
               <div class="flead">
                 <!-- 0.22.0 Task G TG-R11（持ち主の答え「説明に条件とヘルプを足す（おすすめ）」）: 見える説明は1行・40 字まで（0.9.2 I-2）なので、足す条件は Claude Code の行と同じ ⓘ の吹き出しに入れる -->
                 <div class="fname"><label for="codexTest">要約（ChatGPT（Codex））</label><button type="button" class="setinfo" aria-expanded="false" aria-controls="codexHelp" aria-label="「要約（ChatGPT（Codex））」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></div>
-                <div class="desc">各自の ChatGPT のログインで Codex を使います（試しの機能）。</div>
                 <div class="setpop" id="codexHelp" hidden>
                   <span class="setpop-arrow" aria-hidden="true"></span>
                   <div class="setpop-body">
                     <p class="setpop-head">各自の ChatGPT のログインで Codex を使います（試しの機能。守りがすべて効くかは、まだ確かめていません）。</p>
                     <ul>
                       <li>選ぶ前に、情報システムの承認と OpenAI の規約を確かめてください（ヘルプの「要約の作られ方」）。</li>
+                      <li>ChatGPT（Codex）が見つからないときなどは、下に「ChatGPT（Codex）の場所」の欄が出ます（ふだんは自動で探します）。</li>
                     </ul>
                   </div>
                   <div class="setpop-foot"><button type="button" class="setpop-help" data-help="summary/how-summaries">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
@@ -2157,13 +2166,10 @@
                  行を Claude デスクトップと ChatGPT の2つに。送り先の注意の1行と押した後の字の場所は行ごと（カードの id と吹き出しの id は今のまま）
                  0.22.2 字の点検（AQ2212-12「8 箇条・約 600 字に縮め、危うさを前に出す（おすすめ）」）: 吹き出しは持ち主の 8 箇条（危うさは 3〜5・7 番目。終了・入れ直し・勝手に立ち上がるときはヘルプ） -->
             <h2>AI との連携（MCP）<button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopMcp" aria-label="「AI との連携（MCP）」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></h2>
-            <div class="field setlead">
-              <div class="desc">Claude や ChatGPT のアプリから議事録を読み、頼んだときは書き戻せるようにします。</div>
-            </div>
             <div class="setpop" id="setPopMcp" hidden>
               <span class="setpop-arrow" aria-hidden="true"></span>
               <div class="setpop-body">
-                <p class="setpop-head">Claude や ChatGPT に「10/20 の議事録を読んでレポートして」のように頼めます。</p>
+                <p class="setpop-head">Claude や ChatGPT のアプリから議事録を読み、頼んだときは書き戻せるようにします。「10/20 の議事録を読んでレポートして」のように頼めます。</p>
                 <ul>
                   <li>AI は、頼んだときだけ議事録に書き戻します（消すことはしません）。書き換えは「···」の［AI の変更を戻す］で戻せ、作ったページと足した行は［削除］でゴミ箱へ入れられます。</li>
                   <li>NaTsu を閉じている間は、AI は読むだけで、書けません。</li>
@@ -2179,9 +2185,18 @@
             </div>
             <div class="field frow fstack" data-row="Claude デスクトップから読む">
               <div class="flead">
-                <div class="fname"><label for="mcpRegister">Claude デスクトップから読む</label></div>
-                <div class="desc">Claude デスクトップの設定に NaTsu の MCP を足します。</div>
-                <div class="desc warn">※ 読んだ議事録は Claude（Anthropic）へ送られます。</div>
+                <div class="fname"><label for="mcpRegister">Claude デスクトップから読む</label><button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopMcpClaude" aria-label="「Claude デスクトップから読む」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></div>
+                <div class="setpop" id="setPopMcpClaude" hidden>
+                  <span class="setpop-arrow" aria-hidden="true"></span>
+                  <div class="setpop-body">
+                    <p class="setpop-head">※ 読んだ議事録は Claude（Anthropic）へ送られます。</p>
+                    <ul>
+                      <li>Claude デスクトップの設定に NaTsu の MCP を足します。</li>
+                      <li>登録や外すときは、Claude デスクトップをタスクトレイのアイコンからも終了してから押してください。</li>
+                    </ul>
+                  </div>
+                  <div class="setpop-foot"><button type="button" class="setpop-help" data-help="start/claude-mcp">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
+                </div>
               </div>
               <div class="row">
                 <span class="eng-state" id="mcpDesktopState"></span>
@@ -2194,9 +2209,18 @@
                  codex.exe が無いときは［ChatGPT（Codex）を入れる］（要約の行と同じ口と窓）。手で入れる値と［値を写す］は字の点検の AQ2212-14 で外した -->
             <div class="field frow fstack" data-row="ChatGPT から読む">
               <div class="flead">
-                <div class="fname"><label for="mcpGptRegister">ChatGPT から読む（試しの機能）</label></div>
-                <div class="desc">Windows の ChatGPT のデスクトップアプリの設定に NaTsu の MCP を足します。</div>
-                <div class="desc warn">※ 読んだ議事録は ChatGPT（OpenAI）へ送られます。</div>
+                <div class="fname"><label for="mcpGptRegister">ChatGPT から読む（試しの機能）</label><button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopMcpGpt" aria-label="「ChatGPT から読む（試しの機能）」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></div>
+                <div class="setpop" id="setPopMcpGpt" hidden>
+                  <span class="setpop-arrow" aria-hidden="true"></span>
+                  <div class="setpop-body">
+                    <p class="setpop-head">※ 読んだ議事録は ChatGPT（OpenAI）へ送られます。</p>
+                    <ul>
+                      <li>Windows の ChatGPT のデスクトップアプリの設定に NaTsu の MCP を足します。</li>
+                      <li>登録済みなのに ChatGPT に NaTsu が出ないときは、ChatGPT のアプリを終了して起動し直してください。</li>
+                    </ul>
+                  </div>
+                  <div class="setpop-foot"><button type="button" class="setpop-help" data-help="start/claude-mcp">ヘルプで詳しく見る ↗</button><span class="setpop-esc">Esc で閉じる</span></div>
+                </div>
               </div>
               <div class="row">
                 <span class="eng-state" id="mcpGptState"></span>
@@ -2210,13 +2234,10 @@
           <div class="card" data-sec="summary" id="qualityCardSet">
             <!-- 0.11.0 V-3（QM6・QC1。0.9.2 の形）: 見出しの ⓘ・頭の1行・長い文は吹き出し・行は1行の説明と3つの選び肢（既定は「すべての会議で付ける」: P11 (b)） -->
             <h2>打ち合わせの質<button type="button" class="setinfo" aria-expanded="false" aria-controls="setPopQuality" aria-label="「打ち合わせの質」の説明"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 9v4.5M10 6.3h.01"/></svg></button></h2>
-            <div class="field setlead">
-              <div class="desc">要約の最後に、会議の進め方の目安を 25 点で付けます。</div>
-            </div>
             <div class="setpop" id="setPopQuality" hidden>
               <span class="setpop-arrow" aria-hidden="true"></span>
               <div class="setpop-body">
-                <p class="setpop-head">目的と結論・抜け・重なり・決定事項・ToDo の具体さ・型の埋まり具合を 5 点ずつ見ます。</p>
+                <p class="setpop-head">要約の最後に、会議の進め方の目安を 25 点で付けます。目的と結論・抜け・重なり・決定事項・ToDo の具体さ・型の埋まり具合を 5 点ずつ見ます。</p>
                 <ul>
                   <li>人の評価ではありません。</li>
                   <li>同じ会議でも作り直すと 1 点ほど動くので、何回かの会議の流れで見てください。</li>
@@ -2229,7 +2250,6 @@
             <div class="field frow" data-row="打ち合わせの質の点数">
               <div class="flead">
                 <label for="qualityScore">打ち合わせの質の点数</label>
-                <div class="desc">人の評価ではなく、会議の進め方の目安です。</div>
               </div>
               <select id="qualityScore">
                 <option value="all">すべての会議で付ける</option>
@@ -21005,7 +21025,7 @@
       codexExe: $('codexExe').value.trim(),
       qualityScore: $('qualityScore').value,   // 0.11.0 V-3（QM6）
     };
-    const prevClaudeExe = settings.claudeExe || '';
+    const prevClaude = `${settings.summaryAi !== 'codex'}|${settings.claudeExe || ''}`;
     const prevCodex = `${settings.summaryAi === 'codex'}|${settings.codexExe || ''}`;
     const r = await window.koeApp.saveSettings(next);
     const m = $('saveMsg');
@@ -21030,7 +21050,9 @@
       refreshEngineFetch();   // 詳細設定のパスを入れた・空にした側は、手の設定と取り込んだエンジンが入れ替わる（第0b回）
       refreshHotkeyState();
       refreshPromptInfo();
-      if ((settings.claudeExe || '') !== prevClaudeExe) refreshClaude();   // 場所を変えたときだけ確かめ直す（保存のたびに子を起こさない）
+      renderExeRows();
+      // Claude Code を選んだ・場所を変えたときだけ確かめ直す（保存のたびに子を起こさない）
+      if (`${settings.summaryAi !== 'codex'}|${settings.claudeExe || ''}` !== prevClaude && settings.summaryAi !== 'codex') refreshClaude();
       // 0.22.0 CX-1: Codex を選んだ・場所を変えたときだけ Codex を確かめ直す
       if (`${settings.summaryAi === 'codex'}|${settings.codexExe || ''}` !== prevCodex && settings.summaryAi === 'codex') refreshCodex();
       return true;
@@ -21174,6 +21196,7 @@
     const open = claudeCalling || windowOpenOf(s);
     if (open) { el.textContent = CLAUDE_WAIT[open]; el.className = 'eng-state'; }
     setClaudeBusy(Boolean(open));
+    noteExeNeed('claude', s);
   }
   async function refreshClaude() {
     if (!window.koeApp.claudeStatus) return;
@@ -21213,9 +21236,29 @@
     const codex = $('summaryAi').value === 'codex';
     const head = $('summaryAi').closest('.card').querySelector('h2');
     if (head) head.textContent = codex ? '要約（ChatGPT（Codex））' : '要約（Claude Code）';
-    for (const id of ['claudeRow', 'claudeExeRow']) $(id).hidden = codex;
-    for (const id of ['codexRow', 'codexExeRow']) $(id).hidden = !codex;
+    $('claudeRow').hidden = codex;
+    $('codexRow').hidden = !codex;
+    renderExeRows();
   }
+  // 「Claude Code の場所」「ChatGPT（Codex）の場所」は、ふだんは出さない（計画 docs/plans/2026-12-26-settings-info.md の決めたこと 4・5）。出すのは選んだ方の、
+  // 使える exe が無いとき（main の答えの needPath。確かめ直しの間と読めない答えでは前のまま）・字が入っているとき・カーソルがあるときだけ
+  const exeNeed = { claude: false, codex: false };
+  function noteExeNeed(ai, s) {
+    if (s && s.ok) exeNeed[ai] = s.needPath === true;
+    renderExeRows();
+  }
+  function renderExeRows() {
+    const ai = $('summaryAi').value === 'codex' ? 'codex' : 'claude';
+    let moved = false;
+    for (const k of ['claude', 'codex']) {
+      const box = $(`${k}Exe`);
+      const row = $(`${k}ExeRow`);
+      const hide = !(k === ai && (exeNeed[k] || box.value.trim() !== '' || document.activeElement === box));
+      if (row.hidden !== hide) { row.hidden = hide; moved = true; }
+    }
+    if (moved && $('setSearch').value) filterSettings($('setSearch').value);   // 検索の間に出入りしたら、当たる行を選び直す
+  }
+  for (const id of ['claudeExe', 'codexExe']) $(id).addEventListener('blur', () => renderExeRows());
   $('summaryAi').addEventListener('change', () => renderSummaryAi());
   function refreshSummaryAi() { return $('summaryAi').value === 'codex' ? refreshCodex() : refreshClaude(); }
   // 0.22.1（計画 docs/plans/2026-12-12-0.22.1.md の決めたこと 4）: Claude Code の行と同じ形で、窓が開いている間は待つ字とボタンの止まり（RF2211-4・RF2211-7）。
@@ -21242,6 +21285,7 @@
     const open = codexCalling || windowOpenOf(s);
     if (open) { el.textContent = CODEX_WAIT[open]; el.className = 'eng-state'; }
     setCodexBusy(Boolean(open));
+    noteExeNeed('codex', s);
   }
   async function refreshCodex() {
     if (!window.koeApp.codexStatus) return;
@@ -21313,7 +21357,9 @@
     if (st && st.desktop && st.desktop.hasEntry === true) $('mcpUnregister').hidden = false;
     $('mcpUnregister').disabled = mcpBusy;
     const body = msg === undefined ? (MCP_LONG[s] || '') : msg;
-    const on = running === undefined ? Boolean(st && st.desktop && st.desktop.running === true) : running === true;
+    // 登録済みで、ボタンを押した後でもない間は、「動いています」を出さない（案内は行の ⓘ。押せば main が断る。計画 docs/plans/2026-12-26-settings-info.md の決めたこと 3）
+    const calm = msg === undefined && s === 'same';
+    const on = !calm && (running === undefined ? Boolean(st && st.desktop && st.desktop.running === true) : running === true);
     $('mcpMsg').textContent = on ? (body ? `${MCP_RUNNING} ${body}` : MCP_RUNNING) : body;
   }
   async function mcpStatusNow() {
@@ -21362,7 +21408,7 @@
   const GPT_LOG = '続くときは、理由の記録を見てください。理由の記録: %APPDATA%\\natsu\\engine.log';
   const GPT_LONG = {
     none: '［ChatGPT に登録］を押すと、ChatGPT から議事録を読めるようになります。',
-    same: '登録されています。ChatGPT に NaTsu が出ないときは、ChatGPT のアプリを終了して起動し直してください。',
+    same: '',   // 登録済みの間は字を出さない（出ないときの案内は行の ⓘ。計画 docs/plans/2026-12-26-settings-info.md の決めたこと 3）
     stale: 'NaTsu を別の場所に入れ直したときなどに起きます。［ChatGPT に登録し直す］を押してください。',
     'stale-env': 'NaTsu を別の場所に入れ直したときなどに起きます。［ChatGPT に登録し直す］を押してください。',
     off: 'ChatGPT の設定で natsu がオフになっています。使うときは、ChatGPT の設定でオンにしてから、NaTsu の設定を開き直してください（NaTsu はオンに戻しません）。',
@@ -21404,7 +21450,7 @@
     const status = msg === undefined;
     const body = status ? (GPT_LONG[s] || '') : msg;
     const custom = Boolean(st && st.custom === true);
-    $('mcpGptMsg').textContent = status && custom && body ? `${body}${GPT_HOME}` : body;
+    $('mcpGptMsg').textContent = status && custom && (body || s === 'same') ? `${body}${GPT_HOME}` : body;
   }
   async function refreshGpt() {
     if (gptBusy || gptChecking) return;

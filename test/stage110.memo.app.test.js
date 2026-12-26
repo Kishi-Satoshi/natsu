@@ -421,9 +421,10 @@ test('0.11.0 V-3（QC1）: カード「打ち合わせの質」は「AI との�
   assert.strictEqual(card.dataset.sec, 'summary');
   assert.strictEqual(card.id, 'qualityCardSet');
   assert.strictEqual(card.querySelector('.setinfo').getAttribute('aria-controls'), 'setPopQuality');
-  assert.strictEqual(norm(card.querySelector('.setlead .desc').textContent), '要約の最後に、会議の進め方の目安を 25 点で付けます。');
+  // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md）で意図して変えた: 頭の1行は ⓘ の頭へ。行の説明（人の評価ではなく…）は ⓘ の1行目と同じ話なので外した
+  assert.ok(!card.querySelector('.setlead'));
   const pop = $(l, 'setPopQuality');
-  assert.strictEqual(norm(pop.querySelector('.setpop-head').textContent), '目的と結論・抜け・重なり・決定事項・ToDo の具体さ・型の埋まり具合を 5 点ずつ見ます。');
+  assert.strictEqual(norm(pop.querySelector('.setpop-head').textContent), '要約の最後に、会議の進め方の目安を 25 点で付けます。目的と結論・抜け・重なり・決定事項・ToDo の具体さ・型の埋まり具合を 5 点ずつ見ます。');
   assert.deepStrictEqual(pop.querySelectorAll('li').map((x) => norm(x.textContent)), [
     '人の評価ではありません。',
     '同じ会議でも作り直すと 1 点ほど動くので、何回かの会議の流れで見てください。',
@@ -434,7 +435,7 @@ test('0.11.0 V-3（QC1）: カード「打ち合わせの質」は「AI との�
   assert.strictEqual(norm(pop.querySelector('.setpop-esc').textContent), 'Esc で閉じる');
   const row = card.querySelectorAll('[data-row]');
   assert.deepStrictEqual(row.map((r) => r.dataset.row), ['打ち合わせの質の点数']);
-  assert.strictEqual(norm(row[0].querySelector('.desc').textContent), '人の評価ではなく、会議の進め方の目安です。');
+  assert.ok(!row[0].querySelector('.desc'));
   const sel = $(l, 'qualityScore');
   assert.deepStrictEqual(sel.children.map((o) => [o.getAttribute('value'), norm(o.textContent)]), [
     ['all', 'すべての会議で付ける'], ['on', '1on1 と採用面接・事前面談を除いて付ける'], ['off', '付けない'],

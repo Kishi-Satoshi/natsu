@@ -676,8 +676,8 @@ test('CH-1: 設定のカード「AI との連携（MCP）」の頭の1行と、�
   const l = await seeded();
   try {
     const card = $(l, 'mcpCard');
-    const lead = card.querySelector('.setlead').querySelectorAll('.desc').map((d) => d.textContent);
-    assert.deepStrictEqual(lead, ['Claude や ChatGPT のアプリから議事録を読み、頼んだときは書き戻せるようにします。']);
+    // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md）で意図して変えた: 頭の1行は見出しの ⓘ の頭へ、注意は行の ⓘ の頭へ
+    assert.ok($(l, 'setPopMcp').querySelector('.setpop-head').textContent.startsWith('Claude や ChatGPT のアプリから議事録を読み、頼んだときは書き戻せるようにします。'));
     const items = $(l, 'setPopMcp').querySelectorAll('li').map((li) => li.textContent);
     // 0.22.2 字の点検（計画の「字の点検と持ち主の答え（2026-12-12）」AQ2212-12）で意図して変えた: 書き戻しの1行を短く（何を書くかの並びは外し、頼んだときだけ・消さない・戻し方は残す）・送り先の1行に会話に残る旨
     assert.deepStrictEqual(items.slice(0, 3), [
@@ -688,7 +688,7 @@ test('CH-1: 設定のカード「AI との連携（MCP）」の頭の1行と、�
     assert.ok(!items.some((t) => t.includes('読むだけで、書き換えません')), '前の文が残る');
     const row = card.querySelector('[data-row="Claude デスクトップから読む"]');
     assert.ok(row, '行の名前「Claude デスクトップから読む」が無い');
-    assert.deepStrictEqual(row.querySelectorAll('.warn').map((d) => d.textContent), ['※ 読んだ議事録は Claude（Anthropic）へ送られます。']);
+    assert.deepStrictEqual([row.querySelector('.setpop-head').textContent], ['※ 読んだ議事録は Claude（Anthropic）へ送られます。']);
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });

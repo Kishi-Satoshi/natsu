@@ -233,7 +233,7 @@ PowerShell を打たなくても、NaTsu の［設定］→［要約］のボタ
 **［Claude Code を入れる］の注意:** インターネットから取った Anthropic の入れる命令を、そのまま PowerShell で実行します（ほかの人が手を入れたものでないかは、`https://claude.ai` を信じることになります）。会社の PC で決まりがあるときは、情報システムに確かめてから押してください。自分で入れるときは、PowerShell で同じ `irm https://claude.ai/install.ps1 | iex` を実行し、`claude auth login` でログインして、`claude auth status` で `"authMethod": "claude.ai"` と出ることを確かめます。
 
 - Claude Code が API キー（`ANTHROPIC_API_KEY` など）で動く設定のときは、従量課金になるので NaTsu は要約を作らずに知らせます。NaTsu は Claude Code を呼ぶときに `ANTHROPIC_` で始まる環境変数を外します。
-- `claude.cmd`（古い npm 版など）しか無いときは呼べません。［Claude Code を入れる］で入れ直すか、「Claude Code の場所」に `claude.exe` を指定してください。
+- `claude.cmd`（古い npm 版など）しか無いときは呼べません。［Claude Code を入れる］で入れ直すか、［設定］→［要約］に出る「Claude Code の場所」に `claude.exe` を指定してください（この欄は、Claude Code が見つからない・使えないときと、場所を入れてあるときだけ出ます）。
 - 「Claude Code が古いため…」と出たら、ターミナルで `claude update` を実行してください。
 
 ### 上限

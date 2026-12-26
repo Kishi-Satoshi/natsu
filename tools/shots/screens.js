@@ -938,6 +938,11 @@ const SCREENS = [
   { name: 'live-ready-asks-light', page: 'app', theme: 'light', get answers() { return asksAnswers({ ...readyAnswers(), 'koeApp.meetingSetType': { ok: true, memo: '', inserted: false, meetingType: 'sales' } }); }, act: `(async () => { ${OPEN_READY}; await ${LIVE_ASKS}; return 1; })()` },
   // 商談の要約のいちばん下の「聞けなかった項目」。足した画面（まだ基準が無い）
   { name: 'page-asks-light', page: 'app', theme: 'light', get answers() { return askedAnswers(); }, act: `(async () => { ${OPEN_PAGE}; await new Promise((r) => setTimeout(r, 300)); document.querySelector('#pNote [data-id="a9"]').scrollIntoView({ block: 'end' }); return 1; })()` },
+  // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md）: 送り先の「※」を頭に入れた行の ⓘ と、Claude Code が見つからないときだけ出る場所の欄
+  { name: 'settings-info-mcp-claude-light', page: 'app', theme: 'light', act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}; ${INFO('setPopMcpClaude')}` },
+  { name: 'settings-summary-path-light', page: 'app', theme: 'light',
+    answers: { 'koeApp.claudeStatus': { ok: true, found: false, cmdOnly: false, method: '', needPath: true, message: 'Claude Code が見つかりません。［Claude Code を入れる］を押すと、PowerShell の窓で Anthropic の公式の入れ方（`irm https://claude.ai/install.ps1 | iex`）を実行します。入れ終わったら［Claude Code にログイン］を押してください。' } },
+    act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}` },
 ];
 // 0.9.0 O-3（RP9）: 録音バーの画面（形 → 地 → 拡大率 → 状態の順。撮る道具は形・地・拡大率の組ごとに窓を1つ開いて状態を act で替える）。
 // 録音は始めずに見た目だけを撮る（act は pill-states の見本を録音バーの DOM に当てる。撮るときだけ体の地にデスクトップの色を塗る）。
@@ -1161,7 +1166,10 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 // D246（取り直し待ちを空にする commit。持ち主の問い「変わった画面 11 枚を、新しい見本にしますか？」への答え「最新のバージョンから画像を作成してください。」（2026-12-27））: 0.22.7 を取り込んだ CI run 52012512087（be6c8bec）の
 // artifact `shots` の .after.png（11 枚）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ）
-const RETAKE = new Set([]);
+// 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md・D247）: 説明を ⓘ へ入れたので、「要約」の写る 8 枚（今の基準がある）と、足した 2 枚（まだ基準が無い）を
+// 取り直し待ちにする。基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
+const RETAKE = new Set(['settings-summary-light', 'settings-info-claude-light', 'settings-mcp-light', 'settings-info-mcp-light', 'settings-mcp-running-light',
+  'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-quality-light', 'settings-info-mcp-claude-light', 'settings-summary-path-light']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）

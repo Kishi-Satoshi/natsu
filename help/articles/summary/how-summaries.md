@@ -72,7 +72,7 @@ ChatGPT（Codex）を選んだときは、ご自分の ChatGPT のプランの�
 4. ［ChatGPT（Codex）を確かめる］ を押します。「ChatGPT（Codex）：使えます（確かめました）」と出れば使えます（決まった短い要求を1つ送ります。文字起こしは送りません）。
 
 - ChatGPT（Codex）が古いと分かったときは、［ChatGPT（Codex）を入れる］ が出ます（0.22.2 から）。押して入れ直してください。要約を作るときに古いと分かった後は、行に「ChatGPT（Codex）が古いようです。［ChatGPT（Codex）を入れる］で入れ直し、終わったら［ChatGPT（Codex）を確かめる］を押してください。」と赤い字で出ます。
-- npm で入れた Codex（`codex.cmd`）は、NaTsu から呼べません。［ChatGPT（Codex）を入れる］ で入れ直すか、「ChatGPT（Codex）の場所」に `codex.exe` を入れてください。
+- npm で入れた Codex（`codex.cmd`）は、NaTsu から呼べません。［ChatGPT（Codex）を入れる］ で入れ直すか、ボタンの下に出る「ChatGPT（Codex）の場所」に `codex.exe` を入れてください。
 - API キー（従量課金）でログインした Codex と分かったときは、要約を作りません（見分けられるかは、まだ確かめていません）。
 - 個人のプラン（Free・Plus・Pro）は、既定で会話が学習に使われます。ChatGPT の設定で止めてください。
 - ChatGPT（Codex）の要約は、メモの画像を読みません（メモの字は読みます）。

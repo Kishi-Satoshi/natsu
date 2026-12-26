@@ -500,7 +500,8 @@ test('SP4: カードの data-sec と見出しの並びが「設定の項目と�
 // 「（既定30秒。最初は約8秒）」に（説明の数は 24 のまま。前の値は 3486c314…）
 // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 「議事録で相手の声も録る」の行の label を2つ外した（39 → 37。前の値は 62a8d1dd…）。
 // 「録音されるスピーカー」の説明を「会議の相手の声を残すため、…」に替え、注意の1行を足した（24 → 25。前の値は e90c2b30…）
-const TEXTS_080 = { labels: [38, '6dcdc994a29a4dd0d1c288f768469a5b5f8e5124535f9240b7b24659f824bf08'], descs: [26, 'dc4e3ed5f889a85e0a971fcdf829fbf56d9713c8a53df6b7d70766b976eadd74'] };   // パスワード管理（D246）で意図して変えた: 「パスワードの鍵の控え」のカードのラベルと説明が1つずつ増えた（前の値は 37・4e835435…、25・256ff2b0…）。説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
+// 設定の「要約」の説明（計画 docs/plans/2026-12-26-settings-info.md）で意図して変えた: 「要約」の見える説明を全部 ⓘ へ入れた（パスワード管理の後で 26 → 16。前の値は dc4e3ed5…。文の行き先は test/stage228.settings-info.test.js）
+const TEXTS_080 = { labels: [38, '6dcdc994a29a4dd0d1c288f768469a5b5f8e5124535f9240b7b24659f824bf08'], descs: [16, 'a1debdc220bdbe35d6f91ed293bbb26713bdba4720d25e9eca4463792b020eb1'] };   // パスワード管理（D246）で意図して変えた: 「パスワードの鍵の控え」のカードのラベルと説明が1つずつ増えた（前の値は 37・4e835435…、25・256ff2b0…）。説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
 test('SP4: 動かした入力の id が全部あり、その行の中にある。文が 0.8.0 と同じ（label の文・.check の文・説明の文）', T, () => {
   const sec = doc.querySelector('#tabSettings');
   for (const [name, ids] of Object.entries(ROW_IDS)) {
@@ -570,7 +571,8 @@ test('SP5: 『マイク』で使用するマイクの行だけ、『ﾏｲｸ』
   }
   await search(l, 'CLAUDE');
   // 0.10.0 C-3 で意図して変えた: カード「Claude との連携（MCP）」の行「Claude デスクトップから読む」も当たる（小見出しは同じ「要約」）
-  assert.deepStrictEqual(shownRows(l), ['Claude Code', 'Claude Code の場所', 'Claude デスクトップから読む']);
+  // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md）で意図して変えた: 「Claude Code の場所」はふだん隠れていて当たらない。「要約に使う AI」は当たらないまま
+  assert.deepStrictEqual(shownRows(l), ['Claude Code', 'Claude デスクトップから読む']);
   assert.deepStrictEqual(groups(), ['要約']);
   // 項目をまたぐ当たりは、項目ごとの小見出しの下に（左の列の順）
   // 0.9.2 I-2 で意図して変えた: 説明（トレイに残す）と吹き出し（相手の声の「音声入力（ホットキー）」）でも当たる

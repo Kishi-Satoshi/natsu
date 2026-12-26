@@ -224,6 +224,9 @@ const fail = (code, resetAt = '') => ({ ok: false, code, resetAt });
 const SUBTYPES = new Set(['success', 'error_max_turns', 'error_during_execution', 'error_max_budget_usd', 'error_max_structured_output_retries']);
 const CODES = new Set(['ok', 'not-found', 'cmd-only', 'not-logged-in', 'auth-expired', 'api-billing', 'limit', 'overloaded', 'account', 'timeout',
   'too-large', 'old-version', 'too-long', 'bad-reply', 'failed', 'unknown']);
+// 使える exe が無い（場所を入れる欄を見せる）符号か。ログイン・上限・混雑・契約の話は違う（計画 docs/plans/2026-12-26-settings-info.md の決めたこと 4。Codex も同じ符号）
+const PATH_CODES = new Set(['not-found', 'cmd-only', 'old-version', 'unknown', 'failed', 'bad-reply']);
+const needsPath = (code) => PATH_CODES.has(code);
 const okStatus = (v) => Number.isInteger(v) && v >= 100 && v <= 599;
 function facts(j) {
   const out = {};
@@ -445,7 +448,7 @@ function claudeMessage(r) {
 module.exports = {
   STRIP_EXACT, STRIP_PREFIXES, STDIN_MAX, STDIN_ROOM, IMAGE_LEAD, RETRY_PLAIN, imageSummaryArgs, imageInputLine, fitImages, resultLineOf, RUN_TIMEOUT_MS, AUTH_TIMEOUT_MS, CLAUDE_MODEL, ASK, INSTALL_CMD, PING_ASK, PING_TIMEOUT_MS,
   LOGIN_ARGS, LOGIN_PS, INSTALL_PS,
-  findClaude, childEnv, summaryArgs, pingArgs, authArgs, windowLaunch, parseAuthStatus, classifyRun, claudeMessage, runWhy, CODES,
+  findClaude, childEnv, summaryArgs, pingArgs, authArgs, windowLaunch, parseAuthStatus, classifyRun, claudeMessage, runWhy, CODES, needsPath,
   claudeAuthStatus, claudeSummarize, claudePing, claudeOpenWindow,
   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4・タスク 4）: 子のプロセスの共通の部分を src/codex-cli.js と分けて使う
   // （子を起こすのは runChild の1か所のまま。shell なし・時間切れ・stdout の上限・stderr を記録に写さない、は同じ決まり）
