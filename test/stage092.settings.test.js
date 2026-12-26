@@ -61,6 +61,7 @@ const POPS = {
   claudeHelp: { help: 'start/claude-code', must: ['irm https://claude.ai/install.ps1 | iex', 'Anthropic の公式の入れ方', 'そのまま実行します', 'Git for Windows は無くても動きます', 'NaTsu はログインの情報を読みません', '5 時間ごと・週ごと'] },
   // I-3: アカウント・オフライン（詳細設定も）・更新
   setPopLogin: { help: 'start/login', must: ['Cloudflare（中継を守る仕組み）', '英語', '［ログイン］を押すと、ログインの画面が別の窓で開きます。', '［Send login code］', '6 けたのコード', '［Sign in］', '窓は自動で閉じます',
+    'スマートフォンのパスキーを登録した方は、［Sign in with a passkey］を押すと、コードなしで入れます。登録の仕方はヘルプにあります。',   // 2026-12-26（計画 docs/plans/2026-12-26-passkey-help.md の G・D244）で意図して足した
     '迷惑メールのフォルダ', '「already been used」', '［Request new code］', '会社のメールの検査が、先にコードを使ってしまうことがあります', '文字起こしの中継に送り、OpenAI で文字起こしします',
     'ログインしていないときと、つながっていないときは、PC の中（ローカル AI）で文字起こしします（ローカル AI を取り込んでいない PC は音声を残し、ログインしてつながると文字起こしします）。'] },   // 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の総点検の A5-1）で意図して変えた: ローカル AI が無い PC は PC の中で文字起こしせず音声を残すので、その場合を書き添えた
   // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 「会議と音声入力は」は「会議は」
