@@ -121,8 +121,10 @@ test('窓口の鍵は別の PC へ移せる。移し替え用の鍵は持ち出�
   assert.deepStrictEqual([out.keys.length, out.left], [1, 0]);
   assert.ok(out.keys.every(b.uke.isMoved));
   assert.ok(!b.uke.isMoved({ ...out.keys[0], priv: crypto.randomBytes(32).toString('base64') }) && !b.uke.isMoved({ ...out.keys[0], use: 'move' }) && !b.uke.isMoved(null));
-  assert.deepStrictEqual(await b.uke.putIn(out.keys), { ok: true, added: 1 });
-  assert.deepStrictEqual(await b.uke.putIn(out.keys), { ok: true, added: 0 });
+  // 0.22.7（計画 docs/plans/2026-12-27-0.22.7.md の決めたこと 4）で意図して変えた: 足した受け取り証を返す。1つのファイルに同じ鍵が2回あっても、足すのは1つ
+  assert.deepStrictEqual(await b.uke.putIn([...out.keys, ...out.keys]), { ok: true, added: a.uke.cards('desk') });
+  assert.deepStrictEqual(b.uke.cards('desk'), a.uke.cards('desk'));
+  assert.deepStrictEqual(await b.uke.putIn(out.keys), { ok: true, added: [] });
   assert.ok((await b.uke.open('desk', [slot])).ok);
   a.safe.down = true;
   assert.deepStrictEqual(await a.uke.takeOut(), { keys: [], left: 1 });

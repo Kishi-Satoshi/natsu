@@ -221,7 +221,7 @@ test('PC を替える: 別の鍵の PC で、候補・文・音声が同じに�
   assert.deepStrictEqual([x.ok, x.files, x.left, x.keys], [true, ['m.natsu-hc'], 0, 0]);
   assert.deepStrictEqual(left(a), ['m.natsu-hc']);
   assert.ok(!fs.readFileSync(a.d.save).includes(Buffer.from('頭が悪い')));
-  assert.deepStrictEqual(await b.carry.moveIn(), { ok: true, added: 1, same: 0, keys: 0 });
+  assert.deepStrictEqual(await b.carry.moveIn(), { ok: true, added: 1, same: 0, keys: [] });
   assert.strictEqual(b.d.changed, 1);
   const pick = (r) => r.flow.results().map(({ marks, startedAt, endMs, state }) => ({ marks, startedAt, endMs, state }));
   assert.deepStrictEqual(pick(b), pick(a));
@@ -235,7 +235,7 @@ test('PC を替える: 別の鍵の PC で、候補・文・音声が同じに�
   await b.flow.drop(id, b.flow.results()[0].marks[0].id);
   const kept = JSON.stringify(b.flow.results());
   await a.carry.moveOut(await b.text('move'));
-  assert.deepStrictEqual(await b.carry.moveIn(), { ok: true, added: 0, same: 1, keys: 0 });
+  assert.deepStrictEqual(await b.carry.moveIn(), { ok: true, added: 0, same: 1, keys: [] });
   assert.strictEqual(JSON.stringify(b.flow.results()), kept);
 });
 
@@ -248,7 +248,10 @@ test('PC を替える: 窓口の人の鍵も移り、届いていた相談用の
   old.d.save = path.join(old.d.out, 'm.natsu-hc');
   assert.strictEqual((await old.carry.moveOut(await next.text('move'))).keys, 1);
   next.d.open = old.d.save;
-  assert.deepStrictEqual(await next.carry.moveIn(), { ok: true, added: 0, same: 0, keys: 1 });
+  const got = await next.carry.moveIn();
+  // 0.22.7（計画 docs/plans/2026-12-27-0.22.7.md の決めたこと 4）で意図して変えた: 数でなく、入った受け取り証を返す（番号を前の PC と見比べる）
+  assert.deepStrictEqual([got.ok, got.added, got.same, got.keys.map((c) => c.no)], [true, 0, 0, old.uke.cards().map((c) => c.no)]);
+  assert.ok(!JSON.stringify(got).includes('priv'), '開ける鍵を画面へ渡さない');
   assert.strictEqual(fs.existsSync(next.root), false);
   next.d.open = r.d.save;
   assert.strictEqual((await next.carry.caseOpen()).ok, true);
@@ -291,7 +294,7 @@ test('PC を替える: 切れたファイルでは何も足さない。書き込
   assert.match((await b.carry.moveIn()).error, /もう一度読み込んで/);
   assert.strictEqual(b.store.readMeta(id).ok, false, 'そろっていない会議を、そろった物と見せない');
   b.store.putSeg = put;
-  assert.deepStrictEqual(await b.carry.moveIn(), { ok: true, added: 1, same: 0, keys: 0 });
+  assert.deepStrictEqual(await b.carry.moveIn(), { ok: true, added: 1, same: 0, keys: [] });
   assert.deepStrictEqual(b.store.numbers(id), a.store.numbers(id));
 });
 
@@ -304,7 +307,7 @@ test('PC を替える: 読めない音声は数えて知らせる。一覧を取
   Object.assign(a.store, { readSeg, numbers: () => null });
   const y = await a.carry.moveOut(b.card);
   assert.deepStrictEqual([y.ok, y.left, y.bad], [true, 1, 0]);
-  assert.deepStrictEqual(await b.carry.moveIn(), { ok: true, added: 0, same: 0, keys: 0 });
+  assert.deepStrictEqual(await b.carry.moveIn(), { ok: true, added: 0, same: 0, keys: [] });
 });
 
 test('PC を替える: 確かめた後にファイルが切れても、そろっていない会議を足したことにしない。次に読み込めば続きが入る', async () => {
@@ -319,7 +322,7 @@ test('PC を替える: 確かめた後にファイルが切れても、そろっ
   assert.match(r.error, /途中で止まりました/);
   b.store.putSeg = put;
   fs.writeFileSync(a.d.save, all);
-  assert.deepStrictEqual(await b.carry.moveIn(), { ok: true, added: 1, same: 0, keys: 0 });
+  assert.deepStrictEqual(await b.carry.moveIn(), { ok: true, added: 1, same: 0, keys: [] });
   assert.deepStrictEqual(b.store.numbers(id), a.store.numbers(id));
 });
 
@@ -355,6 +358,6 @@ test('前の版の移すファイル: 選んだ後に合い言葉を聞き、同
   assert.match((await b.carry.moveIn('ABC')).error, /16 字/);
   const wrong = await b.carry.moveIn('2222-2222-2222-2222');
   assert.deepStrictEqual([/合い言葉/.test(wrong.error), wrong.needPass], [true, true]);
-  assert.deepStrictEqual(await b.carry.moveIn('abcd-efgh-jklm-npqr'), { ok: true, added: 1, same: 0, keys: 0 });
+  assert.deepStrictEqual(await b.carry.moveIn('abcd-efgh-jklm-npqr'), { ok: true, added: 1, same: 0, keys: [] });
   assert.deepStrictEqual(b.store.numbers(id), a.store.numbers(id));
 });

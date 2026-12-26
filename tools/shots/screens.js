@@ -1162,7 +1162,7 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 // D243（取り直し待ちを空にする commit。持ち主の問い「変わった画面を、これからの見本にしますか？」への答え「見本にする」（2026-12-26））: アプリの画面 173 枚のうち変わった 170 枚を、CI run 51857929826（0aea4a6b）の
 // artifact `shots` の .after.png をバイトのまま基準にし、空に戻した（settings-info-zoom200-light・settings-record-zoom200-light・settings-zoom200-dark は前と同じ）
-// 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md・D245）: 説明を ⓘ へ入れたので、「要約」の写る 8 枚（今の基準がある）と、足した 2 枚（まだ基準が無い）を
+// 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md・D247）: 説明を ⓘ へ入れたので、「要約」の写る 8 枚（今の基準がある）と、足した 2 枚（まだ基準が無い）を
 // 取り直し待ちにする。基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 const RETAKE = new Set(['settings-summary-light', 'settings-info-claude-light', 'settings-mcp-light', 'settings-info-mcp-light', 'settings-mcp-running-light',
   'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-quality-light', 'settings-info-mcp-claude-light', 'settings-summary-path-light']);

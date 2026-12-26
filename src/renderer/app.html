@@ -19886,7 +19886,8 @@
       hcNeedPass = Boolean(r && r.needPass);
       return hcNeedPass ? { ...r, error: r.error || '前の版の NaTsu で作ったファイルです。作った時の合い言葉を入れて、もう一度［読み込む］を押してください。' } : r;
     }), (r) => {
-      const got = [r.added ? `${r.added} つの会議を読み込みました。` : '', r.same ? `${r.same} つの会議は、もうこの PC にあります。` : '', r.keys ? `窓口の人の受け取り証を ${r.keys} つ読み込みました。` : ''].join('');
+      const got = [r.added ? `${r.added} つの会議を読み込みました。` : '', r.same ? `${r.same} つの会議は、もうこの PC にあります。` : '', // 移すファイルは受け取り証があればだれでも作れる。すり替えに気づけるように、入った物の番号を出す
+        r.keys.length ? `窓口の人の受け取り証を ${r.keys.length} つ読み込みました。${r.keys.map((c) => `「${c.name}」${c.no}`).join('、')}。前の PC の窓口の人の画面と同じ番号か確かめてから配ってください。違うときは、その受け取り証をやめてください。` : ''].join('');
       return `${got || '新しく読み込む物はありませんでした。'}写した移すファイルは、もう要りません。消してください。`;
     }));
     hcCard.append(hcAdd(hcEl('div', 'hcbox'), hcEl('h3', '', '新しい PC で'),
