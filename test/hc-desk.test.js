@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { rig, fakeSafe, MIN, T0 } = require('./helpers/hc');
+const { rig, fakeSafe, ukeRig, MIN, T0 } = require('./helpers/hc');
 const { silentWav } = require('../src/mainlib');
 const { stitch, RATE } = require('../src/hc/audio');
 const { makeHcDesk, KINDS, DAY } = require('../src/hc/desk');
@@ -42,13 +42,14 @@ const LINES = [{ id: 's1', atMs: 0, text: '始めます', src: 'mic' }, { id: 's
 async function desk(o = {}) {
   const r = await rig(o);
   const d = { saved: [], on: false, ai: 'claude', claude: '', recording: false, asks: [], answer: 0, notices: [], changed: 0 };
+  const box = ukeRig({ safe: r.safe });
   const view = makeHcDesk({
-    store: r.store, flow: r.flow, used: () => fs.existsSync(r.root), now: () => r.e.t,
+    store: r.store, flow: r.flow, uke: box.uke, used: () => fs.existsSync(r.root), now: () => r.e.t,
     allowed: () => r.e.allowed, stopped: () => r.e.stopped === true, isOn: () => d.on, saveOn: (v) => { if (d.stuck) return false; d.on = v; r.e.on = v; d.saved.push(v); return true; },
     ai: () => d.ai, checkClaude: async () => d.claude, recording: () => d.recording,
     titleOf: async () => '週の打ち合わせ', notify: (t) => d.notices.push(t), changed: () => { d.changed += 1; },
   });
-  return { ...r, d, view };
+  return { ...r, d, view, uke: box.uke };
 }
 // 35 分の会議。20 分の所に候補が1つ
 async function met(r, { reply = '{"items":[{"n":2,"code":"P2"}]}', to = 35, wav = tone(1, 9) } = {}) {
@@ -323,4 +324,18 @@ test('中継が止めた時: 待っている会議も調べず、AI を呼ばな
   assert.match((await r.view.retry(id)).error, /ログインして/);
   r.e.allowed = true;
   assert.deepStrictEqual(await r.view.retry(id), { ok: true });
+});
+
+test('受け取り証を持つ人には、止めた後・ログアウトの間も項目を出す。すべて削除しても受け取り証は残り、やめると項目ごと消える', async () => {
+  const r = await desk();
+  Object.assign(r.e, { allowed: false, on: false });
+  assert.strictEqual(r.view.status().show, false);
+  assert.deepStrictEqual([(await r.view.list()).cards, (await r.view.list()).moveCards], [[], []]);
+  await r.uke.make({ use: 'desk', name: '相談窓口' });
+  assert.strictEqual(r.view.status().show, true);
+  assert.strictEqual((await r.view.dropAll()).ok, true);
+  const [card] = (await r.view.list()).cards;
+  assert.deepStrictEqual([card.name, 'priv' in card], ['相談窓口', false]);
+  await r.view.dropCard(card.id);
+  assert.strictEqual(r.view.status().show, false);
 });

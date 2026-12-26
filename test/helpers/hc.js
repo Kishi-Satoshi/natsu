@@ -51,4 +51,26 @@ function feed(flow, id, from, to, { ms = MIN, src = 'mic', n0 = 1 } = {}) {
   for (let at = from * MIN, n = n0 + from; at < to * MIN; at += ms, n += 1) flow.segment(id, { n, atMs: at, durationMs: ms, src, wall: T0 + at }, WAV);
 }
 
-module.exports = { dir, fakeSafe, rig, feed, MIN, GB, T0, WAV };
+/** 受け取り証を持つ1台の PC。card(use, name) は、作った受け取り証を配った形で返す */
+function ukeRig({ safe = fakeSafe(), fsx = fs } = {}) {
+  const { makeUke, readCard, cardText } = require('../../src/hc/uke');
+  const file = path.join(dir(), 'hc-uke.json');
+  const uke = makeUke({ file, safeStorage: safe, J: require('../../src/jsonfile'), fs: fsx, platform: 'win32', now: () => T0 });
+  const text = async (use, name = '相談窓口') => cardText((await uke.make({ use, name })).card);
+  return { uke, file, safe, text, card: async (use, name) => readCard(await text(use, name)).card };
+}
+/** 前の版（合い言葉）の移すファイルを作る */
+async function oldMove(rows, { pass = 'ABCD-EFGH-JKLM-NPQR', end = true } = {}) {
+  const P = require('../../src/hc/pack');
+  const salt = Buffer.alloc(16, 5);
+  const key = await P.oldKey(pass, salt);
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+  const all = [...rows, ...(end ? [[{ t: 'end', n: rows.length }, Buffer.alloc(0)]] : [])].map(([info, wav], n) => {
+    const h = Buffer.from(JSON.stringify(info));
+    const row = P.seal(key, Buffer.concat([u32(h.length), h, wav]), P.oldPlace(salt, n));
+    return Buffer.concat([u32(row.length), row]);
+  });
+  return Buffer.concat([Buffer.from('NHM1'), salt, ...all]);
+}
+
+module.exports = { ukeRig, oldMove, dir, fakeSafe, rig, feed, MIN, GB, T0, WAV };

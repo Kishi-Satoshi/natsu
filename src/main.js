@@ -58,6 +58,7 @@ const sttCloud = require('./stt-cloud');
 const { makeHcHost } = require('./hc/host');
 const { makeAsk } = require('./hc/ask');
 const { makeHcDesk } = require('./hc/desk');
+const { makeUke } = require('./hc/uke');
 const { makeHcGate } = require('./hc/gate');
 const { makeAsks } = require('./asks');
 const { classifyNetError } = require('./engine-fetch');   // ログインの窓の did-fail-load の分け方（第1d回 A-11）
@@ -3254,7 +3255,7 @@ const hcStopped = () => !hcTrial.on && hcGate.stopped();
 // 自分でオンにした人だけ（計画 docs/plans/2026-12-25-hc-notice.md）。hcTold は、注意事項に答えた印。0.22.4 までは初めの設定がオンだったので、
 // 答えていない人の hcOn: true を、オンと読まない
 const hcOn = () => Boolean(settings) && settings.hcOn === true && settings.hcTold === true;
-const HC_FILES = { html: '相談用のファイル', 'natsu-hc': 'PC を替える時のファイル' };
+const HC_FILES = { 'natsu-uke': '受け取り証', 'natsu-soudan': '相談用のファイル', 'natsu-hc': 'PC を替える時のファイル' };
 const HC_NOTICE = {
   lost: '音声を残せなかった所があります。議事録の作成は続けています。',
   space: '空きが少ないので、ここからの音声は手で残した所だけになります。',
@@ -3304,6 +3305,7 @@ async function hcSweep() {
 function makeDesk() {
   const { store: files, flow, used } = hc;
   return makeHcDesk({
+    uke: makeUke({ file: path.join(app.getPath('userData'), 'data', 'hc-uke.json'), safeStorage, J, fs }),
     store: files, flow, used, allowed: hcAllowed, stopped: hcStopped, isOn: hcOn, ai: summaryAiOf, checkClaude: hcClaudeTrouble, saveOn: hcSaveOn,
     recording: recordingNow, notify: hcNotify, changed: () => sendToMainWin('hc:changed'), fs,
     askSave: async ({ name, ext }) => {
@@ -7681,6 +7683,13 @@ function setupIpc() {
   ipcMain.handle('hc:seen', hcOnly(hcDesk.seen));
   ipcMain.handle('hc:reviewed', hcOnly(hcDesk.reviewed));
   ipcMain.handle('hc:pack', hcOnly(hcDesk.pack));
+  ipcMain.handle('hc:card-pick', hcOnly(hcDesk.pickCard));
+  ipcMain.handle('hc:card-make', hcOnly(hcDesk.makeCard));
+  ipcMain.handle('hc:card-save', hcOnly(hcDesk.saveCard));
+  ipcMain.handle('hc:card-drop', hcOnly(hcDesk.dropCard));
+  ipcMain.handle('hc:case-open', hcOnly(hcDesk.caseOpen));
+  ipcMain.handle('hc:case-play', hcOnly(hcDesk.casePlay));
+  ipcMain.handle('hc:case-close', hcOnly(hcDesk.caseClose));
   ipcMain.handle('hc:move-out', hcOnly(hcDesk.moveOut));
   ipcMain.handle('hc:move-in', hcOnly(hcDesk.moveIn));
   ipcMain.handle('meeting:discard', () => askDiscardMeeting());
