@@ -1157,7 +1157,10 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 // D243（取り直し待ちを空にする commit。持ち主の問い「変わった画面を、これからの見本にしますか？」への答え「見本にする」（2026-12-26））: アプリの画面 173 枚のうち変わった 170 枚を、CI run 51857929826（0aea4a6b）の
 // artifact `shots` の .after.png をバイトのまま基準にし、空に戻した（settings-info-zoom200-light・settings-record-zoom200-light・settings-zoom200-dark は前と同じ）
-const RETAKE = new Set([]);
+// パスワード管理（計画 docs/plans/2026-12-26-password.md・D246）: 空のページに［パスワード管理］が増える 2 枚と、設定［一般］が長くなって捲り棒のつまみだけが動く 9 枚を取り直し待ちにする（どれも今の基準がある）。
+// 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
+const RETAKE = new Set(['page-blank-empty-light', 'page-blank-empty-dark', 'settings-light', 'settings-dark', 'settings-zoom200-dark',
+  'settings-shortcuts-light', 'settings-shortcuts-db-light', 'settings-report-busy-light', 'settings-report-sent-light', 'settings-report-fail-dark', 'settings-report-last-dark']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 const TIME_ZONE = 'Asia/Tokyo';
 const TOLERANCE = 2;   // 色の差（0〜255）がこれ以下の画素は同じとみなす。CI の機械の CPU ごとの描き方の1段の差を拾わないため（揺れの確かめ judgePair は 0 で見る）
