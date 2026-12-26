@@ -1077,7 +1077,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 絵を差し替えたので、取り直し待ちはアプリの画面の全部とちょうど同じ（どれも今の基準がある: 下の RETAKE_223FW の照らし）
   // D243 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面を、これからの見本にしますか？」への答え「見本にする」（2026-12-26））: 170 枚を基準にし、取り直し待ちを空に戻した
   // パスワード管理（計画 docs/plans/2026-12-26-password.md・D246）で意図して変えた: 取り直し待ちは RETAKE_D246 とちょうど同じ（どれも今の基準がある）
-  assert.deepStrictEqual([...SH.RETAKE], RETAKE_D246);
+  // D246 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面 11 枚を、新しい見本にしますか？」への答え「最新のバージョンから画像を作成してください。」（2026-12-27））: 11 枚を基準にし、取り直し待ちを空に戻した
+  assert.deepStrictEqual([...SH.RETAKE], []);
   for (const n of RETAKE_D246) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D246 で取り直す ${n} の今の基準が無い`);
   assert.strictEqual(RETAKE_D241.length, 99);
   for (const n of RETAKE_D241) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D241 で取り直した ${n} の基準が無い`);
@@ -1119,7 +1120,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 取り直し待ちはアプリの画面の全部の形。空にする commit で空の形に戻す
   // D243 で意図して変えた（取り直し待ちを空にする commit）: 空の形に戻した
   // D246 で意図して変えた: 取り直し待ちの形（1行目が「const RETAKE = new Set([」で始まる）。空にする commit で空の形に戻す
-  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\['page-blank-empty-light', /m, '取り直し待ちの形が違う（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
+  // D246 で意図して変えた（取り直し待ちを空にする commit）: 空の形に戻した
+  assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\[\]\);$/m, '取り直し待ちを空の形に戻していない（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
   assert.deepStrictEqual([RETAKE_180.length, ADDED_180.length, NEW_180.length], [153, 138, 10]);   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の6枚（GONE_223FW）を外した
   assert.ok(ADDED_180.every((n) => SH.SCREENS.find((x) => x.name === n).page === 'app'), '録音バーかパネルの画面が 0.18.0 の画面にある');
   const plan180 = read('docs/plans/2026-11-18-180.md');
