@@ -798,6 +798,7 @@ test('設定カードの並びは指定通り', () => {
   assert.deepStrictEqual(heads, [
     'ホットキー',
     '起動と終了',
+    'パスワードの鍵の控え',   // パスワード管理（計画 docs/plans/2026-12-26-password.md・D246）で意図して足した
     '会議の検出',   // 0.9.3 M-4 で意図して変えた: 「録音」の頭に会議の検出
     '録音バー',
     'マイクと相手の声',
@@ -856,7 +857,7 @@ test('設定の各カードが同じ深さにある（枠の外に出ていな�
   const sec = appHtml.slice(a, appHtml.indexOf('    </section>', a));
   const { heads, depth } = divDepthMap(sec);
   assert.strictEqual(depth, 0, '設定セクションの div が閉じ切れていない');
-  assert.strictEqual(heads.length, 13);   // 0.11.0 V-3 で「打ち合わせの質」を足して 13（意図して変えた）。0.10.0 C-3 で「Claude との連携（MCP）」を足して 12（意図して変えた）。0.9.3 M-4 で「会議の検出」を足して 11（意図して変えた）。第1c回 Task C-2: カード「オンライン」を足して 5 つ。0.9.0 U-2 で項目ごとに分けて 9 つ（意図して変えた）。0.9.1 Q-3 で「話し声が無いとき」を足して 10
+  assert.strictEqual(heads.length, 14);   // パスワード管理（計画 docs/plans/2026-12-26-password.md・D246）で意図して変えた: 「パスワードの鍵の控え」を足して 14。0.11.0 V-3 で「打ち合わせの質」を足して 13（意図して変えた）。0.10.0 C-3 で「Claude との連携（MCP）」を足して 12（意図して変えた）。0.9.3 M-4 で「会議の検出」を足して 11（意図して変えた）。第1c回 Task C-2: カード「オンライン」を足して 5 つ。0.9.0 U-2 で項目ごとに分けて 9 つ（意図して変えた）。0.9.1 Q-3 で「話し声が無いとき」を足して 10
   for (const h of heads) {
     assert.strictEqual(h.depth, heads[0].depth, `「${h.title}」だけ深さが違う（枠の外に出ている）`);
   }

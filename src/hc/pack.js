@@ -146,4 +146,4 @@ async function readOld({ pass, read, each }) {
   }
 }
 
-module.exports = { writer, readFront, readRow, readAll, readOld, flatPass, seal, oldKey, oldPlace, TERMS, SLOTS_MAX };
+module.exports = { writer, readFront, readRow, readAll, readOld, flatPass, seal, unseal, oldKey, oldPlace, TERMS, SLOTS_MAX };

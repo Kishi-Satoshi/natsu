@@ -147,8 +147,8 @@ const threadsIn = (l, id, col) => l.call('cmt.get', { db: l.id, id, col }).threa
 
 // ---------------------------------------------------------------- 出る所（C2・C14）
 const CMT_ON = ['text', 'number', 'date', 'url', 'email', 'phone', 'select', 'multi', 'status', 'person', 'rel'];
-test('CM-2: コメントのボタンを出す列の種類は計画のとおり（TYPES の 20 種が全部どちらかに入る）', () => {
-  const off = ['title', 'check', 'ctime', 'mtime', 'cby', 'mby', 'no', 'mdate', 'msum'];
+test('CM-2: コメントのボタンを出す列の種類は計画のとおり（TYPES の 21 種が全部どちらかに入る）', () => {
+  const off = ['title', 'check', 'ctime', 'mtime', 'cby', 'mby', 'no', 'mdate', 'msum', 'secret'];
   assert.deepStrictEqual([...CMT_ON, ...off].sort(), [...DM.TYPES].sort());
   const m = HTML.match(/const DB_CMT_TYPES = new Set\(\[([^\]]*)\]\)/);
   assert.ok(m, 'app.html に DB_CMT_TYPES が無い');

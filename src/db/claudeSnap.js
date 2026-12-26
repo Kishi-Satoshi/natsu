@@ -77,6 +77,7 @@ function cellsBack(nowCells, backCells, cols) {
   const back = isObj(backCells) ? backCells : {};
   for (const c of Array.isArray(cols) ? cols : []) {
     if (!isObj(c) || c.gone || typeof c.id !== 'string' || c.type === 'title') continue;
+    if (c.type === 'secret') continue;   // パスワードは今のまま（後から替えた値を、古い値に戻さない）
     if (c.type === 'rel') continue;   // AQ34 (a): リレーションは今のまま
     if (!Object.hasOwn(back, c.id)) { delete out[c.id]; continue; }
     if (!fitsNow(c, back[c.id])) continue;   // AQ34 (a): 今の列に合わない値は戻さない

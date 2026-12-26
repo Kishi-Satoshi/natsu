@@ -392,6 +392,7 @@ const CARDS = [
   // 0.15.1 ND-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・D114）で意図して変えた: 「ホットキー」は議事録の1行・「文字起こし」から自動貼り付けと口述の整えの2行を外した
   ['general', 'ホットキー', ['議事録ホットキー']],
   ['general', '起動と終了', ['Windowsサインイン時に自動起動', 'ウィンドウを閉じてもタスクトレイに残す', '効果音']],
+  ['general', 'パスワードの鍵の控え', ['パスワードの鍵の控え']],   // パスワード管理（計画 docs/plans/2026-12-26-password.md・D246）で意図して足した
   // 0.9.3 M-4（計画 docs/plans/2026-10-22-093.md の決めたこと 11）で意図して変えた: 「録音」の頭に「会議の検出」のカード
   // 0.12.1 LV-4（計画 docs/plans/2026-10-24-121.md の決めたこと L15）で意図して変えた: カード「会議の検出」の2行目に「会議を出たら自動で止める」
   ['record', '会議の検出', ['会議の検出の通知', '会議を出たら自動で止める', '通知を出さないアプリ']],
@@ -421,7 +422,7 @@ const ROW_IDS = {
   ログイン: ['accountSignIn'], ログアウト: ['accountLogout', 'accountWho'], 外観: ['themeSel'], 議事録ホットキー: ['meetingHotkey', 'meetingHotkeyWarn'],   // 0.15.1 ND-3 で音声入力ホットキーの行を外した
   会議の検出の通知: ['meetingDetect'], 通知を出さないアプリ: ['meetingDetectMuteList'],   // 0.9.3 M-4 で意図して足した
   会議を出たら自動で止める: ['autoStopLeave'],   // 0.12.1 LV-4 で意図して足した
-  Windowsサインイン時に自動起動: ['autoLaunch'], ウィンドウを閉じてもタスクトレイに残す: ['stayInTray'], 効果音: ['soundFeedback'], 録音バーの置き場所: ['pillPos'],
+  Windowsサインイン時に自動起動: ['autoLaunch'], ウィンドウを閉じてもタスクトレイに残す: ['stayInTray'], 効果音: ['soundFeedback'], パスワードの鍵の控え: ['vaultBackup', 'vaultRestore', 'vaultPass', 'vaultPick', 'vaultOut'], 録音バーの置き場所: ['pillPos'],
   使用するマイク: ['micSelect', 'micReloadBtn'], 録音されるスピーカー: ['spkNow', 'spkReloadBtn', 'spkSettingsBtn'], 認識言語: ['language'],
   話し声が無いときに自動で止める: ['autoStopQuiet'], 知らせるまでの時間: ['autoStopMin'],
   フィラー除去: ['removeFillers'],   // 0.15.1 ND-3 で自動貼り付けの行を外した
@@ -499,7 +500,7 @@ test('SP4: カードの data-sec と見出しの並びが「設定の項目と�
 // 「（既定30秒。最初は約8秒）」に（説明の数は 24 のまま。前の値は 3486c314…）
 // 相手の声をいつも録る（計画 docs/plans/2026-12-24-sysaudio-on.md・D239）で意図して変えた: 「議事録で相手の声も録る」の行の label を2つ外した（39 → 37。前の値は 62a8d1dd…）。
 // 「録音されるスピーカー」の説明を「会議の相手の声を残すため、…」に替え、注意の1行を足した（24 → 25。前の値は e90c2b30…）
-const TEXTS_080 = { labels: [37, '4e83543519e1858caa1bb3881348e6ba1edf81ba28093bb20b5f131c18304407'], descs: [25, '256ff2b042fb241fd537da19d11b107c94692e2b6718833bb0e8aba58ba9f5ea'] };   // 説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
+const TEXTS_080 = { labels: [38, '6dcdc994a29a4dd0d1c288f768469a5b5f8e5124535f9240b7b24659f824bf08'], descs: [26, 'dc4e3ed5f889a85e0a971fcdf829fbf56d9713c8a53df6b7d70766b976eadd74'] };   // パスワード管理（D246）で意図して変えた: 「パスワードの鍵の控え」のカードのラベルと説明が1つずつ増えた（前の値は 37・4e835435…、25・256ff2b0…）。説明 21 → 18（LS-3 の前の値は aed31061…）。0.11.0 V-3 で 18 → 20（前の値は 5bc6662f…）
 test('SP4: 動かした入力の id が全部あり、その行の中にある。文が 0.8.0 と同じ（label の文・.check の文・説明の文）', T, () => {
   const sec = doc.querySelector('#tabSettings');
   for (const [name, ids] of Object.entries(ROW_IDS)) {
@@ -529,7 +530,7 @@ test('SP4: 『録音』を選ぶと、録音バー・マイクと相手の声・
   const l = await open();
   await l.drain();
   await click(l, 'tabBtnSettings');
-  assert.deepStrictEqual(shownCards(l), ['外観', 'ホットキー', '起動と終了'], '初めの「一般」のカードが違う');
+  assert.deepStrictEqual(shownCards(l), ['外観', 'ホットキー', '起動と終了', 'パスワードの鍵の控え'], '初めの「一般」のカードが違う');
   await pick(l, 'record');
   assert.deepStrictEqual(shownCards(l), ['会議の検出', '録音バー', 'マイクと相手の声', '話し声が無いとき', '文字起こし', 'ユーザー辞書（認識ヒント）']);   // 0.9.3 M-4 で意図して足した
   assert.strictEqual($(l, 'setTitle').textContent, '録音');
@@ -590,7 +591,7 @@ test('SP5: 『マイク』で使用するマイクの行だけ、『ﾏｲｸ』
   // 消すと前の項目に戻る
   await search(l, '');
   assert.strictEqual(secOf(l), 'general');
-  assert.deepStrictEqual(shownCards(l), ['外観', 'ホットキー', '起動と終了']);
+  assert.deepStrictEqual(shownCards(l), ['外観', 'ホットキー', '起動と終了', 'パスワードの鍵の控え']);
   assert.deepStrictEqual(groups(), [], '小見出しが残った');
   assert.ok(l.byId.get('tabSettings').querySelectorAll('.set-miss').length === 0, '検索で外した印が残った');
   assert.deepStrictEqual(l.errors.map(fmt), []);
@@ -985,7 +986,7 @@ test('見た目の直し: 項目の見出しと同じ言葉のカードの見出
   await pick(l, 'offline');
   assert.deepStrictEqual(shownH2(), [], '「オフライン」のカードの見出しが出た');
   await pick(l, 'general');
-  assert.deepStrictEqual(shownH2(), ['外観', 'ホットキー', '起動と終了'], 'ほかのカードの見出しまで隠した');
+  assert.deepStrictEqual(shownH2(), ['外観', 'ホットキー', '起動と終了', 'パスワードの鍵の控え'], 'ほかのカードの見出しまで隠した');
   await search(l, '文字起こし');
   const groups = l.root.querySelectorAll('.setgroup').filter(visible).map((h) => h.textContent);
   for (const g of groups) assert.ok(!shownH2().includes(g), `検索の結果で小見出し「${g}」と同じ言葉のカードの見出しが出た`);

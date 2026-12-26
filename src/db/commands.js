@@ -2178,6 +2178,7 @@ function cmtDone(db, d, r, ops) {
 }
 function cmtAdd(db, a, ctx) {
   const { d, r, col } = cmtRow(db, a);
+  if (col.type === 'secret') throw refuse('bad-args');   // コメントに値を書かせない
   const taken = cmtIdsIn(r.attrs.comments);
   let thread = a.thread;
   let quote = null;
@@ -2235,6 +2236,16 @@ function cmtGet(db, a) {
   const r = db.prepare(HOT_QUERIES.dbRow).get(a.id);
   if (!r || r.parent_id !== d.id || r.type !== 'row') throw refuse('bad-args');
   return { result: { threads: cmtThreadsOf(JSON.parse(r.attrs || '{}').comments, a.col) } };
+}
+
+// パスワードの列の、その行の値（暗号の字）。無い・空・ほかの種類の列・ゴミ箱の行は null
+function secretGet(db, a) {
+  const d = dbOf(db, a.db);
+  const col = d ? d.cols.find((c) => c.id === a.col && c.type === 'secret') : null;
+  const r = col ? db.prepare(HOT_QUERIES.dbRow).get(a.id) : null;
+  if (!r || r.parent_id !== d.id || r.type !== 'row' || r.trashed_at !== null) return { result: { value: null } };
+  const cells = JSON.parse(r.attrs || '{}').cells;
+  return { result: { value: isObj(cells) && DM.isSecret(cells[col.id]) ? cells[col.id] : null } };
 }
 
 // 新しい行の ID（決めたこと 2: r＋時刻の36進＋5字。ページの ID と同じ作り方）
@@ -2420,16 +2431,23 @@ function toDbHost(db, id) {
   }
   return { me, hasKid: rows.some((r) => r.parentId === id) };   // ゴミ箱の子も（pageRows はゴミ箱の行も読む）
 }
+// 空のページの［パスワード管理］の形（計画 docs/plans/2026-12-26-password.md の決めたこと 18〜20）
+const PASSWORDS_TITLE = 'パスワード管理';
+const passwordsCols = () => [{ ...TITLE_COL, name: 'サービス名' },
+  { id: 'c6', name: 'カテゴリ', type: 'select', opts: [{ id: 'o1', name: '社内', color: 'blue' }, { id: 'o2', name: '社外', color: 'orange' }, { id: 'o3', name: 'その他', color: 'gray' }] },
+  { id: 'c1', name: 'URL', type: 'url' }, { id: 'c2', name: 'ログイン ID', type: 'text' },
+  { id: 'c3', name: 'パスワード', type: 'secret' }, { id: 'c4', name: '二段階認証', type: 'check' }, { id: 'c5', name: '最後に変えた日', type: 'date' }];
 function pageToDb(db, a, ctx) {
   const host = toDbHost(db, a.id);
   if (!host) throw refuse('bad-args');
   const { hasKid } = host;
   const r = editPage(db, a.id, ctx, (p) => {
     if (!PT.isEmptyBlank(p, hasKid)) throw refuse('bad-args');
-    const cols = [{ ...TITLE_COL }];
+    const cols = a.preset === 'passwords' ? passwordsCols() : [{ ...TITLE_COL }];
     p.kind = 'database';
+    if (a.preset === 'passwords' && !String(p.title || '').trim()) p.title = PASSWORDS_TITLE;
     p.cols = cols;
-    p.views = [DV.defaultView('v1', 'table', cols)];
+    p.views = [DV.defaultView('v1', 'table', cols, a.preset ? 'すべて' : undefined)];
     p.nextNo = 1;
     p.blocks = [];
     delete p.icon;
@@ -2546,12 +2564,15 @@ function kindSwitchRevert(db, a, ctx, fwd) {
     if (!l || !PT.isEmptyBlank(l.page, host.hasKid)) throw refuse('stale');
   }
   const blockNow = db.prepare('select type, page_id, text, attrs from blocks where id = ?');
+  const titleNow = blockNow.get(id).text;
   const back = [];
   for (const o of [...fwd].reverse()) {
     if (o.op === 'set' && o.id === id) {
       if (!KIND_SWITCH_SKIP.includes(o.key) && !isDeepStrictEqual(attrs[o.key], o.value)) throw refuse('stale');
       if (o.key === 'updatedAt') continue;
       back.push({ op: 'set', id, key: o.key, value: o.old, old: attrs[o.key] });
+    } else if (o.op === 'text' && o.id === id) {   // ［パスワード管理］が付けた題名。後で付け直した題名は残す
+      if (titleNow === o.value) back.push({ op: 'text', id, value: o.old, old: titleNow });
     } else if (o.op === 'trash' && isObj(o.old) && o.old.page_id === id && o.old.type === 'paragraph') {
       if (blockNow.get(o.id)) throw refuse('stale');
       back.push({ op: 'add', id: o.id, row: o.old });
@@ -2736,7 +2757,7 @@ function rowsPaste(db, a, ctx, dry = false) {
     const mine = [];
     a.grid[i].forEach((s, j) => {
       const col = vcols[c0 + j];
-      if (!col || col.type === 'rel' || !DM.COLS[col.type].writable) { st.skipped += 1; return; }
+      if (!col || col.type === 'rel' || col.type === 'secret' || !DM.COLS[col.type].writable) { st.skipped += 1; return; }
       st.filled += 1;
       let val;
       if (col.type === 'title') val = s.length <= DM.MAX.title ? s : (st.unread += 1, '');
@@ -2823,7 +2844,7 @@ function tplRowOps(db, a, ctx, d, src, asTpl) {
   const who = whoOf(ctx);
   // 0.17.0 点検 3（rv60 重要 3・R70）: 両側のリレーション（back のある列・自分への列1つ）の値は写さない（相手の行に作った行が入らず、片側だけになる）
   const twoSided = (c) => c.type === 'rel' && (c.back !== undefined || c.db === d.id);
-  const live = new Set(d.cols.filter((c) => !c.gone && c.type !== 'title' && DM.COLS[c.type] && DM.COLS[c.type].writable && !twoSided(c)).map((c) => c.id));
+  const live = new Set(d.cols.filter((c) => !c.gone && c.type !== 'title' && c.type !== 'secret' && DM.COLS[c.type] && DM.COLS[c.type].writable && !twoSided(c)).map((c) => c.id));
   const from = src ? (parseOr(src.attrs) || {}).cells : null;
   const cells = {};
   if (isObj(from)) for (const [k, v] of Object.entries(from)) if (live.has(k)) cells[k] = structuredClone(v);
@@ -3137,7 +3158,7 @@ const allRows = (db, d) => cellRowsOf(db, d.id).map((r) => ({ id: r.id, cells: (
 function typePlan(db, d, a) {
   const from = liveCol(d, a.col);
   if (from.type === a.type) return null;
-  if (from.type === 'title' || from.type === 'rel' || a.type === 'rel' || !DM.COLS[from.type].writable || !DM.COLS[a.type].writable) throw refuse('bad-args');
+  if (from.type === 'title' || from.type === 'rel' || a.type === 'rel' || from.type === 'secret' || a.type === 'secret' || !DM.COLS[from.type].writable || !DM.COLS[a.type].writable) throw refuse('bad-args');
   const OPT = ['select', 'multi', 'status'];
   let to = { id: from.id, name: from.name, type: a.type, ...DM.COLS[a.type].defaults() };
   // 選択肢の種類どうしは、選択肢を同じ ID のまま写す（ステータスへは全部を「未着手」のまとまりに: R32）
@@ -4038,6 +4059,8 @@ const DEFS = {
       const row = db.prepare(HOT_QUERIES.pageRow).get(a.id);
       return { result: { state: row && row.trashed_at !== null && row.trashed_at !== undefined ? 'trash' : 'live', title: l.page.title, segments: readSegments(db, a.id) } };
     } },
+  // パスワードの列の値（暗号の字のまま）。main が開くために読む。ゴミ箱の行・ほかの種類の列は null
+  'secret.get': { roles: ['main'], write: false, args: { db: 'id', id: 'id', col: 'id' }, run: secretGet },
   'pages.summaryWaits': { roles: ['main'], write: false, args: {},
     run: (db) => ({ result: listedRows(db).filter((r) => r.attrs.summaryWait === true).map((r) => ({ id: r.id, createdAt: r.createdAt || '', summaryWait: true })) }) },
   'page.get': { roles: ['app', 'main'], write: false, args: { id: 'id' },
@@ -4586,7 +4609,7 @@ const DEFS = {
 
   // ---- 0.16.0 DS-3: データベース・行・列・ビュー（どれも役 app だけ。oplog の page_id はデータベース: 元に戻すの列はデータベースの歩み）
   // 0.17.0 PD-1（決めたこと 32）: 空の白紙のページをデータベースにする（oplog の page_id はそのページ・元に戻すの歩みはデータベースの歩み）→ { page, id }
-  'page.toDb': { roles: ['app'], write: true, args: { id: 'id' }, run: pageToDb, dupResult: (db, a) => { const page = readPage(db, a.id); return page ? { page, id: a.id } : null; } },
+  'page.toDb': { roles: ['app'], write: true, args: { id: 'id', preset: 'dbPreset?' }, run: pageToDb, dupResult: (db, a) => { const page = readPage(db, a.id); return page ? { page, id: a.id } : null; } },
   'db.create': { roles: ['app'], write: true, args: { parentId: 'id?', inline: 'id?' }, pageOf: () => null,
     run: dbCreate,
     dupResult: (db, _a, row) => {

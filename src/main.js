@@ -58,6 +58,8 @@ const sttCloud = require('./stt-cloud');
 const { makeHcHost } = require('./hc/host');
 const { makeAsk } = require('./hc/ask');
 const { makeHcDesk } = require('./hc/desk');
+const { makeVault } = require('./vault');
+const { makeVaultDesk } = require('./vaultDesk');
 const { makeUke } = require('./hc/uke');
 const { makeHcGate } = require('./hc/gate');
 const { makeAsks } = require('./asks');
@@ -3828,6 +3830,34 @@ function clipDeps() {
   return { clip: clipboard, ClipboardItem, paster: pasterPort, sleep: sleepMs };   // 0.22.0 AUDIT AU-8: ClipboardItem（文字と HTML の代わりの書き方）
 }
 // クリップボードへ書く唯一の入口（#27）。中身は mainlib.copyPrivate（44 では clipboard が Promise を返すので、全部待つ）
+// パスワードの列（計画 docs/plans/2026-12-26-password.md）。値を解くのも、クリップボードに置くのも main だけ
+let vaultDesk = null;
+const VAULT_FILE = [{ name: 'パスワードの鍵の控え', extensions: ['natsu-kagi'] }];
+function makeVaultPart() {
+  const vault = makeVault({ root: path.join(app.getPath('userData'), 'vault'), safeStorage, J, log: engineLog });
+  return makeVaultDesk({
+    vault,
+    cellOf: async ({ db: id, row, col }) => (await db.call('secret.get', { db: id, id: row, col })).value,
+    copy: (text) => lib.copySecret(text, clipDeps()),
+    clear: (text) => lib.clearSecret(text, clipDeps()),
+    shield: (on) => (on || shields.has('vault') ? shieldSet('vault', on) : true),
+    hide: () => sendToMainWin('vault:hide'),
+    askSave: async () => {
+      const r = await dialog.showSaveDialog(mainWin, { defaultPath: path.join(app.getPath('documents'), 'NaTsu のパスワードの鍵の控え.natsu-kagi'), filters: VAULT_FILE });
+      return r.canceled ? '' : r.filePath || '';
+    },
+    askOpen: async () => {
+      const r = await dialog.showOpenDialog(mainWin, { properties: ['openFile'], filters: VAULT_FILE });
+      return r.canceled ? '' : r.filePaths[0] || '';
+    },
+  });
+}
+// 本体の窓からの頼みだけ。投げた時も符号だけを返す（中身や場所を画面にも記録にも出さない）
+async function vaultAsk(what, o) {
+  if (!vaultDesk || !['seal', 'reveal', 'cover', 'hide', 'copy', 'newKey', 'first', 'backup', 'restore'].includes(what)) return { ok: false, code: 'gone' };
+  try { return await vaultDesk[what](o); } catch (e) { engineLog(`パスワード: ${what} に失敗（${errCode(e)}）`); return { ok: false, code: 'failed' }; }
+}
+const vaultCut = () => { if (vaultDesk) vaultDesk.cut().catch(() => {}); };
 const copyPrivate = (text, o) => lib.copyPrivate(text, clipDeps(), o);   // 0.22.0 AUDIT AU-8: o.html（画面の Ctrl+C・Ctrl+X）
 
 // ---------------------------------------------------------------- 会議の検出の見張り（0.9.3 M-2。計画 docs/plans/2026-10-22-093.md の決めたこと 3・4・12・13）
@@ -4545,11 +4575,12 @@ function createMainWindow(o) {
   // 読み込み直した画面はまだ録音中のページを開いていない（開けば画面が meeting:live-shown で知らせ直す。第1d回 A-8）
   mainWin.webContents.on('did-start-loading', () => { liveShownByUi = false; });
   // 「聞くこと」の欄の印（共有に写さない）は、欄の無い画面から始める。窓を隠して戻すと OS の印が落ちることがあるので、出す時に付け直す
-  asksShown = false;
-  const asksGone = () => { if (asksShown) asksShow(false); };
+  // パスワードの列の印（vault）も同じ
+  shields.clear();
+  const asksGone = () => { if (vaultDesk) vaultDesk.hide(); if (shields.has('asks')) asksShow(false); };
   mainWin.webContents.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) asksGone(); });
   mainWin.webContents.on('render-process-gone', asksGone);
-  for (const ev of ['show', 'restore']) mainWin.on(ev, () => { if (asksShown) asksShow(true); });
+  for (const ev of ['show', 'restore']) mainWin.on(ev, () => { const [who] = shields; if (who) shieldSet(who, true); });
   // 隠す・閉じるの前に、まとめ書きの残りを書き出す（第1a回 JS8。トレイ常駐で隠したまま電源を切られることがある）
   mainWin.on('hide', flushAllWriters);
   // 閉じるボタンの挙動。0.22.3 SU-A から既定はトレイに残す。設定でそのまま終了に切り替えられる。
@@ -6041,9 +6072,19 @@ function asksSet(o) {
   return { ok: true };
 }
 // 欄を出している間だけ、本体の窓を画面の共有と録画に写さない（決めたこと 14）
-let asksShown = false;
-function asksShow(on) {
-  try { mainWin.setContentProtection(on); asksShown = on; return { ok: true }; } catch (e) { engineLog(`聞くこと: 画面の共有の印を替えられません（${errCode(e)}）`); return { ok: false }; }
+const asksShow = (on) => ({ ok: shieldSet('asks', on) });
+// 本体の窓を共有と録画に写さない印。「聞くこと」の欄とパスワードの列が同じ1つの印を使うので、誰が使っているかをここで持つ → 替えられたか
+const shields = new Set();
+function shieldSet(who, on) {
+  const next = new Set(shields);
+  if (on) next.add(who); else next.delete(who);
+  try {
+    mainWin.setContentProtection(next.size > 0);
+    if (on && process.platform === 'win32' && typeof mainWin.isContentProtected === 'function' && !mainWin.isContentProtected()) throw new Error('off');
+  } catch (e) { engineLog(`画面の共有の印を替えられません（${errCode(e)}）`); return false; }
+  shields.clear();
+  for (const w of next) shields.add(w);
+  return true;
 }
 // 0.13.0 RDY-1（RD8）: 録音の前のページのメモと種類を、始めた会議のものにする（startMeeting の中で、最初の下書きと最初の meeting:update より前）
 function takePrep(m) {
@@ -7706,6 +7747,8 @@ function setupIpc() {
   // 商談で「聞くこと」。社内の項目が出る口なので、本体の窓からだけ受ける。中身は meeting:update に載せない（区間ごとの描き直しで欄が動かない）
   ipcMain.handle('asks:get', (e) => (fromMainWin(e) ? asksView() : null));
   ipcMain.handle('asks:set', (e, o) => (fromMainWin(e) ? asksSet(o) : { ok: false }));
+  // パスワードの列。平文を受けて返す口なので、本体の窓からだけ
+  ipcMain.handle('vault:ask', (e, what, o) => (fromMainWin(e) ? vaultAsk(what, o) : { ok: false, code: 'gone' }));
   ipcMain.handle('asks:show', (e, on) => (fromMainWin(e) ? asksShow(on === true) : { ok: false }));
   // 0.14.0 MB-3（決めたこと 61・65）: メモは文字か行の並び（memoDoc）。行は照らして main のメモリと下書きに持つ（DB の命令は送らない）→ 受けたか
   ipcMain.handle('meeting:set-memo', (_e, memo) => {
@@ -8388,6 +8431,8 @@ if (!gotLock) {
     powerMonitor.on('suspend', flushAllWriters);
     powerMonitor.on('lock-screen', flushAllWriters);
     powerMonitor.on('shutdown', flushAllWriters);
+    // パスワードの列: 出ている平文を伏せ、コピーした値を消す
+    for (const ev of ['suspend', 'lock-screen']) powerMonitor.on(ev, vaultCut);
     // 第1b回 A-3（RF4）: スリープは一時停止として頼み、戻ったら再開を促す。書き出しの受け口より後ろに付ける（書き出しが先に走る）
     powerMonitor.on('suspend', pauseForSuspend);
     powerMonitor.on('resume', promptAfterResume);
@@ -8410,6 +8455,7 @@ if (!gotLock) {
     // OpenAI の鍵が入りうる）と退けた控えを消す（第1d回 A-4・K2・F11。記録の1行は purgeOld が書く。投げない）
     secrets = makeSecrets({ file: path.join(app.getPath('userData'), 'secrets.json'), safeStorage, J, log: engineLog });
     secrets.purgeOld();
+    vaultDesk = makeVaultPart();
     hc = makeHc();
     hcDesk = makeDesk();
     // しまった Access のログイン（cookie）をメモリの partition へ戻す（第1d回 A-11。待たない: 経路の判断が accessReady を待つ）
@@ -8560,6 +8606,7 @@ if (!gotLock) {
         .catch((err) => engineLog(`終了のときに要約の中断を書けませんでした: ${errCode(err)}`)));
       let timer = null;
       if (hc) marks.push(hc.flushAll());
+      if (vaultDesk) marks.push(vaultDesk.wipe().catch(() => {}));
       Promise.race([Promise.all(marks), new Promise((r) => { timer = setTimeout(r, QUIT_MARK_MS); })])
         .then(() => { if (timer) clearTimeout(timer); return db.close({ timeoutMs: DB_CLOSE_MS }); })
         .catch((err) => engineLog(`終了のときに議事録の DB を閉じられませんでした: ${errCode(err)}`))
