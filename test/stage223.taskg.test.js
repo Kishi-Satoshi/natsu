@@ -61,7 +61,7 @@ const CL_223 = [
 // 0.22.4（計画 docs/plans/2026-12-25-0.22.4.md）で意図して変えた: 版は 0.22.4（stage224 が見る）。0.22.3 の日付は公開の日（日本の 2026-12-24）に直し、節は頭から2つ目
 test('Task G（0.22.3）: 版は 0.22.3 から後（Electron は 45.5.0 のまま）', T, () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.5', '45.5.0', '>=45.5.0']);
+  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.6', '45.5.0', '>=45.5.0']);
 });
 
 test('Task G（0.22.3）: CHANGELOG の 0.22.3 の節は日付つきの見出しで頭（0.22.2 の節のすぐ上）にあり、字のまま。計画の番号・コードの名前・「`」・絵文字を写さず、引いた［…］と画面の字は src/ にある', T, () => {
@@ -206,7 +206,8 @@ test('Task G（0.22.3）: 設計書の版の表の 0.22.0 の欄に「直しの�
   // 0.22.3 Task AN（計画 docs/plans/2026-12-14-private-report.md の AN-R10）で意図して変えた: 2026-12-15 の持ち主の答えの D235 も同じ欄に
   // 0.22.3 会議の検出（計画 docs/plans/2026-12-21-meetdetect.md）で意図して変えた: D238 までを同じ欄に（D236・D237 は同じ版のほかの計画）
   // 0.22.5（計画 docs/plans/2026-12-26-0.22.5.md）で意図して変えた: 直しの版 0.22.5 を同じ欄に
-  assert.ok(/D220〜D226。直しの版 0\.22\.3: [^|]*`docs\/plans\/2026-12-13-0\.22\.3\.md`・`docs\/plans\/2026-12-14-private-report\.md`[^|]*D227〜D238。直しの版 0\.22\.4: [^|]*`docs\/plans\/2026-12-25-0\.22\.4\.md`。D239・D240。直しの版 0\.22\.5: [^|]*`docs\/plans\/2026-12-26-0\.22\.5\.md`。D241） \| 1\.0\.0 \|/.test(ver), '版の表の 0.22.0 の欄に直しの版 0.22.3 が無い');
+  // 0.22.6（計画 docs/plans/2026-12-26-0.22.6.md）で意図して変えた: 直しの版 0.22.6 を同じ欄に
+  assert.ok(/D220〜D226。直しの版 0\.22\.3: [^|]*`docs\/plans\/2026-12-13-0\.22\.3\.md`・`docs\/plans\/2026-12-14-private-report\.md`[^|]*D227〜D238。直しの版 0\.22\.4: [^|]*`docs\/plans\/2026-12-25-0\.22\.4\.md`。D239・D240。直しの版 0\.22\.5: [^|]*`docs\/plans\/2026-12-26-0\.22\.5\.md`。D241。直しの版 0\.22\.6: [^|]*`docs\/plans\/2026-12-26-0\.22\.6\.md`。D242・D243） \| 1\.0\.0 \|/.test(ver), '版の表の 0.22.0 の欄に直しの版 0.22.3 が無い');
   const head = lines.find((l) => l.startsWith('| 回 | 0a'));
   assert.strictEqual(head.split('|').length, ver.split('|').length, '版の表の見出しと版の行の欄の数が違う');
   const H = '## 利用者が決めたこと（PC の中の文字起こしの記録と省エネの絞り。直しの版 0.22.3。2026-12-13）';

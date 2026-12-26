@@ -78,15 +78,16 @@ test('PL-1: pageIconOf（icon が辞書の絵文字ならそれ・無ければ�
 });
 
 // ---------------------------------------------------------------- 最近使ったもの
-test('PL-1: winstate の emojiRecent（辞書に無い・重なり・25 個目は落とす・ほかの項目は残る・画面から来た値も同じ照らし）', () => {
+test('PL-1: winstate の emojiRecent（絵文字・表に無い値・重なり・25 個目は落とす・ほかの項目は残る・画面から来た値も同じ照らし）', () => {
   const D1 = [{ id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }];
   assert.deepStrictEqual(W.defaults().emojiRecent, []);
   assert.strictEqual(W.EMOJI_RECENT_MAX, 24);
-  const ok = D.EMOJI.slice(0, 30).map((x) => x.e);
+  // 計画 docs/plans/2026-12-26-icon-color.md の決めたこと 11 で意図して直した: 窓に絵文字が無くなったので絵文字も落とし、線の絵の値だけを残す
+  const ok = require('../src/pageIcons.js').ICON_LIST.filter((x) => !x.ui).slice(0, 30).map((x) => `ic:${x.id}`);
   // 辞書に無い・重なり・文字でない値は落とし、ほかの項目は残す（直した項目の名前は emojiRecent だけ）
-  const raw = { v: 1, zoom: 1.25, sidebar: { width: 300, collapsed: true }, emojiRecent: ['📄', 'x', '📄', '‮', 5, '🎙️', '🦕', '📄📄'] };
+  const raw = { v: 1, zoom: 1.25, sidebar: { width: 300, collapsed: true }, emojiRecent: ['ic:star', 'x', 'ic:star', '‮', 5, '🎙️', 'ic:mic', '📄📄'] };
   const r = W.normalize(raw, D1);
-  assert.deepStrictEqual(r.state.emojiRecent, ['📄', '🎙️']);
+  assert.deepStrictEqual(r.state.emojiRecent, ['ic:star', 'ic:mic']);
   assert.deepStrictEqual(r.repaired, ['emojiRecent']);
   assert.strictEqual(r.state.zoom, 1.25);
   assert.deepStrictEqual(r.state.sidebar, { width: 300, collapsed: true });
@@ -97,14 +98,14 @@ test('PL-1: winstate の emojiRecent（辞書に無い・重なり・25 個目�
   // 正しい値は直したことにしない・無ければ既定
   assert.deepStrictEqual(W.normalize({ v: 1, emojiRecent: ok.slice(0, 24) }, D1), { state: { ...W.defaults(), emojiRecent: ok.slice(0, 24) }, repaired: [] });
   assert.deepStrictEqual(W.normalize({ v: 1 }, D1).state.emojiRecent, []);
-  for (const bad of ['📄', { e: '📄' }, null]) {
+  for (const bad of ['ic:star', { e: 'ic:star' }, null]) {
     const b = W.normalize({ v: 1, emojiRecent: bad }, D1);
     assert.deepStrictEqual([b.state.emojiRecent, b.repaired], [[], ['emojiRecent']], JSON.stringify(bad));
   }
   // 画面から来た値（ui:set）も同じ照らし。ほかの項目は変えない
   const s0 = { ...W.defaults(), tree: { open: ['pa1'] } };
-  const s1 = W.applyUi(s0, { emojiRecent: ['🚀', 'x', '🚀', ...ok] });
-  assert.deepStrictEqual(s1.emojiRecent, ['🚀', ...ok.filter((e) => e !== '🚀')].slice(0, 24));
+  const s1 = W.applyUi(s0, { emojiRecent: ['ic:rocket_launch', 'x', '🚀', ...ok] });
+  assert.deepStrictEqual(s1.emojiRecent, ['ic:rocket_launch', ...ok].slice(0, 24));
   assert.deepStrictEqual(s1.tree, { open: ['pa1'] });
   assert.deepStrictEqual(W.applyUi(s1, { sidebar: { width: 300 } }).emojiRecent, s1.emojiRecent, '別の項目の ui:set で最近使ったものが消える');
 });

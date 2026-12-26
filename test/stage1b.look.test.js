@@ -104,7 +104,7 @@ test('N1: ガラス風をやめた（backdrop-filter・グラデーション・�
 // 第1b2回 L-1: 部品は 6px まで・まとまり（会議のブロック・検索の窓・囲み）は 10px まで・丸いタブは 14px（高さ 28px の丸）
 test('N1: 角丸は部品 6px・まとまり 10px・丸いタブ 14px まで（例外は設定のトグルと丸い点）。影は浮く部品の --shadow だけで、青い影が無い', () => {
   // 0.9.2 I-2 で意図して変えた: 設定の ⓘ（.setinfo）の丸も、文字を持たない飾りの丸（トグル・点と同じ）
-  const ROUND_OK = new Set(['.check input', '.check input::after', '.rec-dot', '#updBadge .dot', '.setinfo']);
+  const ROUND_OK = new Set(['.check input', '.check input::after', '.rec-dot', '#updBadge .dot', '.setinfo', '.icdot', '.icdot::before']);   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して足した: 色の丸
   // 0.9.0 U-1（SP1・D24）で意図して変えた: 設定のポップアップの箱（.setbox）も角丸 10px のまとまり（計画 U-1 の「角丸 10px（まとまり）」）
   // D241（計画 docs/plans/2026-12-25-type-asks.md）で意図して足した: 狭い窓で本文に重ねる「聞くこと」の欄（.asks.over）も、まとまりの箱
   const R10 = new Set(['.mblock', '.palbox', '.note', '.setbox', '.asks.over']);
@@ -130,8 +130,9 @@ test('F10: 規則の文字の色は文字のトークンだけ、地は地のト
   // 第1b2回 L-1: 文字に --text-2、地に --scrim（検索の窓の後ろ。飾りの地だけ）を足した
   // 0.14.0 EB-4（計画 docs/plans/2026-10-26-140.md の決めたこと 14・21・Ruling R105）で意図して足した: 文字の飾りの9色（文字の色 --mk-*・背景の色 --mkbg-*）。
   // 4.5:1 は test/stage140.app.test.js の「飾りの9色」が明暗で計る（地・ホバー・薄い強調の上と、背景の色の上の --text・--accent-text）
-  const TEXT = /^(var\(--(text|text-2|muted|accent-text|danger|ok|on-accent|mk-(gray|brown|orange|yellow|green|blue|purple|pink|red))\)|inherit|currentcolor|transparent)$/i;
+  const TEXT = /^(var\(--(text|text-2|muted|accent-text|danger|ok|on-accent|mk-(gray|brown|orange|yellow|green|blue|purple|pink|red))\)|var\(--ic-(gray|red|orange|yellow|green|teal|blue|purple|pink)\)|inherit|currentcolor|transparent)$/i;
   // 0.20.0 IM-3（計画 docs/plans/2026-12-02-200.md の決めたこと 6・Ruling IM-3-R7）で意図して足した: メモの画像の見る画面の暗い地 --viewer（文字を載せない飾りの地。#imgViewer だけ）
+  // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して足した: アイコンの色 --ic-*（アイコンの線と色の丸だけ。3:1 以上は test/iconcolor.test.js の IC-D が計る）。色の丸の地は currentColor
   const GROUND = /^(var\(--(bg|side|hover|tint|accent|level|line|scrim|viewer|mkbg-(gray|brown|orange|yellow|green|blue|purple|pink|red))\)|transparent|none)$/i;
   const RAW = /#[0-9a-fA-F]{3,8}\b|rgba?\(/;
   // 0.9.3 M-6 で意図して足した: 録音中のページの音の波の棒（#liveWave i。文字を持たない飾り。音のある棒は --level、一時停止は --line）
@@ -146,6 +147,8 @@ test('F10: 規則の文字の色は文字のトークンだけ、地は地のト
     if (r.decls.color) assert.match(r.decls.color.trim(), TEXT, `${r.sel} の文字の色（強調の面の色 --accent・--level を文字にしない）`);
     const bg = r.decls.background || r.decls['background-color'];
     if (!bg) continue;
+    if (/var\(--ic-/.test(r.decls.color || '')) assert.fail(`${r.sel}: アイコンの色の規則に地を付けた`);
+    if (r.sel === '.icdot::before') { assert.strictEqual(bg.trim(), 'currentColor', r.sel); continue; }
     assert.match(bg.trim(), GROUND, `${r.sel} の地`);
     if (/var\(--(level|line)\)/.test(bg)) assert.ok(decor(r.sel), `${r.sel}: --level・--line は飾りの地だけ（文字の地にしない）`);
     // 0.9.0 U-1（SP1・D24）で意図して変えた: 設定のポップアップの後ろ（.setmodal）も検索の窓と同じ --scrim（文字を載せない飾りの地）

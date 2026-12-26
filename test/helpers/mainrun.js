@@ -762,7 +762,7 @@ let loginItem = loginItemFlag && loginItemFlag !== 'refuse' ? { name: 'local.nat
 const argvFlag = flagVal('--argv') ? JSON.parse(flagVal('--argv')) : null;
 // ハラスメントチェックの試し版（計画 docs/plans/2026-12-22-harassment-check-plan.md）: --argv に --hc-trial があれば、場面の userData を
 // main が移す先（<appData>/natsu-hc-trial）に置き、main が setPath するまでは別のフォルダを答える。出力に hc を足す（置き場の中・呼んだ setPath・LOCALAPPDATA）。
-// --mic-feed の手順に足す: ["hc-wait", 本当になる式の名前, 引数]（下の hcWaits）・["dialog-answer", n]（次からの showMessageBox の答え）・["raw-seg", 秒, final]（片付くのを待たずに送る）・["hc-tick"]（見回り hcSweep を1回）
+// --mic-feed の手順に足す: ["hc-wait", 本当になる式の名前, 引数]（下の hcWaits）・["dialog-answer", n]（次からの showMessageBox の答え）・["raw-seg", 秒, final]（片付くのを待たずに送る）・["hc-tick"]（見回り hcSweep を1回）・["hc-asked", n]（n 回頼むまで見回りをくり返す）
 const hcTrialFlag = Boolean(argvFlag) && argvFlag.includes('--hc-trial') && !flags.includes('--packaged');
 // 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・14・15。頭の注釈）
 const defaultAppFlag = flags.includes('--default-app');   // process.defaultApp を真に（開発の起動 electron . の形）
@@ -2184,6 +2184,8 @@ process.on('exit', () => {
   const relaunchDb = [];
   let updateChecks = 0;   // 0.22.3 SU-F: 偽の更新の確かめの回数
   let updateNext = '';     // 0.22.3 SU-F: 次からの確かめの版（fail は失敗）
+  let peekNext = '';       // 0.22.6 UN-A: 次からの軽い確かめの答え（fail は失敗・same は新しい版なし・空は偽の確かめと同じ版）
+  let updatePeeks = 0;
   const relaunchOpts = [];   // 0.22.3 SU-C: app.relaunch に渡したもの
   let applyCalls = 0;
   const applyArgs = [];   // 0.22.0 AUDIT A2-3: 偽の取り込みが受けた { url, sha256 }
@@ -2670,6 +2672,7 @@ process.on('exit', () => {
       const mod = orig.call(this, req, ...rest);
       // 0.22.0 AUDIT A2-3: 確かめは決まった更新（https の住所と SHA-256）を返し（--update-check の値を足す）、取り込みは受けた住所と SHA-256 を覚える
       return { ...mod,
+        peek: async () => { updatePeeks += 1; const v = peekNext || updateNext || '0.8.1'; await new Promise((r) => setTimeout(r, 5)); return v === 'fail' ? { ok: false } : v === 'same' ? { ok: true, newer: false, version: '0.0.1' } : { ok: true, newer: true, version: v }; },
         check: async () => { updateChecks += 1; if (updateNext === 'fail') return { ok: false, error: '確かめられません（試験）' }; return ({ ok: true, update: true, version: '0.8.1', notes: '', url: UPDATE_URL, size: 2000, publishedAt: '', reinstall: false, requires: '', sha256: UPDATE_SHA, test: false, ...updateCheckFlag, ...(updateNext ? { version: updateNext } : {}) }); },   // 0.22.3 SU-F: 手順 update-next
         apply: async (url, _root, _ud, _p, o) => { applyCalls += 1; applyArgs.push({ url, sha256: (o && o.sha256) || '' }); return { ok: true }; } };
     }
@@ -3679,7 +3682,11 @@ process.on('exit', () => {
       else if (k === 'close-main') { out.closes = [...(out.closes || []), pressClose()]; await sleep(30); }
       else if (k === 'clock') advanceClock(a[0]);
       else if (k === 'update-next') updateNext = a[0];
+      else if (k === 'peek-next') peekNext = a[0];
       else if (k === 'update-tick') { for (const t of updateTicks) await t(); await sleep(30); }
+      else if (k === 'update-tick2') { await Promise.all(updateTicks.flatMap((t) => [t(), t()])); await sleep(30); }   // 0.22.6 UN-A: 見回りが重なる
+      else if (k === 'update-apply') { out.ipc.push(['update:apply', await handlers['update:apply']({ sender: wins[1].webContents }, '')]); }   // 0.22.6 UN-B: 本体の窓から当てる
+      else if (k === 'reload-main') { wins[1].webContents.emit('did-finish-load'); await sleep(30); }   // 0.22.6 UN-B: 画面の読み込み直し
       // 0.10.0 LN-4: 2つ目の起動（Windows がリンクで NaTsu を起こした）と、引数の付いた IPC
       else if (k === 'second-instance') { appEvents.emit('second-instance', {}, a[0], ''); await sleep(20); }
       else if (k === 'ipc-raw') out.ipc.push([a[0], handlers[a[0]] ? await handlers[a[0]]({}, a[1]) : 'no-such-channel']);
@@ -3705,7 +3712,7 @@ process.on('exit', () => {
       mainSent: sent.filter(([ch]) => ch === 'page:open-link'), mainWinCalls: mainWinCalls.slice(),
       qualityTrace: trace.filter((t) => t.kind === 'quality'),   // 0.18.0 AQ41
       winGuards: wins.map((w) => w.guarded === true),   // 0.22.0 AUDIT A2-2
-      loginCalls, loginItem, relaunchOpts, updateTickN: updateTicks.length, updateSent: sent.filter(([ch]) => ch === 'update:available').map(([, p]) => p.version), updateChecks,   // 0.22.3 SU
+      loginCalls, loginItem, relaunchOpts, updateTickN: updateTicks.length, updateSent: sent.filter(([ch]) => ch === 'update:available').map(([, p]) => p.version), updateChecks, updatePeeks,   // 0.22.3 SU
       ...launchOut(),   // 0.22.2 Task L（engineLog は上と同じ行）
       ...(codexMcpFlag ? { codexConfig: codexConfigNow(), codexCalls: codexLines() } : {}),   // 0.22.2 Task C
     });
@@ -3887,6 +3894,12 @@ process.on('exit', () => {
       else if (k === 'ipc-held') { const [ch, ...args] = a; handlers[ch]({ sender: wins[1].webContents }, ...args).then((r) => out.ipc.push([ch, r])); await sleep(30); }   // 答えを待たずに進む
       else if (k === 'hc-key') { const on = registered.has('Alt+K'); (out.hcKeys = out.hcKeys || []).push(on); if (on) { shortcuts['Alt+K'](); await sleep(60); } }   // 近道のキー（登録していれば押す）
       else if (k === 'hc-tick') { for (const t of hcTicks) await t(); }
+      else if (k === 'hc-asked') {   // 判定を a[0] 回頼むまで、見回りをくり返す（会議の締めと要約が済む時刻は PC の速さで変わるので、決まった時間を待たない）
+        const n = () => (fs.existsSync(claudeLog) ? fs.readFileSync(claudeLog, 'utf8').split('\n').filter((l) => l.includes('"kind":"hc"')).length : 0);
+        const until = Date.now() + 15000;
+        while (n() < a[0] && Date.now() < until) { for (const t of hcTicks) await t(); await sleep(50); }
+        if (n() < a[0]) out.hcTimeout = ['asked', a[0]];
+      }
       else if (k === 'ipc-later-hc') { for (const t of hcTicks) t(); await sleep(600); }   // 見回りを起こし、待たずに進む
       else if (k === 'hc-wait') { if (!await waitFor(() => hcWaits[a[0]](a[1]), 15000)) out.hcTimeout = a; await sleep(30); }
       else if (k === 'raw-seg') listeners['audio:segment']({}, { buffer: new Uint8Array(audioWav(a[0])), durationMs: a[0] * 1000, final: Boolean(a[1]) });

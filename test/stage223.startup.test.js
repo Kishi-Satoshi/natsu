@@ -3,7 +3,7 @@
  *  SU-A: 既定・今の人の1回だけの移し（印 startupOnMigrated）・書けないとき・知らせ
  *  SU-B: Windows への自動起動の登録（起動のときにも照らす。開発の起動と読めない設定では触らない。Windows の側の「切」を残す）
  *  SU-C: サインインで起きたときは窓を出さずにタスクトレイで待つ（最大化・知らせ・ログインの窓は初めて出したとき。起動し直しは引数を外す）
- *  SU-F: 起動したままでも1日1回、更新を確かめる
+ *  SU-F: 起動したままでも更新を確かめる（0.22.6 から1時間に1回。test/stage226.update.test.js）
  * main の場面は偽の Electron の上（helpers/mainrun.js）。本物の Windows の登録と窓は実機で見る（計画の Review Focus）。
  */
 'use strict';
@@ -236,13 +236,14 @@ test('SU-F1 更新を確かめる時: 前の確かめから1日（失敗なら1�
   assert.strictEqual(lib.updateCheckDue({ at: 9 * H, kind: 'latest' }, 0), true, '時計が戻ったら確かめる');
 });
 
-test('SU-F2 起動したまま: 1日たつと確かめ、新しい版は同じ起動の中で1回だけ知らせる。会議中は飛ばす', S, async () => {
-  const D = 24 * 3600 * 1000;
+// 0.22.6 UN-A（計画 docs/plans/2026-12-26-update-notice.md）で意図して変えた: 1日たつまで待たず、1時間ごとの見回りのたびに軽い確かめをする
+test('SU-F2 起動したまま: 見回りのたびに軽く確かめ、新しい版は同じ起動の中で1回だけ知らせる。会議中は飛ばす', S, async () => {
   const o = await run(['--update-scene=tick', steps([
-    ['update-next', '9.0.1'], ['update-tick'], ['update-tick'], ['clock', D], ['update-tick'], ['update-next', '9.0.2'], ['clock', D], ['update-tick'],
-    ['clock', D], ['ipc-raw', 'meeting:toggle'], ['update-tick'],
+    ['update-next', '9.0.1'], ['update-tick'], ['update-tick'], ['update-next', '9.0.2'], ['update-tick'],
+    ['ipc-raw', 'meeting:toggle'], ['update-next', '9.0.3'], ['update-tick'],
   ])]);
   assert.strictEqual(o.updateTickN, 1);
-  assert.strictEqual(o.updateChecks, 3, '会議中に確かめたか、1日たたずに確かめた');
+  assert.strictEqual(o.updatePeeks, 3, '会議中に確かめた');
+  assert.strictEqual(o.updateChecks, 2, '知らせた版で、もう一度 API を呼んだ');
   assert.deepStrictEqual(o.updateSent, ['9.0.1', '9.0.2']);
 });

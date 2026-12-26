@@ -38,7 +38,7 @@ test('PH-4・F116: page:summarize に白紙のページの ID → 断り（「�
 
 test('PL-1・F119: ui:get は最近使ったアイコン（emojiRecent）も返す（覚え書きの辞書に無い値・重なりは落とす）。ui:set で足した値も照らして次の ui:get に出る', { timeout: sceneTimeout(20000) }, async () => {
   const r = await run(['text', '--json-scene=ws-emoji-get']);
-  assert.deepStrictEqual(r.ui.emojiRecent, ['🚀', '📄'], '辞書に無い値・重なりを返した');
+  assert.deepStrictEqual(r.ui.emojiRecent, ['ic:star', 'ic:key'], '辞書に無い値・重なりを返した');
   assert.deepStrictEqual(r.set, { ok: true });
-  assert.deepStrictEqual(r.again.emojiRecent, ['🌸', '🚀'], 'ui:set の値を照らさないか、覚えない');
+  assert.deepStrictEqual(r.again.emojiRecent, ['ic:mic', 'ic:star'], 'ui:set の値を照らさないか、覚えない');
 });

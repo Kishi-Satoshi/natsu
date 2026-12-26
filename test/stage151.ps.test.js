@@ -87,7 +87,7 @@ test('PS-1・F158: normSections の表（項目ごとに照らす・壊れた項
 
 test('PS-1・F158: winstate の normalize・applyUi は sections を同じ照らしで読み、ほかの項目（sidebar・tabs・tree・emojiRecent）は残す。無い覚え書きは既定で repaired に入らない', T, () => {
   assert.deepStrictEqual(W.defaults().sections, { private: P() });
-  const base = { v: 1, sidebar: { width: 300, collapsed: false }, tabs: { open: ['page:pa1'], active: 'page:pa1' }, tree: { open: ['pa1'] }, emojiRecent: ['📄'] };
+  const base = { v: 1, sidebar: { width: 300, collapsed: false }, tabs: { open: ['page:pa1'], active: 'page:pa1' }, tree: { open: ['pa1'] }, emojiRecent: ['ic:groups'] };   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 最近使ったものは線の絵だけを残す
   const none = W.normalize(base, []);
   assert.deepStrictEqual(none.state.sections, { private: P() });
   assert.deepStrictEqual(none.repaired, []);

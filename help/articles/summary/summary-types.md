@@ -1,7 +1,7 @@
 ---
 title: 会議の種類とメモの型
 description: 会議の種類から、メモの見出しと要約の組み立て（メモの型）が決まる。自動の判定・手で選ぶとき・録音中に選ぶとき・商談で聞けなかった項目
-updated: 2026-12-25
+updated: 2026-12-26
 sources: src/meetingType.js, src/memoTypes.js, src/memoDoc.js, src/asked.js, src/renderer/app.html, src/main.js
 related: summary/how-summaries, summary/meeting-quality, record/start-stop
 ---
@@ -35,6 +35,7 @@ related: summary/how-summaries, summary/meeting-quality, record/start-stop
 ## 手で選ぶ {#choose}
 
 - ページの上の「会議の種類」のボタンで選び直せます。手で選んだ種類は、自動の判定より先に効きます。「自動」に戻すと、次の要約で判定し直します。
+- 種類を選ぶと、議事録のアイコンもその種類のものになります（[会議の種類のアイコン](find/page-look.md#type)）。
 - メモが空か、型の見出しのままなら、選んだ型の見出し（「課題・要望（N）」など）が見出しの行でメモに入ります。自分で書いたメモは上書きしません。メモの行の書き方は [メモも行で書く](summary/edit-summary.md#memo) を見てください。
 - Claude に渡すメモでは、見出しの行は今までどおり「■ 課題・要望（N）」の形の行になります。
 - メモの上に、見出しごとの書き方の手引きが灰色で出ます（メモに書き始めると隠れます）。

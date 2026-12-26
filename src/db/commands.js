@@ -99,7 +99,7 @@ const HOT_QUERIES = Object.freeze({
   list: "select rid, id, parent_id, ord, text, rev, created_at, updated_at, attrs, trashed_at from blocks where type = 'page' order by created_at desc, rid desc",
   // 0.15.0 PH-2（決めたこと 6）: 木を歩くためのページの行（ゴミ箱も録音中の写しも。命令の中で1回だけ読む）
   // PH-2 直し（R12）: attrs の全部（メモ・要約の欄）は読まない。木と一覧の判定に使う欄だけを SQL で取り出す
-  pageRows: "select id, parent_id, ord, text, created_at, trashed_at, json_extract(attrs, '$.meeting.phase') as phase, json_extract(attrs, '$.kind') as kind, json_extract(attrs, '$.icon') as icon from blocks where type = 'page'",
+  pageRows: "select id, parent_id, ord, text, created_at, trashed_at, json_extract(attrs, '$.meeting.phase') as phase, json_extract(attrs, '$.kind') as kind, json_extract(attrs, '$.icon') as icon, json_extract(attrs, '$.meetingType') as mtype, json_extract(attrs, '$.typeAuto') as type_auto from blocks where type = 'page'",
   pageRow: 'select id, type, text, attrs, rev, created_at, updated_at, trashed_at from blocks where id = ?',
   typeOf: 'select type from blocks where id = ?',   // 0.16.0 DS-2: 行の型（データベースの行か）
   // 0.16.0 DS-3（決めたこと 30）: データベースの行（生きている行・全部の行・並びの鍵・数・末尾の鍵・1つの行）
@@ -331,6 +331,13 @@ function forView(page, labels) {
 
 // ---------------------------------------------------------------- 一覧
 const isLive = (attrs) => isObj(attrs.meeting) && LIVE_PHASES.includes(attrs.meeting.phase);
+// 画面がアイコンを決める欄を out に添える: 選んだアイコン（icon）と、議事録なら手で選んだ種類（iconType。計画 docs/plans/2026-12-26-icon-color.md の決めたこと 19）
+function putIcon(out, attrs) {
+  if (typeof attrs.icon === 'string' && attrs.icon) out.icon = attrs.icon;
+  const type = attrs.kind === undefined ? mtype.pickedType(attrs) : '';
+  if (type) out.iconType = type;
+  return out;
+}
 
 // 一覧の1行を接続ごとに覚える（G-1。PERF・RF12: 5,000 ページで pages.list が 667ms・「すべて」の検索が 1094ms かかり、目安を越えた）。
 // 鍵はページの行の rid・rev・題名・作った時刻・直した時刻・attrs。ブロックだけの直しでもページの rev が上がる（ops.applyOps。F6）ので、
@@ -407,7 +414,7 @@ function withTree(e, row) {
     if (row.minutes) e.minutes = true;   // 0.17.0 MG-3（決めたこと 56）: 「議事録」データベース（サイドバーのいちばん上に固定）
     if (row.tasks) e.tasks = true;   // 0.17.0 TK-1（決めたこと 65）: 「タスク管理」（「議事録」の下に固定）
   }
-  if (row.attrs && typeof row.attrs.icon === 'string' && row.attrs.icon) e.icon = row.attrs.icon;
+  if (row.attrs) putIcon(e, row.attrs);
   if (row.inRow) e.inRow = { ...row.inRow };   // 0.16.0 R97: データベースの行の中のページ（一番近い行・その題名・データベース・その題名）
   if (row.inMinutes) e.inMinutes = true;   // 0.17.0 MG-3（決めたこと 56）: 「議事録」データベースの中（サイドバーの木とライブラリに出さない）
   return e;
@@ -1222,13 +1229,15 @@ function pasteDup(db, a, row) {
 }
 // ---------------------------------------------------------------- 0.15.0 PH-2: ページの木の命令（決めたこと 1〜17・HR6）
 // ページの行の全部（ゴミ箱・録音中の写しも）→ [{ id, parentId, ord, title, createdAt, trashedAt, attrs }]（pageTree の行の形）
-// attrs は取り出した欄だけの小さな物（meeting.phase・kind・icon。isLive と一覧の印がそのまま使える: R12）
+// attrs は取り出した欄だけの小さな物（meeting.phase・kind・icon・meetingType・typeAuto。isLive と一覧の印がそのまま使える: R12）
 function pageRowsOf(db) {
   return db.prepare(HOT_QUERIES.pageRows).all().map((r) => {
     const attrs = {};
     if (r.phase !== null && r.phase !== undefined) attrs.meeting = { phase: r.phase };
     if (r.kind !== null && r.kind !== undefined) attrs.kind = r.kind;
     if (r.icon !== null && r.icon !== undefined) attrs.icon = r.icon;
+    if (typeof r.mtype === 'string') attrs.meetingType = r.mtype;
+    if (r.type_auto === 0 || r.type_auto === 1) attrs.typeAuto = r.type_auto === 1;   // json_extract は JSON の真偽を 1・0 で返す
     return { id: r.id, parentId: r.parent_id ?? null, ord: r.ord, title: r.text, createdAt: r.created_at, trashedAt: r.trashed_at ?? null, attrs };
   });
 }
@@ -1722,7 +1731,7 @@ function trashHeads(db) {
     if (r.row) return { id: r.id, title: r.title, kind: 'row', db: r.db, dbTitle: r.dbTitle, trashedAt: r.trashedAt, count: r.n - 1 };
     const out = { id: r.id, title: r.title };
     if (r.attrs.kind === 'blank') out.kind = 'blank';
-    if (typeof r.attrs.icon === 'string' && r.attrs.icon) out.icon = r.attrs.icon;
+    putIcon(out, r.attrs);
     out.trashedAt = r.trashedAt;
     out.count = PT.restoreGroup(rows, r.id, tree).length - 1;
     return out;
@@ -2055,7 +2064,7 @@ function rowView(r) {
   const attrs = JSON.parse(r.attrs || '{}');
   const out = { id: r.id, ord: r.ord, title: r.text, cells: isObj(attrs.cells) ? attrs.cells : {}, createdAt: r.created_at, updatedAt: r.updated_at, by: isObj(attrs.by) ? attrs.by : {} };
   if (Number.isSafeInteger(attrs.no)) out.no = attrs.no;
-  if (typeof attrs.icon === 'string' && attrs.icon) out.icon = attrs.icon;
+  putIcon(out, attrs);
   const cmt = cmtCounts(attrs.comments);   // 0.22.3 C7: セルごとの開いている数と解決済みの数だけ（本文は cmt.get で読む）
   if (cmt) out.cmt = cmt;
   if (r.page) {   // 0.17.0 MG-1（決めたこと 50）: 「議事録」データベースの議事録の行。作成者はいつも「自分」・日付と要約は議事録から読む
@@ -3034,7 +3043,8 @@ function relTitlesOf(db, ids) {
     if (r.type === 'page' && (live.get(r.parent_id) !== 'minutes' || !isMeetingRaw(JSON.parse(r.attrs || '{}')))) continue;   // 0.17.0 MG-1: 「議事録」の議事録だけ
     const one = { title: r.text || '' };
     const attrs = JSON.parse(r.attrs || '{}');
-    if (typeof attrs.icon === 'string' && attrs.icon) one.icon = attrs.icon;
+    putIcon(one, attrs);
+    if (r.type === 'page') one.page = true;   // 「議事録」の議事録（画面はその会議のアイコンを出す）
     out[id] = one;
   }
   return out;
@@ -3055,7 +3065,8 @@ function relFind(db, a) {
   const rows = hits.slice(0, DB_VIEW_MAX).map((r) => {
     const one = { id: r.id, title: r.text || '' };
     const attrs = JSON.parse(r.attrs || '{}');
-    if (typeof attrs.icon === 'string' && attrs.icon) one.icon = attrs.icon;
+    putIcon(one, attrs);
+    if (r.page) one.page = true;
     return one;
   });
   return { result: { rows, total: hits.length } };

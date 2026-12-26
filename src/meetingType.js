@@ -84,6 +84,9 @@ const AUTO_UNDECIDED_TEXT = '自動判定: 決まらなかったので会議の�
 const isSelectable = (v) => typeof v === 'string' && SELECTABLE.includes(v);
 // 選べる鍵でなければ ''（「決まらなかった」。前の版の general もここで読み替える: P12）
 const normalizeType = (v) => (isSelectable(v) ? v : '');
+// 手で選んだ種類の鍵（自動・決まっていないページは ''）。［自動］に戻しても meetingType は残るので、種類のアイコンは meetingType だけで決めない
+// （計画 docs/plans/2026-12-26-icon-color.md の決めたこと 18・19。画面の pageTypeKey は同じ決まり）
+const pickedType = (page) => (page && page.typeAuto === false && isSelectable(page.meetingType) ? page.meetingType : '');
 // 人と話す会議（1on1・面談と採用面接・顔合わせ）。MCP の箇所の検索は、頼まれたときだけ探す（0.10.0 T-2b・D51・問い Q17）。後の打ち合わせの質も同じ1か所を使う
 const PERSONAL_TYPES = Object.freeze(['oneonone', 'interview']);
 
@@ -158,4 +161,4 @@ function listTypes() {
   return ORDER.map((k) => ({ key: k, label: TYPES[k].label, hint: TYPES[k].hint, agenda: TYPES[k].agenda || '' }));
 }
 
-module.exports = { TYPES, ORDER, SELECTABLE, VIEW_ORDER, PERSONAL_TYPES, ACTION_RULE, AUTO_UNDECIDED_TEXT, isSelectable, normalizeType, detectType, slotType, getLabel, getAgenda, listTypes };
+module.exports = { TYPES, ORDER, SELECTABLE, VIEW_ORDER, PERSONAL_TYPES, ACTION_RULE, AUTO_UNDECIDED_TEXT, isSelectable, normalizeType, pickedType, detectType, slotType, getLabel, getAgenda, listTypes };

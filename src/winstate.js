@@ -183,12 +183,14 @@ function normTree(t) {
 
 // 0.15.0 PL-1（決めたこと 37・F119）: 最近使ったアイコン。辞書に無い値・重なりは落とし、新しい（先の）24 個を残す（ほかの項目は残す）
 // 0.17.0 IG-2（決めたこと 15・F183）: 絵文字と ic: の値を混ぜたまま新しい順に残す（形の悪い値・表に無い名前・飾りだけの絵は1つずつ落とす）
+// 計画 docs/plans/2026-12-26-icon-color.md の決めたこと 11: 窓に絵文字が無くなったので絵文字も落とし、色を外した絵の値で覚える（同じ絵が色違いで並ばない）
 function normEmojiRecent(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
-  for (const e of list) {
-    if (!pageIcons.isPageIconValue(e) || out.includes(e)) continue;
-    out.push(e);
+  for (const v of list) {
+    const p = pageIcons.isPageIconValue(v) ? pageIcons.iconParts(v) : null;
+    if (!p || out.includes(p.base)) continue;
+    out.push(p.base);
   }
   return out.slice(0, EMOJI_RECENT_MAX);
 }

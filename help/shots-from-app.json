@@ -3,25 +3,25 @@
     {
       "name": "notes-tabs",
       "from": "test/shots/win32/notes-tabs-light.png",
-      "fromSha256": "84pRw1q7ADDW51aN0B8epEh6hhxBwbu5SEKxRK2_380",
+      "fromSha256": "imOT9jK_ZZN9QLhbyA8A23sJl3lD3tSrOkFZfSdvZ7U",
       "crop": null
     },
     {
       "name": "minutes",
       "from": "test/shots/win32/notes-page-light.png",
-      "fromSha256": "gnytOeZKDmtN4ajm60JKcTs7S2S5UdgtfQvuj2qllAI",
+      "fromSha256": "tuTbcBPV0-L5a2E_sYEctp6osb9L77ZnhT5V5hXMCtQ",
       "crop": [285, 320, 790, 460]
     },
     {
       "name": "ready",
       "from": "test/shots/win32/live-ready-light.png",
-      "fromSha256": "u_noAabt1SwnsOXqgSNFBd7W_eXAGGWK5awohQwYI84",
+      "fromSha256": "autq-kElXJRvsydnwdfn8QIvW6_Sw5U8HX9O3l3Go6Q",
       "crop": [278, 250, 824, 379]
     },
     {
       "name": "live",
       "from": "test/shots/win32/live-light.png",
-      "fromSha256": "k_aRvTa_7xpCjsO8iQMFL5l5TXUFTCbY8kg1uRYBAeA",
+      "fromSha256": "FExc9nbfP96n0Af1zJaeOZx_c_2GPYQ1rT5q2AJ2KkI",
       "crop": [0, 0, 1084, 757]
     },
     {
@@ -39,43 +39,43 @@
     {
       "name": "status",
       "from": "test/shots/win32/live-banner-light.png",
-      "fromSha256": "MpTl4QQmVUiVrlFxtQrNOJfJiQG6_tgAxZqC7CJgVVU",
+      "fromSha256": "RwemD7FcJIpv1duXgPWcn0FaZbk3k9iAHitonuhHN2c",
       "crop": [298, 445, 804, 115]
     },
     {
       "name": "offline",
       "from": "test/shots/win32/live-offline-light.png",
-      "fromSha256": "TK48G0C9dTYm4ER3svKmDX4brvestTZGX9cgHk65jaA",
+      "fromSha256": "alZve7sX34wJFTYVDkN6BwnTDkK09qDVOKtLBtypBq4",
       "crop": [288, 445, 800, 148]
     },
     {
       "name": "login",
       "from": "test/shots/win32/settings-account-light.png",
-      "fromSha256": "_zF1A8ftfsL-rxPq3NXS_ZFQVVFPRUWirLrcZhOg76Y",
+      "fromSha256": "MCBcMp9NCq0pq6i5LGPJdUG3DXNhyRJMeDJ9mzB8zv4",
       "crop": [50, 40, 1020, 260]
     },
     {
       "name": "mcp",
       "from": "test/shots/win32/settings-mcp-light.png",
-      "fromSha256": "4QHBh-ugqOWwYX3-A-GdxhSYYjabtqrH4pDBGSoPmH4",
+      "fromSha256": "CJA9JEopATEZYugoY_2B6kOa0GnQZnV7sIMY5pnYqv0",
       "crop": [50, 160, 1020, 480]
     },
     {
       "name": "settings-summary",
       "from": "test/shots/win32/settings-summary-light.png",
-      "fromSha256": "UN9EjUGxMPRP7WfwnualZswaB5s00R9WWQY1HXl2eMI",
+      "fromSha256": "hbaum4-t4y5BKeirc5Ej01HqXQJZoRvvEKorzAJAXBg",
       "crop": [50, 40, 1020, 280]
     },
     {
       "name": "settings-record",
       "from": "test/shots/win32/settings-record-light.png",
-      "fromSha256": "zW-YKBRSdDV1xKuu10uhj-MrVAyKn4fBu-rflu75YHo",
+      "fromSha256": "I0nkCkOEAa1DWlU8phoaU0pcunEB9JA9VDVwZMxIZp8",
       "crop": [50, 118, 1020, 556]
     },
     {
       "name": "ready-page",
       "from": "test/shots/win32/live-ready-light.png",
-      "fromSha256": "u_noAabt1SwnsOXqgSNFBd7W_eXAGGWK5awohQwYI84",
+      "fromSha256": "autq-kElXJRvsydnwdfn8QIvW6_Sw5U8HX9O3l3Go6Q",
       "crop": [0, 0, 1084, 557]
     }
   ],

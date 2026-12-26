@@ -46,7 +46,7 @@ const appTableText = (table, key) => {
 // 0.22.3 Task G（計画 docs/plans/2026-12-13-0.22.3.md の Task G）で意図して変えた: 版は 0.22.3（Electron は 45.5.0 のまま。版の字は stage223.taskg が見る）
 test('Task G（0.22.2）: 版は 0.22.2 から後（Electron は 45.5.0 のまま）', T, () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.5', '45.5.0', '>=45.5.0']);
+  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.6', '45.5.0', '>=45.5.0']);
 });
 
 test('Task G（0.22.2）: CHANGELOG の 0.22.2 の節は日付つきの見出しで頭（0.22.1 の節のすぐ上）にあり、字のまま。計画の番号・コードの名前・「`」を写さず、引いた［…］は src/ にあり、ヘルプの記事の題がある', T, () => {
