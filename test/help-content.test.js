@@ -595,6 +595,8 @@ test('HO-3（HO4）: 仕組みの図（help/assets/diagrams/*.svg）は手で描
     assert.deepStrictEqual(svgProblems(svg), [], f);
     assert.ok(!/<image/.test(svg), `${f}: 仕組みの図に写真を入れない（写真は help/assets/shots/）`);
     const marks = (svg.match(/<g class="mark">/g) || []).length;
+    // 2026-12-26（計画 docs/plans/2026-12-26-passkey-help.md）で意図して変えた: QR コード（*-qr.svg）は読み取る図なので、番号の丸を重ねない（中身は PK-1 が指紋で守る）
+    if (/-qr\.svg$/.test(f)) { assert.strictEqual(marks, 0, `${f}: QR コードに丸を重ねない`); continue; }
     assert.ok(marks >= 2, `${f}: 番号の丸が無い`);
     // 番号の丸の数字は figureSvg と同じ線の数字で、1 から順
     const { DIGITS } = AS();
@@ -633,6 +635,7 @@ test('HO-3（HO3・Review Focus 4）: 記事の図（写真の図と仕組みの
     for (const f of figuresIn(a)) {
       n++;
       assert.ok(f.alt.trim().length >= 10, `${f.file}:${f.line} 代わりの文が短い`);
+      if (/^diagrams\/[a-z0-9-]+-qr\.svg$/.test(f.src)) continue;   // QR コードには番号の丸が無い（下は登録の手順）
       assert.strictEqual(f.items, f.marks, `${f.file}:${f.line} ${f.src} の番号の丸は ${f.marks} 個、下の番号の説明は ${f.items} 個`);
     }
   }
@@ -662,7 +665,7 @@ test('HO-4: start/overview に、画面の地図と録音バー・1回の会議�
 test('HO-5（HO1）: はじめに・会議を記録する の 7 本に、その記事の画面の写真の図がある（図の下の番号の説明は HO3 のテスト）。直した記事の updated は 2026-10-27 以降', { timeout: 5000 }, () => {
   const want = {
     'start/what-natsu-does': ['shots/minutes.svg'],
-    'start/login': ['shots/login.svg'],
+    'start/login': ['shots/login.svg', 'diagrams/passkey-qr.svg'],   // 2026-12-26（計画 docs/plans/2026-12-26-passkey-help.md）で意図して変えた: 登録の QR コードを足した
     'start/claude-mcp': ['shots/mcp.svg'],
     'record/start-stop': ['shots/ready.svg', 'shots/live.svg', 'shots/bar.svg'],
     'record/pause': ['shots/bar-paused.svg'],
@@ -2472,4 +2475,48 @@ test('ハラスメントチェック: 記事に、認定でない・伝える役
   assert.ok(read('docs/guides/tester-guide.md').includes('ハラスメントチェック'));
   const r = read('README.md');
   for (const w of ['`HC_ENABLED`', '`HC_PILOT`', '**止めるとき:**', '**会社のドメインを足す前に:**', '本人が消すまで残る']) assert.ok(r.includes(w), `README に「${w}」が無い`);
+});
+
+// スマートフォンのパスキー（計画 docs/plans/2026-12-26-passkey-help.md。2026-12-26 の持ち主の答え「できしだい出す」）
+const section = (text, id) => {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const at = lines.findIndex((l) => /^#{2,3} /.test(l) && l.endsWith(`{#${id}}`));
+  assert.ok(at >= 0, `{#${id}} の節が無い`);
+  const level = /^#+/.exec(lines[at])[0].length;
+  const end = lines.findIndex((l, i) => i > at && /^#{2,3} /.test(l) && /^#+/.exec(l)[0].length <= level);
+  return lines.slice(at, end < 0 ? undefined : end).join('\n');
+};
+
+test('PK-1: 登録の QR コードは決めた1枚（中身は中継の LOGIN_URL。2026-12-26 に読み取って確かめた図の指紋）。住所は src/relay.js の LOGIN_URL と同じ', { timeout: 5000 }, () => {
+  const svg = read('help/assets/diagrams/passkey-qr.svg').replace(/\r\n?/g, '\n');
+  assert.strictEqual(require('node:crypto').createHash('sha256').update(svg).digest('hex'), 'f07e94bd62c81768d45fa2fe1001b57ea586f334d1733cd4d4259f3c679fa18f', 'QR コードが変わった。読み取って中身を確かめてから指紋を直す');
+  const { LOGIN_URL } = require('../src/relay');
+  assert.strictEqual(LOGIN_URL, 'https://natsu-relay.natsu-code.workers.dev/auth/done', '中継の住所が変わった。QR コードも作り直す');
+  assert.ok(section(read(fileOf('start/login')), 'passkey-add').includes(`](${LOGIN_URL})`), '登録の画面へのリンクが LOGIN_URL でない');
+});
+
+test('PK-2: ログインの記事に、スマートフォンのパスキーの用意・登録・使い方がある。登録はスマートフォンだけ・試していない物は断る。はじめかたと困ったときからたどれる', { timeout: 5000 }, () => {
+  const t = read(fileOf('start/login'));
+  const has = (s, words, where) => { for (const w of words) assert.ok(s.includes(w), `${where} に「${w}」が無い`); };
+  has(section(t, 'steps'), ['](#passkey)'], '{#steps}');
+  has(section(t, 'passkey'), ['使いたい人だけ', 'メールのコードで今までどおり', 'すぐ管理者に知らせて', '**Manage passkeys**'], '{#passkey}');
+  has(section(t, 'passkey-need'), ['Android では、まだ確かめていません', 'Windows 10 の PC では、まだ確かめていません', 'Bluetooth', '会社のメールを読める PC'], '{#passkey-need}');
+  has(section(t, 'passkey-add'), ['登録は、スマートフォンだけで行います', '**Sign in with a passkey**', "**Don't have a passkey? Set one up**", '**Add passkey**', '**Back to sign in**', 'リンクは押さないでください'], '{#passkey-add}');
+  has(section(t, 'passkey-use'), ['［ログイン］', '**Sign in with a passkey**', 'QR コード'], '{#passkey-use}');
+  has(read(fileOf('start/getting-started')), ['](start/login.md#passkey)'], 'はじめかた');
+  has(section(read(fileOf('trouble/login-trouble')), 'passkey'), ['メールのコードで入れます', '](start/login.md#passkey-add)', 'Bluetooth', 'すぐ管理者に知らせて'], 'ログインできない');
+});
+
+test('PK-3: 人を止める手順は4つ（中継の止めたメール・Exclude は許可の決まり全部・パスキーの削除・Revoke）。「会社のメールを止めるのがいちばん確か」は、パスキーの人には正しくないので記事にも README にも無い', { timeout: 5000 }, () => {
+  const t = read(fileOf('admin/stop-person'));
+  const steps = section(t, 'block').split('\n').filter((l) => /^\d+\. /.test(l));
+  assert.deepStrictEqual(steps.map((l) => /^\d+\. \*\*([^*]+):\*\*/.exec(l)[1]), ['中継の止めたメール', 'Exclude', 'パスキーを消す', 'Revoke']);
+  assert.ok(section(t, 'block').includes('会社のメールを止めるだけでは止まりません'));
+  assert.ok(steps[1].includes('Allow の決まり全部') && steps[1].includes('両方'), 'Exclude の先が足りない');
+  assert.ok(section(t, 'lost-phone').includes('**Revoke**'), 'なくした人の Revoke が無い');
+  assert.ok(read(fileOf('admin/seats')).includes('パスキーは残ることがあります'));
+  const readme = read('README.md');
+  const stop = readme.slice(readme.indexOf('### 取り消しと止め方'), readme.indexOf('### 鍵とトークンが漏れたかもしれないとき'));
+  for (const w of ['会社のメールを止めるだけでは止まりません', 'Allow の決まり全部', '［Passkeys］', '［Delete］']) assert.ok(stop.includes(w), `README の「取り消しと止め方」に「${w}」が無い`);
+  for (const [name, x] of [['stop-person', t], ['README', readme]]) assert.ok(!x.includes('いちばん確かなのは、会社のメール'), `${name} に古い文がある`);
 });
