@@ -506,7 +506,8 @@ test('PH-4・BQ2 (a)・F116: 白紙のページの形（会議の種類の行・
     assert.strictEqual($(l, 'pProps').textContent, '', '白紙のページにプロパティが出る');
     assert.deepStrictEqual([...$(l, 'pActs').children].map((b) => b.id), ['pMore', 'pMenu'], '白紙のページに［要約を生成］が出る');
     // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の3つ（全幅・小さい文字・書体 ▸）をなくした
-    assert.deepStrictEqual(menuLabels(l), ['コピー', 'リンクを写す', '移動先…', '削除']);
+    // ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md）で意図して変えた: 白紙のページのメニューに、［移動先…］の次へ足した
+    assert.deepStrictEqual(menuLabels(l), ['コピー', 'リンクを写す', '移動先…', '議事録にする…', '削除']);
     assert.strictEqual(ico($(l, 'pIcon')), DOC);
     assert.deepStrictEqual([$(l, 'pTitle').textContent, $(l, 'pTitle').getAttribute('data-ph')], ['', '無題のページ']);
     assert.deepStrictEqual(noteRows(l).map((e) => e.dataset.id), ['q1', 'q2', 'q3', 'q4', 'q5', 'q6'], '本文の行が無いか、書いた順でない');
@@ -1778,7 +1779,8 @@ test('PH-5（決めたこと 22・HR4）: ［移動先…］の候補に自分�
   // 0.16.0 DX-1（決めたこと 43）で意図して変えた: ［中にデータベースを作る］を足した（R123）
   // 0.15.1 PS-3（計画 docs/plans/2026-11-04-151.md の「意図して変えるテスト」・決めたこと 29）で意図して変えた: 行のメニューは［リンクを写す］［名前を変える］［移動先…］［中にページを作る］［新しいタブで開く］［削除］の6つ
   // 0.18.0 XN-2（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 61）で意図して直した: ［複製］を足した並び。［移動先…］は名前で引く
-  assert.deepStrictEqual(menu.querySelectorAll('.mitem').map((b) => b.textContent), ['リンクを写す', '複製', '名前を変える', '移動先…', '削除', '新しいタブで開く', '中にページを作る', '中にデータベースを作る']);
+  // ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md）で意図して変えた: 白紙のページのメニューに、［移動先…］の次へ足した
+  assert.deepStrictEqual(menu.querySelectorAll('.mitem').map((b) => b.textContent), ['リンクを写す', '複製', '名前を変える', '移動先…', '議事録にする…', '削除', '新しいタブで開く', '中にページを作る', '中にデータベースを作る']);
   menu.querySelectorAll('.mitem').find((b) => b.textContent === '移動先…').dispatchEvent({ type: 'click' });
   await l.drain();
   assert.deepStrictEqual(opts(), ['', 'pa3', 'pa2', 'k2', 'pa1'], '候補が木の順でないか、自分（k1）・子孫（g1）が出る');
@@ -2569,11 +2571,12 @@ test('PH-6・PH-7 直し（2026-11-04 の持ち主の答え「日付だけにす
     ROW('pz3', AT('21T06:00:00'), { kind: 'blank', durationSec: 0, hasSummary: false, parentId: 'pz2' })];
   const l = await boot({ returns: { pagesSearch: () => list, pageGet: pageOfList(list) } });
   assert.strictEqual(rowOf(l, 'pz1').getAttribute('title'), '2026-10-22', '白紙のページの行の title が日付だけでない');
-  assert.strictEqual(rowOf(l, 'pz2').getAttribute('title'), '2026-10-21 ・ 0秒 ・ 要約なし', '議事録の行の title が今の文でない');
+  // 長さの分からない会議（計画 docs/plans/2026-12-27-minutes-import.md）で意図して変えた: 長さ 0 は「0秒」と出さない
+  assert.strictEqual(rowOf(l, 'pz2').getAttribute('title'), '2026-10-21 ・ 要約なし', '議事録の行の title が今の文でない');
   $(l, 'sideSearch').dispatchEvent({ type: 'click' }); await l.drain();
   const got = new Map(palLines(l));
   assert.strictEqual(got.get('pz1'), '2026-10-22');
-  assert.strictEqual(got.get('pz2'), '2026-10-21 ・ 0秒 ・ 要約なし');
+  assert.strictEqual(got.get('pz2'), '2026-10-21 ・ 要約なし');
   assert.strictEqual(got.get('pz3'), `場所: ${list[1].title} ・ 2026-10-21`);
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });

@@ -30,6 +30,7 @@ const APP_COMMANDS = new Set(['pages.list', 'pages.searchFull', 'pages.actionVie
   'block.insertDbView', 'db.setTitle',
   // 0.17.0 PD-1（計画 docs/plans/2026-11-13-170.md の決めたこと 32）: 空の白紙のページをデータベースにする（65）
   'page.toDb',
+  'meeting.fromPageLook', 'meeting.fromPage',   // ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md）
   // 0.17.0 LK-1（決めたこと 73・75）: データベースのロック（元に戻すの歩みにしない: UNDO_CMDS に入れない）（66）
   'db.setLock',
   // 0.17.0 TK-2（決めたこと 63）: ［タスクにする］（67）
@@ -69,7 +70,7 @@ function editStep(req) {
   const step = { cmd: req.cmd, pageId: typeof a.pageId === 'string' ? a.pageId : typeof a.db === 'string' ? a.db : a.id, step: req.tx };
   for (const cb of editSteps) { try { cb(step); } catch (_) { /* 画面の受け口の誤りで答えを止めない */ } }
 }
-const DB_READS = new Set(['pages.list', 'pages.searchFull', 'pages.actionView', 'page.get', 'pages.trash', 'db.get', 'db.view', 'col.typeCheck', 'rel.find', 'page.claudeSnaps', 'cmt.get']);
+const DB_READS = new Set(['meeting.fromPageLook', 'pages.list', 'pages.searchFull', 'pages.actionView', 'page.get', 'pages.trash', 'db.get', 'db.view', 'col.typeCheck', 'rel.find', 'page.claudeSnaps', 'cmt.get']);
 const DB_WAIT_MS = 30000;
 let dbPort = null;
 let dbSeq = 0;
@@ -264,6 +265,8 @@ contextBridge.exposeInMainWorld('koeApp', {
   // 0.16.0 DL-1（決めたこと 39・40・R105）: inline は /データベース を打った行（白紙のページの本文の表）。linked はリンクドビューの行（その行のビューを読む・書く。
   // 元のデータベースのビューは変えない）。blockInsertDbView は /リンクドビュー（本文の歩み）、dbSetTitle はデータベースの題名（データベースの歩み）
   // 0.17.0 PD-1（決めたこと 32・33）: 空の白紙のページを同じ ID のままデータベースにする（元に戻すの歩み: onEditStep の pageId はそのページ）
+  meetingLook: (id) => dbCall('meeting.fromPageLook', { id }),   // ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md）
+  meetingFromPage: (a) => dbCall('meeting.fromPage', a),
   pageToDb: (id, preset) => dbCall('page.toDb', preset ? { id, preset } : { id }),   // preset: 'passwords' は［パスワード管理］の形（計画 2026-12-26-password）
   // 0.18.0 CW-1（決めたこと 12・14）: Claude の変更の控えの一覧（新しい順）と、選んだ控えの形に戻す（画面は CU-1 で呼ぶ）
   pageClaudeSnaps: (id) => dbCall('page.claudeSnaps', { id }),

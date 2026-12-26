@@ -694,5 +694,7 @@ test('あとの直し (a): 入力の欄の見た目 — app.html の <input> の
     assert.strictEqual(d['padding-top'], tall['padding-top'], `input[type="${ty}"] の上の余白が text と違う`);
   }
   // 文字を入れる種類のほかの type（date など）の欄を足したら、ここで止める（決まりに入れるか、この表に足す）
-  for (const ty of used) assert.ok([...TEXTISH, 'checkbox'].includes(ty), `決まりに無い type の欄: ${ty}`);
+  // date・time は、データベースの日付の欄と同じ形（.dbdatein）を使う。［議事録にする…］の窓の欄だけ（計画 docs/plans/2026-12-27-minutes-import.md）
+  for (const t of tags) if (/type="(date|time)"/.test(t)) assert.match(t, /class="dbdatein"/);
+  for (const ty of used) assert.ok([...TEXTISH, 'checkbox', 'date', 'time'].includes(ty), `決まりに無い type の欄: ${ty}`);
 });

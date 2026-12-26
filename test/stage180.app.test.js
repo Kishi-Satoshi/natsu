@@ -1455,7 +1455,8 @@ test('XN-2・F249: 行のメニューの並び（決めたこと 61: リンク�
     l.fire('onPagesUpdated'); await l.drain(120);
     await setTreeOpenX(l, P);
     await openRowMenuX(l, Q);
-    assert.deepStrictEqual(treeShapeX(l), ['リンクを写す', '複製', '名前を変える', '移動先…', '削除', '─', '新しいタブで開く', '─', '中にページを作る', '中にデータベースを作る', '─', '最終更新']);
+    // ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md）で意図して変えた: 白紙のページのメニューに、［移動先…］の次へ足した
+    assert.deepStrictEqual(treeShapeX(l), ['リンクを写す', '複製', '名前を変える', '移動先…', '議事録にする…', '削除', '─', '新しいタブで開く', '─', '中にページを作る', '中にデータベースを作る', '─', '最終更新']);
     const dup = treeItemsX(l).find((b) => b.textContent === '複製');
     assert.deepStrictEqual([dup.getAttribute('data-kbd'), dup.getAttribute('aria-keyshortcuts'), dup.getAttribute('aria-disabled')], ['Ctrl+D', 'Control+D', null]);
     assert.deepStrictEqual(treeMenuX(l).querySelectorAll('.msep').map((e) => e.getAttribute('role')), ['separator', 'separator', 'separator']);
@@ -1526,7 +1527,8 @@ test('XN-2: ライブラリの行のメニューも同じ並び。近道の表�
     await clickEl(l, $(l, 'privLib'), 200);
     const row = $(l, 'libRows').querySelectorAll('.lib-row').find((r) => r.dataset.pid === l.made.H);
     row.dispatchEvent({ type: 'contextmenu', preventDefault() {} }); await l.drain();
-    assert.deepStrictEqual(treeShapeX(l), ['リンクを写す', '複製', '名前を変える', '移動先…', '削除', '─', '新しいタブで開く', '─', '中にページを作る', '中にデータベースを作る', '─', '最終更新']);
+    // ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md）で意図して変えた: 白紙のページのメニューに、［移動先…］の次へ足した
+    assert.deepStrictEqual(treeShapeX(l), ['リンクを写す', '複製', '名前を変える', '移動先…', '議事録にする…', '削除', '─', '新しいタブで開く', '─', '中にページを作る', '中にデータベースを作る', '─', '最終更新']);
     assert.strictEqual(treeItemsX(l).find((b) => b.textContent === '複製').getAttribute('aria-disabled'), 'true');
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }

@@ -2733,7 +2733,8 @@ test('DX-1・決めたこと 43: サイドバーの行のメニューに［中�
     await openTreeMenuOf(l, l.blank);
     // 0.15.1 を出した main の取り込み（R123）で意図して直した: 0.15.1 の行のメニュー（［リンクを写す］［名前を変える］［移動先…］［中にページを作る］…）の［中にページを作る］の次
     // 0.18.0 XN-2（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 61）で意図して直した: ［複製］を足した並び
-    assert.deepStrictEqual(treeMenuItems(l).map((b) => b.textContent), ['リンクを写す', '複製', '名前を変える', '移動先…', '削除', '新しいタブで開く', '中にページを作る', '中にデータベースを作る']);
+    // ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md）で意図して変えた: 白紙のページのメニューに、［移動先…］の次へ足した
+    assert.deepStrictEqual(treeMenuItems(l).map((b) => b.textContent), ['リンクを写す', '複製', '名前を変える', '移動先…', '議事録にする…', '削除', '新しいタブで開く', '中にページを作る', '中にデータベースを作る']);
     await clickEl(l, treeMenuItems(l).find((b) => b.textContent === '中にデータベースを作る'), 300);
     assert.deepStrictEqual(l.called('dbCreate').map((c) => c.args), [[l.blank]], '行の中に作らない');
     const made = newDbId(l, []);

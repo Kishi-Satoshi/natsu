@@ -491,7 +491,8 @@ test('NE-2: preload の APP_COMMANDS（58）は役 app の命令と同じ集ま�
   // 0.18.0 XN-1（同じ「意図して変えるテスト」の行）で意図して直した: ページの複製 page.duplicate を足して 76（照らしは同じ）
   // 0.22.3 で意図して直した（計画 docs/plans/2026-12-17-cellcopy.md の C6。セルのコメントの命令 cmt.* 5つ）: 76 → 81（意図「役 app の命令と同じ集まり」は残す）
   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の page.setLook を消した: 81 → 80
-  assert.strictEqual(names.length, 80);
+  // ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md）で意図して変えた: meeting.fromPageLook と meeting.fromPage を足した: 80 → 82
+  assert.strictEqual(names.length, 82);
   assert.deepStrictEqual(names.sort(), Object.keys(core.COMMANDS).filter((k) => core.COMMANDS[k].roles.includes('app')).sort());
   const k = exposed.koeApp;
   k.blockIndent('pa1', 'b2', 'in'); k.blockSetOpen('pa1', 't', false); k.blockSetOpenAll('pa1', true);
