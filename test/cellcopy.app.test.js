@@ -141,8 +141,8 @@ const withTypes = (call, d) => {
 
 // ---------------------------------------------------------------- 出る種類（決めたこと 2）
 const COPY_ON = ['text', 'number', 'date', 'url', 'email', 'phone', 'no', 'ctime', 'mtime', 'mdate', 'msum'];
-const COPY_OFF = ['title', 'check', 'select', 'multi', 'status', 'person', 'cby', 'mby', 'rel'];
-test('CC-2: コピーのボタンを出す列の種類は計画のとおり（TYPES の 20 種が全部どちらかに入る）', () => {
+const COPY_OFF = ['title', 'check', 'select', 'multi', 'status', 'person', 'cby', 'mby', 'rel', 'secret'];   // secret は自分のボタン（計画 2026-12-26-password）
+test('CC-2: コピーのボタンを出す列の種類は計画のとおり（TYPES の 21 種が全部どちらかに入る）', () => {
   assert.deepStrictEqual([...COPY_ON, ...COPY_OFF].sort(), [...DM.TYPES].sort(), 'TYPES のどちらにも入らない種類がある');
   const m = HTML.match(/const DB_COPY_TYPES = new Set\(\[([^\]]*)\]\)/);
   assert.ok(m, 'app.html に DB_COPY_TYPES が無い');

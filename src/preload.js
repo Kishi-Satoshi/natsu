@@ -264,7 +264,7 @@ contextBridge.exposeInMainWorld('koeApp', {
   // 0.16.0 DL-1（決めたこと 39・40・R105）: inline は /データベース を打った行（白紙のページの本文の表）。linked はリンクドビューの行（その行のビューを読む・書く。
   // 元のデータベースのビューは変えない）。blockInsertDbView は /リンクドビュー（本文の歩み）、dbSetTitle はデータベースの題名（データベースの歩み）
   // 0.17.0 PD-1（決めたこと 32・33）: 空の白紙のページを同じ ID のままデータベースにする（元に戻すの歩み: onEditStep の pageId はそのページ）
-  pageToDb: (id) => dbCall('page.toDb', { id }),
+  pageToDb: (id, preset) => dbCall('page.toDb', preset ? { id, preset } : { id }),   // preset: 'passwords' は［パスワード管理］の形（計画 2026-12-26-password）
   // 0.18.0 CW-1（決めたこと 12・14）: Claude の変更の控えの一覧（新しい順）と、選んだ控えの形に戻す（画面は CU-1 で呼ぶ）
   pageClaudeSnaps: (id) => dbCall('page.claudeSnaps', { id }),
   pageClaudeRevert: (id, sid, rev) => dbCall('page.claudeRevert', rev === undefined ? { id, sid } : { id, sid, rev }),   // 0.18.0 点検 3（CR106）: rev は確かめた時の版
@@ -438,6 +438,17 @@ contextBridge.exposeInMainWorld('koeApp', {
   asksGet: () => ipcRenderer.invoke('asks:get'),
   asksSet: (o) => ipcRenderer.invoke('asks:set', o),
   asksShow: (on) => ipcRenderer.invoke('asks:show', on === true),
+  // パスワードの列（計画 docs/plans/2026-12-26-password.md）。at は { db, row, col }（値でなく場所で頼む）。答えは { ok } か { ok: false, code }
+  secretSeal: (text) => ipcRenderer.invoke('vault:ask', 'seal', text),
+  secretReveal: (at) => ipcRenderer.invoke('vault:ask', 'reveal', at),
+  secretCover: () => ipcRenderer.invoke('vault:ask', 'cover'),
+  secretHide: () => ipcRenderer.invoke('vault:ask', 'hide'),
+  secretCopy: (at) => ipcRenderer.invoke('vault:ask', 'copy', at),
+  secretNewKey: () => ipcRenderer.invoke('vault:ask', 'newKey'),
+  secretFirst: () => ipcRenderer.invoke('vault:ask', 'first'),
+  secretBackup: () => ipcRenderer.invoke('vault:ask', 'backup'),
+  secretRestore: (pass) => ipcRenderer.invoke('vault:ask', 'restore', pass),
+  onSecretHide: (cb) => ipcRenderer.on('vault:hide', () => cb()),
   onAsksChanged: (cb) => ipcRenderer.on('asks:changed', () => cb()),
   onHcChanged: (cb) => ipcRenderer.on('hc:changed', () => cb()),
   // 0.10.0 C-3: Claude デスクトップへの MCP の登録（引数なし。設定ファイルの場所は main が決める）。答えは { desktop: { state, files, running } } と { ok, state, code?, running? }

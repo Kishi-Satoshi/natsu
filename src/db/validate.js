@@ -329,6 +329,7 @@ const TYPES = Object.freeze(Object.assign(Object.create(null), {
     return structuredClone(v);
   },
   colType: (v) => { if (!COL_TYPES.includes(v)) throw bad('colType'); return v; },
+  dbPreset: (v) => { if (v !== 'passwords') throw bad('preset'); return v; },   // 空のページの［パスワード管理］
   layout: (v) => { if (v !== 'table' && v !== 'list') throw bad('layout'); return v; },
   viewPatch: (v) => { if (!isObj(v) || Object.hasOwn(v, 'id')) throw bad('viewPatch'); return structuredClone(v); },
   optsArg: (v) => { if (!Array.isArray(v) || !v.every(isObj)) throw bad('opts'); return structuredClone(v); },

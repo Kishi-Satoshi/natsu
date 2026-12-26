@@ -451,6 +451,26 @@ async function copyPrivate(text, d, o = {}) {
   else await d.clip.writeText(t);
   return 'electron';
 }
+// パスワードの列のコピー（計画 docs/plans/2026-12-26-password.md の決めたこと 16）。履歴とクラウド同期に残る書き方には替えず、置けなければ偽。
+// 常駐の PowerShell が起きるまでの分も待つ
+const COPY_SECRET_TRIES = 20;
+async function copySecret(text, d) {
+  const p = d.paster();
+  if (!p || !p.writable()) return false;
+  try {
+    p.write(`${copyCommand(text)}\n`);
+    for (let i = 0; i < COPY_SECRET_TRIES; i += 1) {
+      await d.sleep(COPY_SETTLE_MS);
+      if (clipEquals(await readClip(d.clip), text)) return true;
+    }
+  } catch (_) { /* 置けない */ }
+  return false;
+}
+// クリップボードの中身が text のままなら消す（ほかの物に替わっていたら触らない）→ 消したか
+async function clearSecret(text, d) {
+  if (!clipEquals(await readClip(d.clip), text)) return false;
+  try { await d.clip.clear(); return true; } catch (_) { return false; }
+}
 // 0.14.0 EK-4 直し（計画 docs/plans/2026-10-26-140.md の R153）: 画面の要約の欄で選んだ行への貼り付け（Ctrl+V など）と区切り線の行の貼り付けのために、
 // クリップボードの文字と HTML を読む（Chromium は文の欄でない所では paste の事象を出さないので、画面はキーで受けて main に読ませる）。読むだけで書かない（#27）。
 // 文字でない答え・読めない・断られた Promise は空。大きすぎる（貼り付けの変換が読まない大きさ: 文字 1MB・HTML 16MB）なら中身を渡さず { tooBig: true }
@@ -476,7 +496,8 @@ async function readClipRows(clip) {
 // 0.20.0 IM-7（計画 docs/plans/2026-12-02-200.md の決めたこと 14-4・F313）: main が clipboard に呼ぶ口はこれだけ（Electron 45 の main の clipboard には
 // readImage・readHTML・availableFormats が無い: 計画 R18。テストと tools/electron-smoke の 21 がこの表を見る）
 // 0.22.0 AUDIT AU-8 で write を足した（copyPrivate の代わりの書き方が、文字と HTML を ClipboardItem の並びで書く。electron-smoke の 21 が本物にあるかを見る）
-const CLIP_CALLS = Object.freeze(['readText', 'writeText', 'read', 'write']);
+// パスワードの列のために clear を足した（clearSecret）
+const CLIP_CALLS = Object.freeze(['readText', 'writeText', 'read', 'write', 'clear']);
 // 0.20.0 IM-2（計画の決めたこと 4・F307）・IM-7（決めたこと 14-2・F315）: 選んだ行・区切り線の行の Ctrl+V で貼る画像を読む（読むだけ）。
 // Electron 45 の形: read() は ClipboardItem の並びの Promise、getType は Blob の Promise（無い型は投げる）。image/png の最初の項目を読む。
 // 答えは { bytes }（読めた）・{ none: true }（画像が無い）・{ unreadable: true }（画像の型はあるのに空・max を超える・読めない）
@@ -3793,7 +3814,7 @@ module.exports = {
   registerHotkeys, hotkeyFailureMessage, hotkeyStatus, resolveStartupHotkeys, saveHotkeys,
   makeSummaryRunner, tickStep,
   pasterScript, copyCommand, parsePasterLine,
-  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, cfHtml, copyHtmlCommand, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX, CLIP_CALLS, readClipImage, mainAsk, buildMark, statusCopyText,
+  COPY_SETTLE_MS, readClip, clipEquals, copyPrivate, copySecret, clearSecret, cfHtml, copyHtmlCommand, readClipRows, CLIP_ROWS_TEXT_MAX, CLIP_ROWS_HTML_MAX, CLIP_CALLS, readClipImage, mainAsk, buildMark, statusCopyText,
   engineFileIssue, engineIssueMessage, engineInAppDir, engineDirWarning, portInUseError,
   isAscii, engineSpawnPlan,
   peFileVersion, vcRuntimeVersions, vcRuntimeIssue, runtimeGate, engineExitHint, spawnErrorHint, speedLine,

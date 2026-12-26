@@ -1162,6 +1162,10 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 // D243（取り直し待ちを空にする commit。持ち主の問い「変わった画面を、これからの見本にしますか？」への答え「見本にする」（2026-12-26））: アプリの画面 173 枚のうち変わった 170 枚を、CI run 51857929826（0aea4a6b）の
 // artifact `shots` の .after.png をバイトのまま基準にし、空に戻した（settings-info-zoom200-light・settings-record-zoom200-light・settings-zoom200-dark は前と同じ）
+// パスワード管理（計画 docs/plans/2026-12-26-password.md・D246）: 空のページに［パスワード管理］が増える 2 枚と、設定［一般］が長くなって捲り棒のつまみだけが動く 9 枚を取り直し待ちにする（どれも今の基準がある）。
+// 基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
+// D246（取り直し待ちを空にする commit。持ち主の問い「変わった画面 11 枚を、新しい見本にしますか？」への答え「最新のバージョンから画像を作成してください。」（2026-12-27））: 0.22.7 を取り込んだ CI run 52012512087（be6c8bec）の
+// artifact `shots` の .after.png（11 枚）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ）
 // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md・D247）: 説明を ⓘ へ入れたので、「要約」の写る 8 枚（今の基準がある）と、足した 2 枚（まだ基準が無い）を
 // 取り直し待ちにする。基準にするのは持ち主の OK の後（CI の .after.png をバイトのまま置き、空に戻す）
 const RETAKE = new Set(['settings-summary-light', 'settings-info-claude-light', 'settings-mcp-light', 'settings-info-mcp-light', 'settings-mcp-running-light',

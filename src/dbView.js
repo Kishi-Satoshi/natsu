@@ -62,6 +62,7 @@ const FILTER_OPS = Object.freeze({
   check: ['yes', 'no'],
   mdate: DATE_OPS, msum: TEXT_OPS,   // 0.17.0 MG-1: 議事録から読む列（日付と同じ・テキストと同じ）
   rel: ['contains', 'empty'],
+  secret: ['empty', 'notEmpty'],   // パスワード: 値では絞れない・並べ替えとグループにも使えない
 });
 const NO_VALUE = ['empty', 'notEmpty', 'today', 'yes', 'no'];
 const filterText = (v) => typeof v === 'string' && v !== '' && v.length <= FILTER_TEXT_MAX && !/[\u0000-\u001f]/.test(v);
@@ -188,13 +189,14 @@ function compareCells(col, a, b, dir = 'asc') {
 const byOrd = (x, y) => (x.ord < y.ord ? -1 : x.ord > y.ord ? 1 : x.createdAt < y.createdAt ? -1 : x.createdAt > y.createdAt ? 1 : x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
 
 // ---------------------------------------------------------------- 集計（決めたこと 21）
+const FILL_AGG = ['count', 'empty', 'filled', 'emptyPct', 'filledPct'];   // パスワードは件数だけ（値の種類の数も出さない）
 const COMMON_AGG = ['count', 'values', 'unique', 'empty', 'filled', 'emptyPct', 'filledPct'];
 function AGG_KINDS(col) {
   if (!col) return [];
   if (col.type === 'number' || col.type === 'no') return [...COMMON_AGG, 'sum', 'avg', 'median', 'min', 'max', 'range'];
   if (col.type === 'date' || col.type === 'ctime' || col.type === 'mtime' || col.type === 'mdate') return [...COMMON_AGG, 'earliest', 'latest', 'range'];
   if (col.type === 'check') return ['count', 'checked', 'unchecked', 'checkedPct', 'uncheckedPct'];
-  return COMMON_AGG;
+  return col.type === 'secret' ? FILL_AGG : COMMON_AGG;
 }
 const pct = (n, d) => (d === 0 ? 0 : (n / d) * 100);
 // 列の値の並び → 集計の値（数か日の文字。数えるものが無ければ null）
@@ -364,7 +366,7 @@ function normalizeView(v, cols) {
     if (!Array.isArray(src.sort)) bad();
     else {
       for (const s of src.sort) {
-        if (!isObj(s) || !byId.has(s.col) || (s.dir !== 'asc' && s.dir !== 'desc') || Object.keys(s).length !== 2 || out.sort.some((x) => x.col === s.col)) { bad(); continue; }
+        if (!isObj(s) || !byId.has(s.col) || byId.get(s.col).type === 'secret' || (s.dir !== 'asc' && s.dir !== 'desc') || Object.keys(s).length !== 2 || out.sort.some((x) => x.col === s.col)) { bad(); continue; }
         out.sort.push({ col: s.col, dir: s.dir });
       }
     }

@@ -344,6 +344,9 @@ const RETAKE_D239 = ['live-ready-light', 'live-ready-dark', 'live-ready-zoom200-
   'settings-record-light', 'settings-record-dark', 'settings-record-zoom200-light', 'settings-detect-light', 'settings-detect-dark', 'settings-search-light',
   'settings-info-loop-light', 'settings-info-stt-dark', 'settings-info-zoom200-light', 'settings-info-search-light'];
 const RETAKE_223 = [...RETAKEN_223, ...NEW_223];
+// パスワード管理（D246）: 空のページのボタンが増える 2 枚と、設定［一般］の捲り棒のつまみだけが動く 9 枚
+const RETAKE_D246 = ['page-blank-empty-light', 'page-blank-empty-dark', 'settings-light', 'settings-dark', 'settings-zoom200-dark',
+  'settings-shortcuts-light', 'settings-shortcuts-db-light', 'settings-report-busy-light', 'settings-report-sent-light', 'settings-report-fail-dark', 'settings-report-last-dark'];
 // 0.22.3 BR-3: 取り直し待ちは RETAKE_223 と足した NEW_BR（撮る道具の RETAKE と同じ並び）。設定の左下のボタンが2つから1つになる設定の画面は RETAKEN_223 にもうある
 const RETAKE_223BR = [...RETAKE_223, ...NEW_BR];
 // 0.22.3 Task G2: 取り直し待ちは RETAKE_223BR と足した NEW_G2（撮る道具の RETAKE と同じ並び）
@@ -1079,6 +1082,9 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // D241 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「できた画面を、NaTsu の新しい見本にしてよいですか？」への答え「見本にする（おすすめ）」（2026-12-25））: RETAKE_D241 の 99 枚を基準にし、取り直し待ちを空に戻した
   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 絵を差し替えたので、取り直し待ちはアプリの画面の全部とちょうど同じ（どれも今の基準がある: 下の RETAKE_223FW の照らし）
   // D243 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面を、これからの見本にしますか？」への答え「見本にする」（2026-12-26））: 170 枚を基準にし、取り直し待ちを空に戻した
+  // パスワード管理（計画 docs/plans/2026-12-26-password.md・D246）で意図して変えた: 取り直し待ちは RETAKE_D246 とちょうど同じ（どれも今の基準がある）
+  // D246 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面 11 枚を、新しい見本にしますか？」への答え「最新のバージョンから画像を作成してください。」（2026-12-27））: 11 枚を基準にし、取り直し待ちを空に戻した
+  for (const n of RETAKE_D246) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D246 で取り直す ${n} の今の基準が無い`);
   // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md・D247）で意図して変えた: 取り直し待ちは RETAKE_D247 とちょうど同じ。足した NEW_D247 のほかは今の基準がある
   assert.deepStrictEqual([...SH.RETAKE], RETAKE_D247);
   for (const n of RETAKE_D247) assert.strictEqual(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), !NEW_D247.includes(n), n);
@@ -1121,6 +1127,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // D239 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「変わった画面を新しい見本にし、次の版の枝へ入れますか？」への答え「見本にして枝へ入れる」（2026-12-24））: 取り直し待ちを空の形に戻した
   // アイコンの色（計画 docs/plans/2026-12-26-icon-color.md・D243）で意図して変えた: 取り直し待ちはアプリの画面の全部の形。空にする commit で空の形に戻す
   // D243 で意図して変えた（取り直し待ちを空にする commit）: 空の形に戻した
+  // D246 で意図して変えた: 取り直し待ちの形（1行目が「const RETAKE = new Set([」で始まる）。空にする commit で空の形に戻す
+  // D246 で意図して変えた（取り直し待ちを空にする commit）: 空の形に戻した
   // 設定の「要約」（D247）で意図して変えた: 取り直し待ちの形（1行目が「const RETAKE = new Set([」で始まる）。空にする commit で空の形に戻す
   assert.match(read('tools/shots/screens.js'), /^const RETAKE = new Set\(\['settings-summary-light', /m, '取り直し待ちの形が違う（前の版の RETAKE の変異4つの from は「const RETAKE = new Set([」）');
   assert.deepStrictEqual([RETAKE_180.length, ADDED_180.length, NEW_180.length], [153, 138, 10]);   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の6枚（GONE_223FW）を外した
@@ -1819,8 +1827,9 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 受け取り証（計画 docs/plans/2026-12-26-hc-receipt.md）: 変わるのは、使える版の時だけ出るハラスメントチェックのカードの中。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は 9086bba3…）
   // パスキーの説明（計画 docs/plans/2026-12-26-passkey-help.md の G）: 変わるのは、閉じている「ログイン」の ⓘ の中の1行だけ。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は ee23eb75…）
   // 0.22.7（計画 docs/plans/2026-12-27-0.22.7.md の決めたこと 4）で意図して変えた: PC を替えて読み込んだ後の文だけ。撮る画面には出ないので、基準のまま比べる
-  // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md・D247）で意図して変えた: 変わる画面は RETAKE_D247 にある（設定の「要約」だけ）。値を今の app.html に合わせた（前の値は 528a57ae…）
-  assert.strictEqual(sha, '6ed3e0529ddd81f18bde6f3474e1de1c696faf1879e62f1d80b98824cb4f9689',
+  // パスワード管理（計画 docs/plans/2026-12-26-password.md・D246）: 空のページのいちばん下のボタンと、設定［一般］の下のカードを足した。手元（Linux）で前の版と全部の画面を撮り比べた。値を今の app.html に合わせた（前の値は 528a57ae…）
+  // 設定の「要約」（計画 docs/plans/2026-12-26-settings-info.md・D247）で意図して変えた: 変わる画面は RETAKE_D247 にある（設定の「要約」だけ）。値を今の app.html に合わせた（前の値は 82acd668…）
+  assert.strictEqual(sha, '7193119e4639828ec307f9ece44ee45a8b4a8211f8386a38291a42866b6916d7',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

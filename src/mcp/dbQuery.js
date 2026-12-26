@@ -134,6 +134,7 @@ function cellsFromNames(cells, cols, { minutes = false } = {}) {
     const col = byName(live, name);
     if (!col) return { ok: false, col: name, why: 'no-col' };
     if (col.type === 'title') return { ok: false, col: name, why: 'title' };
+    if (col.type === 'secret') return { ok: false, col: name, why: 'secret' };   // パスワードは AI から書けない（空にもできない）
     if (!DM.COLS[col.type].writable || (minutes && col.type !== 'person')) return { ok: false, col: name, why: 'read-only' };   // 「議事録」の行は参加者だけ（決めたこと 36）
     if (v === null) { out[col.id] = null; continue; }   // 空にする（CR20）
     const m = cellValueOf(col, v);
