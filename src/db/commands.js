@@ -42,7 +42,8 @@ const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { isCitable, refreshCitations, searchFold, attachCitations } = require('../cite');
 const { parseDue } = require('../actions');
-const { routeLabel, summaryLock, memoDocBare } = require('../mainlib');
+const { routeLabel, summaryLock, memoDocBare, meetingTitleAt } = require('../mainlib');
+const PM = require('../pageToMeeting');
 const R = require('../pagerules');
 const mtype = require('../meetingType');
 const memoTypes = require('../memoTypes');
@@ -2431,6 +2432,55 @@ function toDbHost(db, id) {
   }
   return { me, hasKid: rows.some((r) => r.parentId === id) };   // ゴミ箱の子も（pageRows はゴミ箱の行も読む）
 }
+// ページと、その子孫をゴミ箱へ入れる操作（当てない）。page.delete と meeting.fromPage が使う
+function trashPageOps(db, id, ctx) {
+  // 0.15.0 PH-2（決めたこと 30・F113）: ゴミ箱に入っていない子孫も、同じ時刻で1つの命令に積む（もうゴミ箱にある子孫の時刻は書き換えない）
+  const rows = pageRowsOf(db);
+  const at = ctx.now().toISOString();
+  const was2 = new Map(rows.map((r) => [r.id, r.trashedAt]));
+  const ops = PT.trashGroup(rows, id).map((x) => ({ op: 'trash', id: x, at, old: was2.get(x) }));
+  // 0.15.0 PR-1（決めたこと 54・HR15）: 親が白紙のページなら、同じ命令でその本文の行を消し、置き場を子の rowAt に覚える（戻すとそこへ）
+  const host = rows.find((r) => r.id === id).parentId;
+  const hostRow = host === null ? null : rows.find((r) => r.id === host);
+  let spot = null;
+  // 0.16.0 R97: 親がデータベースの行（行の本文の /ページ）でも同じ（ゴミ箱の行の本文は読まない）
+  const bodyHost = hostRow ? isBlankPage(hostRow.attrs) : host !== null && isRowId(db, host);
+  const body = !bodyHost ? null : bodyOps(db, host, ctx, (p, w) => { spot = takeSubRow(p, w, id); return spot ? undefined : false; });
+  if (body) ops.push(...body, { op: 'set', id, key: 'rowAt', value: spot, old: rowAtOf(db, id) });
+  return ops;
+}
+
+// ---------------------------------------------------------------- 白紙のページを「議事録」に入れる（計画 docs/plans/2026-12-27-minutes-import.md）
+// 入れられない理由: ''（入れられる）・gone（無い・ゴミ箱・白紙のページでない・データベースの行の中）・pages（中にページか表がある）・empty・already（もう入っている）
+function fromPageLook(db, id) {
+  const host = toDbHost(db, id);
+  if (!host) return { why: 'gone' };
+  const { page } = loadPage(db, id);
+  const all = BT.flattenBlocks(page.blocks);
+  if (all.some(isFixedRow) || pageRowsOf(db).some((r) => r.parentId === id && r.trashedAt === null)) return { why: 'pages' };
+  if (!all.some((b) => String(b.text || '').trim())) return { why: 'empty' };
+  const twin = db.prepare("select attrs from blocks where type = 'page' and trashed_at is null and instr(attrs, ?) > 0").all(JSON.stringify(id))
+    .some((r) => { const at = parseOr(r.attrs); return Boolean(at) && isObj(at.imported) && at.imported.page === id; });
+  return { why: twin ? 'already' : '', page };
+}
+function meetingFromPage(db, a, ctx) {
+  const at = PM.startOf(a.date, a.time);
+  const look = fromPageLook(db, a.id);
+  if (!at || look.why) throw refuse('bad-args');
+  const parts = PM.split(look.page.blocks, a.start || '');
+  if (!parts) throw refuse('stale');
+  if (parts.segments.length > LIMITS.segments) throw refuse('too-big');
+  // 元の行はゴミ箱に残るので、写す行には新しい ID を付ける
+  const copy = (list) => list.map((b) => ({ ...b, id: newBlockId(db, ctx.now), ...(Array.isArray(b.children) ? { children: copy(b.children) } : {}) }));
+  const id = newPageId(db, ctx.now);
+  const src = { title: a.title.trim() || meetingTitleAt(at), date: a.date, createdAt: at.toISOString(), memo: look.page.memo, memoDoc: look.page.memoDoc, blocks: copy(parts.blocks) };
+  const page = { ...meetingPage(id, src, ctx.now, { recovered: false }), summaryEdited: true, imported: { page: a.id, at: ctx.now().toISOString() } };
+  const put = putMeetingPage(db, page, parts.segments, null, ctx);
+  const trash = trashPageOps(db, a.id, ctx);
+  applyOps(db, trash);
+  return { ops: [...put.ops, ...trash], pageIds: [id, a.id, ...(put.made ? [put.made, ...colSetIds(put.ops)] : [])], result: { id } };
+}
+
 // 空のページの［パスワード管理］の形（計画 docs/plans/2026-12-26-password.md の決めたこと 18〜20）
 const PASSWORDS_TITLE = 'パスワード管理';
 const passwordsCols = () => [{ ...TITLE_COL, name: 'サービス名' },
@@ -4109,19 +4159,7 @@ const DEFS = {
       if ((db.prepare(HOT_QUERIES.typeOf).get(a.id) || {}).type === 'row') throw refuse('bad-args');
       const was = loadPage(db, a.id);
       if (!was) return { ops: [], pageIds: [], result: listPages(db) };
-      // 0.15.0 PH-2（決めたこと 30・F113）: ゴミ箱に入っていない子孫も、同じ時刻で1つの命令に積む（もうゴミ箱にある子孫の時刻は書き換えない）
-      const rows = pageRowsOf(db);
-      const at = ctx.now().toISOString();
-      const was2 = new Map(rows.map((r) => [r.id, r.trashedAt]));
-      const ops = PT.trashGroup(rows, a.id).map((id) => ({ op: 'trash', id, at, old: was2.get(id) }));
-      // 0.15.0 PR-1（決めたこと 54・HR15）: 親が白紙のページなら、同じ命令でその本文の行を消し、置き場を子の rowAt に覚える（戻すとそこへ）
-      const host = rows.find((r) => r.id === a.id).parentId;
-      const hostRow = host === null ? null : rows.find((r) => r.id === host);
-      let spot = null;
-      // 0.16.0 R97: 親がデータベースの行（行の本文の /ページ）でも同じ（ゴミ箱の行の本文は読まない）
-      const bodyHost = hostRow ? isBlankPage(hostRow.attrs) : host !== null && isRowId(db, host);
-      const body = !bodyHost ? null : bodyOps(db, host, ctx, (p, w) => { spot = takeSubRow(p, w, a.id); return spot ? undefined : false; });
-      if (body) ops.push(...body, { op: 'set', id: a.id, key: 'rowAt', value: spot, old: rowAtOf(db, a.id) });
+      const ops = trashPageOps(db, a.id, ctx);
       applyOps(db, ops);
       return { ops, pageIds: [a.id], result: listPages(db) };
     },
@@ -4609,6 +4647,14 @@ const DEFS = {
 
   // ---- 0.16.0 DS-3: データベース・行・列・ビュー（どれも役 app だけ。oplog の page_id はデータベース: 元に戻すの列はデータベースの歩み）
   // 0.17.0 PD-1（決めたこと 32）: 空の白紙のページをデータベースにする（oplog の page_id はそのページ・元に戻すの歩みはデータベースの歩み）→ { page, id }
+  // 白紙のページを「議事録」に入れる（計画 docs/plans/2026-12-27-minutes-import.md）。look は窓に出す行と、文字起こしの始まりの候補
+  'meeting.fromPageLook': { roles: ['app'], write: false, args: { id: 'id' },
+    run: (db, a) => {
+      const { why, page } = fromPageLook(db, a.id);
+      return { result: why ? { why } : { why, title: page.title, start: PM.guessStart(page.blocks), rows: page.blocks.map((b) => ({ id: b.id, type: b.type, text: b.text })) } };
+    } },
+  'meeting.fromPage': { roles: ['app'], write: true, args: { id: 'id', title: 'title', date: 'short', time: 'short', start: 'id?' }, run: meetingFromPage,
+    dupResult: (db, _a, row) => { const add = dupOps(row).find((o) => o && o.op === 'add' && isObj(o.row) && o.row.type === 'page' && isObj(o.row.attrs) && o.row.attrs.imported); return add ? { id: add.id } : null; } },
   'page.toDb': { roles: ['app'], write: true, args: { id: 'id', preset: 'dbPreset?' }, run: pageToDb, dupResult: (db, a) => { const page = readPage(db, a.id); return page ? { page, id: a.id } : null; } },
   'db.create': { roles: ['app'], write: true, args: { parentId: 'id?', inline: 'id?' }, pageOf: () => null,
     run: dbCreate,

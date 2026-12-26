@@ -1692,9 +1692,10 @@ test('0.17.0 Task G の後半: README の「画面の使い方」に 0.17.0 の4
     for (const w of words) assert.ok(line.includes(w), `README の「${head}」の行に「${w}」が無い`);
   }
   assert.ok(!use.includes('絵文字の選び（約 500。'), 'README に前のアイコンの選びの文が残る');
+  // 長さの分からない会議（計画 docs/plans/2026-12-27-minutes-import.md）で意図して変えた: 長さ 0 は出さない
   // 木に残る議事録の行に乗せたときの title（R104: 下書きの書き添えの「確かめていない」文をコードで確かめた）
   const app = read('src/renderer/app.html');
-  assert.ok(/function rowTitle\(p\) \{[\s\S]{0,600}const parts = \[String\(p\.date \|\| ''\), fmtDur\(Number\(p\.durationSec\) \|\| 0\)\];\s*if \(!p\.hasSummary\) parts\.push\('要約なし'\);[\s\S]{0,200}if \(def\) parts\.push\(def\.label\);/.test(app), '議事録の行の title が日付・長さ・要約なし・会議の種類でない');
+  assert.ok(/function rowTitle\(p\) \{[\s\S]{0,600}const parts = \[String\(p\.date \|\| ''\)\];\s*if \(Number\(p\.durationSec\) > 0\) parts\.push\(fmtDur\(Number\(p\.durationSec\)\)\);[^\n]*\s*if \(!p\.hasSummary\) parts\.push\('要約なし'\);[\s\S]{0,200}if \(def\) parts\.push\(def\.label\);/.test(app), '議事録の行の title が日付・長さ・要約なし・会議の種類でない');
   for (const m of rows.slice(db + 1, db + 4).concat(rows[at('- **行の編集の決まり（0.17.0 から）:**')]).join('\n').matchAll(/［([^］]+)］/g)) assert.ok(app.includes(m[1]), `README の［${m[1]}］がアプリに無い`);
   // ホットキーの表のキーと MCP
   const keys = readme.slice(readme.indexOf('### ホットキー'), readme.indexOf('\n## ', readme.indexOf('### ホットキー')));
@@ -2178,7 +2179,7 @@ const XN6_HELP = [
   ['summary/edit-summary', 'undo', '打った文字は、打つ手が約 0.5 秒止まるたびと、日本語入力で変換を確定するたびに区切り、[[Ctrl+Z]] の1回で1つ分ずつ戻ります。'],
   ['summary/edit-summary', 'undo', '確定した言葉は、変換の前の字に戻らずに消えます。'],
   ['summary/edit-summary', 'undo', '打った文字は、打つ手が 2 秒止まるか、ほかの行やほかの所へ移るたびに保存します。打っている途中で [[Ctrl+Z]] を押すと、保存してから戻します。'],
-  ['find/page-tree', 'tree', '（［リンクを写す］・［複製］・［名前を変える］・［移動先…］・［削除］・［新しいタブで開く］・［中にページを作る］・［中にデータベースを作る］）'],
+  ['find/page-tree', 'tree', '（［リンクを写す］・［複製］・［名前を変える］・［移動先…］・［議事録にする…］（白紙のページだけ）・［削除］・［新しいタブで開く］・［中にページを作る］・［中にデータベースを作る］）'],
   ['find/page-tree', 'tree', '［複製］ か、行で [[Ctrl+D]] を押すと、そのページを、中のページ・本文・データベース（行・ビュー・テンプレート）ごと写します。写しの題名の後ろには「 (1)」が付き、開いている画面は元のページのままです。中のページの写しは元のページの次に並びます（いちばん上のページの写しは、作った新しい順なので、いちばん上に並びます）。'],
   ['find/page-tree', 'tree', 'ロックしたデータベースは、写しもロックしたままです。ロック中のデータベースの行のメニューには ［複製］ がありません。議事録・「議事録」・「タスク管理」を含むページは複製できません（［複製］ が灰色で、乗せると理由が出ます）。写すものが多すぎるときは「大きすぎて複製できません」と出ます。複製は [[Ctrl+Z]] では戻りません（要らなければ ［削除］ してください）。'],
   ['find/page-tree', 'library', '行のメニュー（右クリック・[[Shift+F10]]）と [[Ctrl+Shift+R]]・[[Ctrl+D]] は、サイドバーの行と同じです。'],
@@ -2192,7 +2193,9 @@ test('XN-6: ヘルプの記事の ↑↓・/ メニュー（5つ目・名前と�
   assert.ok(row[0].includes('持ち主の決まり「実装中の確かめは Notion に合わせるかおすすめを選ぶ（2026-11-23 の持ち主の言葉）」'), 'XN-6 の行に持ち主の決まりが無い');
   for (const [ref, id, s] of XN6_HELP) {
     assert.ok(ek7Sec(read(fileOf(ref)), id).includes(s), `${ref} の #${id} に「${s.slice(0, 30)}…」が無い`);
-    if (!s.startsWith('| ')) assert.ok(row[0].includes(s), `「画面の文」の XN-6 の行に「${s.slice(0, 30)}…」が無い`);
+    // ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md）で意図して変えた: 後から足した項目は、0.18.0 の計画の行には無いので外して比べる
+    const was = s.replace('［議事録にする…］（白紙のページだけ）・', '');
+    if (!s.startsWith('| ')) assert.ok(row[0].includes(was), `「画面の文」の XN-6 の行に「${s.slice(0, 30)}…」が無い`);
   }
   assert.ok(row[0].includes('見出し4の記法の行'), '「画面の文」の XN-6 の行に記法の表の見出し4の行が無い');
   const t = read(fileOf('summary/edit-summary'));

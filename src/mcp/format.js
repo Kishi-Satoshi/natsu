@@ -117,7 +117,7 @@ function meetingLine(entry, attrs = {}, { place = '', rows = 0 } = {}) {
     dateWithDay(entry.date) || safeLine(String(entry.date || '')),
     safeLine(entry.title || '(無題の議事録)'),
     ...at,
-    `長さ ${clock((entry.durationSec || 0) * 1000)}`,
+    ...(entry.durationSec > 0 ? [`長さ ${clock(entry.durationSec * 1000)}`] : []),   // 分からない長さ（取り込んだ会議）は出さない
     typeLabel(entry.meetingType),
     `要約: ${summaryOf(entry, route)}`,
   ];
@@ -284,7 +284,7 @@ function propLines(page, place = '', dump = null) {
   const at = place ? [`- 場所: ${place}`] : [];   // 0.15.0 PH-7（決めたこと 34）: 子ページの場所
   if (isBlank(page)) return [...lines, `- ${BLANK_LABEL}`, ...at, `- ID: ${page.id}`, ...linkLine(page.id)];   // 白紙のページは会議の欄を出さない（F116）
   if (isDb(page)) return [...lines, `- ${dbLabel(dump ? dump.total : 0)}`, ...at, `- ID: ${page.id}`, ...linkLine(page.id)];   // 0.16.0 DX-3: データベースも
-  lines.push(`- 長さ: ${clock((Number(page.durationSec) || 0) * 1000)}`);
+  if (Number(page.durationSec) > 0) lines.push(`- 長さ: ${clock(Number(page.durationSec) * 1000)}`);
   lines.push(`- 会議の種類: ${typeLabel(page.meetingType)}`);
   // 0.11.0 T-6（決めたこと 40）: メモの型（種類から決まる。決まらなかった会議は会議の要点）と打ち合わせの質
   lines.push(`- メモの型: ${memoTypes.MEMO_TYPES[memoTypes.memoTypeOf(page.meetingType)].label}`);

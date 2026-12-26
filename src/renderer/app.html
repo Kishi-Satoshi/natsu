@@ -414,6 +414,21 @@
   .mplist .tprow .tpm { font-size: 12px; color: var(--muted); }
   .mplist .tprow button { flex: none; }
   /* 0.15.0 PL-3（決めたこと 37）: アイコンの選び（探す欄・最近使ったもの・分類の見出しと 10 列の並び・色の丸・リセット）。窓は［移動先…］と同じ浮く部品 */
+  /* ［議事録にする…］の窓 */
+  .mpbox.mtgbox { width: min(640px, calc(100vw - 32px)); }
+  .mtgform { flex: none; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; padding: 4px 14px 8px; }
+  .mtgf { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+  .mtgf input { box-sizing: border-box; height: 32px; }
+  .mtgwide, .mtgsame, .mtgq { flex: 1 0 100%; }
+  .mtgsame { font-size: 12px; color: var(--text-2); white-space: pre-line; }
+  .mtgsame:empty { display: none; }
+  .mtgq { font-size: 13px; color: var(--text); }
+  .mtglist { flex: 1 1 auto; min-height: 120px; border-top: 1px solid var(--line); }
+  .mtglist:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .mtglist .mvopt.said .mvt { color: var(--text-2); }
+  .mtglist .mvopt.said { border-left: 3px solid var(--text-2); border-radius: 0; }
+  .mtgfoot { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .mtgcount { flex: 1 1 0; min-width: 0; font-size: 12px; color: var(--text-2); }
   .mpbox.icbox { width: min(420px, calc(100vw - 32px)); }
   .icbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 8px 14px; border-bottom: 1px solid var(--line); }
   .icbar #iconSearch { flex: 1 1 auto; min-width: 0; height: 30px; font-size: 14px; }
@@ -1714,6 +1729,21 @@
       <div class="mphead" id="claudePopHead">AI の変更を戻す</div>
       <div class="tpnote" id="claudeNote">AI が書き換える前の形を、ページごとに 10 回分まで PC の中に残しています</div>
       <div class="mplist" id="claudeList" role="list" aria-labelledby="claudePopHead"></div>
+    </div>
+  </div>
+  <!-- ［議事録にする…］の窓（計画 docs/plans/2026-12-27-minutes-import.md の決めたこと 4）。描くのは textContent だけ -->
+  <div class="movepop" id="mtgPop" role="dialog" aria-modal="true" aria-labelledby="mtgPopHead" hidden>
+    <div class="mpbox mtgbox">
+      <div class="mphead" id="mtgPopHead">議事録にする</div>
+      <div class="mtgform">
+        <label class="mtgf mtgwide"><span>題名</span><input type="text" id="mtgTitle" maxlength="500" autocomplete="off" spellcheck="false" /></label>
+        <label class="mtgf"><span>会議の日付</span><input type="date" class="dbdatein" id="mtgDate" /></label>
+        <label class="mtgf"><span>開始時刻</span><input type="time" class="dbdatein" id="mtgTime" /></label>
+        <div class="mtgsame" id="mtgSame" role="status"></div>
+        <div class="mtgq" id="mtgQ">文字起こしは、どの行から始まりますか？</div>
+      </div>
+      <div class="mplist mtglist" id="mtgList" role="listbox" tabindex="0" aria-labelledby="mtgQ"></div>
+      <div class="mtgfoot"><span class="mtgcount" id="mtgCount" role="status"></span><button type="button" class="ghost" id="mtgNo">やめる</button><button type="button" class="action" id="mtgOk">議事録に入れる</button></div>
     </div>
   </div>
   <!-- 0.15.0 PL-3（決めたこと 37）: アイコンの選び（探す欄・最近使ったもの・分類の見出しと並び・色の丸・リセット）。見た目は［移動先…］と同じ浮く部品。描くのは textContent だけ -->
@@ -6394,7 +6424,8 @@
     // PH-6・PH-7 直し（2026-11-04 の持ち主の答え「日付だけにする」・F116）: 白紙のページは日付だけ（長さ・要約なし・種類は会議の欄）
     // 0.16.0 DX-2（R102）: データベースと、検索に当たったデータベースの行も日付だけ（長さ・要約なしは会議の欄）
     if (isBlankPage(p) || isDbPage(p) || isRowPage(p)) return String(p.date || '');
-    const parts = [String(p.date || ''), fmtDur(Number(p.durationSec) || 0)];
+    const parts = [String(p.date || '')];
+    if (Number(p.durationSec) > 0) parts.push(fmtDur(Number(p.durationSec)));   // 長さの分からない会議（取り込み）は出さない
     if (!p.hasSummary) parts.push('要約なし');
     // 0.11.0 V-1（P12）: 種類は選べる鍵のときだけ（決まらなかった・前の版の一般・その他は出さない）
     const def = typeDef(p.meetingType);
@@ -6722,6 +6753,7 @@
     if (!locked) kbd(menuItem(box, '複製', () => { closeTreeMenu(true); duplicatePage(id); }, dupBlocked(id) ? { off: DUP_OFF } : {}), 'Ctrl+D', 'Control+D');
     if (!locked) kbd(menuItem(box, '名前を変える', run(() => startRename(id, where))), 'Ctrl+Shift+R', 'Control+Shift+R');
     if (!locked) menuItem(box, '移動先…', run(() => openMovePop(id, { tree: id, where })));   // 0.15.0 PH-5（決めたこと 22・R24 の申し送り）
+    if (canBeMeeting(crumbPage(id))) menuItem(box, MTG_MENU, run(() => openMtgPop(id, rowOf(where, id))));
     menuItem(box, '削除', run(() => deletePageFlow(id)), locked ? { off: DB_LOCK_DEL } : {});
     sep();
     kbd(menuItem(box, '新しいタブで開く', run(() => openPageTab(id, { newTab: true }))), 'Ctrl+Enter', 'Control+Enter');
@@ -7156,7 +7188,114 @@
   // 満杯の本文の知らせも同じ: R38・R51。親だけを選ぶので本文の行は新しい親の本文の最後: 決めたこと 45・48）、Esc で閉じてフォーカスを戻す。探す語は覚えない
   const MOVE_TOP = 'いちばん上へ';
   const MOVE_SHOW_MAX = 200;   // 描く候補の数（探す語で絞る）
-  function popOpen() { return Boolean(movePop) || newPopOn || trashOn || iconPopOn || claudePopOn; }   // 0.18.0 点検 3（CR111）: ［Claude の変更を戻す］の窓も   // 0.15.0 PL-3: アイコンの選びも   // PH-6: ゴミ箱の窓も   // PH-5 直し 2（R56 I-1）: ［移動先…］か「新しいページ」の窓が開いている
+  function popOpen() { return Boolean(movePop) || newPopOn || trashOn || iconPopOn || claudePopOn || Boolean(mtgPop); }   // 0.18.0 点検 3（CR111）: ［Claude の変更を戻す］の窓も   // 0.15.0 PL-3: アイコンの選びも   // PH-6: ゴミ箱の窓も   // PH-5 直し 2（R56 I-1）: ［移動先…］か「新しいページ」の窓が開いている
+  // ---------------- ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md の決めたこと 3〜5・14）: 白紙のページを「議事録」に入れる窓
+  // 文字起こしの始まりは DB が候補を出し（meeting.fromPageLook）、人が選ぶ。候補が無ければ、選ぶまで［議事録に入れる］は押せない
+  const MTG_MENU = '議事録にする…';
+  const MTG_NONE = '文字起こしは無い（全部を要約に入れる）';
+  const MTG_WHY = { pages: '中にページや表があるページは、議事録にできません', empty: '本文が空です', already: 'このページは、もう議事録に入っています', gone: 'このページは、議事録にできません' };
+  const MTG_STALE = 'ページが変わりました。もう一度開いてください。';
+  const MTG_DONE = '議事録に入れました。元のページはゴミ箱にあります。';
+  let mtgPop = null;           // 開いているとき { id, from（戻すフォーカス）, rows, at（選んだ行。-1 は未選択・0 は「無い」・n は rows[n - 1]）, busy }
+  const canBeMeeting = (p) => isBlankPage(p) && !(p && p.inRow);
+  async function openMtgPop(id, from) {
+    if (mtgPop) return;
+    flushEdits();
+    let k = null;
+    try { k = await window.koeApp.meetingLook(id); } catch (_) { k = null; }
+    if (!k || k.why) { toast(MTG_WHY[(k && k.why) || 'gone']); return; }
+    popCloseAll('modal');
+    closeNewPop();
+    const head = k.rows.find((r) => String(r.text || '').trim());
+    mtgPop = { id, from: from && typeof from.focus === 'function' ? from : null, rows: k.rows, at: k.start ? k.rows.findIndex((r) => r.id === k.start) + 1 : -1, busy: false };
+    $('mtgTitle').value = oneLine(k.title) || (head && head.type === 'heading' ? oneLine(head.text) : '');
+    $('mtgDate').value = ''; $('mtgTime').value = '';
+    const list = $('mtgList');
+    list.textContent = '';
+    [{ text: MTG_NONE }, ...k.rows].forEach((r, i) => {
+      const el = document.createElement('div');
+      el.className = 'mvopt'; el.id = `mtgopt${i}`; el.setAttribute('role', 'option');
+      const t = document.createElement('span'); t.className = 'mvt'; t.textContent = oneLine(r.text) || (r.type === 'divider' ? '（区切り線）' : '（空の行）');
+      el.append(t);
+      el.onclick = () => mtgPick(i);
+      list.appendChild(el);
+    });
+    $('mtgPop').hidden = false;
+    mtgSame(); mtgPaint();
+    $('mtgDate').focus();
+  }
+  function closeMtgPop() {
+    const m = mtgPop;
+    if (!m) return;
+    mtgPop = null;
+    $('mtgPop').hidden = true;
+    $('mtgList').textContent = '';
+    focusAlive(m.from, $('pMore'));
+  }
+  function mtgPick(i) { if (mtgPop && i >= 0 && i <= mtgPop.rows.length) { mtgPop.at = i; mtgPaint(); } }
+  function mtgPaint() {
+    const { at, rows, busy } = mtgPop;
+    const list = $('mtgList');
+    [...list.children].forEach((el, i) => { el.setAttribute('aria-selected', i === at ? 'true' : 'false'); el.classList.toggle('said', at > 0 && i >= at); });
+    if (at >= 0) {
+      list.setAttribute('aria-activedescendant', `mtgopt${at}`);
+      const el = list.children[at];
+      if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' });
+    } else list.removeAttribute('aria-activedescendant');
+    $('mtgCount').textContent = at < 0 ? '始まりの行を選んでください' : at === 0 ? `要約 ${rows.length} 行` : `要約 ${at - 1} 行・文字起こし ${rows.length - at + 1} 行`;
+    $('mtgOk').disabled = busy || at < 0 || !$('mtgDate').value || !$('mtgTime').value;
+  }
+  // 同じ日の議事録（同じ会議を2つ入れないための目安。止めはしない）
+  function mtgSame() {
+    const day = $('mtgDate').value;
+    const hm = (p) => new Date(p.createdAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+    const same = day ? pages.filter((p) => p && !p.kind && p.date === day).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)) : [];
+    $('mtgSame').textContent = same.length ? `この日の議事録: ${same.map((p) => `${hm(p)} ${oneLine(p.title)}`).join('、')}` : '';
+  }
+  async function mtgGo() {
+    const m = mtgPop;
+    if (!m || $('mtgOk').disabled) return;
+    m.busy = true; mtgPaint();
+    const parent = (pages.find((p) => p && p.id === m.id) || {}).parentId || '';
+    let r = null; let code = '';
+    try { r = await window.koeApp.meetingFromPage({ id: m.id, title: $('mtgTitle').value, date: $('mtgDate').value, time: $('mtgTime').value, ...(m.at > 0 ? { start: m.rows[m.at - 1].id } : {}) }); }
+    catch (e) { code = String((e && (e.code || e.message)) || 'internal'); }
+    m.busy = false;
+    if (!r || typeof r.id !== 'string') {
+      toast(code === 'stale' || code === 'bad-args' ? MTG_STALE : `変更を保存できませんでした: ${code || 'internal'}`);
+      if (mtgPop === m) mtgPaint();
+      return;
+    }
+    if (mtgPop === m) closeMtgPop();
+    if (curId === m.id) { curId = null; curPage = null; curSegs = []; }
+    tabTitles.delete(m.id);
+    await refreshList();
+    if (curId && parent === curId) await openPage(curId);
+    await openPageTab(r.id);
+    closeTabsOf([m.id]);
+    await refreshTrash();
+    toast(MTG_DONE);
+  }
+  $('mtgDate').oninput = () => { if (mtgPop) { mtgSame(); mtgPaint(); } };
+  $('mtgTime').oninput = () => { if (mtgPop) mtgPaint(); };
+  $('mtgNo').onclick = () => closeMtgPop();
+  $('mtgOk').onclick = () => mtgGo();
+  $('mtgList').onkeydown = (ev) => {
+    const last = mtgPop ? mtgPop.rows.length : 0;
+    const at = mtgPop ? mtgPop.at : 0;
+    const to = { ArrowDown: Math.min(last, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: last }[ev.key];
+    if (to === undefined) return;
+    ev.preventDefault();
+    mtgPick(to);
+  };
+  $('mtgPop').onkeydown = (ev) => {
+    if (imeEnter(ev)) return;
+    if (ev.key === 'Escape') { ev.preventDefault(); closeMtgPop(); return; }
+    if (ev.key !== 'Tab') return;   // Tab は窓の中で回る
+    const last = $('mtgOk').disabled ? $('mtgNo') : $('mtgOk');
+    if (ev.shiftKey && document.activeElement === $('mtgTitle')) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); $('mtgTitle').focus(); }
+  };
   let movePop = null;          // 開いているとき { id, from（戻すフォーカス）, tree（木の行から開いたらその ID）, cands, rows, at }
   const moveFold = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s+/g, '');
   function moveCands(id) {
@@ -7340,7 +7479,7 @@
   // PH-5 直し 2（R56 M-2）: 窓の中を押してもフォーカスを項目から外さない（キーは項目の並びで受ける。項目は押すと click で動く）
   $('newPop').addEventListener('mousedown', (ev) => { if (keepPopFocus(ev, [])) ev.preventDefault(); });
   document.addEventListener('keydown', (ev) => {
-    if (trashOn || claudePopOn) return;   // 0.15.0 PH-6: ゴミ箱の窓の間も開かない（0.18.0 点検 3・CR111: ［Claude の変更を戻す］の窓も）
+    if (trashOn || claudePopOn || mtgPop) return;   // 0.15.0 PH-6: ゴミ箱の窓の間も開かない（0.18.0 点検 3・CR111: ［Claude の変更を戻す］の窓も）
     if (iconPopOn) return;   // 0.15.0 PL-3: アイコンの選びの間も開かない
     if (imeEnter(ev) || settingsOpen() || palOpen || movePop || regenAsking) return;   // Ctrl+Shift+N: 変換中・設定・検索・［移動先…］・確かめの間は開かない
     if (!ev.ctrlKey || !ev.shiftKey || ev.altKey || ev.metaKey) return;
@@ -7350,7 +7489,7 @@
   });
   // Ctrl+Shift+U（決めたこと 26・K-31）: 開いているページの親のページへ（今のタブ）。いちばん上のページでは何もしない
   document.addEventListener('keydown', (ev) => {
-    if (trashOn || claudePopOn) return;   // 0.15.0 PH-6: ゴミ箱の窓の間も何もしない（0.18.0 点検 3・CR111: ［Claude の変更を戻す］の窓も）
+    if (trashOn || claudePopOn || mtgPop) return;   // 0.15.0 PH-6: ゴミ箱の窓の間も何もしない（0.18.0 点検 3・CR111: ［Claude の変更を戻す］の窓も）
     if (iconPopOn) return;   // 0.15.0 PL-3: アイコンの選びの間も何もしない
     if (imeEnter(ev) || settingsOpen() || palOpen || movePop || newPopOn || regenAsking) return;
     if (!ev.ctrlKey || !ev.shiftKey || ev.altKey || ev.metaKey) return;
@@ -8171,7 +8310,7 @@
       if (pane === 'script') {
         // 空にした行（実質の削除）は写さない
         // 0.12.0 SP-4（決めたこと 148）: タイムラインの行ごとに「[0:12] 自分: 文」（札の無い行は今どおり「[0:12] 文」）
-        text = timelineView(curSegs).filter((r) => r.text).map((r) => `[${rowClock(r)}] ${spkName(r.src) ? `${spkName(r.src)}: ` : ''}${r.text}`).join('\n');
+        text = timelineView(curSegs).filter((r) => r.text).map((r) => `${rowClock(r) ? `[${rowClock(r)}] ` : ''}${spkName(r.src) ? `${spkName(r.src)}: ` : ''}${r.text}`).join('\n');
         what = '文字起こし';
       } else if (pane === 'memo') {
         // 保存は500ms遅れで走るので、書いた直後に押すと保存前の古い値を
@@ -8215,6 +8354,7 @@
       }
       if (!rowp && !(dbp && curPage.locked === true) && !inMinutesDb(curId)) mk('移動先…', () => openMovePop(curId, { from: $('pMore') }), false, true);   // 0.17.0 LK-1: ロック中は出さない   // 0.15.0 PH-5（決めたこと 22・24）: 録音中の写しは動かせない（DV-4: 行はデータベースの外へ動かさない: R90）
     }
+    if (!rowp && canBeMeeting(curPage)) mk(MTG_MENU, () => openMtgPop(curId, $('pMore')), false, true);
     // 0.18.0 CU-1（決めたこと 50）: Claude の変更の控えがあるページ（議事録・白紙のページ・行のページ）だけ［削除］の前に（控えの無いページの「···」は今と同じ）
     if (!isLiveCopy(curPage) && snapsOf(curId).length) mk(CLAUDE_POP, () => openClaudePop(curId), false, true);
     if (!isLiveCopy(curPage) && hcSt.pages.includes(curId)) { const page = curId; mk(HC_RESULT, () => hcOpenPage(page), false, true).id = 'pHcItem'; }
@@ -18376,8 +18516,9 @@
           const seg = i >= 0 ? curSegs[i] : null;
           const c = document.createElement('button');
           c.className = 'cite';
-          c.textContent = seg ? fmtClock(seg.atMs) : '?';
-          c.title = seg ? `${fmtClock(seg.atMs)} 時点の発言\n${seg.text.slice(0, 80)}\n押すと、根拠になった発言へ移動します`
+          const when = seg && Number.isFinite(seg.atMs) ? fmtClock(seg.atMs) : '';
+          c.textContent = seg ? when || '発言' : '?';
+          c.title = seg ? `${when ? `${when} 時点の発言\n` : ''}${seg.text.slice(0, 80)}\n押すと、根拠になった発言へ移動します`
             : '該当の発言が見つかりません';
           c.onclick = () => jumpToSegment(sid);
           wrap.appendChild(c);
@@ -18430,7 +18571,8 @@
       r.append(k, v); props.appendChild(r);
     };
     add('ic:calendar_month', '作成日時', new Date(curPage.createdAt).toLocaleString('ja-JP'));
-    add('ic:timer', '長さ', fmtDur(curPage.durationSec || 0));
+    if (curPage.durationSec > 0) add('ic:timer', '長さ', fmtDur(curPage.durationSec));
+    if (curPage.imported) add('ic:download', '取り込み', new Date(curPage.imported.at).toLocaleDateString('ja-JP'));
     add('ic:chat', '区間', `${curSegs.length}`);
     const st = curPage.citeStat;
     // そろったときは緑の文字に加えて「✔」の印を付ける（色だけで意味を伝えない）
@@ -18568,8 +18710,8 @@
       return row;
     });
   }
-  // 行の時刻（atMs の無い発言は今までどおり発言の値のまま）
-  const rowClock = (r) => fmtClock(r.ms === null ? undefined : r.ms);
+  // 行の時刻（atMs の無い発言は空。計画 docs/plans/2026-12-27-minutes-import.md の決めたこと 7）
+  const rowClock = (r) => (r.ms === null ? '' : fmtClock(r.ms));
 
   function renderScript() {
     const box = $('pScript');
