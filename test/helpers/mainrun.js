@@ -527,6 +527,7 @@ const { titleAt } = require('./titles');
 //     拡張機能（計画 docs/plans/2026-12-29-claude-ext.md）: 場面 roaming-only（%APPDATA%\Claude に others と今の NaTsu の natsu）・--settings-extra=<JSON>（置く settings.json に足す）・
 //                        手順 ["paper"]（場所の紙の中身を out.mcpPaper に）・["ext-file"]（写した拡張機能のファイルを out.extFile（base64）に）・["old-tick"]（前の登録を外す見回りを呼ぶ）・
 //                        ["mcp-server", 版, [method…]]（本物の MCP のサーバーを、この場面のデータの場所で起こして聞く。版が空なら拡張機能からでない形）。出力に openedNow・revealed
+//     --open-fail … shell.openPath が誤りの字を返す
 //     --mcp-stale … 置く設定ファイルの mcpServers の頭に、場所の違う NaTsu の登録（印あり）を足す
 //     --tasklist=<running|stopped|fail> … 偽の execFile が tasklist.exe に答える（動いている・動いていない・失敗）。呼んだ引数を out.tasklistCalls に
 //                        （0.10.1 CD-3: 「fail,running,fail」のように並べると呼ばれるたびに順に答える。MCP の場面で旗が無ければ stopped）
@@ -2265,7 +2266,7 @@ process.on('exit', () => {
     Menu: { buildFromTemplate: (items) => ({ items }), setApplicationMenu: (m) => { appMenuCalls.push({ menu: m === null ? null : 'menu', wins: wins.length }); } },
     safeStorage,
     powerSaveBlocker: { start: (type) => { powerId += 1; power.push(['start', type, powerId]); return powerId; }, stop: (id) => { power.push(['stop', id]); }, isStarted: () => false },
-    shell: withFallback({ openPath: (p) => { opened.push(p); return Promise.resolve(''); }, showItemInFolder: (p) => { revealed.push(p); }, openExternal: (u) => { external.push(String(u)); return Promise.resolve(); } }),
+    shell: withFallback({ openPath: (p) => { opened.push(p); return Promise.resolve(flags.includes('--open-fail') ? 'fail' : ''); }, showItemInFolder: (p) => { revealed.push(p); }, openExternal: (u) => { external.push(String(u)); return Promise.resolve(); } }),
     // 第2a1回 M-2b: 議事録の DB のプロセス（worker_threads の中の本物の server.js）と口
     utilityProcess: { fork: utilFork },
     MessageChannelMain: FakeChannel,

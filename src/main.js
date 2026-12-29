@@ -2846,7 +2846,7 @@ async function mcpGuarded(register) {
 }
 async function mcpRegister() {
   const r = await mcpGuarded(true);
-  if (r.ok) saveMcpExt({ mcpKeepOld: true });   // 前の形を選んだ人の登録は、自動で外さない
+  if (r.ok) { mcpExtOpened = false; saveMcpExt({ mcpKeepOld: true, mcpExt: undefined }); }   // 前の形を選んだ人の登録は、自動で外さない。拡張機能がまたつながれば、印は付き直す
   return r;
 }
 function mcpUnregister() {
@@ -2891,10 +2891,10 @@ async function mcpExtOpen() {
     engineLog(`Claude の拡張機能: 写せませんでした（${errCode(e)}）`);
     return { ok: false, code: 'copy' };
   }
-  saveMcpExt({ mcpKeepOld: undefined, mcpOldRemoved: undefined });
   const err = await shell.openPath(to);
   engineLog(`Claude の拡張機能: ${err ? '開けませんでした' : '開きました'}`);
   if (err) return { ok: false, code: 'open' };
+  saveMcpExt({ mcpKeepOld: undefined, mcpOldRemoved: undefined });
   mcpExtOpened = true;
   return { ok: true };
 }
@@ -3021,6 +3021,7 @@ function openRowLink(url) {
 // 動いている・分からない → RN4（mcpFix）。書けないファイルがある・書いてみて断った → 今の知らせ（stale があれば mcpStale、ほかは mcpGone）。
 // 印が無いときは 0.10.0 のまま（全部の悪い方が stale なら mcpStale）。tasklist を見るのは書き直しが要るときだけ（判断は MC.autoPlan）
 async function checkMcpRegistration() {
+  if (MX.seenOf(settings)) return;   // 拡張機能からつながった人では動かさない（計画 docs/plans/2026-12-29-claude-ext.md の「改める決定」の D83・D86）
   let states;
   try {
     const files = mcpFiles();

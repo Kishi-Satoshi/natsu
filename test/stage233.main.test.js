@@ -187,3 +187,26 @@ test('XM-4: 起動の後につながったら、Claude を終えた後の見回�
   assert.deepStrictEqual([hasNatsu(o.snaps.a.roaming), hasNatsu(o.snaps.b.roaming), hasNatsu(o.claudeConfigs.roaming)], [true, false, true]);
   assert.strictEqual(setOf(o).mcpKeepOld, true);
 });
+
+test('XM-4: 拡張機能がつながった人では、前の形の登録が古くても消えていても、起動のときに書き直さず知らせない', S, async () => {
+  const old = seen(25 * 3600 * 1000);   // 自動で外す期限を過ぎた人
+  for (const c of [['--claude-config=others', '--mcp-stale', '--tasklist=stopped'], ['--claude-config=others', '--mcp-stale', '--tasklist=running'],
+    ['--claude-config=others', '--mcp-stale', '--mcp-gone', '--tasklist=stopped'], ['--claude-config=others', '--mcp-gone', '--tasklist=stopped']]) {
+    const o = await run([['files', 'boot']], ...c, extra(old));
+    assert.deepStrictEqual([o.notices, o.claudeConfigs.roaming.backups.length], [[], 0], c.join(' '));
+    assert.strictEqual(hasNatsu(o.snaps.boot.roaming), c.includes('--mcp-stale'), c.join(' '));
+  }
+});
+
+test('XM-4: 前の形で登録したら、拡張機能の印を消して、行と起動の直しを前の形に戻す', S, async () => {
+  const o = await run([['register'], ['status']], '--claude-config=others', '--tasklist=stopped', extra(seen()));
+  const st = ipcOf(o, 'mcp:status')[0];
+  assert.ok(st.ext === null && st.desktop.state === 'same');
+  assert.deepStrictEqual([setOf(o).mcpExt, setOf(o).mcpKeepOld], [undefined, true]);
+});
+
+test('XM-3: 開けなかったら、前の形を選んだ印を消さない', S, async () => {
+  const o = await run([['ipc-raw', 'mcp:ext-open']], '--claude-config=others', '--open-fail', extra({ mcpKeepOld: true, mcpOldRemoved: true }));
+  assert.deepStrictEqual(ipcOf(o, 'mcp:ext-open'), [{ ok: false, code: 'open' }]);
+  assert.deepStrictEqual([setOf(o).mcpKeepOld, setOf(o).mcpOldRemoved], [true, true]);
+});
