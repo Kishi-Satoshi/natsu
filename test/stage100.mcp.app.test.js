@@ -73,6 +73,7 @@ const DONE = '登録しました。Claude デスクトップを起動してく�
 const OFF = '登録を外しました。Claude デスクトップを起動し直すと、NaTsu の道具が消えます。';
 // 0.10.1 CD-3（D84）で意図して変えた: 動いている間は main が書かずに断るので、頭の文から「動いたまま登録すると…」を外した（RN3）
 const RN1 = 'Claude デスクトップが動いているため、登録を変えませんでした。Claude デスクトップを終了してから、もう一度押してください（タスクトレイのアイコンからも終了してください）。';
+const RN3 = 'Claude デスクトップが動いています。登録や外すときは、タスクトレイのアイコンからも終了してから押してください。';
 const SONNET = '要約のモデルは Claude の Sonnet の最新版に固定しています（選べません。新しい Sonnet が出ると自動で切り替わります）。';
 
 // ---------------------------------------------------------------- 形（静的）
@@ -167,6 +168,13 @@ test('MR8・D75: ［前の形で登録する］で koeApp.mcpRegister が1回（
   assert.strictEqual($(r, 'mcpMsg').textContent, '');   // 計画 2026-12-29-claude-ext.md で意図して変えた: 拡張機能は動いたまま入れられるので、押す前は終了を頼まない
   await click(r, 'mcpRegister');
   assert.strictEqual($(r, 'mcpMsg').textContent, RN1);
+  // 前の形を直すとき（古い・消えた）は、押す前から「動いています」を頭に出す。動いていなければ長い文だけ
+  for (const state of ['stale', 'gone']) {
+    const f = await openSummary({ mcpStatus: () => ST(state, true) });
+    assert.strictEqual($(f, 'mcpMsg').textContent, `${RN3} ${LONG[state]}`, state);
+    const g = await openSummary({ mcpStatus: () => ST(state) });
+    assert.strictEqual($(g, 'mcpMsg').textContent, LONG[state], state);
+  }
   // 断った
   for (const code of ['broken', 'other', 'readonly', 'busy', 'noclaude']) {
     const n = await openSummary({ mcpStatus: () => ST('none'), mcpRegister: () => ({ ok: false, state: code, code, running: null }) });

@@ -301,7 +301,7 @@ jobs:
   # 履歴ごと取る（Task 14 でテスト全部をここでも回す。gate.test.js が古いコミットを読む）
   electron-smoke:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # full のとき 0.22.11 で 26 分かかった。30 では余りが少ない
     steps:
       - name: 改行の変換を止める
         shell: bash

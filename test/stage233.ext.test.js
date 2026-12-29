@@ -17,6 +17,7 @@ const X = require('../src/mcpExt');
 const { buildExt, OUT, ENTRIES } = require('../tools/mcp-ext');
 const { listZip, readEntry } = require('../src/zipread');
 
+const { asNatsuExe } = require('./helpers/as-natsu-exe');
 const ROOT = path.join(__dirname, '..');
 const RELAY = path.join(ROOT, 'src', 'mcp-ext', 'index.js');
 const T = { timeout: 30000 };
@@ -50,8 +51,7 @@ function install(dir, scriptText) {
   const script = path.join(app, 'resources', 'app', 'src', 'mcp', 'server.js');
   fs.mkdirSync(path.dirname(script), { recursive: true });
   fs.writeFileSync(script, scriptText);
-  const exe = path.join(app, 'NaTsu.exe');
-  try { fs.linkSync(process.execPath, exe); } catch (_) { fs.copyFileSync(process.execPath, exe); fs.chmodSync(exe, 0o755); }
+  const exe = asNatsuExe(app);
   return { exe, script };
 }
 function relay(env) {

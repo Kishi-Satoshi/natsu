@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 
+const { asNatsuExe } = require('./helpers/as-natsu-exe');
 const ROOT = path.join(__dirname, '..');
 const PROBE = path.join(ROOT, 'tools', 'mcp-probe.js');
 const SERVER = path.join(ROOT, 'src', 'mcp', 'server.js');
@@ -36,8 +37,7 @@ test('E-1: mcp-probe は5つ（握手と道具の一覧・一覧と箇所の検�
 test('mcp-probe --relay: Claude デスクトップの拡張機能の中継を通しても、5つとも OK', T, async (t) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-relay-'));
   t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
-  const exe = path.join(d, 'NaTsu.exe');
-  try { fs.linkSync(process.execPath, exe); } catch (_) { fs.copyFileSync(process.execPath, exe); fs.chmodSync(exe, 0o755); }
+  const exe = asNatsuExe(d);
   const r = await new Promise((resolve) => execFile(process.execPath, [PROBE, '--exe', exe, '--script', SERVER, '--relay', path.join(ROOT, 'src', 'mcp-ext', 'index.js')], { timeout: 80000 }, (err, stdout) => resolve({ code: err ? err.code : 0, out: String(stdout) })));
   assert.strictEqual(r.code, 0, r.out);
 });
