@@ -1,0 +1,13 @@
+## ブロックの型の表
+| `paragraph` | テキスト | てきすと・text・plain | — | Ctrl+Shift+0（EQ12） | 持てる | 無い | 今ある |
+| `heading`（`level` 1） | 見出し1 | みだし1・見出し1・h1・# | `# ` | Ctrl+Shift+1 | トグル見出しのときだけ | 無い | 0.13.0 |
+| `heading`（`level` 2。段の無い古い見出しも） | 見出し2 | みだし2・h2・## | `## ` | Ctrl+Shift+2 | 同上 | 無い | 今ある（段を足す） |
+| `heading`（`level` 3） | 見出し3 | みだし3・h3・### | `### ` | Ctrl+Shift+3 | 同上 | 無い | 0.13.0 |
+| `todo` | ToDo | とぅーどぅー・todo・やること・チェック | `[] ` | Ctrl+Shift+4 | 持てる | 付く | 今ある |
+| `bullet` | 箇条書き | かじょうがき・bullet・リスト | `- `・`* `・`+ `（EQ11） | Ctrl+Shift+5 | 持てる | 付く | 今ある |
+| `numbered` | 番号付き | ばんごう・number・numbered | `1. ` | Ctrl+Shift+6 | 持てる | 無い | 0.13.0 |
+| `toggle` | トグル | とぐる・toggle | `> `（EQ10） | Ctrl+Shift+7 | 持てる | 無い | 0.13.1 |
+| `heading`（`toggle: true`） | トグル見出し1〜3 | とぐるみだし・toggle heading | — | — | 持てる | 無い | 0.13.1 |
+| `quote` | 引用 | いんよう・quote | `" ` | — | 持てる | 無い | 0.13.0 |
+| `divider` | 区切り線 | くぎり・divider・--- | `---`（EQ13） | — | 持てない（文も無い） | 無い | 0.13.0 |
+| `callout` | コールアウト | こーるあうと・callout・メモ書き | — | — | 持てる | 無い | 0.13.0 |

@@ -1,0 +1,62 @@
+{
+  "name": "natsu",
+  "version": "0.22.11",
+  "description": "NaTsu — 議事録ツール（オンラインは文字起こしの中継を通した OpenAI の文字起こしと各自の Claude Code の要約、オフラインの文字起こしは手元の whisper。出典リンク付き）",
+  "main": "src/main.js",
+  "author": "Kishi-Satoshi",
+  "license": "SEE LICENSE IN src/licenses/NaTsu.txt",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test --test-reporter=tap \"test/*.test.js\"",
+    "dist:installer": "electron-builder --win nsis",
+    "gate": "node tools/risk.js",
+    "gate:staged": "node tools/risk.js --staged",
+    "hedit": "node tools/hedit.js",
+    "checklist": "node tools/risk.js --checklist RELEASE-CHECK.md",
+    "hook": "node tools/install-hook.js",
+    "help:build": "node tools/help-build.js"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.17.0"
+  },
+  "engines": {
+    "electron": ">=45.5.0"
+  },
+  "build": {
+    "appId": "local.natsu.app",
+    "productName": "NaTsu",
+    "copyright": "Copyright © 2026 NaTsu の権利者",
+    "files": [
+      "src/**/*",
+      "assets/icon.png",
+      "assets/icon.ico",
+      "package.json"
+    ],
+    "asar": false,
+    "protocols": [
+      {
+        "name": "NaTsu の議事録",
+        "schemes": [
+          "natsu"
+        ]
+      }
+    ],
+    "compression": "maximum",
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "NaTsu-${version}-setup.exe",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NaTsu"
+    }
+  }
+}

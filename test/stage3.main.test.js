@@ -1,0 +1,259 @@
+/*
+ * stage3.main.test.js — 第3段（v0.11.0）の main 側の判断と結線
+ *
+ * 判断は src/mainlib.js / src/settings.js の純関数として切り出し、ここで実行して固定する。
+ * main.js は Electron を require するので直接は読み込めない。結線（main.js がそれらを
+ * 本当に呼んでいるか）は repo.test.js と同じ流儀で、ソースの文字列を見て固定する。
+ */
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { normalizeSettings, REMOVED_KEYS } = require('../src/settings');
+
+const ROOT = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const main = read('src/main.js');
+const preload = read('src/preload.js');
+// コメントに一致して素通りしないよう、コメントを落としてから見る（repo.test.js と同じ）
+const code = (t) => String(t).replace(/^[ \t]*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+const fnBody = (src, from, to) => {
+  const i = src.indexOf(from);
+  assert.ok(i >= 0, `${from} が無い`);
+  const j = src.indexOf(to, i + from.length);
+  return src.slice(i, j > 0 ? j : src.length);
+};
+
+// ---------------------------------------------------------------- 設定キー（第3段で足した sumCtx / engineIdleMin）
+const DEF = { localPort: 8990, localThreads: 8, segmentSec: 75, engineIdleMin: 10 };
+
+// 0.10.0 LS-3（D59・決めたこと 109）で意図して直した: 要約の文脈長（sumCtx）は決まりの表から外した。保存に残っていれば値のまま（知らないキー）、無ければ足さない
+test('normalizeSettings: sumCtx は直さず値のまま残し、無ければ足さない（0.10.0 LS-3）', () => {
+  assert.strictEqual(normalizeSettings({ ...DEF, sumCtx: 1000 }, DEF).sumCtx, 1000);
+  assert.strictEqual(normalizeSettings({ ...DEF, sumCtx: 'abc' }, DEF).sumCtx, 'abc');
+  assert.ok(!('sumCtx' in normalizeSettings({ ...DEF }, DEF)), '外した要約の文脈長を足した');
+});
+
+test('normalizeSettings: engineIdleMin は 0〜120 に丸め、0（止めない）は 0 のまま', () => {
+  assert.strictEqual(normalizeSettings({ ...DEF, engineIdleMin: 0 }, DEF).engineIdleMin, 0, '0 = 止めない を既定に戻している');
+  assert.strictEqual(normalizeSettings({ ...DEF, engineIdleMin: '0' }, DEF).engineIdleMin, 0);
+  assert.strictEqual(normalizeSettings({ ...DEF, engineIdleMin: -5 }, DEF).engineIdleMin, 0);
+  assert.strictEqual(normalizeSettings({ ...DEF, engineIdleMin: 500 }, DEF).engineIdleMin, 120);
+  assert.strictEqual(normalizeSettings({ ...DEF, engineIdleMin: 'x' }, DEF).engineIdleMin, 10);
+  assert.strictEqual(normalizeSettings({ ...DEF, engineIdleMin: undefined }, DEF).engineIdleMin, 10);
+  assert.strictEqual(normalizeSettings({ ...DEF, engineIdleMin: 7.9 }, DEF).engineIdleMin, 7, '整数に切っていない');
+});
+
+test('normalizeSettings: 外した設定キー（dataDir）は読まず、書き戻さない', () => {
+  assert.deepStrictEqual(REMOVED_KEYS, ['dataDir']);
+  for (const v of ['D:\\x', '', 42, null]) {
+    assert.strictEqual(Object.hasOwn(normalizeSettings({ ...DEF, dataDir: v }, DEF), 'dataDir'), false);
+  }
+});
+
+// 意図: 古い設定に無いキーが既定で埋まる。既定は settings.js の defaultSettings（第1a回 Task 2-2 で main から移した）
+test('DEFAULT_SETTINGS は settings.js の defaultSettings。engineIdleMin があり、dataDir と sumCtx は無い', () => {
+  assert.match(code(main), /const DEFAULT_SETTINGS = defaultSettings\(os\.cpus\(\)\.length\);/);
+  const { defaultSettings } = require('../src/settings');
+  const d = defaultSettings(8);
+  assert.ok(!('sumCtx' in d), '外した要約の文脈長が既定に残っている（0.10.0 LS-3）');
+  assert.strictEqual(d.engineIdleMin, 10);
+  assert.ok(!('dataDir' in d), '外した設定キー dataDir が既定値に残っている');
+});
+
+// ---------------------------------------------------------------- 保存先は userData/data だけ（第0a回 R6）
+// 第2a1回 M-2b で意図して変えた（計画の「意図して変えるもの」）: 起動は下書きだけの初め方 store.initDrafts（元の JSON に触れない）。
+// 議事録は DB のプロセスが持ち、DB を使えないときは知らせ D1
+test('保存先は userData/data だけ（store.initDrafts は1引数、移動の道は無い）。開けなければ画面に知らせる', () => {
+  const m = code(main);
+  const load = fnBody(m, 'function loadStores()', '\n}');
+  assert.ok(/try \{ store\.initDrafts\(app\.getPath\('userData'\)\); \} catch \(e\) \{ storeError = e\.message; engineLog\(/.test(load), '開けないときに窓が出なくなる／理由を持たない');
+  assert.ok(m.includes("if (storeError) mainWin.webContents.once('did-finish-load', () => sendToMainWin('app:notice', "), '開けなかったことを画面に知らせていない');
+  assert.strictEqual((m.match(/store\.initDrafts\(/g) || []).length, 1);
+  assert.strictEqual((m.match(/store\.init\(/g) || []).length, 0, '起動で元の JSON を退けて索引を書き直す store.init が残っている');
+  assert.ok(m.includes('議事録の保存の仕組みを使えません。録音は音声と下書きとして保存を続けています。NaTsu を終了して、もう一度起動してください（理由の記録: %APPDATA%\\\\natsu\\\\engine.log）。'), '知らせ D1 の文が無い');
+  // 外した設定キー dataDir（保存先の移動）の名残が無い。DB のプロセスへの init の dataDir（<userData>/data に決めたもの。第2a1回 M-2b）だけは除く
+  const noDbInit = m.replace(/^  dataDir: '',$/m, '').replace(/DB_INIT\.dataDir/g, '');
+  assert.ok(m.includes("DB_INIT.dataDir = path.join(app.getPath('userData'), 'data');"), 'DB のプロセスの保存先が userData/data でない');
+  for (const k of ['dataDir', "'data:dir'", "'data:move'", 'moveDataDir', 'cpSync', 'dataDirNotice', "kind === 'folder'"]) assert.ok(!noDbInit.includes(k), k);
+  assert.ok(m.includes('const dataRoot = () => store.root();'));
+  assert.match(m, /ipcMain\.handle\('app:open-data-dir', \(\) => \{ shell\.openPath\(dataRoot\(\)\); return true; \}\)/);
+  assert.match(m, /const segbufRoot = \(\) => path\.join\(app\.getPath\('userData'\), 'data', 'segbuf'\)/);
+  assert.ok(!preload.includes('dataDirGet') && !preload.includes("'data:"));
+  const lib = require('../src/mainlib');
+  for (const n of ['planDataMove', 'dataMoveMode', 'dataDirFallback', 'sameTree']) assert.strictEqual(lib[n], undefined, n);
+});
+
+test('dialog:pick はファイルだけを選ばせ（フォルダの分岐は無い）、pages:actionView の結線', () => {
+  const m = code(main);
+  const pick = fnBody(m, "ipcMain.handle('dialog:pick'", '\n  });');
+  assert.ok(!pick.includes("'folder'"), 'フォルダ選択の分岐が残っている（呼び手は無い）');
+  assert.ok(!pick.includes('openDirectory'), 'フォルダを選ぶ指定が残っている');
+  assert.ok(pick.includes("properties: ['openFile']"), 'ファイルを選ぶ指定が無い');
+  assert.match(pick, /return res\.canceled \? null : res\.filePaths\[0\];/, 'ファイル選択の戻り値が変わっている');
+  // 第2a1回 M-3（ST5）: main はアクション一覧を中継しない（画面は preload の DB の口へ直に頼む。絞り込みはそのまま渡す）
+  assert.ok(!m.includes("ipcMain.handle('pages:actionView'"), 'main が pages:actionView をまだ中継している');
+  // 第2a1回 P-1: 画面の口は main を通らず DB の口へ（引数の形 { q, assignee } はそのまま）
+  // 0.16.0 DV-2 直し（R83）で意図して直した: ユーザーの列の候補だけが渡す noPrivate（真のときだけ送る。アクション一覧の { q, assignee } は今のまま）
+  assert.ok(preload.includes("  pagesActionView: ({ q, assignee, noPrivate }) => dbCall('pages.actionView', { q, assignee, ...(noPrivate ? { noPrivate: true } : {}) }),"), 'preload の pagesActionView が無い（書式込み）');
+  // app が使わなくなったので、統合で openActions / assigneeList は preload と main から外した
+  assert.ok(!preload.includes('openActions:') && !preload.includes('assigneeList:'), '使われない openActions / assigneeList が preload に残っている');
+  assert.ok(!m.includes("'pages:openActions'") && !m.includes("'pages:assignees'"), '使われない handle が main に残っている');
+  // 全文検索は保存の側の答えをそのまま返す（上限 60）。第2a1回 M-3 から main は中継せず、preload が DB の口へ頼む
+  assert.ok(!m.includes("ipcMain.handle('pages:searchFull'"), 'main が pages:searchFull をまだ中継している');
+  assert.ok(preload.includes("  pagesSearchFull: (q) => dbCall('pages.searchFull', { q: q || '', limit: 60 }),"), 'pages.searchFull の上限 60（書式込み）');
+});
+
+// ---------------------------------------------------------------- #41 要約の文脈長
+// estimateTokens・foldNotes（要点メモを文脈長に収める）と、sumCtx の記録中の留め・llama-server の -c の結線は、0.10.0 LS-3（D59）で外した
+// （要約は Claude Code。要約のエンジンと設定のキーが無い）。記録中に留めるエンジン設定の表に sumCtx が無いことを見る
+const { ENGINE_SETTING_KEYS } = require('../src/mainlib');
+test('LS-3: 記録中に留めるエンジン設定に要約のキーが無い', () => {
+  for (const k of ['sumCtx', 'sumServerExe', 'sumModelPath', 'sumThreads', 'sumPort']) assert.ok(!ENGINE_SETTING_KEYS.includes(k), k);
+});
+
+// 「#41 統合プロンプトを 2 段で畳む」の結線の確かめは 0.10.0 LS-2（D59）で外した（手元の llama の要約 generateMinutes が無い。畳み方の mainlib.foldNotes は上で実行して見る）
+
+// ---------------------------------------------------------------- #58 メモリ（判断）
+const { idleEnginesToStop } = require('../src/mainlib');
+const MIN = 60000;
+
+test('idleEnginesToStop: 手が空いていて、起動していて、idleMin 分使われていないエンジンだけを選ぶ', () => {
+  const now = 10_000_000;
+  const w = { name: 'w', proc: {}, lastUsed: now - 10 * MIN };
+  const s = { name: 's', proc: {}, lastUsed: now - 3 * MIN };
+  assert.deepStrictEqual(idleEnginesToStop([w, s], now, 10, false), [w]);
+  assert.deepStrictEqual(idleEnginesToStop([w, s], now, 3, false), [w, s], 'ちょうど idleMin 分でも止める');
+  assert.deepStrictEqual(idleEnginesToStop([w, s], now, 11, false), []);
+  // 忙しいときは何も止めない／0 = 止めない
+  assert.deepStrictEqual(idleEnginesToStop([w, s], now, 10, true), []);
+  assert.deepStrictEqual(idleEnginesToStop([w, s], now, 0, false), []);
+  assert.deepStrictEqual(idleEnginesToStop([w, s], now, -1, false), []);
+  assert.deepStrictEqual(idleEnginesToStop([w, s], now, 'x', false), []);
+});
+
+test('idleEnginesToStop: 起動していない・準備完了を待っている人がいる・使った時刻が無い エンジンは止めない', () => {
+  const now = 10_000_000;
+  const off = { name: 'off', proc: null, lastUsed: now - 60 * MIN };
+  const waiting = { name: 'wait', proc: {}, lastUsed: now - 60 * MIN, readyPromise: Promise.resolve(true) };
+  const unknown = { name: 'unk', proc: {} };
+  const idle = { name: 'idle', proc: {}, lastUsed: now - 60 * MIN, readyPromise: null };
+  assert.deepStrictEqual(idleEnginesToStop([off, waiting, unknown, idle, null], now, 10, false), [idle]);
+  assert.deepStrictEqual(idleEnginesToStop(undefined, now, 10, false), []);
+});
+
+// ---------------------------------------------------------------- #58 メモリ（結線）
+test('#58 記録開始で要約エンジンを先読みしない（要約直前の ensureEngineReady に任せる）', () => {
+  const m = code(main);
+  const start = fnBody(m, 'function startMeeting()', '\nfunction stopMeeting');
+  assert.ok(!start.includes('startEngine(sumEng)'), '記録開始で要約エンジンを起動している（約 3GB が上がったまま降りない）');
+  // 第1c回 Task A-4（意図して変えた）: whisper の先読みは warmWhisper を通す（経路が手元のときだけ起こす。D1・F14）
+  assert.ok(start.includes('warmWhisper('), '文字起こしエンジンの先読みまで消している');
+  // 0.10.0 LS-2・LS-3（D59）で意図して直した: 要約は Claude Code だけ。要約のエンジン（sumEng）そのものが無い
+  assert.ok(!m.includes('sumEng'), '要約のエンジンが残っている');
+  assert.ok(!m.includes('generateMinutes'), '手元の llama の要約が残っている');
+  // 起動時の whisper 先読みは今まで通り
+  assert.ok(fnBody(m, 'app.whenReady().then(', '\n  });').includes('if (engineValid(whisperEng)) warmWhisper('));
+  assert.ok(fnBody(m, 'async function warmWhisper(', '\n}').includes('ensureEngineReady(whisperEng)'));
+});
+
+test('#58 lastUsed は起動時と推論のたびに更新し、60 秒ごとに使われないエンジンを止める', () => {
+  const m = code(main);
+  assert.ok(fnBody(m, 'function makeEngine(name)', '\n}').includes('lastUsed: 0'), 'エンジンに lastUsed が無い');
+  assert.match(m, /const touchEngine = \(eng\) => \{ eng\.lastUsed = Date\.now\(\); \};/);
+  const start = fnBody(m, 'function startEngine(eng)', '\nfunction stopEngine');
+  assert.ok(/eng\.proc = p;\s*\n\s*eng\.lastUsed = Date\.now\(\);/.test(start), '起動時に lastUsed を入れていない');
+  assert.strictEqual((fnBody(m, 'async function transcribeLocal(', '\n}').match(/touchEngine\(whisperEng\)/g) || []).length, 2, '文字起こしの前後で lastUsed を更新していない');
+  // 0.10.0 LS-2（D59）で意図して直した: 手元の llama の要約（llmChat）を外したので、要約の前後の lastUsed の確かめを外した
+  // 判断は mainlib.idleEnginesToStop。busy は isBusy()（idle・要約中でない・復旧中でない・待ち 0）
+  const busy = fnBody(m, 'const isBusy = () => ', '\n');
+  for (const k of ["state !== 'idle'", 'isSummarizing()', 'recoveryRunning', 'pendingSegs > 0']) assert.ok(busy.includes(k), `isBusy が ${k} を見ていない`);
+  const rel = fnBody(m, 'function releaseIdleEngines()', '\n}');
+  assert.ok(rel.includes('idleEnginesToStop([whisperEng], Date.now(), settings.engineIdleMin, isBusy())'), '判断を mainlib.idleEnginesToStop で行っていない');   // 0.10.0 LS-3 で要約のエンジンを外した
+  assert.ok(rel.includes('stopEngine(eng)'), '止めていない');
+  assert.ok(rel.includes('engineLog('), '止めたことをログに残していない');
+  assert.match(m, /const ENGINE_IDLE_CHECK_MS = 60000;/);
+  assert.ok(fnBody(m, 'app.whenReady().then(', '\n  });').includes('setInterval(releaseIdleEngines, ENGINE_IDLE_CHECK_MS)'), '60 秒ごとに見ていない');
+});
+
+// 0.22.0 Task G（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 6）で意図して変えた: カード「ローカル AI」と知らせの「PC の中の文字起こし」を「ローカル AI」に（ほかの字の直しも同じ Task G）
+test('#58 トレイに「エンジンを停止（メモリを解放）」があり、起動中かつ手が空いているときだけ押せる', () => {
+  const m = code(main);
+  const tray = fnBody(m, 'function updateTray()', '\nfunction createTray');
+  // 0.10.0 LS-3（D59）で意図して直した: エンジンは文字起こしだけ
+  assert.ok(tray.includes("label: 'エンジンを停止（メモリを解放）', enabled: Boolean(whisperEng.proc) && !isBusy(), click: stopEnginesFromTray"), 'トレイの項目が無いか条件が違う');
+  const fn = fnBody(m, 'function stopEnginesFromTray()', '\n}');
+  assert.ok(fn.includes('stopEngine(whisperEng)'), '止めていない');
+  // 起動・終了・停止のたびにトレイの有効／無効を追随させる（終了中は触らない）
+  assert.match(m, /function engineChanged\(\) \{ if \(!quitting\) updateTray\(\); \}/);
+  assert.ok(fnBody(m, 'function stopEngine(eng)', '\n}').includes('engineChanged()'), '停止でトレイを更新していない');
+  assert.strictEqual((fnBody(m, 'function startEngine(eng)', '\nfunction stopEngine').match(/engineChanged\(\)/g) || []).length, 2, '起動と exit でトレイを更新していない');
+});
+
+// ---------------------------------------------------------------- 「エンジン：正常」（第0a回 R6。第1d回 A-13・D19 で画面の文は「ローカル AI：使えます」。main の答えの形は変えない）
+// 第1d2回 M-1（D21）で意図して変えた: 答えに準備を選んだか（chosen: isOfflineChosen()。設定のカード「オフライン」の形を決める: U-3）を足した。
+// 選んだかは覚えた値だけで決める（エンジンを起動しない・ファイルを読まない）
+test('engine:status は engineCheck の結果（とモデルの勧め・準備を選んだか）を返すだけで、エンジンを起動しない', () => {
+  // 0.10.0 LS-3（D59）で意図して直した: 要約のエンジンの欄（sum）を外した
+  assert.ok(code(main).includes("ipcMain.handle('engine:status', () => ({ ok: true, chosen: isOfflineChosen(), whisper: engineCheck(whisperEng),\n    whisperNote: isKotobaModel() ? KOTOBA_NOTE : '' }));"));
+  assert.ok(preload.includes("  engineStatus: () => ipcRenderer.invoke('engine:status'),"));
+});
+
+// ---------------------------------------------------------------- #54 貼り付け先の確認（判断）
+const { pasterScript, parsePasterLine } = require('../src/mainlib');
+
+test('pasterScript: fg（前面ウィンドウの HWND）と paste <hwnd>（同じなら貼る）の命令がある。P/Invoke は user32 の 1 つだけ', () => {
+  const s = pasterScript();
+  assert.ok(s.includes("-eq 'fg'"), 'fg の命令が無い');
+  assert.ok(s.includes("StartsWith('paste ')"), 'paste <hwnd> の命令が無い');
+  assert.ok(s.includes("-eq 'paste'"), '従来の paste（確認なし）が消えている');
+  assert.ok(s.includes("StartsWith('copy ')"), 'copy が消えている');
+  // P/Invoke: Add-Type -TypeDefinition で user32 の GetForegroundWindow を 1 つだけ
+  assert.strictEqual((s.match(/Add-Type -TypeDefinition/g) || []).length, 1);
+  assert.strictEqual((s.match(/DllImport/g) || []).length, 1, 'P/Invoke が 1 つでない');
+  assert.ok(s.includes('user32.dll') && s.includes('GetForegroundWindow()'), 'user32 の GetForegroundWindow でない');
+  // -Command の引数として渡すので、引用符の扱いで壊れないよう二重引用符は使わず、1 行に収める
+  assert.ok(!s.includes('"'), '二重引用符がある（powershell.exe -Command の引数で壊れうる）');
+  assert.ok(!s.includes('\n'), '改行がある');
+  // HWND は 10 進で標準出力に 1 行。応答は ok / mismatch / fail
+  assert.ok(s.includes('[Console]::Out.WriteLine([string][long]'), 'HWND を 10 進の文字列で出していない');
+  for (const r of ["'ok'", "'mismatch'", "'fail'"]) assert.ok(s.includes(`[Console]::Out.WriteLine(${r})`), `応答 ${r} を標準出力に出していない`);
+  // 前面が違えば何もしない（SendWait しない）。fg が取れなければ 0
+  const branch = s.slice(s.indexOf("StartsWith('paste ')"), s.indexOf("StartsWith('copy ')"));
+  assert.ok(branch.indexOf('-eq $l.Substring(6)') < branch.indexOf("SendWait('^v')"), '前面を確かめる前に貼っている');
+  assert.ok(branch.includes("else { [Console]::Out.WriteLine('mismatch') }"), '違うときに mismatch を返していない');
+  assert.ok(s.includes("catch { [Console]::Out.WriteLine('0') }"), 'fg が取れないときに 0 を返していない');
+  // PS5.1 で動く書き方（既存の検査と同じ）
+  assert.ok(!/\bswitch\b/.test(s) && !/ValidateSet/.test(s));
+});
+
+test('parsePasterLine: HWND（10 進）・ok・mismatch・fail を読み、それ以外は null。0 は「控えられなかった」', () => {
+  assert.deepStrictEqual(parsePasterLine('1970442'), { kind: 'hwnd', value: '1970442' });
+  assert.deepStrictEqual(parsePasterLine('1970442\r'), { kind: 'hwnd', value: '1970442' }, 'CRLF の \\r を落としていない');
+  assert.deepStrictEqual(parsePasterLine('0'), { kind: 'hwnd', value: '' }, 'HWND 0（前面なし）を控えている');
+  assert.deepStrictEqual(parsePasterLine('ok'), { kind: 'ok' });
+  assert.deepStrictEqual(parsePasterLine('mismatch\r'), { kind: 'mismatch' });
+  assert.deepStrictEqual(parsePasterLine(' fail '), { kind: 'fail' });
+  assert.strictEqual(parsePasterLine(''), null);
+  assert.strictEqual(parsePasterLine('Exception calling ...'), null);
+  assert.strictEqual(parsePasterLine('12ab'), null);
+  assert.strictEqual(parsePasterLine(null), null);
+});
+
+// ---------------------------------------------------------------- #54 貼り付け先の確認（結線）
+test('#54 常駐 PowerShell の標準出力を行ごとに読み、命令ごとの応答を待てる', () => {
+  const m = code(main);
+  const ens = fnBody(m, 'function ensurePaster()', '\n}');
+  assert.ok(ens.includes("stdio: ['pipe', 'pipe', 'ignore']"), '標準出力を pipe にしていない');
+  assert.ok(ens.includes("p.stdout.on('data'"), '標準出力を読んでいない');
+  assert.ok(ens.includes('parsePasterLine(line)'), '行の読み方を mainlib.parsePasterLine で行っていない');
+  assert.ok(ens.includes('pasterWaiters.shift()'), '応答を待っている順（FIFO）に渡していない');
+  assert.ok(ens.includes('w.resolve(null)'), 'PowerShell が居なくなったとき待っている人を解放していない');
+  // 0.15.1 ND-2（D114）で意図して変えた: 音声入力の前面の窓の問い合わせ（fg）と貼り付け（paste）を送る askPaster は、音声入力と一緒に消した
+  // （常駐の口と台本 pasterScript は［コピー］の copy の命令のために残す: 計画の決めたこと 9）
+});
+
+// 0.15.1 ND-2（D114）: #54 の録音開始の前面の窓と貼り付け（startRecording・simulatePaste・deliverText）のテストは、音声入力と一緒に消した

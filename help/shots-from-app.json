@@ -1,0 +1,361 @@
+{
+  "shots": [
+    {
+      "name": "notes-tabs",
+      "from": "test/shots/win32/notes-tabs-light.png",
+      "fromSha256": "fAcjV4yNTsgCPOaWlWJ6xpuA-WWUOd8fme6I3omTtsM",
+      "crop": null
+    },
+    {
+      "name": "minutes",
+      "from": "test/shots/win32/page-asks-light.png",
+      "fromSha256": "mU9NtmJ7dtvszMPtapcFNIGZGWnmd0gevLtR_yCMEPU",
+      "crop": [285, 88, 790, 476]
+    },
+    {
+      "name": "ready",
+      "from": "test/shots/win32/live-ready-light.png",
+      "fromSha256": "GnWhHlP11-u0LOop6iBWP7r5JYxGvB-hDLwZ9zbBw3I",
+      "crop": [278, 250, 824, 493]
+    },
+    {
+      "name": "live",
+      "from": "test/shots/win32/live-light.png",
+      "fromSha256": "bkHbEOKbiodCglTBAcUiSEKICgeT8qbtXO-dVaAMcuA",
+      "crop": [0, 0, 1084, 757]
+    },
+    {
+      "name": "bar-rec",
+      "from": "test/shots/win32/overlay-h-light-rec-150.png",
+      "fromSha256": "bbojxyDRNPK7b4tXtEDFWQWrZQyOUaBHPXn_XqHUGjw",
+      "crop": null
+    },
+    {
+      "name": "bar-paused",
+      "from": "test/shots/win32/overlay-h-light-paused-150.png",
+      "fromSha256": "frZbiopqlFHwGneWk2gngmw_KUHSAq9vVhotsOb0UZM",
+      "crop": null
+    },
+    {
+      "name": "status",
+      "from": "test/shots/win32/live-banner-light.png",
+      "fromSha256": "eR3sSceQ5QAFAbakjq0j5OnTuvVw3HU7t9ey6WE9FOI",
+      "crop": [298, 576, 804, 115]
+    },
+    {
+      "name": "offline",
+      "from": "test/shots/win32/live-offline-light.png",
+      "fromSha256": "VI70Ysi4KydDN3Nudh_O03mhiiPNMpRLoTHJ1XoiEwk",
+      "crop": [288, 576, 800, 148]
+    },
+    {
+      "name": "login",
+      "from": "test/shots/win32/settings-account-light.png",
+      "fromSha256": "xx3NcGDuAMorMfciS5lYDZMuh2h81UgL4_XwtCs5cUU",
+      "crop": [50, 40, 1020, 260]
+    },
+    {
+      "name": "mcp",
+      "from": "test/shots/win32/settings-mcp-light.png",
+      "fromSha256": "WUvvpw1-EJtAnSW83FCTJJuZrGnuN5x63mhRrlFYwdg",
+      "crop": [50, 160, 1020, 480]
+    },
+    {
+      "name": "settings-summary",
+      "from": "test/shots/win32/settings-summary-light.png",
+      "fromSha256": "WUvvpw1-EJtAnSW83FCTJJuZrGnuN5x63mhRrlFYwdg",
+      "crop": [50, 40, 1020, 280]
+    },
+    {
+      "name": "settings-record",
+      "from": "test/shots/win32/settings-record-light.png",
+      "fromSha256": "VABK1HorNSL0HetyAbnlLz49Bc5DOMY_7KWYRAHxhks",
+      "crop": [50, 118, 1020, 472]
+    },
+    {
+      "name": "ready-page",
+      "from": "test/shots/win32/live-ready-light.png",
+      "fromSha256": "GnWhHlP11-u0LOop6iBWP7r5JYxGvB-hDLwZ9zbBw3I",
+      "crop": [0, 0, 1084, 671]
+    }
+  ],
+  "figures": [
+    {
+      "name": "overview-map",
+      "shot": "notes-tabs",
+      "r": 20,
+      "marks": [
+        {
+          "at": [210, 92],
+          "box": [4, 4, 252, 772]
+        },
+        {
+          "at": [812, 24],
+          "box": [266, 4, 520, 34]
+        },
+        {
+          "at": [1050, 196],
+          "box": [303, 170, 769, 563]
+        },
+        {
+          "at": [545, 757],
+          "box": [321, 755, 198, 23]
+        }
+      ]
+    },
+    {
+      "name": "bar",
+      "shot": "bar-rec",
+      "pad": [56, 160, 12, 160],
+      "marks": [
+        {
+          "at": [97, -28],
+          "to": [97, 22]
+        },
+        {
+          "at": [168, -28],
+          "to": [168, 28]
+        },
+        {
+          "at": [229, -28],
+          "to": [229, 22]
+        },
+        {
+          "at": [271, -28],
+          "to": [271, 22]
+        }
+      ]
+    },
+    {
+      "name": "bar-paused",
+      "shot": "bar-paused",
+      "pad": [56, 160, 12, 160],
+      "marks": [
+        {
+          "at": [132, -28],
+          "to": [132, 28]
+        },
+        {
+          "at": [229, -28],
+          "to": [229, 22]
+        },
+        {
+          "at": [271, -28],
+          "to": [271, 22]
+        }
+      ]
+    },
+    {
+      "name": "ready",
+      "shot": "ready",
+      "marks": [
+        {
+          "at": [712, 313],
+          "box": [650, 337, 124, 36]
+        },
+        {
+          "at": [577, 313],
+          "box": [507, 337, 141, 36]
+        },
+        {
+          "at": [564, 125],
+          "box": [28, 106, 518, 38]
+        }
+      ]
+    },
+    {
+      "name": "live",
+      "shot": "live",
+      "r": 18,
+      "marks": [
+        {
+          "at": [292, 604],
+          "box": [316, 591, 164, 26]
+        },
+        {
+          "at": [573, 566],
+          "box": [482, 588, 182, 32]
+        },
+        {
+          "at": [723, 566],
+          "box": [670, 588, 106, 32]
+        },
+        {
+          "at": [829, 566],
+          "box": [781, 588, 96, 32]
+        },
+        {
+          "at": [990, 720],
+          "box": [324, 693, 640, 60]
+        },
+        {
+          "at": [178, 107],
+          "box": [10, 78, 146, 58]
+        }
+      ]
+    },
+    {
+      "name": "minutes",
+      "shot": "minutes",
+      "pad": [0, 0, 0, 44],
+      "marks": [
+        {
+          "at": [-22, 371],
+          "box": [34, 353, 76, 36],
+          "to": [34, 371]
+        },
+        {
+          "at": [757, 447],
+          "box": [689, 435, 40, 24]
+        },
+        {
+          "at": [-22, 55],
+          "box": [23, 43, 232, 24],
+          "to": [23, 55]
+        }
+      ]
+    },
+    {
+      "name": "status",
+      "shot": "status",
+      "pad": [0, 0, 0, 44],
+      "r": 12,
+      "marks": [
+        {
+          "at": [-22, 30],
+          "box": [24, 12, 722, 36],
+          "to": [24, 30]
+        },
+        {
+          "at": [-22, 69],
+          "box": [18, 56, 164, 26],
+          "to": [18, 69]
+        },
+        {
+          "at": [-22, 96],
+          "box": [24, 86, 220, 20],
+          "to": [24, 96]
+        }
+      ]
+    },
+    {
+      "name": "offline",
+      "shot": "offline",
+      "pad": [0, 0, 0, 44],
+      "r": 12,
+      "marks": [
+        {
+          "at": [-22, 28],
+          "box": [32, 14, 300, 28],
+          "to": [32, 28]
+        },
+        {
+          "at": [180, 62],
+          "box": [33, 46, 127, 32]
+        },
+        {
+          "at": [-22, 109],
+          "box": [32, 79, 495, 62],
+          "to": [32, 109]
+        }
+      ]
+    },
+    {
+      "name": "login",
+      "shot": "login",
+      "r": 16,
+      "marks": [
+        {
+          "at": [-22, 65],
+          "box": [10, 48, 176, 34],
+          "to": [10, 65]
+        },
+        {
+          "at": [858, 120],
+          "box": [887, 102, 76, 36]
+        },
+        {
+          "at": [323, 120]
+        }
+      ],
+      "pad": [0, 0, 0, 44]
+    },
+    {
+      "name": "mcp",
+      "shot": "mcp",
+      "r": 16,
+      "marks": [
+        {
+          "at": [-22, 38],
+          "box": [10, 21, 176, 34],
+          "to": [10, 38]
+        },
+        {
+          "at": [418, 154],
+          "box": [231, 139, 162, 30]
+        },
+        {
+          "at": [530, 229],
+          "box": [325, 213, 180, 32]
+        }
+      ],
+      "pad": [0, 0, 0, 44]
+    },
+    {
+      "name": "claude",
+      "shot": "settings-summary",
+      "r": 16,
+      "marks": [
+        {
+          "at": [-22, 158],
+          "box": [10, 141, 176, 34],
+          "to": [10, 158]
+        },
+        {
+          "at": [212, 225],
+          "box": [232, 213, 176, 24]
+        }
+      ],
+      "pad": [0, 0, 0, 44]
+    },
+    {
+      "name": "loop",
+      "shot": "settings-record",
+      "r": 16,
+      "marks": [
+        {
+          "at": [-22, 49],
+          "box": [10, 32, 176, 34],
+          "to": [10, 49]
+        },
+        {
+          "at": [215, 434],
+          "box": [239, 418, 525, 32]
+        },
+        {
+          "at": [392, 400]
+        }
+      ],
+      "pad": [0, 0, 0, 44]
+    },
+    {
+      "name": "start",
+      "shot": "ready-page",
+      "r": 18,
+      "marks": [
+        {
+          "at": [282, 92],
+          "box": [6, 76, 248, 32]
+        },
+        {
+          "at": [990, 553],
+          "box": [929, 588, 122, 34]
+        },
+        {
+          "at": [284, 635],
+          "box": [314, 625, 730, 32]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+'use strict';
+// MCP のサーバーの情報に載せる NaTsu のロゴ（0.10.0 S-1。持ち主の答え D36: assets/icon.png を 64×64 にした PNG）。
+// tools/icon-render.js が assets/icon.svg を 64 で描いて書き出す（0.11.1 LG-3。手で直さない。test/icons.test.js が描き直しと同じかを見る）。
+// data: の形だけで渡す（外の URL を指さない: 読み込みに外へ出ない）。Claude の側に出るかは約束しない
+const ICON_PNG_BASE64 = [
+  'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAIAklEQVR42uVb7WsTSRjPn+CARMGIxArWT1XwDal6IPpJqWCR4idFRLwP+kXwzisN6YX20lT7',
+  'XkttzbVX69Xaqo22agM9VO4iqaZSJUrRiEEWrRjS1C51687xlJ0ybnc3O8luE+0D82WT2dn5zfP6mxmLJYkghPIRQh6EUBAhxCOEcJY3XvpW+OZ8S6qCENqP',
+  'EAp9BxNO1mAO+1kmvgQh5PsBJi5vMKclySa/HCEU/gEnTxrMbbnWyv/Ik6dBWKIEgG8RTH7OHJQcHl5kbT8NQGgRAhCi4zxepC3fIiUM38PHjiOEBnJycv7c',
+  's2dPFbTt27c3IYS6EUKRFN/psUhZU9Z67KKiotpXr15VY4wHMcbjeL7wGOP/3rx5c37Hjh0NCKEYw/uDlixNb4MdHR1OjHEQs4kwNTV1WdIMQU/abMmyicfO',
+  'nDlTmsLE5RLr7e11IIS4ZGNaTLLVGGs/q9U68u7duypYRWyQhMPhsmQgGAkAV1tb68IYDwmC0Gm323UnVqtWrfr3y5cv17EJEgqFShFCCbMBCH/8+LGKHjge',
+  'jzfp8S9Wq/WhIAiD2DwRnE6nw0wAEi9fvnQrDBxFCD1I0jcaj8fbsPkSsdlsfaYAcPr06TI1u0UIebX6dnd3O/ECydu3b2uUIkO6AIS0PLYWALAioCV44SS2',
+  'du3aLiMBENra2lwaA4LjGVDr//Tp0wq8wBIIBCqNAEDYvHlzM8dxjSqZGZGgRor6H0QpvPACPmksZQCsVuuw5PASOgdTrDILCwvPsTgwjPFfGGMfxng0XQQ2',
+  'bdp0KSUANm7c2CaK4j8sg71//75GKSny+XyVOl+RWLNmTQOJNgDounXrLt24caNCFMU7qQDQ3t7uZgYAVD5FlRVOnTr1u/x9UsanC4Bt27Z5VPL66LFjx8pF',
+  'UXzI8kHj4+NNTADAyqdjr1+/fr0pT0cZAADhMMZXILHq6upyQzksy+xCz549+4MhhfbRWmlJYvN+VrVX0oK8vLyWNACYV/5OTU2179y5k47riaamphKdvilM',
+  '+yYtALhYLNZshOvt7Oz8JvyADevsCnnCmJp5PHr0yEl5dUEqoZNpAhRrg8kASPj9fodRsefz58/N9PuBzdHRp1tKpYMbNmyof/LkSbkUEb7NbmKxZorOTwAx',
+  'kuzddIKmBAAnTV4wMP7CB47SxROwOFodINzKnZ/NZusFJyb/76dPnxrBKUpmG0jGJ2gBwEENbUYGcujQoSp6rObmZleyCDAxMdHi9XorbTbbVQqM8b6+vmL5',
+  'At2+fdtB/uN0OstTAuD48ePVZqVgQFWRVZJaZHp6+m+9eTxoBKwuUXUFEGJ5eXlkYmNazlsVgLq6uhoz81Cv1/sLrdZ2u32AJY7DpOx2+3UCwuvXrz0K/mCW',
+  'g7hw4YKaFggSkzwfgPz8/BaDbX+eWrtcrmIaBAi1oOoMIDxcsWLFPWLvoigG6BBJtMBqtd5UqVWgPhlS8wExlo9JFQTJXulCafzo0aMVMzMzfXoWAL5R4h7n',
+  '2XsgEKghjK+KiQXpgmheFAB0RVH0m12WCYJwde/evfJagYNnPM93JesP7DGxdyi8qJ+GSObZ39+vFG67aarOolb1SdHAbMJilseH1Zely5zb7XYoxX3KFPxE',
+  'i3w+H60Fgs1m64Tnhw8frkm3Fhg8ceLEubt3756DWAskq1lIgPofPHjQTef5UhGmGtMPHDhQDf+D+kDaIZoV+GZ4vnLlSu+8QsDnq0yHEAmD/dKDGa0R0Wi0',
+  'ks7Vt2zZ0qimCRLPNxtSQfXJc0i1yQLKHeGRI0fOp80IDQ8Pu8y0C9gjALqcjOlwOH7VIF1mzSAej9eTh48fP66V+g7JwEtAdEibE4SUVGfllXrJx/NdlLfm',
+  'VBwjmMtsXgBmqqAZcgAGSPRIlxQd0nJQRgkUQCRnUKPRwETg97KysrkK8/79+9WUCcTI8+fPn9cYwgrv27fvPF4YSWzdurVOyc6JQGUpmckcAPX19W7KOc4J',
+  'bLUbAUB0enq6e6Fo3MnJyUYSGUZGRqrVADh79uzcbxA94NnJkyfpPGBMiaRlBqCkpKR0galsPjc3tx3GhnxB/uPu3bvrZBnhHPUNKq/gF9ICIGRmLqAmfr+/',
+  'Qi2uL1u2DKpM3NPTQ5jmK1J2GaS/lQCVFgBgWxnYzABitUcyA3lcHyVqHYlE6kguAWYzMzPTT/W/pXZOgAWAmFSsZEIIj/dN9EkkEqSuB08/oNbZ4/G4jNge',
+  'v2527NeS9evXN8nDGrBFOvKSkNY5SN0A7Nq1qxFnUICtysnJaZElS/0Qkj98+NCq1q+hocFpyBEZPUyumQJeXhbW9JAnd+SboSkDsHr16o5MA/DixQsWAPiC',
+  'ggKPkafExgw4vpayVFVV/cwyvnRCjNcDgO6DksFgsCJTAPA8X8DALdzTeQCcZzoqm4FjLXMRD2Os9xhdODc39zLLUVmmw9Ktra3ODAGgRziICqyHpVmPy0cn',
+  'JiY8OPuEKyoqKmM+Lq/3woTVar117dq1cjgFKmNhs0HGJD6R/cKEjiszieLi4mKNbeqMCuwWwSGOtK7MaFyaEi5evPibybtFKQtshcHOUtqXptSuzcE2E517',
+  'Z5FEwRnrOQ6vcm1uqa6Lk0oMTKYFjscwhDn9FycpEJYSc4CCK4ts/aG0HcalOHmf6sqrAFE4OTlZmgUTvwNb3Wlc7RtlujwtF4zxT8ApSHk48QcRg9sDifGd',
+  'bcAAwbleicaKMk44wnJ9/n/FwYXiD9rYnwAAAABJRU5ErkJggg==',
+].join('');
+
+module.exports = { ICON_PNG_BASE64 };

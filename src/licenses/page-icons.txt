@@ -1,0 +1,83 @@
+NaTsu のページのアイコンの出典
+
+ページのアイコンと画面の飾りの絵は、Lucide（https://lucide.dev 。ISC License。一部は Feather の MIT License）を元に、NaTsu が日本語の名前を付け、線の色と太さを画面に合わせて使っています。絵の形は変えていません。
+
+配布元: https://www.npmjs.com/package/lucide-static （lucide-static 1.96.0 の icons/<名前>.svg）
+リポジトリ: https://github.com/lucide-icons/lucide
+
+[Lucide]
+file-text, file-check, folder, square-pen, receipt-japanese-yen, briefcase,
+gavel, stamp, id-card, file-up, file-badge, file-lock, file, newspaper, files,
+sticky-note, notebook-pen, list-checks, circle-check-big, clipboard-list, box,
+table, database, square-kanban, list, clipboard-check, book-open, book,
+bookmark, tag, tags, pin, paperclip, link, languages, layout-dashboard, shapes,
+blocks, puzzle, briefcase-business, house-wifi, message-circle-question-mark,
+message-square-warning, user, persons-holding-hands, graduation-cap, baby,
+house-heart, person-running, mic, speech, users-round, users,
+users-round-collaboration, handshake, messages-square, message-square,
+presentation, school, headset, id-card-lanyard, hand, brain, history,
+calendar-days, calendar, calendar-sync, calendar-check, calendar-range, clock,
+alarm-clock, timer, hourglass, chart-column, chart-pie, trending-up,
+chart-line, file-chart-column, scan-search, waypoints, flask-conical,
+japanese-yen, wallet-cards, hand-coins, wallet, percent, coins, banknote,
+receipt-text, shopping-cart, store, landmark, piggy-bank, credit-card,
+calculator, circle-alert, circle-check, circle-question-mark, info, bell, flag,
+heart, shield-check, lock, arrow-left-right, star, thumbs-up, badge-check,
+badge-alert, trophy, party-popper, megaphone, flag-triangle-right, target,
+lightbulb, sparkle, sparkles, rocket, zap, key-round, monitor, smartphone,
+printer, mail, qr-code, mailbox, laptop, phone, video, headphones, camera,
+send, inbox, image, clapperboard, music, code, square-terminal, bug, wrench,
+construction, pencil-ruler, palette, brush, house, plane, building,
+plane-landing, plane-takeoff, luggage, hotel, building-2, door-open, map-pin,
+map, earth, globe, car, train-front, bus, person-walking, utensils, coffee,
+hospital, syringe, pill, leaf, tree-pine, flower, paw-print, sun, cloud,
+droplet, recycle, goal, dumbbell, plus, chevron-up, chevron-down, chevron-left,
+chevron-right, copy, download, menu, external-link, search, refresh-cw,
+settings, trash-2, library
+
+[Feather から来た絵]
+calendar, chevron-down, chevron-left, chevron-right, chevron-up, circle-alert,
+circle-question-mark, clock, code, database, download, external-link, headphones,
+info, link, lock, monitor, music, percent, plus, search, smartphone, target, trash-2
+
+------------------------------------------------------------------------
+
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+------------------------------------------------------------------------
+
+The MIT License (MIT) (for the icons derived from the Feather project, listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -1,0 +1,58 @@
+{
+  "photos": [
+    {
+      "name": "edge-menu",
+      "file": "help/assets/photos/edge-menu.png",
+      "sha256": "eqW2Deh7stc_q2YFVEUb1CDlmRHWLrakMTJE8FrfHLk",
+      "source": "持ち主の Edge の画面（2026-12-14）",
+      "crop": [5, 46, 482, 315],
+      "blank": [
+        [0, 0, 5, 11],
+        [360, 0, 122, 107],
+        [0, 279, 208, 36]
+      ],
+      "blankColor": "#0d1117"
+    },
+    {
+      "name": "edge-keep",
+      "file": "help/assets/photos/edge-keep.png",
+      "sha256": "-Wc-th_HTMs2uWZo652s74iwbEal5eHJ-1b3f_h6is8",
+      "source": "持ち主の Edge の画面（2026-12-14）",
+      "crop": [0, 0, 366, 530]
+    }
+  ],
+  "figures": [
+    {
+      "name": "edge-menu",
+      "photo": "edge-menu",
+      "marks": [
+        {
+          "at": [390, 78],
+          "box": [313, 94, 30, 14],
+          "to": [343, 99]
+        },
+        {
+          "at": [452, 163],
+          "box": [216, 147, 260, 32]
+        }
+      ]
+    },
+    {
+      "name": "edge-keep",
+      "photo": "edge-keep",
+      "start": 3,
+      "pad": [0, 90, 0, 90],
+      "marks": [
+        {
+          "at": [318, 424],
+          "box": [302, 452, 34, 33],
+          "to": [318, 452]
+        },
+        {
+          "at": [232, 504],
+          "box": [254, 486, 104, 36]
+        }
+      ]
+    }
+  ]
+}
