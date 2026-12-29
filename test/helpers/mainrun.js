@@ -524,6 +524,9 @@ const { titleAt } = require('./titles');
 //                        --claude-create-after-plan・--claude-race-plan=N・手順 ["claude-busy-reads", N]
 //     0.10.1 3回目の点検の直し: 場面 stale-broken（古い natsu と壊れた JSON）・--claude-fail-restore-write（戻しの一時ファイルの書き込みを途中で EBUSY）
 //     --mcp-gone  … 置く settings.json に、前に登録した印 mcpRegisteredFor（ファイル 1・版 0.9.4）を書く
+//     拡張機能（計画 docs/plans/2026-12-29-claude-ext.md）: 場面 roaming-only（%APPDATA%\Claude に others と今の NaTsu の natsu）・--settings-extra=<JSON>（置く settings.json に足す）・
+//                        手順 ["paper"]（場所の紙の中身を out.mcpPaper に）・["ext-file"]（写した拡張機能のファイルを out.extFile（base64）に）・["old-tick"]（前の登録を外す見回りを呼ぶ）・
+//                        ["mcp-server", 版, [method…]]（本物の MCP のサーバーを、この場面のデータの場所で起こして聞く。版が空なら拡張機能からでない形）。出力に openedNow・revealed
 //     --mcp-stale … 置く設定ファイルの mcpServers の頭に、場所の違う NaTsu の登録（印あり）を足す
 //     --tasklist=<running|stopped|fail> … 偽の execFile が tasklist.exe に答える（動いている・動いていない・失敗）。呼んだ引数を out.tasklistCalls に
 //                        （0.10.1 CD-3: 「fail,running,fail」のように並べると呼ばれるたびに順に答える。MCP の場面で旗が無ければ stopped）
@@ -725,6 +728,7 @@ const darkFlag = flags.includes('--dark');
 // 0.10.0 C-2: Claude デスクトップへの MCP の登録の場面（頭の注釈）
 const claudeConfigFlag = flagVal('--claude-config');
 const mcpGoneFlag = flags.includes('--mcp-gone');
+const settingsExtraFlag = flagVal('--settings-extra') ? JSON.parse(flagVal('--settings-extra')) : {};
 const mcpStaleFlag = flags.includes('--mcp-stale');
 const tasklistFlag = flagVal('--tasklist');
 // 0.10.1 CD-2: --data-has-natsu（data-msix の新しい場所にも今の NaTsu の natsu）・--claude-race（NaTsu が書いた直後に Claude が書き戻した形）
@@ -1301,7 +1305,7 @@ process.on('exit', () => {
     data: path.join(claudeDataRoot, 'claude_pzs8sxrjxfjjc'), data2: path.join(claudeDataRoot, 'claude_zz9test0000aa'),
   };
   // 0.10.1 CD-2 の場面（頭の注釈）。今の NaTsu の登録（main の mcpPaths と同じ形）・新しい場所の形の見本（作った値。JSON.stringify(v, null, 2)・終わりの改行なし）
-  const NEW_CLAUDE_SCENES = new Set(['msix-only', 'data', 'data-msix', 'data-two', 'roaming-data', 'data-broken', 'msix-broken', 'three', 'data-link', 'stale-two', 'none-data', 'stale-broken']);
+  const NEW_CLAUDE_SCENES = new Set(['msix-only', 'data', 'data-msix', 'data-two', 'roaming-data', 'data-broken', 'msix-broken', 'three', 'data-link', 'stale-two', 'none-data', 'stale-broken', 'roaming-only']);
   if (claudeScenePlaced) {
     // 2回目の起動（--claude-root）: 何も置かない
   } else if (claudeConfigFlag && NEW_CLAUDE_SCENES.has(claudeConfigFlag)) {
@@ -1339,6 +1343,7 @@ process.on('exit', () => {
     if (sc === 'data-msix') { put(claudeDirs.msix, CLAUDE_CONFIG, js({ ...OTHERS, mcpServers: { ...OTHERS.mcpServers, natsu: natsuNow } })); put(claudeDirs.msix, LEFT, ''); }
     if (sc === 'msix-only') put(claudeDirs.msix, CLAUDE_CONFIG, js(OTHERS));
     if (sc === 'roaming-data') put(claudeDirs.roaming, CLAUDE_CONFIG, js(OTHERS));
+    if (sc === 'roaming-only') put(claudeDirs.roaming, CLAUDE_CONFIG, js({ ...OTHERS, mcpServers: { ...OTHERS.mcpServers, natsu: natsuNow } }));
     if (sc === 'data-broken') { put(claudeDirs.data, CLAUDE_CONFIG, BROKEN); put(claudeDirs.msix, CLAUDE_CONFIG, js(OTHERS)); }
     if (sc === 'msix-broken') put(claudeDirs.msix, CLAUDE_CONFIG, BROKEN);
     // 0.10.1 点検の直し: 3つの場所（%APPDATA%\Claude・新しい場所・前の場所）。書く順は roaming → data → msix
@@ -1669,6 +1674,7 @@ process.on('exit', () => {
       ...(detectFlag === 'off' ? { meetingDetect: false } : {}),   // 0.9.3 M-2
       ...(detectMuteFlag ? { meetingDetectMute: detectMuteFlag.split(',') } : {}),
       ...(leaveFlag === 'off' ? { autoStopLeave: false } : {}),   // 0.12.1 LV-2
+      ...settingsExtraFlag,
       ...(mcpGoneFlag ? { mcpRegisteredFor: { files: 1, version: '0.9.4' } } : {}),   // 0.10.0 C-2
       claudeExe,
       ...(codexMode ? { summaryAi: 'codex', codexExe } : {}),   // 0.22.0 CX-1
@@ -2068,6 +2074,7 @@ process.on('exit', () => {
   const power = [];
   let powerId = 0;
   const opened = [];
+  const revealed = [];
   const external = [];   // 0.9.2 I-1: shell.openExternal に渡した住所
   const powerMonitor = withFallback(makeEmitter());
   // トレイ（第1c回 A-4: displayBalloon の文を残す。ほかの呼び出しは今までどおり受け流す）
@@ -2258,7 +2265,7 @@ process.on('exit', () => {
     Menu: { buildFromTemplate: (items) => ({ items }), setApplicationMenu: (m) => { appMenuCalls.push({ menu: m === null ? null : 'menu', wins: wins.length }); } },
     safeStorage,
     powerSaveBlocker: { start: (type) => { powerId += 1; power.push(['start', type, powerId]); return powerId; }, stop: (id) => { power.push(['stop', id]); }, isStarted: () => false },
-    shell: withFallback({ openPath: (p) => { opened.push(p); return Promise.resolve(''); }, openExternal: (u) => { external.push(String(u)); return Promise.resolve(); } }),
+    shell: withFallback({ openPath: (p) => { opened.push(p); return Promise.resolve(''); }, showItemInFolder: (p) => { revealed.push(p); }, openExternal: (u) => { external.push(String(u)); return Promise.resolve(); } }),
     // 第2a1回 M-2b: 議事録の DB のプロセス（worker_threads の中の本物の server.js）と口
     utilityProcess: { fork: utilFork },
     MessageChannelMain: FakeChannel,
@@ -2690,6 +2697,7 @@ process.on('exit', () => {
   // 60 秒ごとの見回り（releaseIdleEngines）を拾い、待たずに呼べるようにする（本物の setInterval にも渡す）
   const ticks = [];
   const winStateText = () => { try { return fs.readFileSync(path.join(localAppData, 'natsu', 'window-state.json'), 'utf8'); } catch (_) { return null; } };   // 0.22.3 SU-C
+  const oldMcpTicks = [];   // 前の形の MCP の登録を外す見回り（retireOldMcp）
   const updateTicks = [];   // 0.22.3 SU-F: 更新の確かめの見回り（updateTick）
   // 0.9.0 O-4: 録音バーのカーソルの見張り（watchPanelHover）を始めた数と、それを止めた（clearInterval）か。場面は関数を偽のカーソルで直に呼ぶ
   const hoverIntervals = [];
@@ -2716,6 +2724,7 @@ process.on('exit', () => {
       offHandles.add(h);
       return h;
     }
+    if (fn && fn.name === 'retireOldMcp') oldMcpTicks.push(fn);
     if (fn && fn.name === 'updateTick') updateTicks.push(fn);   // 0.22.3 SU-F
     if (fn && fn.name === 'releaseIdleEngines') ticks.push(fn);
     if (fn && fn.name === 'retryKeptWhenBack') keptTicks.push(fn);
@@ -3683,6 +3692,18 @@ process.on('exit', () => {
       else if (k === 'clock') advanceClock(a[0]);
       else if (k === 'update-next') updateNext = a[0];
       else if (k === 'peek-next') peekNext = a[0];
+      else if (k === 'paper') out.mcpPaper = (readUser('data/natsu.mcp-app') || null) && readUser('data/natsu.mcp-app').toString('utf8');
+      else if (k === 'ext-file') out.extFile = (readUser('claude/NaTsu.mcpb') || null) && readUser('claude/NaTsu.mcpb').toString('base64');
+      else if (k === 'old-tick') { for (const t of oldMcpTicks) await t(); }
+      else if (k === 'mcp-server') {
+        const D = require(path.join(ROOT, 'src', 'mcp', 'door'));
+        for (let i = 0; i < 200 && !D.readDoor(path.join(userData, 'data')); i += 1) await sleep(50);
+        const { mcpRun } = require('./mcprun');
+        const m = mcpRun({ dataDir: path.join(userData, 'data'), env: { NATSU_MCP_EXT: a[0] } });
+        for (const [i, method] of a[1].entries()) { m.send({ jsonrpc: '2.0', id: i + 1, method, params: {} }); await m.next(); }
+        await sleep(500);
+        await m.close();
+      }
       else if (k === 'update-tick') { for (const t of updateTicks) await t(); await sleep(30); }
       else if (k === 'update-tick2') { await Promise.all(updateTicks.flatMap((t) => [t(), t()])); await sleep(30); }   // 0.22.6 UN-A: 見回りが重なる
       else if (k === 'update-apply') { out.ipc.push(['update:apply', await handlers['update:apply']({ sender: wins[1].webContents }, '')]); }   // 0.22.6 UN-B: 本体の窓から当てる
@@ -3709,6 +3730,7 @@ process.on('exit', () => {
     Object.assign(out, {
       claudeConfigs: claudeConfigsNow(), notices: sent.filter(([ch]) => ch === 'app:notice').map(([, p]) => p), engineLog: elogLines(),
       settingsText: (readUser('settings.json') || '').toString('utf8'), dataDir: path.join(userData, 'data'), tasklistCalls, protocolCalls,
+      openedNow: opened.slice(), revealed,
       mainSent: sent.filter(([ch]) => ch === 'page:open-link'), mainWinCalls: mainWinCalls.slice(),
       qualityTrace: trace.filter((t) => t.kind === 'quality'),   // 0.18.0 AQ41
       winGuards: wins.map((w) => w.guarded === true),   // 0.22.0 AUDIT A2-2

@@ -46,7 +46,8 @@ const openSummary = async (o) => { const l = await open(o); await l.drain(); awa
 // （行と字の細かい確かめは test/stage222.chatgpt-mcp.app.test.js）
 const C0 = 'Claude や ChatGPT のアプリから議事録を読み、頼んだときは書き戻せるようにします。';
 const C2 = '※ 読んだ議事録は Claude（Anthropic）へ送られます。';
-const C3 = 'Claude デスクトップの設定に NaTsu の MCP を足します。';
+// 計画 docs/plans/2026-12-29-claude-ext.md で意図して変えた: 拡張機能を入れる手順に
+const C3 = '［Claude デスクトップに登録］を押すと、Claude デスクトップに NaTsu の拡張機能（MCP）の画面が出ます。そこで［インストール］を押してください。';
 // 0.22.2 字の点検（計画の「字の点検と持ち主の答え（2026-12-12）」の AQ2212-12「8 箇条・約 600 字に縮め、危うさを前に出す（おすすめ）」）で意図して変えた:
 // 吹き出しを持ち主の 8 箇条に（登録の前に Claude デスクトップを終了する1行は、ヘルプへの案内の箇条に入れた。全文は test/stage222.chatgpt-mcp.app.test.js の CG-U2）
 const POP = ['「10/20 の議事録を読んでレポートして」のように頼めます。',
@@ -55,9 +56,11 @@ const POP = ['「10/20 の議事録を読んでレポートして」のように
   'AI が読んだ題名・要約・メモ（画像も）・文字起こしは、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。議事録を消しても、読んだ内容はその AI の会話に残ります。',
   '1on1・面談の議事録を扱う前に、それぞれの AI の設定で、会話をモデルの学習（改善）に使わない設定にしてください。',
   '登録・入れ直し・アンインストールの前にすることと、NaTsu が勝手に立ち上がるときは、下の「ヘルプで詳しく見る」にあります。'];
-const SHORT = { none: '登録していません', same: '登録済み', stale: '登録が古くなっています', other: '別の「natsu」の登録があります', noclaude: 'Claude デスクトップが見つかりません',
+// 計画 docs/plans/2026-12-29-claude-ext.md で意図して変えた: same は、ロゴの出ない前の形
+const SHORT = { none: '登録していません', same: '前の形で登録済み（ロゴは出ません）', stale: '登録が古くなっています', other: '別の「natsu」の登録があります', noclaude: 'Claude デスクトップが見つかりません',
   broken: '設定ファイルを読めません', busy: '設定ファイルを今は読めません', readonly: '設定ファイルが読み取り専用です', gone: '登録が消えています' };
 const LONG = {
+  same: 'Claude の画面に NaTsu のロゴが出る、新しい形があります。今のままでも使えます。',
   stale: 'NaTsu を別の場所に入れ直したときなどに起きます。［登録し直す］を押してください。',   // 0.22.2 字の点検（M2・L6）で意図して変えた: 短い字をくり返さない
   other: 'Claude デスクトップに、NaTsu のものでない「natsu」という登録があります。Claude デスクトップの設定でその登録を消すか名前を変えてから、もう一度押してください。',
   noclaude: 'Claude デスクトップが見つかりません。Claude デスクトップを入れて一度起動してから、もう一度押してください。',
@@ -69,7 +72,6 @@ const LONG = {
 const DONE = '登録しました。Claude デスクトップを起動してください（動いていたなら、タスクトレイのアイコンからも終了してから起動し直してください）。';
 const OFF = '登録を外しました。Claude デスクトップを起動し直すと、NaTsu の道具が消えます。';
 // 0.10.1 CD-3（D84）で意図して変えた: 動いている間は main が書かずに断るので、頭の文から「動いたまま登録すると…」を外した（RN3）
-const RUNNING = 'Claude デスクトップが動いています。登録や外すときは、タスクトレイのアイコンからも終了してから押してください。';
 const RN1 = 'Claude デスクトップが動いているため、登録を変えませんでした。Claude デスクトップを終了してから、もう一度押してください（タスクトレイのアイコンからも終了してください）。';
 const SONNET = '要約のモデルは Claude の Sonnet の最新版に固定しています（選べません。新しい Sonnet が出ると自動で切り替わります）。';
 
@@ -125,14 +127,14 @@ test('preload: koeApp.mcpStatus・mcpRegister・mcpUnregister は引数なしで
 
 // ---------------------------------------------------------------- 動き
 
-test('MR8: 開くたびに状態を聞き、9つの状態の短い文・ボタンの出し分け（stale・gone は［登録し直す］・noclaude は押せない・［登録を外す］は same と stale だけ）・#mcpMsg の長い文（none・same は空）', T, async () => {
+test('MR8: 開くたびに状態を聞き、9つの状態の短い文・前の形のボタンの出し分け（stale・gone は［登録し直す］・noclaude は押せない・［登録を外す］は same と stale だけ）・#mcpMsg の長い文（none は空）', T, async () => {
   for (const s of Object.keys(SHORT)) {
     const l = await openSummary({ mcpStatus: () => ST(s) });
     assert.ok(l.called('mcpStatus').length >= 1, `${s}: 状態を聞いていない`);
     assert.strictEqual($(l, 'mcpDesktopState').textContent, SHORT[s], s);
     assert.ok($(l, 'mcpDesktopState').classList.contains('eng-state'), s);
     const reg = $(l, 'mcpRegister');
-    assert.strictEqual(reg.textContent, s === 'stale' || s === 'gone' ? '登録し直す' : 'Claude デスクトップに登録', s);
+    assert.strictEqual(reg.textContent, s === 'stale' || s === 'gone' ? '登録し直す' : '前の形で登録する', s);   // 拡張機能のボタンは stage233.app.test.js
     assert.strictEqual(Boolean(reg.disabled), s === 'noclaude', `${s}: 押せるかが違う`);
     assert.strictEqual($(l, 'mcpUnregister').hidden, !(s === 'same' || s === 'stale'), `${s}: ［登録を外す］の出し分け`);
     assert.strictEqual($(l, 'mcpUnregister').textContent, '登録を外す');
@@ -146,7 +148,7 @@ test('MR8: 開くたびに状態を聞き、9つの状態の短い文・ボタ�
   }
 });
 
-test('MR8・D75: ［Claude デスクトップに登録］で koeApp.mcpRegister が1回（引数なし）・押している間は2つのボタンを押せない・答えの文が #mcpMsg に出て状態を描き直す。動いていれば頭に知らせ。断ったら長い文', T, async () => {
+test('MR8・D75: ［前の形で登録する］で koeApp.mcpRegister が1回（引数なし）・押している間は2つのボタンを押せない・答えの文が #mcpMsg に出て状態を描き直す。動いていれば頭に知らせ。断ったら長い文', T, async () => {
   let st = ST('none');
   let release;
   const l = await openSummary({ mcpStatus: () => st, mcpRegister: () => new Promise((r) => { release = r; }) });
@@ -162,7 +164,7 @@ test('MR8・D75: ［Claude デスクトップに登録］で koeApp.mcpRegister 
   assert.strictEqual($(l, 'mcpUnregister').hidden, false);
   // 動いている（開いたとき・押したとき）。0.10.1 CD-3（D84）で意図して変えた: 動いていると main は書かずに running で断り、断った文 RN1 だけを出す
   const r = await openSummary({ mcpStatus: () => ST('none', true), mcpRegister: () => ({ ok: false, state: 'none', code: 'running', running: true }) });
-  assert.strictEqual($(r, 'mcpMsg').textContent, RUNNING);
+  assert.strictEqual($(r, 'mcpMsg').textContent, '');   // 計画 2026-12-29-claude-ext.md で意図して変えた: 拡張機能は動いたまま入れられるので、押す前は終了を頼まない
   await click(r, 'mcpRegister');
   assert.strictEqual($(r, 'mcpMsg').textContent, RN1);
   // 断った

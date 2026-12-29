@@ -1,0 +1,189 @@
+/*
+ * stage233.main.test.js — Claude デスクトップの拡張機能の、DB の口と main の側（計画 docs/plans/2026-12-29-claude-ext.md のタスク 2〜4）
+ *  XM-1 場所の紙は、パックした NaTsu だけが書く。同じなら書き直さない
+ *  XM-2 拡張機能から起きた MCP のサーバーが、版を NaTsu に知らせる。道具の答えを変えない・待たせない
+ *  XM-3 ［Claude デスクトップに登録］は、データの場所へ写して開く
+ *  XM-4 前の形の登録を1回だけ自動で外す（全部そろったときだけ）
+ * 場面は helpers/mainrun.js を別のプロセスで回す（一時フォルダ。本物の Claude の設定には触れない）。
+ */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execScene, sceneTimeout } = require('./helpers/scene-slots');
+const { mcpRun } = require('./helpers/mcprun');
+const { tmpData } = require('./helpers/dbtmp');
+const X = require('../src/mcpExt');
+const { OUT } = require('../tools/mcp-ext');
+
+const ROOT = path.join(__dirname, '..');
+const RUN = path.join(__dirname, 'helpers', 'mainrun.js');
+const S = { timeout: sceneTimeout(30000) };
+const run = (steps, ...flags) => new Promise((resolve, reject) => {
+  execScene(process.execPath, [RUN, 'text', `--mcp-steps=${JSON.stringify(steps)}`, ...flags], { env: { ...process.env }, maxBuffer: 1 << 24, timeout: 30000 },
+    (err, stdout, stderr) => {
+      if (err) { reject(new Error(`mainrun が失敗: ${err.message}\n${stderr}`)); return; }
+      resolve(JSON.parse(stdout.trim().split('\n').pop()));
+    });
+});
+const ipcOf = (o, ch) => o.ipc.filter(([c]) => c === ch).map(([, r]) => r);
+const setOf = (o) => JSON.parse(o.settingsText);
+const hasNatsu = (c) => Boolean(c && c.text && JSON.parse(c.text).mcpServers && JSON.parse(c.text).mcpServers.natsu);
+const seen = (ago = 60000, v = X.EXT_VERSION) => ({ mcpExt: { v, at: new Date(Date.now() - ago).toISOString() } });
+const extra = (o) => `--settings-extra=${JSON.stringify(o)}`;
+
+// ---------------------------------------------------------------- XM-1
+test('XM-1: パックした NaTsu は、起動のときに場所の紙を書く。開発の起動は書かない', S, async () => {
+  const o = await run([['paper']], '--packaged');
+  assert.strictEqual(o.mcpPaper, X.paperText({ exe: process.execPath, script: path.join(ROOT, 'src', 'mcp', 'server.js'), dbDir: o.dataDir }));
+  const d = await run([['paper']]);
+  assert.ok(d.mcpPaper === null, String(d.mcpPaper));
+});
+
+// ---------------------------------------------------------------- XM-2
+test('XM-2: 扉の mcp.ext は版を main へ渡し、設定に { v, at } を書く。違う形は断る。議事録の一覧は送り直さない', S, async () => {
+  const o = await run([['claude-door', 'mcp.ext', { v: '1.2.3' }, 200], ['claude-door', 'mcp.ext', { v: 'x' }, 50], ['claude-door', 'mcp.ext', {}, 50], ['status']], '--claude-config=others');
+  assert.deepStrictEqual(ipcOf(o, 'door'), [{ ok: true, result: {} }, { ok: false, code: 'bad-args' }, { ok: false, code: 'bad-args' }]);
+  const e = setOf(o).mcpExt;
+  assert.strictEqual(e.v, '1.2.3');
+  assert.ok(Math.abs(Date.now() - Date.parse(e.at)) < 60000);
+  assert.deepStrictEqual(o.wrote[0], []);
+  assert.deepStrictEqual(ipcOf(o, 'mcp:status')[0].ext, { v: '1.2.3', at: e.at, old: false, opened: false, auto: true });
+});
+
+test('XM-2: 画面からの設定の保存では、つながりの印を書けない・消えない', S, async () => {
+  const s = seen();
+  const o = await run([['save', { mcpExt: { v: '9.9.9', at: '2030-01-01T00:00:00.000Z' }, mcpOldRemoved: true, mcpKeepOld: true }]], extra(s));
+  assert.deepStrictEqual([setOf(o).mcpExt, setOf(o).mcpOldRemoved, setOf(o).mcpKeepOld], [s.mcpExt, undefined, undefined]);
+});
+
+test('XM-2: 拡張機能から起きたサーバーだけが知らせる。直に起きた物は知らせない', S, async () => {
+  const o = await run([['mcp-server', '1.0.7', ['initialize', 'tools/list']], ['status']], '--claude-config=others');
+  assert.strictEqual(ipcOf(o, 'mcp:status')[0].ext.v, '1.0.7');
+  const d = await run([['mcp-server', '', ['initialize', 'tools/list']], ['status']], '--claude-config=others');
+  assert.ok(ipcOf(d, 'mcp:status')[0].ext === null);
+});
+
+test('XM-2: 画面の口と main の口からは、つながったと言えない', S, async () => {
+  const { startServer } = require('../src/db/server');
+  const { electronShape } = require('./helpers/dbtmp');
+  const { MessageChannel } = require('node:worker_threads');
+  const sqlite = require('node:sqlite');
+  const d = tmpData();
+  d.close();
+  const got = [];
+  const parent = electronShape.parent((x) => got.push(x));
+  const until = async (f) => { for (let i = 0; i < 500 && !f(); i += 1) await new Promise((r) => setTimeout(r, 10)); assert.ok(f()); };
+  startServer({ parentPort: parent, sqlite, runCheck: async () => 'ok' });
+  parent.emit({ type: 'init', dataDir: d.dataDir, labels: {}, network: true });
+  await until(() => got.some((x) => x.type === 'ready'));
+  const codes = [];
+  for (const role of ['app', 'main']) {
+    const ch = new MessageChannel();
+    parent.emit({ type: 'port', role }, [electronShape.port(ch.port1)]);
+    const answer = new Promise((r) => { ch.port2.once('message', r); });
+    ch.port2.postMessage({ id: 1, cmd: 'mcp.ext', args: { v: '1.0.0' } });
+    codes.push((await answer).code);
+    ch.port2.close(); ch.port1.close();
+  }
+  parent.emit({ type: 'close' });
+  await until(() => got.some((x) => x.type === 'closed'));
+  d.done();
+  // 閉じ終えてから照らす（途中で投げると、開いたままの DB でテストが終わらない）
+  assert.deepStrictEqual(codes, ['forbidden', 'forbidden']);
+  assert.ok(!got.some((x) => x.type === 'mcp-ext'));
+});
+
+test('XM-2: NaTsu を後から起動したら、次に道具を使ったときに伝わる。伝わったら、もう伝えない', S, async (t) => {
+  const net = require('node:net');
+  const os = require('node:os');
+  const d = tmpData();
+  t.after(() => d.done());
+  const m = mcpRun({ dataDir: d.dataDir, env: { NATSU_MCP_EXT: '1.0.0' } });
+  t.after(() => m.kill());
+  const call = async (id) => { m.send({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'list_meetings', arguments: {} } }); await m.next(); await new Promise((r) => setTimeout(r, 300)); };
+  m.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '1' } } });
+  await m.next();
+  const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\natsu-${'b'.repeat(24)}` : path.join(os.tmpdir(), `natsu-${'b'.repeat(24)}.sock`);
+  const asked = [];
+  const srv = net.createServer((s) => {
+    s.setEncoding('utf8');
+    s.on('error', () => {});
+    s.on('data', (x) => { const q = JSON.parse(x.trim().split('\n').pop()); asked.push([q.cmd, q.args]); s.write(`${JSON.stringify({ id: q.id, ok: true, result: {} })}\n`); });
+  });
+  try { fs.unlinkSync(pipe); } catch (_) { /* 無い */ }
+  await new Promise((r) => srv.listen(pipe, r));
+  t.after(() => srv.close());
+  fs.writeFileSync(path.join(d.dataDir, 'natsu.door'), `pipe ${pipe}\ntoken ${'a'.repeat(64)}\npid 1\n`);
+  await call(2); await call(3);
+  assert.deepStrictEqual(asked, [['mcp.ext', { v: '1.0.0' }]]);
+});
+
+test('XM-2: NaTsu が動いていなくても、道具の答えは同じで、待たせない', S, async (t) => {
+  const d = tmpData();
+  t.after(() => d.done());
+  const ask = async (env) => {
+    const m = mcpRun({ dataDir: d.dataDir, env });
+    t.after(() => m.kill());
+    m.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '1' } } });
+    m.send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_meetings', arguments: {} } });
+    const a = [await m.next(), await m.next()];
+    const c = await m.close();
+    assert.strictEqual(c.code, 0);
+    assert.ok(c.ms < 1500, `${c.ms}ms`);
+    return a;
+  };
+  assert.deepStrictEqual(await ask({ NATSU_MCP_EXT: '1.0.0' }), await ask({}));
+});
+
+// ---------------------------------------------------------------- XM-3
+test('XM-3: 押すと、データの場所へ写して開く。もう一度押しても同じ物。場所を開く口もある。Claude が無ければ何もしない', S, async () => {
+  const o = await run([['ipc-raw', 'mcp:ext-reveal'], ['ipc-raw', 'mcp:ext-open'], ['status'], ['ipc-raw', 'mcp:ext-open'], ['ipc-raw', 'mcp:ext-reveal'], ['ext-file']], '--claude-config=others', extra({ mcpKeepOld: true, mcpOldRemoved: true }));
+  const file = path.join(path.dirname(o.dataDir), 'claude', X.EXT_FILE);
+  assert.deepStrictEqual(ipcOf(o, 'mcp:ext-open'), [{ ok: true }, { ok: true }]);
+  assert.deepStrictEqual(o.openedNow, [file, file]);
+  assert.strictEqual(o.extFile, fs.readFileSync(OUT).toString('base64'));
+  assert.deepStrictEqual([o.revealed, ipcOf(o, 'mcp:ext-reveal')], [[file], [false, true]]);   // 写す前は開く物が無い
+  assert.deepStrictEqual(ipcOf(o, 'mcp:status')[0].ext, { v: '', at: '', old: false, opened: true, auto: true });
+  assert.ok(!('mcpKeepOld' in setOf(o)) && !('mcpOldRemoved' in setOf(o)));
+  assert.strictEqual(hasNatsu(o.claudeConfigs.roaming), false);   // 前の形の登録は足さない
+  const n = await run([['ipc-raw', 'mcp:ext-open'], ['ext-file']], '--claude-config=noclaude');
+  assert.deepStrictEqual([ipcOf(n, 'mcp:ext-open'), n.openedNow, n.extFile], [[{ ok: false, code: 'noclaude' }], [], null]);
+});
+
+test('XM-3: つながったら「待っています」を終える。古い版の拡張機能は old', S, async () => {
+  const o = await run([['ipc-raw', 'mcp:ext-open'], ['db-event', { type: 'mcp-ext', v: '0.9.0' }, 20], ['status']], '--claude-config=others', extra(seen(1000, '0.9.0')));
+  const e = ipcOf(o, 'mcp:status')[0].ext;
+  assert.deepStrictEqual([e.v, e.old, e.opened], ['0.9.0', true, false]);
+});
+
+// ---------------------------------------------------------------- XM-4
+test('XM-4: 拡張機能がつながっていて Claude が動いていなければ、起動のときに前の登録を外す。知らせは出さない。後で戻さない', S, async () => {
+  const o = await run([['old-tick'], ['status']], '--claude-config=roaming-only', '--tasklist=stopped', extra({ ...seen(), mcpRegisteredFor: { files: 1, version: '0.22.10' } }));
+  assert.strictEqual(hasNatsu(o.bootConfigs.roaming), false);
+  assert.strictEqual(o.claudeConfigs.roaming.backups.length, 1);
+  assert.deepStrictEqual([setOf(o).mcpOldRemoved, setOf(o).mcpUnregistered, setOf(o).mcpRegisteredFor], [true, true, undefined]);
+  assert.deepStrictEqual(o.notices, []);
+  assert.strictEqual(ipcOf(o, 'mcp:status')[0].desktop.state, 'none');
+});
+
+test('XM-4: 動いている・分からない・つながったのが 24 時間より前・もう一度外した・前の形を選んだ・場所が2つ → 外さない', S, async () => {
+  const cases = [
+    ['--claude-config=roaming-only', '--tasklist=running', extra(seen())],
+    ['--claude-config=roaming-only', '--tasklist=fail', extra(seen())],
+    ['--claude-config=roaming-only', '--tasklist=stopped', extra(seen(25 * 3600 * 1000))],
+    ['--claude-config=roaming-only', '--tasklist=stopped', extra({ ...seen(), mcpOldRemoved: true })],
+    ['--claude-config=roaming-only', '--tasklist=stopped', extra({ ...seen(), mcpKeepOld: true })],
+  ];
+  for (const c of cases) assert.strictEqual(hasNatsu((await run([['old-tick']], ...c)).claudeConfigs.roaming), true, c.join(' '));
+  const two = await run([['old-tick']], '--claude-config=data-msix', '--data-has-natsu', '--tasklist=stopped', extra(seen()));
+  assert.deepStrictEqual([hasNatsu(two.claudeConfigs.data), hasNatsu(two.claudeConfigs.msix)], [true, true]);
+});
+
+test('XM-4: 起動の後につながったら、Claude を終えた後の見回りで外す。前の形で登録し直したら、もう外さない', S, async () => {
+  const o = await run([['db-event', { type: 'mcp-ext', v: '1.0.0' }, 20], ['old-tick'], ['files', 'a'], ['old-tick'], ['files', 'b'], ['register'], ['old-tick']],
+    '--claude-config=roaming-only', '--tasklist=running,stopped');
+  assert.deepStrictEqual([hasNatsu(o.snaps.a.roaming), hasNatsu(o.snaps.b.roaming), hasNatsu(o.claudeConfigs.roaming)], [true, false, true]);
+  assert.strictEqual(setOf(o).mcpKeepOld, true);
+});

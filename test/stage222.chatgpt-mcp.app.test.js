@@ -39,7 +39,7 @@ const HEAD = 'AI との連携（MCP）';
 const LEAD = 'Claude や ChatGPT のアプリから議事録を読み、頼んだときは書き戻せるようにします。';
 const W_ANTHROPIC = '※ 読んだ議事録は Claude（Anthropic）へ送られます。';
 const W_OPENAI = '※ 読んだ議事録は ChatGPT（OpenAI）へ送られます。';
-const C_DESC = 'Claude デスクトップの設定に NaTsu の MCP を足します。';
+const C_DESC = '［Claude デスクトップに登録］を押すと、Claude デスクトップに NaTsu の拡張機能（MCP）の画面が出ます。そこで［インストール］を押してください。';
 // 0.22.2 字の点検（計画の「字の点検と持ち主の答え」ST-R8・L4）で意図して変えた: 初めて出る所は「Windows の ChatGPT のデスクトップアプリ」
 const G_DESC = 'Windows の ChatGPT のデスクトップアプリの設定に NaTsu の MCP を足します。';
 // 0.22.2 字の点検（計画の「字の点検と持ち主の答え（2026-12-12）」）で意図して変えた: stale と stale-env は同じ字（M2。状態の符号は別のまま）・CODEX_HOME（L1）・
@@ -191,7 +191,7 @@ test('CG-U9・cg-ui-home-press（字の点検 H3）: CODEX_HOME の注は状態�
 test('CG-U5・cg-ui-await-both（RF2212-14）: ChatGPT の状態がいつまでも返らない間も、Claude の行は描かれて［Claude デスクトップに登録］が働く。ChatGPT の行は「確かめています…」でボタンは止める。開き直しても状態は1回だけ聞く', T, async () => {
   let release;
   const l = await openSummary({ mcpStatus: () => ST('same'), mcpChatgptStatus: () => new Promise((r) => { release = r; }), mcpRegister: () => ({ ok: true, state: 'same', running: false }) });
-  assert.strictEqual($(l, 'mcpDesktopState').textContent, '登録済み', 'Claude の行が ChatGPT の答えを待っている');
+  assert.strictEqual($(l, 'mcpDesktopState').textContent, '前の形で登録済み（ロゴは出ません）', 'Claude の行が ChatGPT の答えを待っている');
   assert.strictEqual($(l, 'mcpGptState').textContent, G_SHORT.checking);
   assert.ok($(l, 'mcpGptRegister').disabled && $(l, 'mcpGptUnregister').hidden, '確かめている間に ChatGPT の行を押せる');
   assert.strictEqual(Boolean($(l, 'mcpRegister').disabled), false);
@@ -206,7 +206,7 @@ test('CG-U5・cg-ui-await-both（RF2212-14）: ChatGPT の状態がいつまで�
   release(GS('same'));
   await l.drain();
   assert.strictEqual($(l, 'mcpGptState').textContent, G_SHORT.same);
-  assert.strictEqual($(l, 'mcpDesktopState').textContent, '登録済み');
+  assert.strictEqual($(l, 'mcpDesktopState').textContent, '前の形で登録済み（ロゴは出ません）');
   assert.deepStrictEqual(l.errors.map(fmt), []);
   // いつまでも返らない（release しない）ままでも、Claude の行は描かれる
   const n = await openSummary({ mcpStatus: () => ST('stale'), mcpChatgptStatus: pending });

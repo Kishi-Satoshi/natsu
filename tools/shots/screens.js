@@ -952,6 +952,13 @@ const SCREENS = [
   { name: 'settings-summary-path-light', page: 'app', theme: 'light',
     answers: { 'koeApp.claudeStatus': { ok: true, found: false, cmdOnly: false, method: '', needPath: true, message: '要約に使う Claude が見つかりません。［Claude を入れる］を押すと、PowerShell の窓で Anthropic の公式の入れ方（`irm https://claude.ai/install.ps1 | iex`）を実行します。入れ終わったら［Claude にログイン］を押してください。' } },
     act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}` },
+  // Claude デスクトップの拡張機能（計画 docs/plans/2026-12-29-claude-ext.md・D257）: ファイルを開いて待っている形と、つながって前の形の登録が残っている形
+  { name: 'settings-mcp-waiting-light', page: 'app', theme: 'light',
+    answers: { 'koeApp.mcpStatus': { desktop: { state: 'none', files: 1, running: true }, ext: { v: '', at: 0, old: false, opened: true, auto: false } } },
+    act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}; document.getElementById('mcpCard').scrollIntoView({ block: 'start' })` },
+  { name: 'settings-mcp-connected-light', page: 'app', theme: 'light',
+    answers: { 'koeApp.mcpStatus': { desktop: { state: 'same', files: 1, running: true, hasEntry: true }, ext: { v: '1.0.0', at: Date.UTC(2026, 11, 29, 3), old: false, opened: false, auto: true } } },
+    act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}; document.getElementById('mcpCard').scrollIntoView({ block: 'start' })` },
 ];
 // 0.9.0 O-3（RP9）: 録音バーの画面（形 → 地 → 拡大率 → 状態の順。撮る道具は形・地・拡大率の組ごとに窓を1つ開いて状態を act で替える）。
 // 録音は始めずに見た目だけを撮る（act は pill-states の見本を録音バーの DOM に当てる。撮るときだけ体の地にデスクトップの色を塗る）。
@@ -1199,6 +1206,8 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // 議事録のページに、出席者の欄を初めから出した（計画 docs/plans/2026-12-28-attendees.md・D256）: 写る画面と、本文が下がって捲り棒が動く画面（どれも今の基準がある）を取り直し待ちにする。基準にするのは持ち主の OK の後
 // D256（取り直し待ちを空にする commit。できた画面を見て、見本にし、次の版の準備の枝へ入れるかの問いへの答え「見本にして枝へ入れる」（2026-12-29））: CI run 52384355985（bca47262）の artifact `shots` の
 // .after.png（69 枚）をバイトのまま基準にし、空に戻した
+// Claude デスクトップの拡張機能（計画 docs/plans/2026-12-29-claude-ext.md・D257。取り直し待ちを空にする commit。できた画面を見て、見本にして次の版の準備に入れるかの問いへの答え「見本にして次の版に入れる」（2026-12-28））:
+// CI run 52389325117（00016894）の artifact `shots` の .after.png（10 枚。うち足した2枚は settings-mcp-waiting-light と settings-mcp-connected-light）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ）
 const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 // 長い一覧の捲り（計画 docs/plans/2026-12-27-list-jump.md・D251）: 本物のホイール（sendInputEvent）を1回ずつ送り、落ち着いてから位置と行の動きを読む。

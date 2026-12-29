@@ -74,6 +74,7 @@ const M = require('./migrate');
 const S = require('./snapshot');
 const V = require('./validate');
 const Door = require('./door');
+const { versionOk } = require('../mcpExt');
 
 const DB_NAME = 'natsu.db';
 const ROLES = ['app', 'main'];
@@ -168,6 +169,14 @@ function startServer({ parentPort, sqlite, now = () => new Date(), runCheck = S.
       if (role !== 'main') { reply(port, id, failOut('forbidden')); return; }
       Promise.resolve().then(() => OWN[data.cmd](data.args))
         .then((out) => reply(port, id, out), () => reply(port, id, failOut('internal')));
+      return;
+    }
+    // 拡張機能からつながった知らせ（計画 docs/plans/2026-12-29-claude-ext.md の決めたこと 4）: DB には触れず、版だけを main へ渡す
+    if (data.cmd === 'mcp.ext') {
+      if (role !== 'mcp') { reply(port, id, failOut('forbidden')); return; }
+      if (!versionOk(data.args.v)) { reply(port, id, failOut('bad-args')); return; }
+      post({ type: 'mcp-ext', v: data.args.v });
+      reply(port, id, { ok: true, result: {} });
       return;
     }
     const r = core.call(db, { role, cmd: data.cmd, args: data.args, tx: data.tx }, { now, labels, log, making, qualityScore });

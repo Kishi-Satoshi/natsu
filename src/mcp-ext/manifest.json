@@ -1,0 +1,17 @@
+{
+  "manifest_version": "0.3",
+  "name": "natsu-app",
+  "display_name": "NaTsu",
+  "version": "1.0.0",
+  "description": "NaTsu の議事録を Claude から探して読み、頼んだときは書き戻します。この PC に NaTsu が入っている必要があります。",
+  "author": { "name": "NaTsu" },
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/server/index.js"], "env": {} }
+  },
+  "tools_generated": true,
+  "prompts_generated": true,
+  "compatibility": { "platforms": ["win32"], "runtimes": { "node": ">=18.0.0" } }
+}

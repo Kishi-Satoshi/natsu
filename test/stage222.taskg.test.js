@@ -103,9 +103,10 @@ test('Task G（0.22.2）: ヘルプ start/claude-mcp は Claude デスクトッ�
   const pop = app.slice(app.indexOf('<div class="setpop" id="setPopMcp" hidden>'), app.indexOf('</div>\n            </div>', app.indexOf('<div class="setpop" id="setPopMcp" hidden>')) + 40);
   assert.ok(pop.includes('<li>登録・入れ直し・アンインストールの前にすることと、NaTsu が勝手に立ち上がるときは、下の「ヘルプで詳しく見る」にあります。</li>'), '吹き出しの 8 番目の箇条が変わった（この記事の節も見直す）');
   assert.ok(pop.includes('data-help="start/claude-mcp"'), '吹き出しの「ヘルプで詳しく見る」が start/claude-mcp を指していない');
+  // D257（計画 docs/plans/2026-12-29-claude-ext.md）で意図して変えた: 外すのは、拡張機能の画面と、前の形が残っていれば［登録を外す］
   const before = sectionOf(t, '## 登録・入れ直し・アンインストールの前に {#reinstall}');
   for (const w of ['**登録・外す前:**', 'Claude デスクトップを終了してください（タスクトレイのアイコンからも）', '**NaTsu を入れ直す前:**', 'Claude デスクトップと ChatGPT のアプリを終了してください',
-    '**アンインストールの前:**', '［登録を外す］ を押してから', 'NaTsu をアンインストールしても、AI のアプリの登録は外れません']) assert.ok(before.includes(w), `「登録・入れ直し・アンインストールの前に」に「${w}」が無い`);
+    '**アンインストールの前:**', 'Claude デスクトップの拡張機能の設定の画面で NaTsu をアンインストールし', '［登録を外す］ が出ていれば押してから', 'NaTsu をアンインストールしても、AI のアプリの登録は外れません']) assert.ok(before.includes(w), `「登録・入れ直し・アンインストールの前に」に「${w}」が無い`);
   const stray = sectionOf(t, '## NaTsu が勝手に立ち上がるとき {#stray-launch}');
   for (const w of ['形の古い MCP の登録', '0.22.2 からは', '窓を出さずに終わります', '［登録し直す］', '［ChatGPT に登録し直す］', '`ELECTRON_RUN_AS_NODE=1`', '`%APPDATA%\\natsu\\engine.log`',
     '「2つ目の起動: …」', 'Teams の NaTsu のチャンネル']) assert.ok(stray.includes(w), `「NaTsu が勝手に立ち上がるとき」に「${w}」が無い`);
@@ -207,8 +208,9 @@ test('Task G（0.22.2）: INSTALL に ChatGPT の任意の節・入れ直しと�
   assert.ok(ins.indexOf('## （任意・試しの機能）ChatGPT から議事録を読む・書き戻す') > ins.indexOf('## （任意）Claude から議事録を読む・書き戻す'), 'INSTALL の ChatGPT の節が Claude の節の後に無い');
   for (const w of ['Windows の ChatGPT のデスクトップアプリ', '情報システムの承認と OpenAI の規約', '［ChatGPT を入れる］', '要約を Claude で作っていても要ります', '［ChatGPT に登録］',
     'ChatGPT のアプリを終了して、起動し直します', 'OpenAI へ送られます', 'Codex（要約に使うソフト）と IDE の拡張からも', '（ほかの人の発言も）', '4つを、聞かずに書きます', '［登録を外す］']) assert.ok(gpt.includes(w), `INSTALL の ChatGPT の節に「${w}」が無い`);
+  // D257 で意図して変えた: 上と同じ
   const re = sectionOf(ins, '## 入れ直し（0.3.0 から）');
-  for (const w of ['入れ直し・アンインストールの前に、Claude デスクトップを終了してください', 'ChatGPT のアプリも終了してください（0.22.2 から。Codex や IDE の拡張を使っているときは、それも）', '行ごとに［登録を外す］を押してください']) assert.ok(re.includes(w), `INSTALL の入れ直しに「${w}」が無い`);
+  for (const w of ['入れ直し・アンインストールの前に、Claude デスクトップを終了してください', 'ChatGPT のアプリも終了してください（0.22.2 から。Codex や IDE の拡張を使っているときは、それも）', 'Claude デスクトップの拡張機能の設定の画面で NaTsu をアンインストールし', '［登録を外す］が出ていれば押してください']) assert.ok(re.includes(w), `INSTALL の入れ直しに「${w}」が無い`);
   assert.ok(sectionOf(ins, '## 困ったときは').includes('| NaTsu を閉じても、数分おきに NaTsu が勝手に立ち上がる |'), 'INSTALL の困ったときはに勝手に立ち上がる行が無い');
   const r = read('README.md');
   const rg = sectionOf(r, '### ChatGPT から議事録を読む（MCP。試しの機能）');
@@ -223,7 +225,7 @@ test('Task G（0.22.2）: INSTALL に ChatGPT の任意の節・入れ直しと�
   // 引いた記録の字は main.js の字（起動の1行の形と、その字の表。0.22.3 SU-C で意図して「サインイン」を足した）
   const main = read('src/main.js');
   assert.ok(main.includes("const LAUNCH_SHAPE_TEXT = Object.freeze({ none: '引数なし', link: 'リンク', login: 'サインイン', other: 'そのほか' });") && main.includes("（サインイン時の自動起動: ${settings.autoLaunch ? '入' : '切'}）"), 'main.js の起動の1行が変わった（README も直す）');
-  // README の Claude の節の入れ直しの1文（0.10.0 G-1 の字）と、アンインストールの前の［登録を外す］
-  assert.ok(sectionOf(r, '### Claude から議事録を読む（MCP）').includes('アンインストールの前は、「AI との連携（MCP）」の行ごとに［登録を外す］を押してください'), 'README にアンインストールの前の［登録を外す］が無い');
+  // README の Claude の節の入れ直しの1文（D257 で意図して変えた）と、アンインストールの前の［登録を外す］
+  assert.ok(sectionOf(r, '### Claude から議事録を読む（MCP）').includes('アンインストールの前は、Claude デスクトップの拡張機能の設定の画面で NaTsu をアンインストールし、「AI との連携（MCP）」の行に［登録を外す］が出ていれば押してください'), 'README にアンインストールの前の［登録を外す］が無い');
 });
 

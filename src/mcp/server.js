@@ -67,8 +67,18 @@ function main({ tools: toolList = tools.TOOLS, call = null } = {}) {
   });
   const dataDir = reader.dataDirOf(process.env);
   const run = call || ((name, args) => tools.callTool(name, args, { sqlite, dataDir }));
+  // Claude の拡張機能（src/mcp-ext/）から起きたことを、扉で NaTsu に知らせる（計画 docs/plans/2026-12-29-claude-ext.md の決めたこと 4）。
+  // NaTsu が閉じていれば届かないので、届くまで道具の呼び出しごとに1回試す。答えの並び（outChain）に入れず、待たせず、失敗も出さない
+  const extV = process.env.NATSU_MCP_EXT || '';
+  let extDone = !extV;
+  const tellExt = () => {
+    if (extDone) return;
+    extDone = true;
+    door.callDoor({ dataDir, cmd: 'mcp.ext', args: { v: extV }, tx: door.newTx(), timeoutMs: 1000 }).then((r) => { if (!r.ok && r.code !== 'bad-args') extDone = false; }, () => { extDone = false; });
+  };
   // 道具を呼ぶ: 投げたら read の道具の誤りにして、記録には名前と符号だけ（書く道具の Promise は答えが決まってから書く）
   const wrapped = (name, args) => {
+    tellExt();
     const t0 = Date.now();
     const readErr = () => ({ text: tools.ERROR_TEXT.read, isError: true, code: 'read' });
     const logged = (r) => {
@@ -84,6 +94,7 @@ function main({ tools: toolList = tools.TOOLS, call = null } = {}) {
   };
   const session = rpc.createSession({ version: pkg.version, tools: toolList, call: wrapped, prompts, instructions: rpc.instructionsFor({ image: tools.MCP_IMAGE }) });   // 0.20.0 IM-6: 画像の道具の1文は MCP_IMAGE で
   errLine(`NaTsu MCP: 起動（NaTsu ${pkg.version}・MCP ${[...rpc.SUPPORTED, ...rpc.LEGACY].join(' / ')}）`);
+  tellExt();
 
   let buf = '';
   let dropping = false;   // 1行が大きすぎるので、次の改行まで捨てている

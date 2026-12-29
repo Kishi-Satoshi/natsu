@@ -461,6 +461,9 @@ contextBridge.exposeInMainWorld('koeApp', {
   mcpStatus: () => ipcRenderer.invoke('mcp:status'),
   mcpRegister: () => ipcRenderer.invoke('mcp:register'),
   mcpUnregister: () => ipcRenderer.invoke('mcp:unregister'),
+  // Claude デスクトップの拡張機能（計画 2026-12-29-claude-ext.md）: 開く → { ok, code? }・写したファイルの場所を見せる → 真偽
+  mcpExtOpen: () => ipcRenderer.invoke('mcp:ext-open'),
+  mcpExtReveal: () => ipcRenderer.invoke('mcp:ext-reveal'),
   // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 5・8）: ChatGPT（Codex）への MCP の登録（引数なし。場所は main が決める）。
   // 答えは { state, custom } と { ok, state, code?, changed?, custom }（0.22.2 字の点検 AQ2212-14 で手で入れる値 manual を外した）
   mcpChatgptStatus: () => ipcRenderer.invoke('mcp:chatgpt-status'),

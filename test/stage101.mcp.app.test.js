@@ -44,8 +44,9 @@ const RN3 = 'Claude デスクトップが動いています。登録や外すと
 const RN5 = 'Claude デスクトップが動いているか確かめられないまま、登録を変えました。Claude デスクトップが動いていたら、タスクトレイのアイコンからも終了してから起動し直してください。';
 
 test('0.10.1 CD-3・D84: 押して running で断られたら #mcpMsg は RN1 だけ（RN3 を頭に重ねない）。登録でも外すでも。ボタンは押せるまま', T, async () => {
-  const l = await openSummary({ mcpStatus: () => ST('none', true), mcpRegister: () => ({ ok: false, state: 'none', code: 'running', running: true }) });
-  assert.strictEqual($(l, 'mcpMsg').textContent, RN3, '開いたときに動いていれば RN3');
+  const l = await openSummary({ mcpStatus: () => ST('gone', true), mcpRegister: () => ({ ok: false, state: 'gone', code: 'running', running: true }) });
+  // 計画 docs/plans/2026-12-29-claude-ext.md で意図して変えた: 開いたときの RN3 は、前の形を直す stale・gone だけ
+  assert.ok($(l, 'mcpMsg').textContent.startsWith(RN3), '開いたときに動いていれば RN3');
   assert.strictEqual($(l, 'mcpRegister').disabled, false, '動いているときに押せない');
   await click(l, 'mcpRegister');
   assert.strictEqual($(l, 'mcpMsg').textContent, RN1);

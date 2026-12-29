@@ -146,6 +146,8 @@ function makeDbClient({ fork, Channel, serverPath, init = {}, log = () => {}, ti
       if (auto && child) child.postMessage({ type: 'migrate', go: true });
     } else if (m.type === 'progress') {
       emit({ type: 'progress', done: m.done, total: m.total });
+    } else if (m.type === 'mcp-ext') {
+      emit({ type: 'mcp-ext', v: m.v });   // Claude の拡張機能からつながった（計画 2026-12-29-claude-ext.md）
     }
   }
 

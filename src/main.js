@@ -104,6 +104,7 @@ const J = require('./jsonfile');
 const W = require('./winstate');
 // Claude デスクトップの設定に NaTsu の MCP の1項目を合わせる部品（0.10.0 C-1。純粋。読み書きはここで J を使う）
 const MC = require('./mcp-config');
+const MX = require('./mcpExt');
 // 0.10.1 CD-2: 書いた後に読み直した中身が、書いた中身とちょうど同じかを見る（決めたこと 9）
 const { isDeepStrictEqual } = require('util');
 // エンジンの取り込み（第0b回 R7）。置き場所・記録・照らし（通信しない）とピン（版・URL・大きさ・SHA-256）
@@ -368,7 +369,8 @@ function onDbEvent(ev) {
   } else if (ev.type === 'progress') {
     migrateBand = true;
     sendToMainWin('meeting:progress', { message: `議事録を移しています… ${ev.done}/${ev.total}` });
-  } else if (ev.type === 'changed' && ev.actor === 'claude') claudeWrote(ev);   // 0.18.0 CU-1: ほかの actor の changed は今どおり読み捨てる
+  } else if (ev.type === 'mcp-ext') mcpExtSeen(ev.v);
+  else if (ev.type === 'changed' && ev.actor === 'claude') claudeWrote(ev);   // 0.18.0 CU-1: ほかの actor の changed は今どおり読み捨てる
 }
 // 0.18.0 CU-1（計画 docs/plans/2026-11-18-180.md の決めたこと 48・F244）: Claude（扉の役 mcp）が書いたら、本体の窓に claude:wrote { pageIds, what }
 // （what は DB の知らせの道具の印。題名は送らない: 画面が引く）と、一覧の pages:updated を送る。Windows の知らせ・音は出さない
@@ -2720,7 +2722,7 @@ function claudeDesktopRunning() {
 }
 async function mcpStatus() {
   const desktop = mcpDesktopState();
-  return { desktop: { ...desktop, running: await claudeDesktopRunning() } };
+  return { desktop: { ...desktop, running: await claudeDesktopRunning() }, ext: mcpExtState(desktop.files) };
 }
 function mcpLogLine(word, files, backups) {
   engineLog(`MCP の登録: ${word}（ファイル ${files}・控え ${backups}）`);
@@ -2842,12 +2844,97 @@ async function mcpGuarded(register) {
   const r = mcpApply(register);
   return r.ok && unverified ? { ...r, running, unverified: true } : { ...r, running };
 }
-function mcpRegister() {
-  return mcpGuarded(true);
+async function mcpRegister() {
+  const r = await mcpGuarded(true);
+  if (r.ok) saveMcpExt({ mcpKeepOld: true });   // 前の形を選んだ人の登録は、自動で外さない
+  return r;
 }
 function mcpUnregister() {
   return mcpGuarded(false);
 }
+// ---------------------------------------------------------------- Claude デスクトップの拡張機能（計画 docs/plans/2026-12-29-claude-ext.md）
+// ロゴの出るつなぎ方。src/mcp-ext/NaTsu.mcpb をデータの場所へ写して開くと、Claude デスクトップが［インストール］の画面を出す。
+// 入ったかどうかは Claude の中を見ずに、つながった知らせ（扉の mcp.ext）で知る。設定の印は3つで、どれも SETTING_RULES に入れない（画面からは書けない）:
+//   mcpExt { v, at }（最後につながった版と時刻）・mcpOldRemoved（前の形の登録を自動で外した）・mcpKeepOld（前の形を自分で選んだ）
+let mcpExtOpened = false;   // ［登録］で開いて、まだつながっていない（main のメモリだけ）
+const mcpExtPath = () => path.join(app.getPath('userData'), 'claude', MX.EXT_FILE);
+function saveMcpExt(patch) {
+  const next = { ...settings, ...patch };
+  for (const k of Object.keys(patch)) if (patch[k] === undefined) delete next[k];
+  settings = next;
+  const w = settingsWriter.now(settings);
+  if (!w.ok) engineLog(`Claude の拡張機能: 設定に書けませんでした（${errCode(w.error)}）`);
+}
+function mcpExtSeen(v) {
+  if (!MX.versionOk(v)) return;
+  mcpExtOpened = false;
+  const was = MX.seenOf(settings);
+  if (!was || was.v !== v) engineLog(`Claude の拡張機能: つながりました（${v}）`);
+  saveMcpExt({ mcpExt: { v, at: new Date().toISOString() } });
+}
+// 画面に渡す形。つながったことも開いたことも無ければ null。auto は、残っている前の形の登録を NaTsu が外す見込みか
+function mcpExtState(files) {
+  const seen = MX.seenOf(settings);
+  if (!seen && !mcpExtOpened) return null;
+  return { v: seen ? seen.v : '', at: seen ? seen.at : '', old: Boolean(seen) && MX.extOld(seen.v), opened: mcpExtOpened, auto: files === 1 && settings.mcpOldRemoved !== true && settings.mcpKeepOld !== true };
+}
+async function mcpExtOpen() {
+  if (!mcpFiles().length) return { ok: false, code: 'noclaude' };
+  const to = mcpExtPath();
+  try {
+    // src の中の物を直に開かない（Claude が掴んでいる間、自動更新が src の名前を変えられなくなる）
+    const body = fs.readFileSync(path.join(__dirname, 'mcp-ext', MX.EXT_FILE));
+    let same = false;
+    try { same = fs.readFileSync(to).equals(body); } catch (_) { same = false; }
+    if (!same) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, body); }
+  } catch (e) {
+    engineLog(`Claude の拡張機能: 写せませんでした（${errCode(e)}）`);
+    return { ok: false, code: 'copy' };
+  }
+  saveMcpExt({ mcpKeepOld: undefined, mcpOldRemoved: undefined });
+  const err = await shell.openPath(to);
+  engineLog(`Claude の拡張機能: ${err ? '開けませんでした' : '開きました'}`);
+  if (err) return { ok: false, code: 'open' };
+  mcpExtOpened = true;
+  return { ok: true };
+}
+// Claude が開かなかった人のために、写したファイルの場所をエクスプローラーで見せる
+function mcpExtReveal() {
+  if (!fs.existsSync(mcpExtPath())) return false;
+  shell.showItemInFolder(mcpExtPath());
+  return true;
+}
+// NaTsu の場所を拡張機能に知らせる紙。パックした NaTsu だけが書く（開発の起動の場所を社員の拡張機能に渡さない）
+function writeMcpPaper() {
+  if (!app.isPackaged) return;
+  try {
+    const text = MX.paperText(mcpPaths());
+    const file = path.join(DB_INIT.dataDir, MX.PAPER_NAME);
+    let was = '';
+    try { was = fs.readFileSync(file, 'utf8'); } catch (_) { was = ''; }
+    if (was === text) return;
+    fs.mkdirSync(DB_INIT.dataDir, { recursive: true });
+    const tmpFile = `${file}.tmp`;
+    fs.writeFileSync(tmpFile, text);
+    fs.renameSync(tmpFile, file);
+  } catch (e) { engineLog(`Claude の拡張機能: 場所の紙を書けませんでした（${errCode(e)}）`); }
+}
+// 拡張機能がつながった PC の、前の形の登録（natsu）を1回だけ外す（決めたこと 5。条件は MX.removeOld）。起動のときと1時間ごと。投げない
+async function retireOldMcp() {
+  try {
+    if (!MX.mayRemoveOld(settings, Date.now())) return;
+    if (!mcpDesktopState().hasEntry) return;
+    const running = await claudeDesktopRunning();
+    const files = mcpFiles();
+    const states = files.length ? mcpFileStates(files, MC.serverEntry(mcpPaths())) : [];
+    if (!MX.removeOld({ settings, now: Date.now(), states, running })) return;
+    if (mcpApply(false).ok) {
+      saveMcpExt({ mcpOldRemoved: true });
+      engineLog('Claude の拡張機能: つながっているので、前の形の登録を外しました');
+    }
+  } catch (e) { engineLog(`Claude の拡張機能: 前の形の登録を外せませんでした（${errCode(e)}）`); }
+}
+
 // ---------------------------------------------------------------- AI との連携（MCP）: ChatGPT の行（0.22.2 Task C。計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 5・8）
 // Codex の公式の命令（codex mcp get natsu --json・add・remove）を子で呼んで、ChatGPT（Codex）の設定に Claude デスクトップと同じ形の1項目を足す・外す
 // （AQ2212-2。決め方と呼び方は src/codex-mcp.js）。場所は main が決める（画面はパスを渡さない）。Claude デスクトップの設定ファイルには触れない（RF2212-6）。
@@ -8145,6 +8232,8 @@ function setupIpc() {
   ipcMain.handle('mcp:status', () => mcpStatus());
   ipcMain.handle('mcp:register', () => mcpRegister());
   ipcMain.handle('mcp:unregister', () => mcpUnregister());
+  ipcMain.handle('mcp:ext-open', () => mcpExtOpen());
+  ipcMain.handle('mcp:ext-reveal', () => mcpExtReveal());
   // 0.22.2 Task C（決めたこと 5・8）: ChatGPT の行（引数なし: 場所は main が決める）
   ipcMain.handle('mcp:chatgpt-status', () => chatgptStatus());
   ipcMain.handle('mcp:chatgpt-register', () => chatgptAct(true));
@@ -8622,7 +8711,8 @@ if (!gotLock) {
     createMainWindow({ quiet: lib.isAutostart(process.argv) && settings.stayInTray });   // 0.22.3 SU-C: サインインで起きたときは、出さずにタスクトレイで待つ
     syncLoginItem({ changed: startupLoginChanged });   // 0.22.3 SU-B
     // 0.10.0 C-2: Claude デスクトップへの登録を1回だけ確かめる（読むだけ。場所が古い・消えたときだけ知らせる）
-    checkMcpRegistration().catch(() => {});   // 0.10.1 CD-4: 起動のときの書き直し（投げない）
+    writeMcpPaper();
+    retireOldMcp().then(checkMcpRegistration).catch(() => {});   // 0.10.1 CD-4: 起動のときの書き直し（投げない）
     // 0.10.0 LS-4: 0.9.x で取り込んだ要約のエンジンとモデルを消す（全部消せるまで起動ごとに1回。知らせは1回）
     retireSummaryEngine().catch((e) => engineLog(`要約のエンジンを消す: 失敗（${errCode(e)}）`));
     refreshEngineNotices();
@@ -8653,6 +8743,7 @@ if (!gotLock) {
 
     // 起動から少し置いて更新確認。オフラインなら黙って諦める
     setTimeout(async () => { tellUpdate(await checkUpdateNow()); }, 8000);
+    setInterval(retireOldMcp, UPDATE_TICK_MS);
     setInterval(updateTick, UPDATE_TICK_MS);   // 0.22.3 SU-F
   });
   app.on('window-all-closed', () => { /* トレイ常駐 */ });

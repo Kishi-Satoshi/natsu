@@ -30,7 +30,7 @@ function trackedFiles() {
 // .css はヘルプセンターの見た目（help/assets/。H-1 で意図して足した: 追跡する文字のファイルは、どれも公開前の確認で読む）
 const TEXT_EXT = new Set(['.js', '.mjs', '.txt', '.html', '.json', '.md', '.ps1', '.bat', '.yml', '.svg', '.css', '.gitignore', '.db', '']);
 // 文字として調べないファイル（画像）。追跡するファイルの拡張子は、TEXT_EXT かここのどちらかに必ず入れる（下のテスト）
-const BINARY_EXT = new Set(['.png', '.ico', '.woff2']);
+const BINARY_EXT = new Set(['.png', '.ico', '.woff2', '.mcpb']);   // .mcpb の中身は src/mcp-ext/ の3つ（元の方を字として調べる。同じかは stage233.ext.test.js）
 
 test('追跡しているファイルの拡張子は、どれも「文字として調べる」か「画像として外す」かに分けてある（調べ漏れを作らない）', () => {
   const files = trackedFiles();

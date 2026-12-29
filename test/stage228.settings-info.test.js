@@ -48,8 +48,11 @@ test('SI-A: 「要約」の行とカードの頭に、見える説明が無い�
 test('SI-A: 消した説明は、その行か見出しの ⓘ の中にある。送り先の「※」は、行の ⓘ のいちばん上（太字）', T, () => {
   const POPS = {
     setPopSummaryAi: ['summaryAi', 'summary/how-summaries', ['選んだ方だけを使います。', 'うまくいかなくても、もう一方には回しません。']],
-    setPopMcpClaude: ['mcpRegister', 'start/claude-mcp', ['※ 読んだ議事録は Claude（Anthropic）へ送られます。', 'Claude デスクトップの設定に NaTsu の MCP を足します。',
-      '登録や外すときは、Claude デスクトップをタスクトレイのアイコンからも終了してから押してください。']],
+    setPopMcpClaude: ['mcpExtOpen', 'start/claude-mcp', ['※ 読んだ議事録は Claude（Anthropic）へ送られます。', // 計画 docs/plans/2026-12-29-claude-ext.md で意図して変えた
+      '［Claude デスクトップに登録］を押すと、Claude デスクトップに NaTsu の拡張機能（MCP）の画面が出ます。そこで［インストール］を押してください。',
+      'その画面に「コンピュータ上のすべてのデータへのアクセス権」という赤い注意が出ます。NaTsu の拡張機能がするのは、この PC の NaTsu を通して議事録を読み書きすることだけです。',
+      '外すときは、Claude デスクトップの拡張機能の設定の画面で、NaTsu をアンインストールしてください。',
+      '会社の決まりなどで拡張機能を入れられないときは、［前の形で登録する］を使えます（ロゴは出ません）。前の形で登録するときと外すときは、Claude デスクトップをタスクトレイのアイコンからも終了してから押してください。']],
     setPopMcpGpt: ['mcpGptRegister', 'start/claude-mcp', ['※ 読んだ議事録は ChatGPT（OpenAI）へ送られます。', 'Windows の ChatGPT のデスクトップアプリの設定に NaTsu の MCP を足します。',
       '登録済みなのに ChatGPT に NaTsu が出ないときは、ChatGPT のアプリを終了して起動し直してください。']],
   };
@@ -73,14 +76,15 @@ test('SI-A: 消した説明は、その行か見出しの ⓘ の中にある。
   for (const [id, n] of [['claudeHelp', 'Claude'], ['codexHelp', 'ChatGPT']]) assert.ok(norm(doc.querySelector(`#${id}`).textContent).includes(`要約に使う ${n} が見つからないときなどは、下に「${n} の場所」の欄が出ます（ふだんは自動で探します）。`), id);
 });
 
-test('SI-B: Claude デスクトップの「動いています」は、登録済みで押していない間は出さない。ほかの状態では出す。動いたまま［登録を外す］を押すと、断った文が出る', T, async () => {
+test('SI-B: Claude デスクトップの「動いています」は、前の形を直すとき（古い・消えた）だけ出す。動いたまま［登録を外す］を押すと、断った文が出る', T, async () => {
   const a = await boot({ mcpStatus: () => ST('same', true), mcpUnregister: () => ({ ok: false, state: 'same', code: 'running', running: true }) });
-  assert.strictEqual($(a, 'mcpDesktopState').textContent, '登録済み');
-  assert.strictEqual($(a, 'mcpMsg').textContent, '');
+  // 計画 docs/plans/2026-12-29-claude-ext.md で意図して変えた: 前の形の登録には、新しい形の案内を出す
+  assert.strictEqual($(a, 'mcpDesktopState').textContent, '前の形で登録済み（ロゴは出ません）');
+  assert.ok(!/動いて/.test($(a, 'mcpMsg').textContent));
   await fire(a, 'mcpUnregister', 'click');
   assert.match($(a, 'mcpMsg').textContent, /^Claude デスクトップが動いているため、登録を変えませんでした。/);
   const b = await boot({ mcpStatus: () => ST('none', true) });
-  assert.match($(b, 'mcpMsg').textContent, /^Claude デスクトップが動いています。/);
+  assert.strictEqual($(b, 'mcpMsg').textContent, '');   // 拡張機能は動いたまま入れられる
   const c = await boot({ mcpStatus: () => ST('stale', true) });
   assert.match($(c, 'mcpMsg').textContent, /^Claude デスクトップが動いています。.*［登録し直す］を押してください。$/);
   const d = await boot({ mcpStatus: () => ST('same', true), mcpRegister: () => ({ ok: true, state: 'same', running: true }) });

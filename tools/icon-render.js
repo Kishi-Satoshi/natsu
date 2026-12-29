@@ -9,6 +9,7 @@
 //     - assets/icon.svg     → src/assets/tray.png（32）と src/assets/tray.ico（16〜64）       … トレイ（待機）
 //     - assets/tray-rec.svg → src/assets/tray-rec.png（32）と src/assets/tray-rec.ico（16〜64） … トレイ（録音中）
 //     - assets/icon.svg     → src/mcp/icon.js（64 の PNG を base64 で持つ。MCP のサーバーの情報のロゴ。0.11.1 LG-3・D36）
+//     - assets/icon.svg     → src/mcp-ext/icon.png（512。Claude デスクトップの拡張機能のロゴ。書き出したら node tools/mcp-ext.js も）
 //   どの大きさも元の SVG から描く（0.11.1 L-3。小さい版の SVG はやめた。16px でもリスの形で見分ける）。
 //
 // 描けるのは、ロゴが使うものだけ:
@@ -248,6 +249,8 @@ const TARGETS = [
   { svg: 'assets/tray-rec.svg', png: { file: 'src/assets/tray-rec.png', size: 32 }, ico: { file: 'src/assets/tray-rec.ico', sizes: TRAY_SIZES } },
   // MCP のサーバーの情報に載せるロゴ（0.10.0 S-1・D36「assets/icon.png を 64×64 にした PNG」。0.11.1 LG-3 から手で貼らずにここで書き出す）
   { svg: 'assets/icon.svg', js: { file: 'src/mcp/icon.js', size: 64 } },
+  // Claude デスクトップの拡張機能のロゴ（計画 2026-12-29-claude-ext.md）。変わったら tools/mcp-ext.js で NaTsu.mcpb も書き出し直す
+  { svg: 'assets/icon.svg', png: { file: 'src/mcp-ext/icon.png', size: 512 } },
 ];
 
 // src/mcp/icon.js の中身（PNG を base64 にして 120 字ずつの行に分ける）

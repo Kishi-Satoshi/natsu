@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 
@@ -29,6 +30,16 @@ test('E-1: mcp-probe は5つ（握手と道具の一覧・一覧と箇所の検�
   assert.match(res[3], /^OK 4 rmcp（Codex）と同じ行の流れ/);
   assert.strictEqual(r.code, 0);
   assert.strictEqual(r.lines[r.lines.length - 1], '結果: 5 件とも OK');
+});
+
+// 計画 docs/plans/2026-12-29-claude-ext.md のタスク 7: CI の Windows では詰めた NaTsu.exe で同じことをする
+test('mcp-probe --relay: Claude デスクトップの拡張機能の中継を通しても、5つとも OK', T, async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-relay-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const exe = path.join(d, 'NaTsu.exe');
+  try { fs.linkSync(process.execPath, exe); } catch (_) { fs.copyFileSync(process.execPath, exe); fs.chmodSync(exe, 0o755); }
+  const r = await new Promise((resolve) => execFile(process.execPath, [PROBE, '--exe', exe, '--script', SERVER, '--relay', path.join(ROOT, 'src', 'mcp-ext', 'index.js')], { timeout: 80000 }, (err, stdout) => resolve({ code: err ? err.code : 0, out: String(stdout) })));
+  assert.strictEqual(r.code, 0, r.out);
 });
 
 test('E-1・F6: 標準出力に JSON-RPC でない文字を混ぜるサーバーでは 5 が NG で、終了コード 1', T, async () => {

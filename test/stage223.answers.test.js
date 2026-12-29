@@ -69,9 +69,11 @@ test('AN-1: 一部だけ送れた知らせは k/n と受付の番号。続きか
 
 test('AN-1（AQ2213-17）: main はファイルを書かない（ダウンロードのフォルダ・診断のファイルの名前・フォルダを開く を使わない）。ファイルだけの部品は外した', T, () => {
   const main = read('src/main.js');
-  for (const s of ['async function diagExportRun(', 'diagExportRun()', "getPath('downloads')", 'shell.showItemInFolder(', 'lib.diagFileName(', 'lib.DIAG_NAME_RE', "engineLog('診断を書き出", 'engineLog(`診断を書き出']) {
+  for (const s of ['async function diagExportRun(', 'diagExportRun()', "getPath('downloads')", 'lib.diagFileName(', 'lib.DIAG_NAME_RE', "engineLog('診断を書き出", 'engineLog(`診断を書き出']) {
     assert.ok(!main.includes(s), `main.js に ${s} が残っている`);
   }
+  // D257（計画 docs/plans/2026-12-29-claude-ext.md の決めたこと 1）で意図して変えた: フォルダを開くのは、拡張機能のファイルの場所だけ
+  assert.deepStrictEqual(main.match(/shell\.showItemInFolder\([^\n]*/g), ['shell.showItemInFolder(mcpExtPath());']);
   for (const k of ['diagFileName', 'DIAG_NAME_RE']) assert.strictEqual(L[k], undefined, `mainlib に ${k} が残っている`);
   assert.strictEqual(typeof L.diagExportParts, 'function', '報告の部品（diagExportParts）を外した');
 });

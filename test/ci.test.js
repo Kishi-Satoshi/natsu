@@ -492,7 +492,9 @@ test('XL-11 ci.yml の electron-smoke と release.yml の installer: 詰めた N
     const st = stepsOf(jobsOf(read(f))[job]);
     const iMcp = idxOf(st, PACKED_MCP);
     const hits = st.map((s, k) => (s.includes('tools/launch-probe.js') ? k : -1)).filter((k) => k >= 0);
-    assert.deepStrictEqual(hits, [iMcp + 1], `${f}: launch-probe の段が詰めた NaTsu.exe の MCP の往復のすぐ後に1つだけでない（${hits.join(',')}・${iMcp}）`);
+    // D257（計画 docs/plans/2026-12-29-claude-ext.md のタスク 7）で意図して変えた: 間に、拡張機能の中継を通した往復の段が1つ入る
+    assert.match(st[iMcp + 1], /tools\/mcp-probe\.js .*--relay dist\/win-unpacked\/resources\/app\/src\/mcp-ext\/index\.js/, `${f}: 中継を通した往復の段が、往復のすぐ後に無い`);
+    assert.deepStrictEqual(hits, [iMcp + 2], `${f}: launch-probe の段が詰めた NaTsu.exe の MCP の往復（直と中継）のすぐ後に1つだけでない（${hits.join(',')}・${iMcp}）`);
     const s = st[hits[0]];
     assert.match(s, new RegExp(`^\\s+run: ${LAUNCH_PROBE.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$`, 'm'), `${f}: 引数が違う`);
     assert.match(s, /^\s+shell: bash$/m, `${f}: bash でない`);

@@ -3,7 +3,9 @@
 // mcp-probe.js — 詰めた NaTsu.exe（と node_modules の Electron）で MCP のサーバーを ELECTRON_RUN_AS_NODE=1 で起こし、往復を通す煙テスト
 // （0.10.0 Task E-1。MR9・F3・F4・F6・RF65。計画 docs/plans/2026-10-20-100.md）。Claude デスクトップと同じ起こし方（exe に server.js を渡す）。
 //
-//   node tools/mcp-probe.js --exe <exe> --script <server.js>
+//   node tools/mcp-probe.js --exe <exe> --script <server.js> [--relay <src/mcp-ext/index.js>]
+//
+// --relay は、Claude デスクトップの拡張機能の中継（計画 docs/plans/2026-12-29-claude-ext.md）を node で起こし、場所の紙で exe と server.js を渡して同じ往復を通す。
 //
 // 一時フォルダ（日本語と 𠮷 の名前）に種の DB（ふつうの会議1つ pm1 とゴミ箱の会議1つ pt1。test/helpers/mcpdb.js が core と commands の命令だけで作る）を作り、
 // NATSU_DATA_DIR で渡す。次の5つを1行ずつ OK／NG で出し、全部 OK なら終了コード 0（使い方の誤りは 2）。全体の見張りは 60 秒。
@@ -16,6 +18,7 @@
 //   5. 標準入力を閉じて 5 秒以内に終わり、標準出力の全部の行が JSON-RPC（どの起動でも）
 // 記録（標準エラー）は見ない。一時フォルダは終わりに消す。
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
@@ -36,7 +39,7 @@ const RMCP_CLIENT = { name: 'mcp-probe', version: '1' };
 const rmcpMeta = (token) => ({ ...(token === undefined ? {} : { progressToken: token }), 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': RMCP_CLIENT, 'io.modelcontextprotocol/clientCapabilities': {} });
 // 2026-07-28 の CacheableResult の欄（DiscoverResult・ListToolsResult・ListPromptsResult に要る）
 const cacheableOk = (r) => Boolean(r && r.result && Number.isInteger(r.result.ttlMs) && r.result.ttlMs >= 0 && (r.result.cacheScope === 'public' || r.result.cacheScope === 'private'));
-const USAGE = '使い方: node tools/mcp-probe.js --exe <NaTsu.exe か electron.exe> --script <src/mcp/server.js>';
+const USAGE = '使い方: node tools/mcp-probe.js --exe <NaTsu.exe か electron.exe> --script <src/mcp/server.js> [--relay <src/mcp-ext/index.js>]';
 
 const argOf = (argv, name) => { const i = argv.indexOf(name); return i >= 0 && typeof argv[i + 1] === 'string' ? argv[i + 1] : ''; };
 
@@ -52,9 +55,15 @@ function allJsonRpc(raw) {
 }
 
 // サーバーを1つ起こして1行ずつ話す
-function start(exe, script, dataDir) {
-  const proc = spawn(exe, [script], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NATSU_DATA_DIR: dataDir },
+function start({ exe, script, relay }, dataDir) {
+  const roaming = path.join(dataDir, 'relay-appdata');
+  if (relay) {
+    const { PAPER_NAME, paperText } = require('../src/mcpExt');
+    fs.mkdirSync(path.join(roaming, 'natsu', 'data'), { recursive: true });
+    fs.writeFileSync(path.join(roaming, 'natsu', 'data', PAPER_NAME), paperText({ exe: path.resolve(exe), script: path.resolve(script), dbDir: dataDir }));
+  }
+  const proc = spawn(relay ? process.execPath : exe, [relay || script], {
+    env: relay ? { ...process.env, APPDATA: roaming } : { ...process.env, ELECTRON_RUN_AS_NODE: '1', NATSU_DATA_DIR: dataDir },
     stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
   });
   let out = '';
@@ -94,7 +103,7 @@ function start(exe, script, dataDir) {
 
 const textOf = (r) => (r && r.result && Array.isArray(r.result.content) && r.result.content[0] && typeof r.result.content[0].text === 'string' ? r.result.content[0].text : '');
 
-async function probe({ exe, script }) {
+async function probe(how) {
   const { mcpDb } = require('../test/helpers/mcpdb');
   const m = mcpDb({ only: ['plain1', 'trash'] });
   const results = [];
@@ -102,7 +111,7 @@ async function probe({ exe, script }) {
   const push = (n, ok, note) => results.push({ n, ok: Boolean(ok), note });
   try {
     // 握手の版
-    const a = start(exe, script, m.dataDir);
+    const a = start(how, m.dataDir);
     try {
       a.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'mcp-probe', version: '1' } } });
       const init = await a.next();
@@ -128,7 +137,7 @@ async function probe({ exe, script }) {
       for (const n of [1, 2, 3]) if (!results.some((r) => r.n === n)) push(n, false, `止まった: ${e.message}`);
     } finally { closes.push(await a.close()); }
     // 新しい版（起こし直す）: rmcp（Codex）と同じ行の流れ
-    const b = start(exe, script, m.dataDir);
+    const b = start(how, m.dataDir);
     try {
       b.send({ jsonrpc: '2.0', id: 0, method: 'server/discover', params: { _meta: rmcpMeta() } });
       const d = await b.next();
@@ -163,11 +172,12 @@ async function probe({ exe, script }) {
 async function main(argv) {
   const exe = argOf(argv, '--exe');
   const script = argOf(argv, '--script');
+  const relay = argOf(argv, '--relay');
   if (!exe || !script) { console.error(USAGE); return 2; }
   const watch = setTimeout(() => { console.log('NG 時間切れ（60 秒）'); process.exit(1); }, WATCH_MS);
   let results = [];
   try {
-    results = await probe({ exe: path.resolve(exe), script: path.resolve(script) });
+    results = await probe({ exe: path.resolve(exe), script: path.resolve(script), relay: relay && path.resolve(relay) });
   } catch (e) {
     console.log(`NG 止まった: ${e && e.message}`);
   }

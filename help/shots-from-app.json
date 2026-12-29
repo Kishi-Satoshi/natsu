@@ -57,13 +57,13 @@
     {
       "name": "mcp",
       "from": "test/shots/win32/settings-mcp-light.png",
-      "fromSha256": "WUvvpw1-EJtAnSW83FCTJJuZrGnuN5x63mhRrlFYwdg",
+      "fromSha256": "iq58i64sVfkQmt3ozkI_SeK7O7WHgn4ud-cELrrNzOA",
       "crop": [50, 160, 1020, 480]
     },
     {
       "name": "settings-summary",
       "from": "test/shots/win32/settings-summary-light.png",
-      "fromSha256": "WUvvpw1-EJtAnSW83FCTJJuZrGnuN5x63mhRrlFYwdg",
+      "fromSha256": "iq58i64sVfkQmt3ozkI_SeK7O7WHgn4ud-cELrrNzOA",
       "crop": [50, 40, 1020, 280]
     },
     {
@@ -295,7 +295,7 @@
           "box": [231, 139, 162, 30]
         },
         {
-          "at": [530, 229],
+          "at": [456, 192],
           "box": [325, 213, 180, 32]
         }
       ],
