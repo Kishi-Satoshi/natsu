@@ -148,6 +148,7 @@ async function 開いた(extra = {}, opt = {}) {
 }
 const 行 = (l) => l.byId.get('pScript').querySelectorAll('.seg');
 const 本文 = (row) => row.querySelector('.txt');
+const 直し始める = (t) => { t.focus(); t.dispatchEvent({ type: 'click' }); assert.strictEqual(t.contentEditable, 'true', '押しても直せない'); return t; };   // D260: 文は押したときだけ書ける欄
 const spyBlur = (el) => { let n = 0; el.blur = () => { n++; }; return () => n; };
 
 test('文字起こしの各行が編集できる形で描かれ、出典が飛び先に使う id は据え置き', async () => {
@@ -158,8 +159,9 @@ test('文字起こしの各行が編集できる形で描かれ、出典が飛�
     assert.strictEqual(r.id, `seg-${STANDUP_SEGMENTS[i].id}`, '出典チップが飛ぶ id が変わった');
     const t = 本文(r);
     assert.ok(t, '本文の要素が無い');
-    assert.strictEqual(t.contentEditable, 'true', `${r.id} が編集できない`);
     assert.strictEqual(t.textContent, STANDUP_SEGMENTS[i].text);
+    直し始める(t);
+    t.blur(); t.dispatchEvent({ type: 'blur' });
   }
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
@@ -167,7 +169,7 @@ test('文字起こしの各行が編集できる形で描かれ、出典が飛�
 test('文を変えて blur すると、その区間だけ保存され、要約側（出典チップ）が描き直される', async () => {
   const l = await 開いた();
   const noteBefore = l.byId.get('pNote').childNodes[0];
-  const t = 本文(行(l)[2]);
+  const t = 直し始める(本文(行(l)[2]));
   t.textContent = '在庫連携のバッチ処理ですが、性能が出ていません。';
   t.dispatchEvent({ type: 'blur' });
   await l.drain();
@@ -182,14 +184,14 @@ test('文を変えて blur すると、その区間だけ保存され、要約�
 
 test('変えずに blur しても保存しない', async () => {
   const l = await 開いた();
-  本文(行(l)[0]).dispatchEvent({ type: 'blur' });
+  直し始める(本文(行(l)[0])).dispatchEvent({ type: 'blur' });
   await l.drain();
   assert.deepStrictEqual(l.called('segmentUpdate'), []);
 });
 
 test('Enter で確定（blur）し、Escape は元の文に戻して抜ける', async () => {
   const l = await 開いた();
-  const t = 本文(行(l)[1]);
+  const t = 直し始める(本文(行(l)[1]));
   const blurs = spyBlur(t);
   t.dispatchEvent({ type: 'keydown', key: 'Enter' });
   assert.strictEqual(blurs(), 1, 'Enter で確定しない');
@@ -201,7 +203,7 @@ test('Enter で確定（blur）し、Escape は元の文に戻して抜ける', 
 
 test('日本語入力の変換確定 Enter では抜けない（isComposing / keyCode 229）', async () => {
   const l = await 開いた();
-  const t = 本文(行(l)[1]);
+  const t = 直し始める(本文(行(l)[1]));
   const blurs = spyBlur(t);
   t.dispatchEvent({ type: 'keydown', key: 'Enter', isComposing: true });
   t.dispatchEvent({ type: 'keydown', key: 'Enter', keyCode: 229 });
@@ -210,7 +212,7 @@ test('日本語入力の変換確定 Enter では抜けない（isComposing / ke
 
 test('保存に失敗したら知らせて、画面の文を元に戻す', async () => {
   const l = await 開いた({ segmentUpdate: () => null });
-  const t = 本文(行(l)[4]);
+  const t = 直し始める(本文(行(l)[4]));
   t.textContent = '保存できない文';
   t.dispatchEvent({ type: 'blur' });
   await l.drain();
@@ -222,8 +224,7 @@ test('保存に失敗したら知らせて、画面の文を元に戻す', async
 test('編集中に page:updated が来ても、文字起こし面を描き直さない', async () => {
   const l = await 開いた();
   const row = 行(l)[3];
-  const t = 本文(row);
-  t.dispatchEvent({ type: 'focus' });
+  const t = 直し始める(本文(row));
   assert.ok(row.classList.contains('editing'), '編集中の印が付かない');
   l.fire('onPageUpdated', { page: clone(PAGE), segments: clone(STANDUP_SEGMENTS) });
   await l.drain();
@@ -245,7 +246,7 @@ test('保存中に別のページへ移ったら、遅れて戻ってきた古�
       segments: segs,
     }), 10)),
   });
-  const t = 本文(行(l)[0]);
+  const t = 直し始める(本文(行(l)[0]));
   t.textContent = '別の文';
   t.dispatchEvent({ type: 'blur' });         // 保存が走り始める（応答は 10ms 後）
   l.fire('onPageOpen', 'p2');                // その直後にページ切替
@@ -261,7 +262,7 @@ test('保存中に別のページへ移ったら、遅れて戻ってきた古�
 
 test('空にした行はコピーに含めない', async () => {
   const l = await 開いた();
-  const t = 本文(行(l)[0]);
+  const t = 直し始める(本文(行(l)[0]));
   t.textContent = '';
   t.dispatchEvent({ type: 'blur' });
   await l.drain();
