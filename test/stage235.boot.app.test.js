@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { titleAt } = require('./helpers/titles');
 const { load } = require('./helpers/simrun.js');
 const { parseHTML } = require('./helpers/simdom');
 const S = require('./helpers/simcss');
@@ -16,8 +17,9 @@ const APP = path.join(ROOT, 'src', 'renderer', 'app.html');
 const html = fs.readFileSync(APP, 'utf8');
 const PRELOAD = fs.readFileSync(path.join(ROOT, 'src', 'preload.js'), 'utf8');
 const T = { timeout: 10000 };
-const LIST = [{ id: 'pa1', title: '見本の議事録', date: '2026-10-16', durationSec: 1800, hasSummary: true }];
-const PAGE = (id) => ({ page: { id, title: '見本の議事録', createdAt: '2026-10-16T01:00:00.000Z', durationSec: 1800, blocks: [], memo: '', meetingType: 'general' }, segments: [] });
+const TITLE = titleAt('2026-10-16T01:00:00.000Z');
+const LIST = [{ id: 'pa1', title: TITLE, date: '2026-10-16', durationSec: 1800, hasSummary: true }];
+const PAGE = (id) => ({ page: { id, title: TITLE, createdAt: '2026-10-16T01:00:00.000Z', durationSec: 1800, blocks: [], memo: '', meetingType: 'general' }, segments: [] });
 const UI = (open, active = open[0] || '') => ({ sidebar: { width: 260, collapsed: false }, tabs: { open, active } });
 const gate = () => { let go; const p = new Promise((r) => { go = r; }); return { p, go }; };
 const $ = (l, id) => l.document.getElementById(id);
@@ -42,7 +44,7 @@ test('BT-2: 覚えたページは、一覧が先に来ても、描くまで boot
   assert.strictEqual(booting(l), true);
   g.go(); await l.drain();
   assert.strictEqual(booting(l), false);
-  assert.strictEqual($(l, 'pTitle').textContent, '見本の議事録');
+  assert.strictEqual($(l, 'pTitle').textContent, TITLE);
 });
 
 test('BT-3: 覚えたページが一覧より先に来たら、一覧を待たずに出す', T, async () => {
