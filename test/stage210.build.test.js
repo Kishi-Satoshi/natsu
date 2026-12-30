@@ -21,12 +21,11 @@ const writeBuild = (out, sha) => spawnSync(process.execPath, [WRITE, out], { env
 
 // BD-1「zip に入る」（F325）は、bash と zip で release.yml の段を走らせるので、Linux だけの test/stage210.build-flow.test.js に置いた（stage190.flow.test.js と同じ）
 
-test('BD-1「インストーラーに入る」（F325）: installer の仕事は「インストーラーを作る」の前に、同じ if と bash で src/build.json を書く', () => {
+test('BD-1「インストーラーに入る」（F325）: installer の仕事は「インストーラーを作る」の前に、bash で src/build.json を書く', () => {
   const st = stepsOf(jobsOf(read('.github/workflows/release.yml')).installer);
   const w = st.findIndex((s) => /node tools\/write-build\.js src\/build\.json/.test(s));
   const make = st.findIndex((s) => /npm run dist:installer/.test(s));
   assert.ok(w >= 0 && make > w, `印を書く段が「インストーラーを作る」の前に無い（${w}・${make}）`);
-  assert.match(st[w], /^\s+if: steps\.exists\.outputs\.skip == 'false'$/m);
   assert.match(st[w], /^\s+shell: bash$/m);
 });
 

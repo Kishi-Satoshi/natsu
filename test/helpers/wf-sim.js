@@ -1,7 +1,7 @@
 'use strict';
 // GitHub Actions の1つの仕事を、手元の bash で段ごとに走らせる小さな台（0.19.0 DS-2・DS-3 の流れの場面のテスト）。
 // YAML は test/helpers/yml.js と同じく文字のまま切る（依存を足さない）。持つのは、流れが使う形だけ:
-//   仕事の env・outputs、段の name・id・if・env・run・shell・working-directory・uses（download-artifact だけ）・with
+//   仕事の env・outputs、段の name・id・if・env・run・shell・working-directory・uses（download-artifact と、フォルダを渡す upload-artifact だけ）・with
 //   式（${{ }} と if）: 文字・数・true/false/null・名前の道（inputs.x・needs.a.outputs.b・github.ref_name・env.X・steps.a.outputs.b・secrets.X）・
 //   format()・success()・failure()・always()・!・==・!=・&&・||・括弧
 // 段の if に状態の関数が無ければ、本物と同じく success() && (if) として読む。run は本物と同じ殻で走らせ（shell が無ければ bash -e、
@@ -157,7 +157,7 @@ function makeBin(dir) {
 
 /**
  * 1つの仕事を走らせる。o: { yml, job, workEnv（ワークフローの env）, github, inputs, needs, secrets, artifacts: { 名前: フォルダ }, state, dir }
- * → { ok, failedStep, ran: [段の名前], outputs, summary, log（段ごとの出力） }
+ * → { ok, failedStep, ran: [段の名前], outputs, summary, log（段ごとの出力）, uploaded: { 名前: { ファイル: バイト } } }
  */
 function runJob(o) {
   const job = parseJob(jobsOf(o.yml)[o.job]);
@@ -176,7 +176,7 @@ function runJob(o) {
     GITHUB_SERVER_URL: 'https://github.com', RUNNER_TEMP: tmp, GITHUB_STEP_SUMMARY: summaryFile,
   };
   const added = {};
-  const ran = []; const log = [];
+  const ran = []; const log = []; const uploaded = {};
   let failedStep = null;
   if (o.seed) o.seed(ws);
   for (const [k, st] of job.steps.entries()) {
@@ -190,6 +190,12 @@ function runJob(o) {
     for (const [ek, ev] of Object.entries(st.env)) stepEnv[ek] = fill(ev, ctx);
     let code = 0; let out = '';
     if (st.uses) {
+      if (/^actions\/upload-artifact@/.test(st.uses)) {
+        const from = path.join(ws, fill(st.with.path, ctx));
+        uploaded[fill(st.with.name, ctx)] = Object.fromEntries(fs.readdirSync(from).map((f) => [f, fs.readFileSync(path.join(from, f))]));
+        log.push({ name, code: 0, out: '' });
+        continue;
+      }
       if (!/^actions\/download-artifact@/.test(st.uses)) throw new Error(`この台は ${st.uses} を走らせない`);
       const from = o.artifacts && o.artifacts[fill(st.with.name, ctx)];
       if (!from) { code = 1; out = `Artifact not found: ${st.with.name}`; }
@@ -225,7 +231,7 @@ function runJob(o) {
   }
   const outputs = {};
   for (const [k, v] of Object.entries(job.outputs)) outputs[k] = fill(v, ctx);
-  return { ok: !ctx.failed, failedStep, ran, outputs, summary: fs.readFileSync(summaryFile, 'utf8'), log };
+  return { ok: !ctx.failed, failedStep, ran, outputs, summary: fs.readFileSync(summaryFile, 'utf8'), log, uploaded };
 }
 
 function tmpDir(tag) { return fs.mkdtempSync(path.join(os.tmpdir(), `natsu-wf-${tag}-`)); }
