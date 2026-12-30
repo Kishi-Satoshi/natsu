@@ -1899,7 +1899,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 「聞くこと」の位置と［会議の準備をする］（計画 docs/plans/2026-12-28-asks-position.md・D255）: 写る画面はどれも RETAKE_D255 にある（取り直した）。値を今の app.html に合わせた（前の値は 91179702…）
   // 議事録のページに、出席者の欄を初めから出した（計画 docs/plans/2026-12-28-attendees.md・D256）: 写る画面はどれも RETAKE_D256 にある（取り直した）。値を今の app.html に合わせた（前の値は cdd7abbc…）
   // Claude デスクトップの拡張機能（計画 docs/plans/2026-12-29-claude-ext.md・D257）: 変わる画面はどれも RETAKE_D257 にある（CI run 52389325117 の画面の比べで、ほかは基準と同じ）。値を今の app.html に合わせた（前の値は b0333421…）
-  assert.strictEqual(sha, 'cc411f221209936a78df09ff8b45896687c563fbabe42a1da12a5a5ae01fafc8',
+  // 起動の読み込みが済むまで本文を無地にした（D258）: 撮るのは読み込みの後なので、見た目は変わらない。CI（c1a1e5e の run 52655992489 と 52655983436）の画面の比べで、取り直し待ち無しで全部が基準と同じ。値を今の app.html に合わせた（前の値は cc411f22…）
+  assert.strictEqual(sha, '50ef147a2a7ae6b181ca3ea181c25b8c2b9619783852f09cbb8d814f80fe73bb',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 
