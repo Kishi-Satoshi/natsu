@@ -96,9 +96,10 @@ test('表示名は NaTsu（画面・録音バー・ウィンドウ・トレイ�
 // 0.22.10（計画 docs/plans/2026-12-28-0.22.10.md）で意図して変えた: 版を 0.22.10 に（Electron は 45.5.0 のまま）
 // 0.22.11（計画 docs/plans/2026-12-29-0.22.11.md）で意図して変えた: 版を 0.22.11 に（Electron は 45.5.0 のまま）
 // 0.22.12（計画 docs/plans/2026-12-29-0.22.12.md）で意図して変えた: 版を 0.22.12 に（Electron は 45.5.0 のまま）
-test('識別子: name は natsu・版は 0.22.12・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
+// 0.22.13（計画 docs/plans/2026-12-30-0.22.13.md）で意図して変えた: 版を 0.22.13 に（Electron は 45.5.0 のまま）
+test('識別子: name は natsu・版は 0.22.13・productName は build の中だけ（userData は %APPDATA%\\natsu）', () => {
   assert.strictEqual(pkg.name, 'natsu');
-  assert.strictEqual(pkg.version, '0.22.12');
+  assert.strictEqual(pkg.version, '0.22.13');
   assert.strictEqual(pkg.productName, undefined, 'top-level の productName は userData の名前を変える');
   assert.strictEqual(pkg.build.productName, 'NaTsu');
   assert.strictEqual(pkg.build.appId, 'local.natsu.app');
@@ -354,8 +355,8 @@ test('2a1: 試作の名前を持ち込んでいない（listener.db・Listener D
 // 0.22.1 Task G で意図して変えた: 版は 0.22.1（README の保存の説明は 0.7.0 のまま）
 // 0.22.2 Task G で意図して変えた: 版は 0.22.2（README の保存の説明は 0.7.0 のまま）
 // 0.22.3 Task G で意図して変えた: 版は 0.22.3（README の保存の説明は 0.7.0 のまま）
-test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2・0.19.0・0.20.0・0.21.0・0.22.0・0.22.1・0.22.2・0.22.3・0.22.4・0.22.5・0.22.6・0.22.7・0.22.8・0.22.9・0.22.10・0.22.11・0.22.12: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
-  assert.strictEqual(require('../package.json').version, '0.22.12');
+test('0.7.0・0.8.0・0.9.0・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10.1・0.11.0・0.11.1・0.12.0・0.12.1・0.13.0・0.13.1・0.13.2・0.14.0・0.15.0・0.15.1・0.16.0・0.17.0・0.17.1・0.18.0・0.18.1・0.18.2・0.19.0・0.20.0・0.21.0・0.22.0・0.22.1・0.22.2・0.22.3・0.22.4・0.22.5・0.22.6・0.22.7・0.22.8・0.22.9・0.22.10・0.22.11・0.22.12・0.22.13: 版と、README の保存の説明（natsu.db・backup・元の JSON を残す・古い版に戻したとき・控えに残る期間）', () => {
+  assert.strictEqual(require('../package.json').version, '0.22.13');
   const r = read('README.md');
   for (const w of ['natsu.db', 'data\\backup', '元の JSON', '古い版', '3 日', '2 週']) assert.ok(r.includes(w), w);
 });

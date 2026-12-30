@@ -3789,7 +3789,7 @@ function reportToast(kind, o) {
   }
 }
 // 0.22.3 Task AN（AN-R3。持ち主の答え「送った後、ボタンの横に「最後に送った報告: 受付 #123（時刻）」を出す（おすすめ）」）: 最後に送った報告の覚え（data/report-last.json）の形と、
-// 設定の左下に出す1行。覚えは { schema: 1, issue（受付の番号）, at（送った時刻のミリ秒） } だけ。時刻は PC の時差（tzMin。読めなければ UTC）の暦の「月/日 時:分」
+// 設定の左下に出す1行。覚えは { schema: 1, issue（受付の番号）, at（送った時刻のミリ秒） } だけ。時刻は PC の時差（tzMin。読めなければ UTC）の暦の「年/月/日 時:分」（年は 0.22.13 から）
 function reportLastOf(v) {
   if (!isPlain(v) || v.schema !== 1 || !reportIntIn(v.issue, 1, REPORT_LIMITS.issue) || !Number.isFinite(v.at) || v.at < 0) return null;
   return { issue: v.issue, at: v.at };
@@ -3801,7 +3801,7 @@ function reportLastText(last, tzMin) {
   const d = new Date(l.at + tz * 60000);
   if (Number.isNaN(d.getTime())) return '';
   const p2 = (n) => String(n).padStart(2, '0');
-  return `最後に送った報告: 受付 #${l.issue}（${d.getUTCMonth() + 1}/${d.getUTCDate()} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}）`;
+  return `最後に送った報告: 受付 #${l.issue}（${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}）`;
 }
 
 module.exports = {

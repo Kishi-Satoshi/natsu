@@ -79,19 +79,19 @@ test('AN-1（AQ2213-17）: main はファイルを書かない（ダウンロー
 });
 
 // ---------------------------------------------------------------- AN-2 最後に送った報告
-test('AN-2: reportLastOf は { schema: 1, issue, at } の形だけ受ける。reportLastText は「最後に送った報告: 受付 #123（12/15 10:31）」（時差で読む）', T, () => {
+test('AN-2: reportLastOf は { schema: 1, issue, at } の形だけ受ける。reportLastText は「最後に送った報告: 受付 #123（2026/12/15 10:31）」（時差で読む）', T, () => {
   const at = Date.parse('2026-12-15T01:31:40.000Z');
   assert.deepStrictEqual(L.reportLastOf({ schema: 1, issue: 123, at }), { issue: 123, at });
   for (const bad of [null, [], 'x', { schema: 2, issue: 1, at }, { schema: 1, issue: 0, at }, { schema: 1, issue: 1.5, at }, { schema: 1, issue: 1000000001, at },
     { schema: 1, issue: 1, at: 'x' }, { schema: 1, issue: 1, at: -1 }, { schema: 1, issue: '1', at }]) {
     assert.strictEqual(L.reportLastOf(bad), null, JSON.stringify(bad));
   }
-  assert.strictEqual(L.reportLastText({ issue: 123, at }, 540), '最後に送った報告: 受付 #123（12/15 10:31）');
-  assert.strictEqual(L.reportLastText({ issue: 7, at }, 0), '最後に送った報告: 受付 #7（12/15 01:31）');
-  assert.strictEqual(L.reportLastText({ issue: 7, at: Date.parse('2026-12-31T20:05:00Z') }, 540), '最後に送った報告: 受付 #7（1/1 05:05）');
+  assert.strictEqual(L.reportLastText({ issue: 123, at }, 540), '最後に送った報告: 受付 #123（2026/12/15 10:31）');
+  assert.strictEqual(L.reportLastText({ issue: 7, at }, 0), '最後に送った報告: 受付 #7（2026/12/15 01:31）');
+  assert.strictEqual(L.reportLastText({ issue: 7, at: Date.parse('2026-12-31T20:05:00Z') }, 540), '最後に送った報告: 受付 #7（2027/1/1 05:05）');
   assert.strictEqual(L.reportLastText(null, 540), '');
   assert.strictEqual(L.reportLastText({ issue: 0, at }, 540), '');
-  assert.strictEqual(L.reportLastText({ issue: 7, at }, 'x'), '最後に送った報告: 受付 #7（12/15 01:31）', '時差が読めないときは UTC');
+  assert.strictEqual(L.reportLastText({ issue: 7, at }, 'x'), '最後に送った報告: 受付 #7（2026/12/15 01:31）', '時差が読めないときは UTC');
 });
 
 // ---------------------------------------------------------------- AN-3 状態の行の頭（AQ2213-15・L7）
@@ -124,16 +124,16 @@ test('AN-4（AQ2213-18）: 設定の［録音］の説明は「（既定30秒。
 // ---------------------------------------------------------------- AN-5 画面の最後に送った報告の行
 const LIST = () => [];
 test('AN-5: 設定の左下は［バグを報告する］→ 最後に送った報告の行 → 版の字。行は appVersion の reportLast（無ければ隠す）と、押した答えの reportLast で出る', T, async () => {
-  const l = await load(APP, { returns: { pagesSearch: LIST, appVersion: () => ({ version: '0.22.3', reportLast: '最後に送った報告: 受付 #12（12/14 09:00）' }),
-    bugReport: () => ({ ok: true, kind: 'sent', text: L.reportToast('sent', { issue: 13 }), reportLast: '最後に送った報告: 受付 #13（12/15 10:31）' }) } });
+  const l = await load(APP, { returns: { pagesSearch: LIST, appVersion: () => ({ version: '0.22.3', reportLast: '最後に送った報告: 受付 #12（2026/12/14 09:00）' }),
+    bugReport: () => ({ ok: true, kind: 'sent', text: L.reportToast('sent', { issue: 13 }), reportLast: '最後に送った報告: 受付 #13（2026/12/15 10:31）' }) } });
   await l.drain();
   const $ = (id) => l.document.getElementById(id);
   const kids = l.document.querySelector('.setfoot').children;
   assert.deepStrictEqual([kids.indexOf($('setBugReport')), kids.indexOf($('setReportLast')), kids.indexOf($('setVer')), kids.length], [0, 1, 2, 3]);
-  assert.strictEqual($('setReportLast').textContent, '最後に送った報告: 受付 #12（12/14 09:00）');
+  assert.strictEqual($('setReportLast').textContent, '最後に送った報告: 受付 #12（2026/12/14 09:00）');
   assert.strictEqual($('setReportLast').hidden, false);
   $('setBugReport').dispatchEvent({ type: 'click' }); await l.drain();
-  assert.strictEqual($('setReportLast').textContent, '最後に送った報告: 受付 #13（12/15 10:31）');
+  assert.strictEqual($('setReportLast').textContent, '最後に送った報告: 受付 #13（2026/12/15 10:31）');
   assert.strictEqual($('toast').textContent, L.reportToast('sent', { issue: 13 }));
   assert.deepStrictEqual(l.errors.map(fmt), []);
   // 無い・空・形が違う → 隠す（押した答えに reportLast が無ければ前の行のまま）

@@ -623,7 +623,7 @@ const SLOW_SEG = '（文字起こし待ち: 会議の後で文字起こししま
 // 送れた答えには最後に送った報告の行（reportLast。撮るときの時計 FIXED_NOW の 10/18 09:00）
 const REPORT_SENT_TEXT = 'バグの報告を送りました。受付 #123（Teams の NaTsu のチャンネルで聞かれたら、この番号を伝えてください）。議事録の題名と中身は送っていません。';
 const REPORT_FAIL_TEXT = 'バグの報告を送れませんでした（ログインしていません）。ログインしてからもう一度押してください。';
-const REPORT_LAST_TEXT = '最後に送った報告: 受付 #123（10/18 09:00）';
+const REPORT_LAST_TEXT = '最後に送った報告: 受付 #123（2026/10/18 09:00）';
 const REPORT_TOAST = `(async () => {
   document.getElementById('tabBtnSettings').click();
   document.getElementById('setBugReport').click();
@@ -1208,6 +1208,7 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // .after.png（69 枚）をバイトのまま基準にし、空に戻した
 // Claude デスクトップの拡張機能（計画 docs/plans/2026-12-29-claude-ext.md・D257。取り直し待ちを空にする commit。できた画面を見て、見本にして次の版の準備に入れるかの問いへの答え「見本にして次の版に入れる」（2026-12-28））:
 // CI run 52389325117（00016894）の artifact `shots` の .after.png（10 枚。うち足した2枚は settings-mcp-waiting-light と settings-mcp-connected-light）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ）
+// Claude の行と最後に送った報告の行に年を入れた（計画 docs/plans/2026-12-30-0.22.13.md・D259）: その字の写る3枚を、CI run 52656907837 の .after.png にバイトのまま替えた（ほかの画面は基準と同じ）
 const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 // 長い一覧の捲り（計画 docs/plans/2026-12-27-list-jump.md・D251）: 本物のホイール（sendInputEvent）を1回ずつ送り、落ち着いてから位置と行の動きを読む。

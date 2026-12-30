@@ -1,7 +1,7 @@
 ---
 title: Claude や ChatGPT から議事録を読む・書き戻す（MCP）
 description: Claude デスクトップや ChatGPT のデスクトップアプリに議事録を読んでもらい、頼んだときは書き戻してもらう。登録・戻し方・送られるもの・入れ直しの前・勝手に立ち上がるとき・つながらないとき
-updated: 2026-12-29
+updated: 2026-12-30
 sources: README.md, src/renderer/app.html, src/main.js, src/mcp-config.js, src/mcpExt.js, src/mcp-ext/index.js, src/codex-mcp.js, src/mcp/tools.js, src/mcp/format.js, src/mcp/rpc.js, src/mcp/prompts.js, src/mcp/door.js, src/db/door.js
 related: summary/how-summaries, record/pc-only, find/delete-and-backups
 ---
@@ -137,7 +137,7 @@ Microsoft Store 版の Claude デスクトップも、同じボタンで登録�
 | --- | --- |
 | 登録していません | ［Claude デスクトップに登録］ を押します |
 | Claude で［インストール］を押すのを待っています | Claude デスクトップの画面で ［インストール］ を押します。押した後、Claude から議事録を読めれば、ここの表示が変わらなくても使えます |
-| 登録済み（最後につながった日 …） | 使えます。Claude デスクトップで NaTsu をアンインストールしても、この表示は残ります |
+| 登録済み（最後につながった日 …） | 使えます。Claude デスクトップで NaTsu をアンインストールしても、この表示は残ります。［登録し直す］ を押しても表示は変わりません（入れ直さないなら、出た Claude の画面は閉じてかまいません） |
 | 新しい拡張機能があります | ［登録し直す］ を押し、Claude デスクトップの画面で入れ直します |
 | 前の形で登録済み（ロゴは出ません） | そのままでも使えます。［新しい形で登録する］ を押すと、Claude の画面に NaTsu のロゴが出るようになります |
 
@@ -145,7 +145,7 @@ Microsoft Store 版の Claude デスクトップも、同じボタンで登録�
 
 前の形は、Claude デスクトップの設定に「natsu」を足す登録です（ロゴは出ません）。
 
-- 新しい形でつながると、しばらく「NaTsu」と「natsu」の2つが並びます。どちらも同じ議事録を読みます。前の「natsu」は、Claude デスクトップを終了している間に、NaTsu が一度だけ自動で外します（NaTsu が動いているとき）。残っていたら、行の ［前の形の登録を外す］ を押してください。
+- 新しい形でつながると、しばらく「NaTsu」と「natsu」の2つが並びます。どちらも同じ議事録を読みます。前の「natsu」は、Claude デスクトップを終了している間に、NaTsu が一度だけ自動で外します（NaTsu が動いているとき）。Claude デスクトップを2通り入れている PC では、自動では外しません。残っていたら、行の ［前の形の登録を外す］ を押してください。
 - 会社の決まりなどで拡張機能を入れられないときは、［前の形で登録する］ を使えます。先に Claude デスクトップを終了し（タスクトレイのアイコンからも）、押した後に起動します。Claude デスクトップが動いている間は、NaTsu は登録を変えません（終了してから押してください）。
 
 ## ChatGPT から読む（試しの機能） {#chatgpt}
