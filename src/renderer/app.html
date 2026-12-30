@@ -20650,7 +20650,6 @@
   // どれも同じカードの中で描き替える。ファイルは受け取り証で守る（計画 docs/plans/2026-12-26-hc-receipt.md）。
   // 文字はすべて textContent で入れる。音は IPC で受けた物を Web Audio で直に鳴らす（blob: はディスクへ逃げることがある）
   const HC_RESULT = 'ハラスメントチェックの結果';
-  const HC_TELL = 'この会議は録音し、文字起こしします。後で AI が文字を読み、要約と、ハラスメントに当たるかもしれない発言の確認に使います。';
   // 付けたままの題名には会議の日が入っているので、日付を重ねない
   const hcName = (r) => (r.title.startsWith(`${hcDay(r.startedAt)} `) ? r.title : `${hcDay(r.startedAt)} ${r.title}`);
   const HC_WINDOW = 5 * 60000, HC_PART = 10 * 60000;
@@ -20789,10 +20788,6 @@
     const d = hcData;
     if (hcSt.allowed) hcCard.append(hcSwitch());
     if (hcNote) hcCard.append(hcSay(hcNote.text, hcNote));
-    if (hcSt.allowed && hcSt.on) {
-      hcAdd(hcCard, hcEl('div', 'schead', '参加者に伝える文'), hcEl('div', 'hcmsg', HC_TELL),
-        hcAdd(hcEl('div', 'hcacts'), hcBtn('文を写す', async () => { await window.koeApp.copy(HC_TELL); toast('文を写しました。'); })));
-    }
     if (!d) return;
     if (!d.rows.length) { hcMore(); return; }
     if (d.big) hcCard.append(hcSay('残している音声が 2 GB を超えました。要らない物を消すと、PC の空きが増えます。'));

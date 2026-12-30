@@ -61,7 +61,7 @@ test('オンにする: 注意事項だけを出し、［OK］を押した時だ�
   const sw = () => card().querySelector('#hcOn');
   const flip = async () => { sw().focus(); sw().checked = !sw().checked; sw().dispatchEvent({ type: 'change', target: sw() }); await l.drain(); };
   const notice = () => norm(card()).includes('オンにする前に');
-  assert.deepStrictEqual([sw().checked, notice(), Boolean(btn(card(), '文を写す'))], [false, false, false]);
+  assert.deepStrictEqual([sw().checked, notice()], [false, false]);
   await flip();
   const items = card().querySelectorAll('li').map(norm);
   assert.strictEqual(items.length, 5);
@@ -95,11 +95,14 @@ test('注意事項の間に使えなくなったら、スイッチも［OK］も
   assert.ok(!btn(card(), 'OK') && !card().querySelector('#hcOn') && norm(card()).includes(ROW.title));
 });
 
-test('参加者に伝える文は、オンの間いつでも写せる', T, async () => {
-  const { l, s, card } = await open({ on: true });
-  await s.go();
-  await click(l, btn(card(), '文を写す'));
-  assert.match(l.called('copy').pop().args[0], /録音し、文字起こしします.*ハラスメントに当たるかもしれない発言/);
+test('参加者に伝える文と［文を写す］は、オンの間も出さない（持ち主の答え 2026-12-30）', T, async () => {
+  for (const o of [{ on: true }, { on: true, list: LIST }]) {
+    const { l, s, card } = await open(o);
+    await s.go();
+    assert.ok(card().querySelector('#hcOn').checked && norm(card()).includes('ファイルの受け渡し'));
+    assert.ok(!btn(card(), '文を写す') && !/参加者に伝える文|この会議は録音し/.test(norm(card())));
+    assert.deepStrictEqual(l.errors, []);
+  }
 });
 
 test('要約の AI に Claude を選んでいない人の注意事項は、当たらない2つの文を替わりの1文にする', T, async () => {
