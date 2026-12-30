@@ -372,6 +372,8 @@ const RETAKE_D250 = ['settings-light', 'settings-dark', 'settings-zoom200-dark',
 const NEW_D257 = ['settings-mcp-waiting-light', 'settings-mcp-connected-light'];
 // Claude の行と最後に送った報告の行の年（計画 docs/plans/2026-12-30-0.22.13.md・D259）: その字の写る画面
 const RETAKE_D259 = ['settings-mcp-connected-light', 'settings-report-sent-light', 'settings-report-last-dark'];
+// 文字起こしの選択（D260）: 近道の表に Ctrl+A の行が増え、表と捲り棒の写る設定の画面（CI run 52673262992 の .after.png にバイトのまま替えた）
+const RETAKE_D260 = ['settings-light', 'settings-dark', 'settings-zoom200-dark', 'settings-shortcuts-light', 'settings-shortcuts-db-light', 'settings-report-busy-light', 'settings-report-sent-light', 'settings-report-fail-dark', 'settings-report-last-dark'];
 const RETAKE_D257 = ['settings-summary-light', 'settings-mcp-light', 'settings-mcp-running-light',
   'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-quality-light', 'settings-info-mcp-claude-light', 'settings-summary-path-light', ...NEW_D257];
 const NEW_223X = [...NEW_223, ...NEW_BR, ...NEW_G2, ...NEW_AN, ...NEW_D241, ...NEW_D247, ...NEW_D252, ...NEW_D253, ...NEW_D257];   // 0.22.3 Task G2 で意図して変えた: NEW_G2 も。Task AN: NEW_AN も
@@ -1199,6 +1201,7 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // D257 で意図して変えた（取り直し待ちを空にする commit。持ち主の答え「見本にして次の版に入れる」（2026-12-28））: RETAKE_D257 の 10 枚を基準にし（足した2枚も）、取り直し待ちを空に戻した
   // D259 で意図して変えた: RETAKE_D259 の3枚を年の入ったものに替えた（持ち主の答え「作って 0.22.13 で配る」（2026-12-30））
   for (const n of RETAKE_D259) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D259 で取り直した ${n} の基準が無い`);
+  for (const n of RETAKE_D260) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D260 で取り直した ${n} の基準が無い`);
   assert.strictEqual(RETAKE_D257.length, 10);
   for (const n of RETAKE_D257) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D257 で取り直した ${n} の基準が無い`);
   assert.strictEqual(RETAKE_D255.length, 31);
@@ -1905,7 +1908,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // Claude デスクトップの拡張機能（計画 docs/plans/2026-12-29-claude-ext.md・D257）: 変わる画面はどれも RETAKE_D257 にある（CI run 52389325117 の画面の比べで、ほかは基準と同じ）。値を今の app.html に合わせた（前の値は b0333421…）
   // 起動の読み込みが済むまで本文を無地にした（D258）: 撮るのは読み込みの後なので、見た目は変わらない。CI（c1a1e5e の run 52655992489 と 52655983436）の画面の比べで、取り直し待ち無しで全部が基準と同じ。値を今の app.html に合わせた（前の値は cc411f22…）
   // Claude の行の直しと年（計画 docs/plans/2026-12-30-0.22.13.md・D259）: 変わる画面は RETAKE_D259 の3枚だけ（取り直した）。値を今の app.html に合わせた（2つを合わせた値。前の値は 50ef147a…）
-  assert.strictEqual(sha, '9b869a7c1287703cbe263868ec8e35b1d1a1098646b6a962574b0d760298ebc9',
+  // 文字起こしの選択（D260）: 変わる画面は RETAKE_D260 の9枚だけ（取り直した）。値を今の app.html に合わせた（前の値は 9b869a7c…）
+  assert.strictEqual(sha, '446f01301382abe1c214815a392ba370e3a5dedf87622f0dffc9fde97e61f6a7',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 
