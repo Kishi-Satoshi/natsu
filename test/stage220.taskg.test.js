@@ -79,7 +79,7 @@ test('総点検の字: ［データ保存先を開く］は data のフォルダ
   assert.ok(read('help/articles/find/delete-and-backups.md').includes('\n## PC を替えるとき {#move}\n'), 'ヘルプに PC を替えるときの節が無い');
   const up = code(read('src/updater.js'));
   assert.ok(up.includes("'ネットワークに接続できません（理由は %APPDATA%\\\\natsu\\\\update.log に残ります）'") && !up.includes('データ保存先の update.log'), '更新の記録の場所');
-  assert.ok(up.includes('少し待ってから［更新を確認］を押してください。続くときは、会社の通信の検査で api.github.com が止められていないかを情報システムに確かめてください'), '更新の確かめの失敗に次の手が無い');
+  assert.ok(up.includes('少し待ってから［更新を確認］を押してください。続くときは、会社の通信の検査で github.com が止められていないかを情報システムに確かめてください'), '更新の確かめの失敗に次の手が無い');
   const ef = read('src/engine-fetch.js');
   assert.ok(ef.includes('huggingface.co・*.hf.co への接続') && ins.includes('`huggingface.co`、`*.hf.co`'), '取り込みの接続先が INSTALL と画面で違う');
   assert.ok(ef.includes('［設定］→［更新］の［更新を確認］を押し、'), '［更新を確認］の場所');

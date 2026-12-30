@@ -3,7 +3,7 @@
  *
  * GitHub API はローカルのスタブサーバで置き換え、配布zipは実物と同じ構成で作る。
  * apply() は url を引数で受けるため src/updater.js を無改変のまま検証できる。
- * check() は API_LATEST が定数なので、URLだけ差し替えたコピーを使う。
+ * check() は取得先が定数なので、GITHUB だけ差し替えたコピーを使う。
  *
  * ここで一番確認したいのは「更新に失敗したときアプリが起動不能にならないこと」。
  */
@@ -22,7 +22,7 @@ const { packerAvailable, packRelease } = require('./helpers/pack');
 
 const CAN_PACK = packerAvailable();
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-upd-'));
-// updater.js の写し（API_LATEST だけ差し替えたもの）が読む部品を、写しの隣に置く（第1a回 JS5 で updater が jsonfile を読む）
+// updater.js の写し（GITHUB だけ差し替えたもの）が読む部品を、写しの隣に置く（第1a回 JS5 で updater が jsonfile を読む）
 fs.copyFileSync(path.join(REPO_ROOT, 'src', 'jsonfile.js'), path.join(work, 'jsonfile.js'));
 
 // ---------------------------------------------------------------- 単体
@@ -57,91 +57,63 @@ test('配布元は配る側の Kishi-Satoshi/natsu-releases（今のリポジト
 });
 
 // ---------------------------------------------------------------- check()
-test('check() がリリース情報を解釈する', { skip: !CAN_PACK && 'zip コマンドが無い' }, async (t) => {
-  const zip = packRelease(REPO_ROOT, work, '0.9.0');
-  const bytes = fs.readFileSync(zip);
-  let port = 0;
+const INFO = { schema: 1, version: '0.9.0', electron: '>=45.5.0', zip: 'natsu-src-0.9.0.zip', sha256: 'a'.repeat(64), size: 1234 };
+// GITHUB だけ差し替えたコピーを読み込む（リリースの住所はそのまま。URL の形も一緒に確かめる）
+const mkStub = (base, name = 'updater-stub.js') => {
+  const stub = path.join(work, name);
+  const src = fs.readFileSync(path.join(REPO_ROOT, 'src', 'updater.js'), 'utf8');
+  assert.match(src, /^const GITHUB = 'https:\/\/github\.com';$/m);
+  fs.writeFileSync(stub, src.replace("const GITHUB = 'https://github.com';", `const GITHUB = '${base}';`));
+  delete require.cache[require.resolve(stub)];
+  return require(stub);
+};
 
-  const server = http.createServer((req, res) => {
-    if (req.url.startsWith('/asset.zip')) { res.writeHead(200); res.end(bytes); return; }
-    if (req.url.includes('/no-asset')) {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ tag_name: 'natsu-v0.9.0', assets: [{ name: 'NaTsu-0.9.0-setup.exe', browser_download_url: 'x', size: 1 }] }));
-      return;
-    }
-    if (req.url.includes('/missing')) { res.writeHead(404); res.end('{}'); return; }
-    if (req.url.includes('/server-error')) { res.writeHead(500); res.end('{}'); return; }
-    // /one は 1.0.0、/old-tag は旧名のころの v タグ（資産は新しい名前でも拾わないこと）
-    const tag = req.url.includes('/one') ? 'natsu-v1.0.0'
-      : req.url.includes('/old-tag') ? 'v0.11.3' : 'natsu-v0.9.0';
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({
-      tag_name: tag,
-      body: 'リリースノート本文',
-      published_at: '2026-10-05T00:00:00Z',
-      assets: [
-        { name: 'NaTsu-0.9.0-setup.exe', browser_download_url: `http://127.0.0.1:${port}/exe`, size: 90000000 },
-        { name: 'natsu-src-0.9.0.zip', browser_download_url: `http://127.0.0.1:${port}/asset.zip`, size: bytes.length },
-      ],
-    }));
-  });
+test('check() は配る場所の natsu-update.json だけを読む（回数に上限のある API は呼ばない）', async (t) => {
+  let answer = [200, ''];
+  const seen = [];
+  const server = http.createServer((req, res) => { seen.push(req.url); res.writeHead(answer[0]); res.end(answer[1]); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  port = server.address().port;
+  const base = `http://127.0.0.1:${server.address().port}`;
   t.after(() => server.close());
+  const up = mkStub(base);
+  const ask = (now, o, status = 200) => { answer = [status, typeof o === 'string' ? o : JSON.stringify(o)]; return up.check(now, work, { env: {}, electronVersion: '45.5.0' }); };
 
-  // API_LATEST だけ差し替えたコピーを読み込む
-  const stub = path.join(work, 'updater-stub.js');
-  const mkStub = (route) => {
-    fs.writeFileSync(stub, fs.readFileSync(path.join(REPO_ROOT, 'src', 'updater.js'), 'utf8')
-      .replace(/const API_LATEST = [^\n]+/, `const API_LATEST = 'http://127.0.0.1:${port}${route}';`));
-    delete require.cache[require.resolve(stub)];
-    return require(stub);
-  };
+  const newer = await ask('0.8.0', { ...INFO, notes: 'リリースノート本文' });
+  assert.deepStrictEqual(newer, { ok: true, update: true, version: '0.9.0', notes: 'リリースノート本文',
+    url: `${base}/${updater.REPO}/releases/download/natsu-v0.9.0/natsu-src-0.9.0.zip`,
+    size: 1234, reinstall: false, requires: '>=45.5.0', sha256: 'a'.repeat(64), test: false });
+  assert.deepStrictEqual(seen, [`/${updater.REPO}/releases/latest/download/natsu-update.json`]);
 
-  const up = mkStub('/latest');
-  const newer = await up.check('0.8.0', work);
-  assert.strictEqual(newer.ok, true, newer.error);
-  assert.strictEqual(newer.update, true);
-  assert.strictEqual(newer.version, '0.9.0');
-  assert.match(newer.url, /asset\.zip$/, 'インストーラーではなく軽量zipを選ぶこと');
-  assert.strictEqual(newer.notes, 'リリースノート本文');
+  assert.strictEqual((await ask('0.9.0', INFO)).update, false, '同一バージョンで更新ありにしない');
+  assert.strictEqual((await ask('1.0.0', INFO)).update, false, '現行が新しいときに更新ありにしない');
+  assert.strictEqual((await ask('0.9.0', { ...INFO, version: '1.0.0', zip: 'natsu-src-1.0.0.zip' })).update, true);
 
-  const same = await up.check('0.9.0', work);
-  assert.strictEqual(same.update, false, '同一バージョンで更新ありにしない');
-  const ahead = await up.check('1.0.0', work);
-  assert.strictEqual(ahead.update, false, '現行が新しいときに更新ありにしない');
+  // 知らせの文の無い前の形でも読める。長すぎる文は切り、文字でなければ空にする
+  assert.strictEqual((await ask('0.8.0', INFO)).notes, '');
+  assert.strictEqual((await ask('0.8.0', { ...INFO, notes: 'あ'.repeat(5000) })).notes.length, 4000);
+  assert.strictEqual((await ask('0.8.0', { ...INFO, notes: { a: 1 } })).notes, '');
 
-  const missing = await mkStub('/missing').check('0.8.0', work);
+  const missing = await ask('0.8.0', '', 404);
   assert.strictEqual(missing.ok, false);
   assert.match(missing.error, /リリースが見つかりません/);
-
-  const err = await mkStub('/server-error').check('0.8.0', work);
+  const err = await ask('0.8.0', '', 500);
   assert.strictEqual(err.ok, false);
   assert.match(err.error, /500/);
+  const html = await ask('0.8.0', '<html>会社の通信の検査の画面</html>');
+  assert.strictEqual(html.ok, false);
+  assert.match(html.error, /natsu-update\.json を読めません/);
+  assert.ok(!html.offline, '形の違う答えをオフラインと言っている');
 
-  const noAsset = await mkStub('/no-asset').check('0.8.0', work);
-  assert.strictEqual(noAsset.ok, false);
-  assert.match(noAsset.error, /natsu-src/,
-    'エラー文が実際に探しているファイル名と一致すること');
-
-  // 1.0.0 も 0.x より新しいと読む（natsu-v を外して比べる）
-  const one = await mkStub('/one').check('0.9.0', work);
-  assert.strictEqual(one.ok, true, one.error);
-  assert.strictEqual(one.update, true);
-  assert.strictEqual(one.version, '1.0.0');
-
-  // latest に古い v タグが残っていても、取り違えない
-  const old = await mkStub('/old-tag').check('0.1.0', work);
-  assert.strictEqual(old.ok, false);
-  assert.match(old.error, /natsu-v/);
+  // 版と zip の名前が合わない・場所を抜け出す名前では、当てる住所を作らない
+  for (const zip of ['natsu-src-0.8.0.zip', '../../x/natsu-src-0.9.0.zip', 'NaTsu-0.9.0-setup.exe']) {
+    const r = await ask('0.8.0', { ...INFO, zip });
+    assert.strictEqual(r.ok, false, zip);
+    assert.match(r.error, /合いません/);
+  }
 });
 
 test('check() は繋がらないときオフラインとして静かに諦める', async () => {
-  const stub = path.join(work, 'updater-offline.js');
-  fs.writeFileSync(stub, fs.readFileSync(path.join(REPO_ROOT, 'src', 'updater.js'), 'utf8')
-    .replace(/const API_LATEST = [^\n]+/, "const API_LATEST = 'http://127.0.0.1:1/latest';"));
-  const up = require(stub);
-  const r = await up.check('0.8.0', work);
+  const r = await mkStub('http://127.0.0.1:1', 'updater-offline.js').check('0.8.0', work, { env: {} });
   assert.strictEqual(r.ok, false);
   assert.strictEqual(r.offline, true);
 });
@@ -163,11 +135,7 @@ test('C6: Electron の main でないときは electron を読まない（44 の
   const seen = [];
   Module._load = function (request, ...rest) { if (request === 'electron') seen.push(request); return orig.call(this, request, ...rest); };
   try {
-    const stub = path.join(work, 'updater-noelectron.js');
-    fs.writeFileSync(stub, fs.readFileSync(path.join(REPO_ROOT, 'src', 'updater.js'), 'utf8')
-      .replace(/const API_LATEST = [^\n]+/, "const API_LATEST = 'http://127.0.0.1:1/latest';"));
-    delete require.cache[require.resolve(stub)];
-    await require(stub).check('0.8.0', work, { env: {} });
+    await mkStub('http://127.0.0.1:1', 'updater-noelectron.js').check('0.8.0', work, { env: {} });
   } finally {
     Module._load = orig;
   }

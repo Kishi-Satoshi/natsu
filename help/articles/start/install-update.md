@@ -90,4 +90,4 @@ Zscaler などの会社の通信の検査で、取り込みや更新が止まる
 取り込みの欄に ［担当に渡す内容を写す］ が出たら、押して写した内容を情報システムに渡し、次の接続先の許可を頼んでください。
 
 - 取り込み: `github.com`・`release-assets.githubusercontent.com`・`huggingface.co`・`*.hf.co`
-- 更新の確かめ: `api.github.com`・`github.com`
+- 更新の確かめ: `github.com`・`release-assets.githubusercontent.com`

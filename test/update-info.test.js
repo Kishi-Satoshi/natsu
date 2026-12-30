@@ -22,8 +22,6 @@ const { packerAvailable, packRelease } = require('./helpers/pack');
 
 const CAN_PACK = packerAvailable();
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-入れ直し𠮷-'));
-// updater.js の写し（API_LATEST だけ差し替えたもの）が読む部品を、写しの隣に置く（第1a回 JS5 で updater が jsonfile を読む）
-fs.copyFileSync(path.join(ROOT, 'src', 'jsonfile.js'), path.join(work, 'jsonfile.js'));
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const ZIP = Buffer.from('natsu-src のつもりの中身');
 const INFO44 = buildUpdateInfo({ pkg: { version: '0.4.0', engines: { electron: '>=44.9.0' } }, zipName: 'natsu-src-0.4.0.zip', zipBytes: ZIP });
@@ -49,6 +47,16 @@ test('update-info: コマンドとして zip のパスを渡すと、今の pack
   assert.strictEqual(o.sha256, sha(ZIP));
   assert.ok(out.endsWith('\n'));
   assert.match(fs.readFileSync(path.join(ROOT, 'tools', 'update-info.js'), 'utf8'), /if \(require\.main === module\)/, 'require されただけでコマンドとして走る');
+});
+
+test('update-info: 2つ目に本文のファイルを渡すと、同じ文を notes に入れる。渡さなければ欄を作らない', () => {
+  const zip = path.join(work, 'n.zip');
+  const md = path.join(work, 'notes.md');
+  fs.writeFileSync(zip, ZIP);
+  fs.writeFileSync(md, '- 直した「所」\n- 2つ目\n');
+  const run = (...a) => JSON.parse(execFileSync(process.execPath, [path.join(ROOT, 'tools', 'update-info.js'), zip, ...a], { cwd: ROOT, encoding: 'utf8' }));
+  assert.strictEqual(run(md).notes, '- 直した「所」\n- 2つ目');
+  assert.ok(!('notes' in run()));
 });
 
 test('parseUpdateInfo: 形の違い・版の違い・zip の名前の違いを断る（入れ直しの判断を当て推量にしない）', () => {
@@ -91,64 +99,33 @@ test('updateNotice: 3 か所で出す文とボタンを 1 か所で決める。�
 test('readFeed: 空なら決まった取得先。手元のファイル・owner/repo はテスト用。それ以外は読めないとして止める', () => {
   const f = path.join(work, 'natsu-update.json');
   fs.writeFileSync(f, JSON.stringify(INFO44));
-  assert.deepStrictEqual(updater.readFeed({}), { kind: 'default', api: `https://api.github.com/repos/${updater.REPO}/releases/latest`, test: false });
+  assert.deepStrictEqual(updater.readFeed({}), { kind: 'default', repo: updater.REPO, test: false });
   assert.deepStrictEqual(updater.readFeed({ NATSU_UPDATE_FEED: f }), { kind: 'file', file: f, test: true });
   assert.deepStrictEqual(updater.readFeed({ NATSU_UPDATE_FEED: 'test-owner/natsu-feed' }),
-    { kind: 'repo', api: 'https://api.github.com/repos/test-owner/natsu-feed/releases/latest', test: true });
+    { kind: 'repo', repo: 'test-owner/natsu-feed', test: true });
   const bad = updater.readFeed({ NATSU_UPDATE_FEED: 'https://example.invalid/x' });
   assert.strictEqual(bad.kind, 'bad');
   assert.match(bad.error, /NATSU_UPDATE_FEED/);
 });
 
-test('check(): リリースの natsu-update.json を読み、今の Electron で入れ直しが要るかを返す', async (t) => {
-  let port = 0;
-  const info = (o) => JSON.stringify({ ...INFO44, ...o });
-  const server = http.createServer((req, res) => {
-    const zipA = { name: 'natsu-src-0.4.0.zip', browser_download_url: `http://127.0.0.1:${port}/z.zip`, size: ZIP.length };
-    const infoA = (p) => ({ name: 'natsu-update.json', browser_download_url: `http://127.0.0.1:${port}${p}`, size: 120 });
-    const rel = (assets) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ tag_name: 'natsu-v0.4.0', body: '本文', assets })); };
-    if (req.url === '/with-info') return rel([zipA, infoA('/info.json')]);
-    if (req.url === '/no-info') return rel([zipA]);
-    if (req.url === '/bad-info') return rel([zipA, infoA('/info-bad.json')]);
-    if (req.url === '/gone-info') return rel([zipA, infoA('/info-gone.json')]);
-    if (req.url === '/info.json') { res.writeHead(200); return res.end(info({})); }
-    if (req.url === '/info-bad.json') { res.writeHead(200); return res.end(info({ version: '0.3.9' })); }
-    res.writeHead(404); return res.end('{}');
-  });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  port = server.address().port;
-  t.after(() => server.close());
-  // API_LATEST だけ差し替えた写しを読む（updater.test.js と同じやり方）
-  const stub = (route) => {
-    const f = path.join(work, `updater-${route.slice(1)}.js`);
-    fs.writeFileSync(f, fs.readFileSync(path.join(ROOT, 'src', 'updater.js'), 'utf8')
-      .replace(/const API_LATEST = [^\n]+/, `const API_LATEST = 'http://127.0.0.1:${port}${route}';`));
-    delete require.cache[require.resolve(f)];
-    return require(f);
-  };
-  const env = {};
-  const on31 = await stub('/with-info').check('0.3.0', work, { electronVersion: '31.7.7', env });
-  assert.strictEqual(on31.ok, true, on31.error);
-  assert.strictEqual(on31.update, true);
-  assert.strictEqual(on31.reinstall, true);
-  assert.strictEqual(on31.requires, '>=44.9.0');
-  assert.strictEqual(on31.sha256, sha(ZIP));
-  assert.strictEqual(on31.test, false);
-  assert.strictEqual((await stub('/with-info').check('0.3.0', work, { electronVersion: '44.9.0', env })).reinstall, false);
-  const same = await stub('/with-info').check('0.4.0', work, { electronVersion: '31.7.7', env });
-  assert.strictEqual(same.update, false);
-  assert.strictEqual(same.reinstall, false, '新しくない版で入れ直しを促している');
-  const old = await stub('/no-info').check('0.3.0', work, { electronVersion: '31.7.7', env });
-  assert.strictEqual(old.ok, true, old.error);
-  assert.strictEqual(old.reinstall, false, 'natsu-update.json の無い古いリリースで入れ直しを促している（apply の門に任せる）');
-  const bad = await stub('/bad-info').check('0.3.0', work, { electronVersion: '31.7.7', env });
-  assert.strictEqual(bad.ok, false);
-  assert.match(bad.error, /natsu-update\.json/);
-  assert.ok(!bad.offline);
-  const gone = await stub('/gone-info').check('0.3.0', work, { electronVersion: '31.7.7', env });
-  assert.strictEqual(gone.ok, false);
-  assert.match(gone.error, /natsu-update\.json を取得できません/);
-  assert.match(gone.error, /［更新を確認］からやり直してください$/, '利用者がすることを1つで終えていない');
+test('check(): natsu-update.json を読み、今の Electron で入れ直しが要るかを返す。owner/repo のテスト用の取得先も同じ形で読む', async () => {
+  const seen = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (u) => { seen.push(String(u)); return new Response(JSON.stringify(INFO44)); };
+  const on = (current, electronVersion, env = {}) => updater.check(current, work, { electronVersion, env });
+  try {
+    const on31 = await on('0.3.0', '31.7.7');
+    assert.strictEqual(on31.ok, true, on31.error);
+    assert.deepStrictEqual([on31.update, on31.reinstall, on31.requires, on31.sha256, on31.test], [true, true, '>=44.9.0', sha(ZIP), false]);
+    assert.strictEqual((await on('0.3.0', '44.9.0')).reinstall, false);
+    const same = await on('0.4.0', '31.7.7');
+    assert.strictEqual(same.update, false);
+    assert.strictEqual(same.reinstall, false, '新しくない版で入れ直しを促している');
+    seen.length = 0;
+    const feed = await on('0.3.0', '31.7.7', { NATSU_UPDATE_FEED: 'test-owner/natsu-feed' });
+    assert.deepStrictEqual([feed.ok, feed.update, feed.reinstall, feed.test], [true, true, true, true]);
+    assert.deepStrictEqual(seen, ['https://github.com/test-owner/natsu-feed/releases/latest/download/natsu-update.json']);
+  } finally { globalThis.fetch = orig; }
 });
 
 test('check(): テスト用の取得先（手元の natsu-update.json）では、知らせを作るだけで zip の URL を持たない', async () => {

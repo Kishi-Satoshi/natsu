@@ -149,9 +149,8 @@ test('make-release.ps1 が updater の探すファイル名でzipを作る', () 
   const produced = `${m[1]}0.8.0${m[2]}`;
   assert.match(produced, new RegExp(`^${pattern[1]}$`, 'i'),
     `make-release.ps1 が作る ${produced} を updater が拾えない`);
-  // 添付漏れ時のエラー文が実際のファイル名を案内しているか
-  assert.ok(upd.includes('natsu-src-*.zip'),
-    'updater のエラー文が実際のファイル名と違う（利用者が探せなくなる）');
+  // 確かめが受け入れる zip の名前も同じ形か（違うと、どの版も「合いません」で止まる）
+  assert.ok(upd.includes('info.zip !== `natsu-src-${info.version}.zip`'), 'updater の受け入れる zip の名前が、作る zip の名前と違う');
 });
 
 // ---------------------------------------------------------------- IPC の整合
