@@ -471,6 +471,8 @@ async function load(htmlPath, opt = {}) {
   // 0.22.0 AUDIT AU-8: ページの選んだ文字の継ぎ目（app.html の copySeam。本物は getSelection）。opt.copySel（{ take() → { text, html, editable } | null, remove() }）を
   // window.__natsuCopySel に置く（偽の DOM に getSelection は足さない: 上の caret と同じ）
   if (opt.copySel) window.__natsuCopySel = opt.copySel;
+  // D260: 開いているタブの中身の選びの継ぎ目（app.html の paneSel。本物は getSelection）。opt.paneSel（{ all, isAll, empty, rows }）を置く
+  if (opt.paneSel) window.__natsuPaneSel = opt.paneSel;
   const console2 = { log: noop, warn: noop, info: noop, debug: noop, error: (...a) => log.consoleErrors.push(a.map((x) => (x && x.message) || String(x)).join(' ')) };
 
   /* ---- 実行 ---- */

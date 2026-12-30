@@ -93,7 +93,7 @@ test('SP-4（決めたこと 128・145）: parts のある区間は文ごとの�
   assert.deepStrictEqual(segRows(l).map((e) => e.id), ['seg-s7', '', 'seg-s8', '', 'seg-s9']);
   // 文ごとの行の2つ目を押す → 区間の文全体。ほかの文の行は隠す
   const tx = segRows(l)[1].querySelector('.txt');
-  tx.dispatchEvent({ type: 'focus' });
+  tx.focus(); tx.dispatchEvent({ type: 'click' });   // D260: 押したときだけ書ける欄
   assert.strictEqual(tx.textContent, LONG);
   assert.deepStrictEqual(view(l).map((r) => r[2]), [LONG, 'はい', '壊れた区間の文です']);
   // 変えずに抜けると元の文ごとの行に戻る
@@ -103,7 +103,7 @@ test('SP-4（決めたこと 128・145）: parts のある区間は文ごとの�
   assert.deepStrictEqual(view(l).map((r) => r[2]), ['一つ目の文です。', '二つ目の文です。', 'はい', '三つ目です。', '壊れた区間の文です']);
   // 直して抜ける → 保存は1回・区間は1行
   const tx2 = segRows(l)[3].querySelector('.txt');
-  tx2.dispatchEvent({ type: 'focus' });
+  tx2.focus(); tx2.dispatchEvent({ type: 'click' });
   tx2.textContent = '直した文です。';
   tx2.dispatchEvent({ type: 'blur' });
   await l.drain();

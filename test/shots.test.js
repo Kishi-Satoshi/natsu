@@ -372,6 +372,8 @@ const RETAKE_D250 = ['settings-light', 'settings-dark', 'settings-zoom200-dark',
 const NEW_D257 = ['settings-mcp-waiting-light', 'settings-mcp-connected-light'];
 // Claude の行と最後に送った報告の行の年（計画 docs/plans/2026-12-30-0.22.13.md・D259）: その字の写る画面
 const RETAKE_D259 = ['settings-mcp-connected-light', 'settings-report-sent-light', 'settings-report-last-dark'];
+// 文字起こしの選択（D260）: 近道の表に Ctrl+A の行が増え、表と捲り棒の写る設定の画面（CI run 52673262992 の .after.png にバイトのまま替えた）
+const RETAKE_D260 = ['settings-light', 'settings-dark', 'settings-zoom200-dark', 'settings-shortcuts-light', 'settings-shortcuts-db-light', 'settings-report-busy-light', 'settings-report-sent-light', 'settings-report-fail-dark', 'settings-report-last-dark'];
 const RETAKE_D257 = ['settings-summary-light', 'settings-mcp-light', 'settings-mcp-running-light',
   'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-quality-light', 'settings-info-mcp-claude-light', 'settings-summary-path-light', ...NEW_D257];
 const NEW_223X = [...NEW_223, ...NEW_BR, ...NEW_G2, ...NEW_AN, ...NEW_D241, ...NEW_D247, ...NEW_D252, ...NEW_D253, ...NEW_D257];   // 0.22.3 Task G2 で意図して変えた: NEW_G2 も。Task AN: NEW_AN も
@@ -800,7 +802,7 @@ test('G2・F14・RP9・G-3: 第1a回の録音バーの画面と基準は無い�
 // 取り直し待ちを空にする commit で、この許しの枝を外して「取り直し待ちが残る間は 0.22.3 のまま」に戻す（下の F14・CR49 にも 0.22.3 を足す）
 // 0.22.3 で意図して変えた（取り直し待ちを空にする commit。持ち主の問い「この画面を 0.22.3 の新しい基準にしてよいですか？」への答え「OK」（2026-12-15））: 取り直し待ちを空にし、0.22.3 の許しの枝を外した。次の版も、取り直し待ちが残る間は 0.22.3 のまま
 test('F14: 取り直し待ちが残っている間は、版を上げられない（取り直し待ちのまま次の版を出さない）', { timeout: 5000 }, () => {
-  if (SH.RETAKE.size) assert.strictEqual(JSON.parse(read('package.json')).version, '0.22.13', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
+  if (SH.RETAKE.size) assert.strictEqual(JSON.parse(read('package.json')).version, '0.22.14', `取り直し待ち ${[...SH.RETAKE].join(',')} を残したまま版を上げた`);
 });
 // Task G の後の点検（2026-11-30。計画 docs/plans/2026-11-28-190.md の「別のモデルの点検（Task G の後、2026-11-30）」の TG2・CR49）: 上の F14 の 0.19.0 の許し（CR44）は、
 // 取り直し待ちが撮る画面の全部の間だけのもの。基準にして RETAKE を空にする commit で許しの枝を外し忘れると、次に全部を取り直し待ちにしたときに
@@ -1199,6 +1201,7 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // D257 で意図して変えた（取り直し待ちを空にする commit。持ち主の答え「見本にして次の版に入れる」（2026-12-28））: RETAKE_D257 の 10 枚を基準にし（足した2枚も）、取り直し待ちを空に戻した
   // D259 で意図して変えた: RETAKE_D259 の3枚を年の入ったものに替えた（持ち主の答え「作って 0.22.13 で配る」（2026-12-30））
   for (const n of RETAKE_D259) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D259 で取り直した ${n} の基準が無い`);
+  for (const n of RETAKE_D260) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D260 で取り直した ${n} の基準が無い`);
   assert.strictEqual(RETAKE_D257.length, 10);
   for (const n of RETAKE_D257) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D257 で取り直した ${n} の基準が無い`);
   assert.strictEqual(RETAKE_D255.length, 31);
@@ -1906,7 +1909,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 起動の読み込みが済むまで本文を無地にした（D258）: 撮るのは読み込みの後なので、見た目は変わらない。CI（c1a1e5e の run 52655992489 と 52655983436）の画面の比べで、取り直し待ち無しで全部が基準と同じ。値を今の app.html に合わせた（前の値は cc411f22…）
   // Claude の行の直しと年（計画 docs/plans/2026-12-30-0.22.13.md・D259）: 変わる画面は RETAKE_D259 の3枚だけ（取り直した）。値を今の app.html に合わせた（2つを合わせた値。前の値は 50ef147a…）
   // ハラスメントチェックの「参加者に伝える文」を外した（持ち主の答え 2026-12-30）: 変わるのは、使える版の時だけ出るカードの中。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は 9b869a7c…）
-  assert.strictEqual(sha, 'd991ade16a0fe9c0b8cf08ac7c2fb9295bdb4ba32afc0cefbd2df5f0fe7815ab',
+  // 文字起こしの選択（D260）: 変わる画面は RETAKE_D260 の9枚だけ（取り直した）。値を今の app.html に合わせた（「参加者に伝える文」の変更と合わせた値。前の値は d991ade1…）
+  assert.strictEqual(sha, '02f14a0776b87c95fe8b448faadeb1b68f830188c38b12bb2180d5fe907acf62',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 
