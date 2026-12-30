@@ -1025,6 +1025,9 @@
   .locknote { font-size: 14px; color: var(--muted); margin-bottom: 12px; }
   /* 何も開いていないとき（第1b2回 P-2）: アイコンと丸いタブを隠し、ブロックの線も消して空の文だけ */
   .nopage #pIcon, .nopage .ptabrow { display: none; }
+  /* 起動の読み込みが済むまで（D258）: 中身の無い骨組みを見せない。場所は取ったまま（出したときにずれない） */
+  .booting main > .tab, .booting .pagebar { visibility: hidden; }
+  .bootwait { padding: 48px 24px; text-align: center; font-size: 14px; color: var(--muted); }
   .nopage .mblock { border: none; }
   .nopage .phead > .pcol { border-bottom: none; }
 
@@ -1576,7 +1579,8 @@
 </style>
 </head>
 <body>
-  <div class="app">
+  <!-- booting は、起動の読み込みが済んで描く物が決まるまで（D258。外すのは syncNoPage） -->
+  <div class="app booting" id="appRoot">
   <aside class="side" id="side">
     <div class="side-head">
       <svg class="logo" viewBox="0 0 64 64" width="18" height="18" aria-hidden="true">
@@ -1636,6 +1640,7 @@
   </div>
 
   <main>
+    <div class="bootwait" id="bootWait" role="status" hidden>読み込んでいます…</div>
     <!-- ================= 議事録 ================= -->
     <section id="tabNotes" class="tab active">
       <div class="notes">
@@ -3242,6 +3247,11 @@
   let activeTab = '';         // 選んでいるタブの鍵（無ければ ''）
   let liveTypeNow = '';       // 録音の前・録音中の会議で選んでいる種類（記録中のタブ・パンくず・頭のアイコン）
   let beforeLiveTab = '';     // 記録中のタブを選ぶ前に選んでいたタブ（記録中のタブの代わりに覚える）
+  // 起動の読み込み（D258）: 一覧を読み終えたか・覚えたタブを戻し終えたか（どちらも失敗を含む）。長いときだけ「読み込んでいます…」を出す
+  let bootListed = false;
+  let bootTabs = typeof window.koeApp.uiState !== 'function';
+  const BOOT_WAIT_MS = 3000;
+  const bootTimer = setTimeout(() => { $('bootWait').hidden = false; }, BOOT_WAIT_MS);
   let tabsTouched = false;    // 覚えたタブが届く前に利用者が動かしたら、届いた並びで上書きしない
   let liveShownSent = null;   // main へ最後に知らせた「録音中のページを開いていて、窓が隠れていない」（第1d回 A-8。変わったときだけ送る）
   const tabTitles = new Map();   // ページの id → 題名（一覧・開いたページ・打ち替えた題名から）
@@ -3632,7 +3642,7 @@
     learnRowTabs(open.filter((k) => k !== active));   // 0.16.0 DX-1（決めたこと 45）
     if (hasLive && readyNow() && activeTab === 'live') { openTabs.push({ key: 'live' }); activateTab(active, { save: false }); return; }   // 0.13.0 RDY-3（RD15）: 録音の前のページは覚えたタブを選ぶ
     if (hasLive) { openTabs.push({ key: 'live' }); beforeLiveTab = active; renderTabs(); return; }   // 先に記録が始まっていたら記録中のタブのまま
-    activateTab(active, { save: false });
+    return activateTab(active, { save: false });
   }
   applySide();
   if (typeof window.koeApp.uiState === 'function') {
@@ -3640,7 +3650,8 @@
       let st = null;
       try { st = await window.koeApp.uiState(); } catch (_) { st = null; }
       const tb = st && st.tabs;
-      if (tb && Array.isArray(tb.open) && !tabsTouched) restoreTabs(tb);
+      const restored = tb && Array.isArray(tb.open) && !tabsTouched ? restoreTabs(tb) : null;
+      Promise.resolve(restored).catch(() => {}).then(() => { bootTabs = true; syncNoPage(); });
       slashRecent = recentCheck(st && st.slashRecent);   // 0.13.0 ED-5（決めたこと 39）: 壊れていれば空（メニューは決まった並びだけ）
       // 0.15.0 PL-3（決めたこと 37）: アイコンの選びの最近使ったもの（main が照らした値。辞書に無い値はここでも落とす）
       // 色を外した絵の値で読む（絵文字・壊れた値・重なりは項目ごとに落とす。src/winstate.js の normEmojiRecent と同じ決まり）
@@ -9127,6 +9138,12 @@
   // ページのアイコンと丸いタブを隠して空の文だけを出す（第1b2回 P-2）
   function syncNoPage() {
     $('pageWrap').classList.toggle('nopage', !curPage && activeTab !== 'live');
+    // 起動の読み込みの間は、描く物が決まるまで見せない（D258）: ページか記録中のタブはすぐ、ライブラリは一覧の後、何も開いていない文は一覧とタブの後
+    if (curPage || activeTab === 'live' || (bootListed && (bootTabs || activeTab === 'library'))) {
+      clearTimeout(bootTimer);
+      $('bootWait').hidden = true;
+      $('appRoot').classList.remove('booting');
+    }
   }
 
   // チップをその場で編集する。
@@ -22360,6 +22377,7 @@
     } catch (_) { /* noop */ }
     await refreshList();
     await refreshTrash();   // 0.15.0 PH-6: ゴミ箱に何かあれば［ゴミ箱］
+    bootListed = true;
     renderPage();
     setMeetingUi(await window.koeApp.meetingStatus());
     // 0.13.0 RDY-3（RD15）: 画面を読み直したとき main に録音の前のページがあれば、記録中のタブを録音の前の形で戻す（選ぶのはほかに選んでいるタブが無いときだけ）
@@ -22379,7 +22397,11 @@
     }
     const managedWhisper = Boolean(lastFetch && lastFetch.supported && lastFetch.mode.whisper === 'managed' && lastFetch.whisperReady);
     if ((!settings.localServerExe || !settings.localModelPath) && !managedWhisper) showEngineSettings();
-  })();
+  })().catch((e) => {
+    // 途中で投げても（DB の用意が長い・一覧を読めない）、無地のまま残さない（D258）
+    if (!bootListed) { bootListed = true; if (curPage || activeTab === 'live') syncNoPage(); else renderPage(); }
+    console.error(e);
+  });
 })();
 </script>
 </body>
