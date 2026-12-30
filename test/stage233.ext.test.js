@@ -146,7 +146,7 @@ test('XT-3: 場所の紙は3行。改行の入ったパスは書かない', () =
 
 test('XT-5: 古い登録を消してよいのは、全部がそろったときだけ', () => {
   const now = Date.parse('2026-12-29T12:00:00Z');
-  const ok = { settings: { mcpExt: { v: '1.0.0', at: '2026-12-29T00:00:00.000Z' } }, now, states: ['same'], running: false };
+  const ok = { settings: { mcpExt: { v: '1.0.0', at: '2026-12-29T00:00:00.000Z' } }, now, states: ['same'], claudes: 1, running: false };
   assert.strictEqual(X.removeOld(ok), true);
   assert.strictEqual(X.removeOld({ ...ok, states: ['stale'] }), true);
   const no = (o, why) => assert.strictEqual(X.removeOld({ ...ok, ...o }), false, why);
@@ -158,7 +158,11 @@ test('XT-5: 古い登録を消してよいのは、全部がそろったとき�
   no({ settings: { ...ok.settings, mcpKeepOld: true } }, '前の形を選んだ');
   no({ running: true }, '動いている');
   no({ running: null }, '分からない');
-  no({ states: ['same', 'same'] }, '2つの場所');
+  no({ states: ['same', 'same'], claudes: 2 }, 'Claude が2つ');
+  // 計画 docs/plans/2026-12-30-0.22.13.md の 2: 1つの Claude の場所が2つ
+  for (const st of [['same', 'same'], ['none', 'same'], ['stale', 'none']]) assert.strictEqual(X.removeOld({ ...ok, states: st }), true, st.join());
+  for (const s of ['other', 'readonly', 'busy', 'broken']) no({ states: ['same', s] }, `same と ${s}`);
+  no({ states: ['none', 'none'] }, 'どこにも無い');
   for (const s of ['none', 'other', 'readonly', 'busy', 'broken']) no({ states: [s] }, s);
   no({ states: [] }, '無い');
 });
@@ -170,4 +174,20 @@ test('XT-5: 版の比べ（古いときだけ新しい拡張機能を勧める�
   assert.strictEqual(X.extOld('1.0.9', '1.0.10'), true);
   for (const v of ['1.0.0', '10.20.30']) assert.ok(X.versionOk(v));
   for (const v of ['', '1.0', '1.0.0-x', '１.0.0', null, 1, '1.0.0\n', '1.0.12345']) assert.ok(!X.versionOk(v), String(v));
+});
+
+test('XT-5: Claude の数は、名前の合う Claude-Data と Packages を1つと数える（大文字と小文字は分けない）', () => {
+  const MC = require('../src/mcp-config');
+  const count = (roaming, data, packages) => {
+    const have = { [path.join('L', 'Claude-Data')]: data, [path.join('L', 'Packages')]: packages };
+    return MC.claudeCount(MC.configPlaces({ appData: 'A', localAppData: 'L', readdir: (d) => have[d] || [], exists: (p) => roaming || !p.startsWith('A') }));
+  };
+  assert.strictEqual(count(false, ['claude_abc123'], ['Claude_abc123']), 1);
+  assert.strictEqual(count(false, ['CLAUDE_ABC123'], ['Claude_abc123']), 1);
+  assert.strictEqual(count(false, ['claude_abc123'], []), 1);
+  assert.strictEqual(count(true, [], []), 1);
+  assert.strictEqual(count(true, ['claude_abc123'], ['Claude_abc123']), 2);
+  assert.strictEqual(count(false, ['claude_abc123'], ['Claude_zzz999']), 2);
+  assert.strictEqual(count(false, ['claude_abc123', 'claude_zzz999'], ['Claude_abc123']), 2);
+  assert.strictEqual(count(false, [], []), 0);
 });

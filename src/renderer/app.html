@@ -3049,7 +3049,7 @@
   // 送っている間は押せなくし、字を「送っています…」にする（aria-busy）。答えのトーストの字は main が作る。
   // 0.22.3 Task AN（計画の AN-R3）: 最後に送った報告の行（#setReportLast）は main の字（appVersion と押した答えの reportLast）をそのまま出す（形の違う字・空は隠す）
   const BUG_REPORT_LABEL = 'バグを報告する';
-  const REPORT_LAST_RE = /^最後に送った報告: 受付 #\d{1,10}（\d{1,2}\/\d{1,2} \d\d:\d\d）$/;
+  const REPORT_LAST_RE = /^最後に送った報告: 受付 #\d{1,10}（\d{4}\/\d{1,2}\/\d{1,2} \d\d:\d\d）$/;
   function showReportLast(t) {
     const el = $('setReportLast');
     const text = typeof t === 'string' && REPORT_LAST_RE.test(t) ? t : '';
@@ -21948,16 +21948,18 @@
     auto: '前の形の登録（ロゴの出ない「natsu」）が残っています。Claude デスクトップを終了している間に、NaTsu が外します。',
     hand: '前の形の登録（ロゴの出ない「natsu」）が残っています。要らなければ、Claude デスクトップを終了してから［前の形の登録を外す］を押してください。',
     open: 'Claude デスクトップで開けませんでした。［ファイルの場所を開く］で出るファイルを、Claude デスクトップの拡張機能の設定の画面に落としてください。',
+    again: 'Claude デスクトップで開きました。入れ直すときは、出た画面で［インストール］を押してください。入れ直さないなら、その画面は閉じてかまいません。',
     copy: '拡張機能のファイルを用意できませんでした。少し待ってから、もう一度押してください。',
   };
   let mcpWaiting = false;     // 今出している状態が「待っています」
   let mcpOpenFailed = false;  // 直前の［登録］で開けなかった（ファイルの場所を開くボタンを出す）
+  let mcpAgain = false;       // 直前の［登録し直す］は、もうつながっている人の開き直し（待たない。0.22.13）
   // 行の状態 → [短い字, 長い字]
   function mcpRowText(s, ext, left) {
     if (s === 'noclaude') return [MCP_SHORT[s], MCP_LONG[s]];
     if (ext && ext.opened) return ['Claude で［インストール］を押すのを待っています', MCP_EXT.waiting];
     if (ext && ext.old) return ['新しい拡張機能があります', MCP_EXT.old];
-    if (ext) { const d = new Date(ext.at); return [`登録済み（最後につながった日 ${d.getMonth() + 1}/${d.getDate()}）`, !left ? '' : ext.auto ? MCP_EXT.auto : MCP_EXT.hand]; }
+    if (ext) { const d = new Date(ext.at); return [`登録済み（最後につながった日 ${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}）`, !left ? '' : ext.auto ? MCP_EXT.auto : MCP_EXT.hand]; }
     if (s === 'same') return ['前の形で登録済み（ロゴは出ません）', MCP_EXT.move];
     return [MCP_SHORT[s], MCP_LONG[s] || ''];
   }
@@ -21976,7 +21978,7 @@
     const add = $('mcpExtOpen');
     add.textContent = seen ? '登録し直す' : s === 'same' ? '新しい形で登録する' : 'Claude デスクトップに登録';
     add.disabled = mcpBusy || s === 'noclaude';
-    $('mcpExtReveal').hidden = !(mcpWaiting || mcpOpenFailed);
+    $('mcpExtReveal').hidden = !(mcpWaiting || mcpOpenFailed || mcpAgain);
     const reg = $('mcpRegister');
     const fix = !seen && (s === 'stale' || s === 'gone');   // 起動のときの知らせが［登録し直す］を案内する
     reg.textContent = fix ? '登録し直す' : '前の形で登録する';
@@ -21998,6 +22000,7 @@
   async function refreshMcpClaude() {
     if (mcpBusy) return;
     mcpOpenFailed = false;
+    mcpAgain = false;
     renderMcp(await mcpStatusNow());
   }
   // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 8・RF2212-14）: 設定の［要約］を開いたら、2つの行の状態を別々に聞く（待ち合わせない。
@@ -22011,6 +22014,7 @@
     if (mcpBusy) return;   // 0.22.2 Task C: 押している印は行ごと（ChatGPT の行を押している間も、この行は押せる）
     mcpBusy = true;
     mcpOpenFailed = false;
+    mcpAgain = false;
     $('mcpExtOpen').disabled = true;
     $('mcpRegister').disabled = true;
     $('mcpUnregister').disabled = true;
@@ -22035,11 +22039,13 @@
     mcpBusy = false;
     const code = r && r.ok ? '' : r && (r.code === 'open' || r.code === 'noclaude') ? r.code : 'copy';
     mcpOpenFailed = code === 'open';
-    renderMcp(st, !code ? undefined : code === 'noclaude' ? MCP_LONG.noclaude : MCP_EXT[code], false);
+    mcpAgain = !code && r.again === true;
+    renderMcp(st, mcpAgain ? MCP_EXT.again : !code ? undefined : code === 'noclaude' ? MCP_LONG.noclaude : MCP_EXT[code], false);
   };
   $('mcpExtReveal').onclick = () => { window.koeApp.mcpExtReveal(); };
   // Claude デスクトップで入れて戻ってきたら、行を描き直す（待っている間だけ）
   window.addEventListener('focus', () => { if (mcpWaiting) refreshMcpClaude(); });
+  window.koeApp.onMcpExtSeen(() => { if (mcpWaiting) refreshMcpClaude(); });   // 窓に戻るのが、つながるより早いことがある
   $('mcpRegister').onclick = () => mcpAct(() => window.koeApp.mcpRegister(), MCP_DONE);
   $('mcpUnregister').onclick = () => mcpAct(() => window.koeApp.mcpUnregister(), MCP_OFF);
 

@@ -2722,7 +2722,7 @@ function claudeDesktopRunning() {
 }
 async function mcpStatus() {
   const desktop = mcpDesktopState();
-  return { desktop: { ...desktop, running: await claudeDesktopRunning() }, ext: mcpExtState(desktop.files) };
+  return { desktop: { ...desktop, running: await claudeDesktopRunning() }, ext: mcpExtState() };
 }
 function mcpLogLine(word, files, backups) {
   engineLog(`MCP の登録: ${word}（ファイル ${files}・控え ${backups}）`);
@@ -2871,15 +2871,25 @@ function mcpExtSeen(v) {
   const was = MX.seenOf(settings);
   if (!was || was.v !== v) engineLog(`Claude の拡張機能: つながりました（${v}）`);
   saveMcpExt({ mcpExt: { v, at: new Date().toISOString() } });
+  sendToMainWin('mcp:ext-seen', {});   // 待っている間の行を描き直す（0.22.13）
 }
 // 画面に渡す形。つながったことも開いたことも無ければ null。auto は、残っている前の形の登録を NaTsu が外す見込みか
-function mcpExtState(files) {
+// opened は、今の版でつながった印があれば出さない（拡張機能は起動ごとに1回しか知らせないので、待っても変わらない。0.22.13（計画 docs/plans/2026-12-30-0.22.13.md）の 1）
+function mcpExtState() {
   const seen = MX.seenOf(settings);
   if (!seen && !mcpExtOpened) return null;
-  return { v: seen ? seen.v : '', at: seen ? seen.at : '', old: Boolean(seen) && MX.extOld(seen.v), opened: mcpExtOpened, auto: files === 1 && settings.mcpOldRemoved !== true && settings.mcpKeepOld !== true };
+  const old = Boolean(seen) && MX.extOld(seen.v);
+  return { v: seen ? seen.v : '', at: seen ? seen.at : '', old, opened: mcpExtOpened && (!seen || old), auto: MX.clearable(mcpOldState()) && settings.mcpOldRemoved !== true && settings.mcpKeepOld !== true };
+}
+// 前の形の登録の、場所ごとの状態と Claude の数（読むだけ）
+function mcpOldState() {
+  const places = mcpPlaces();
+  try { return { states: places.length ? mcpFileStates(places.map((p) => p.file), MC.serverEntry(mcpPaths())) : [], claudes: MC.claudeCount(places) }; } catch (_) { return { states: [], claudes: 0 }; }
 }
 async function mcpExtOpen() {
   if (!mcpFiles().length) return { ok: false, code: 'noclaude' };
+  const was = MX.seenOf(settings);
+  const again = Boolean(was) && !MX.extOld(was.v);   // もう今の版でつながっている: 待たず、前の形の印も変えない
   const to = mcpExtPath();
   try {
     // src の中の物を直に開かない（Claude が掴んでいる間、自動更新が src の名前を変えられなくなる）
@@ -2894,6 +2904,7 @@ async function mcpExtOpen() {
   const err = await shell.openPath(to);
   engineLog(`Claude の拡張機能: ${err ? '開けませんでした' : '開きました'}`);
   if (err) return { ok: false, code: 'open' };
+  if (again) return { ok: true, again: true };
   saveMcpExt({ mcpKeepOld: undefined, mcpOldRemoved: undefined });
   mcpExtOpened = true;
   return { ok: true };
@@ -2925,9 +2936,7 @@ async function retireOldMcp() {
     if (!MX.mayRemoveOld(settings, Date.now())) return;
     if (!mcpDesktopState().hasEntry) return;
     const running = await claudeDesktopRunning();
-    const files = mcpFiles();
-    const states = files.length ? mcpFileStates(files, MC.serverEntry(mcpPaths())) : [];
-    if (!MX.removeOld({ settings, now: Date.now(), states, running })) return;
+    if (!MX.removeOld({ settings, now: Date.now(), ...mcpOldState(), running })) return;
     if (mcpApply(false).ok) {
       saveMcpExt({ mcpOldRemoved: true });
       engineLog('Claude の拡張機能: つながっているので、前の形の登録を外しました');

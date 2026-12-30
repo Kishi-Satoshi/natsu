@@ -48,7 +48,7 @@ test('RM-1・RM-7・RM-12: 本体の窓からだけ。押すと /v1/report に1�
   assert.strictEqual(r.ghAfterOther, 0, '本体の窓でない所から送った');
   assert.strictEqual(r.a.kind, 'sent');
   assert.strictEqual(r.a.text, L.reportToast('sent', { issue: 1 }));
-  assert.ok(/^最後に送った報告: 受付 #1（\d{1,2}\/\d{1,2} \d\d:\d\d）$/.test(r.a.reportLast), r.a.reportLast);
+  assert.ok(/^最後に送った報告: 受付 #1（\d{4}\/\d{1,2}\/\d{1,2} \d\d:\d\d）$/.test(r.a.reportLast), r.a.reportLast);
   assert.deepStrictEqual(r.a2, r.a, '送っている途中の二度目の答えが違う');
   const n = r.parts1.length;
   assert.ok(n >= 3 && n <= 8, `${n}`);

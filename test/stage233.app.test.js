@@ -43,11 +43,11 @@ test('XU-1: 行の状態ごとの字とボタン', T, async () => {
     [ST('same'), ['前の形で登録済み（ロゴは出ません）', ['新しい形で登録する', '登録を外す'], MOVE]],
     [ST('none', EXT({ v: '', at: '', opened: true })), [WAIT, [NEW, 'ファイルの場所を開く', OLD], WAITING]],
     [ST('same', EXT({ v: '', at: '', opened: true })), [WAIT, ['新しい形で登録する', 'ファイルの場所を開く', '登録を外す'], WAITING]],
-    [ST('none', EXT()), ['登録済み（最後につながった日 12/29）', ['登録し直す', OLD], '']],
-    [ST('same', EXT()), ['登録済み（最後につながった日 12/29）', ['登録し直す', '前の形の登録を外す'], AUTO]],
-    [ST('stale', EXT()), ['登録済み（最後につながった日 12/29）', ['登録し直す', '前の形の登録を外す'], AUTO]],
-    [ST('gone', EXT()), ['登録済み（最後につながった日 12/29）', ['登録し直す', OLD], '']],
-    [ST('same', EXT({ auto: false })), ['登録済み（最後につながった日 12/29）', ['登録し直す', '前の形の登録を外す'], HAND]],
+    [ST('none', EXT()), ['登録済み（最後につながった日 2026/12/29）', ['登録し直す', OLD], '']],
+    [ST('same', EXT()), ['登録済み（最後につながった日 2026/12/29）', ['登録し直す', '前の形の登録を外す'], AUTO]],
+    [ST('stale', EXT()), ['登録済み（最後につながった日 2026/12/29）', ['登録し直す', '前の形の登録を外す'], AUTO]],
+    [ST('gone', EXT()), ['登録済み（最後につながった日 2026/12/29）', ['登録し直す', OLD], '']],
+    [ST('same', EXT({ auto: false })), ['登録済み（最後につながった日 2026/12/29）', ['登録し直す', '前の形の登録を外す'], HAND]],
     [ST('none', EXT({ old: true })), ['新しい拡張機能があります', ['登録し直す', OLD], '［登録し直す］を押して、Claude デスクトップの画面で入れ直してください。']],
     [ST('noclaude'), ['Claude デスクトップが見つかりません', [NEW], 'Claude デスクトップが見つかりません。Claude デスクトップを入れて一度起動してから、もう一度押してください。']],
   ];
@@ -94,9 +94,35 @@ test('XU-2: 待っている間に NaTsu の窓へ戻ると、状態を聞き直�
   const l = await open({ mcpStatus: () => st });
   st = ST('none', EXT());
   l.focusWindow(); await l.drain();
-  assert.strictEqual($(l, 'mcpDesktopState').textContent, '登録済み（最後につながった日 12/29）');
+  assert.strictEqual($(l, 'mcpDesktopState').textContent, '登録済み（最後につながった日 2026/12/29）');
   const n = l.called('mcpStatus').length;
   l.focusWindow(); await l.drain();
+  assert.strictEqual(l.called('mcpStatus').length, n);
+});
+
+// 計画 docs/plans/2026-12-30-0.22.13.md の 1
+const AGAIN = 'Claude デスクトップで開きました。入れ直すときは、出た画面で［インストール］を押してください。入れ直さないなら、その画面は閉じてかまいません。';
+test('XU-2: もうつながっている人が［登録し直す］を押しても「登録済み」のまま。1文とファイルの場所のボタンを出し、設定を開き直すと消える', T, async () => {
+  const l = await open({ mcpStatus: () => ST('same', EXT()), mcpExtOpen: () => ({ ok: true, again: true }) });
+  await click(l, 'mcpExtOpen');
+  const DONE = '登録済み（最後につながった日 2026/12/29）';
+  assert.deepStrictEqual(row(l), [DONE, ['登録し直す', 'ファイルの場所を開く', '前の形の登録を外す'], AGAIN]);
+  l.focusWindow(); await l.drain();
+  assert.strictEqual($(l, 'mcpMsg').textContent, AGAIN);
+  await click(l, 'setClose');
+  await click(l, 'tabBtnSettings');
+  for (const sec of ['summary']) { $(l, 'setNav').dispatchEvent({ type: 'click', target: $(l, 'setNav').querySelector(`[data-sec="${sec}"]`) }); await l.drain(); }
+  assert.deepStrictEqual(row(l), [DONE, ['登録し直す', '前の形の登録を外す'], AUTO]);
+});
+
+test('XU-2: つながった知らせが届いたら、待っている間だけ行を聞き直す', T, async () => {
+  let st = ST('none', EXT({ v: '', at: '', opened: true }));
+  const l = await open({ mcpStatus: () => st });
+  st = ST('none', EXT());
+  l.fire('onMcpExtSeen'); await l.drain();
+  assert.strictEqual($(l, 'mcpDesktopState').textContent, '登録済み（最後につながった日 2026/12/29）');
+  const n = l.called('mcpStatus').length;
+  l.fire('onMcpExtSeen'); await l.drain();
   assert.strictEqual(l.called('mcpStatus').length, n);
 });
 

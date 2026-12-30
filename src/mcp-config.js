@@ -113,6 +113,12 @@ function dedupePlaces(places, real) {
   }
   return out;
 }
+// 場所の並びが、いくつの Claude デスクトップの物か（0.22.13（計画 docs/plans/2026-12-30-0.22.13.md）の 2）。Store 版は、設定が Claude-Data へ移った後も Packages の側が残るので、
+// フォルダーの名前（大文字と小文字を分けない）が同じ Claude-Data と Packages を1つと数える
+function claudeCount(places) {
+  const up = (f, n) => path.basename(Array.from({ length: n }).reduce((p) => path.dirname(p), f)).toLowerCase();
+  return new Set((places || []).map((p) => (p.kind === 'roaming' ? 'roaming' : up(p.file, p.kind === 'packages' ? 4 : 1)))).size;
+}
 // 0.10.0 の口（場所のファイルの配列）
 function configFiles(opts) {
   return configPlaces(opts).map((p) => p.file);
@@ -167,5 +173,5 @@ function claudeRunningOf(stdout) {
 
 module.exports = {
   ENTRY_NAME, MARK, BACKUP_KEEP, CONFIG_NAME, DATA_ROOT, TASKLIST_ARGS, serverEntry, entryState, mergeEntry, removeEntry,
-  configPlaces, dedupePlaces, configFiles, placeCounts, backupName, isNatsuBackup, claudeRunningOf, UNKNOWN_CONFIRM_MS, unknownStep, autoPlan,
+  configPlaces, dedupePlaces, configFiles, claudeCount, placeCounts, backupName, isNatsuBackup, claudeRunningOf, UNKNOWN_CONFIRM_MS, unknownStep, autoPlan,
 };

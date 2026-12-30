@@ -178,7 +178,7 @@ test('Task G2: transcription-stops の［バグを報告する］の節の引い
 
 test('Task G2: はじめかた・外観・slow-pc・offline は［バグを報告する］を案内し、#diag へのリンク。CHANGELOG の 0.22.3 の節は前のボタンを今の機能として書かない', T, () => {
   for (const [ref, w] of [['start/getting-started', '［設定］ の左の列のいちばん下の ［バグを報告する］ を押してください（0.22.3 から）'], ['settings/appearance', '- 左の列のいちばん下の ［バグを報告する］ を押すと、'],
-    ['settings/appearance', '「最後に送った報告: 受付 #123（12/15 10:31）」'],
+    ['settings/appearance', '「最後に送った報告: 受付 #123（2026/12/15 10:31）」'],
     ['trouble/slow-pc', '［設定］ の左の列のいちばん下の ［バグを報告する］ を押してください（0.22.3 から。[遅い・できないときに知らせる](trouble/transcription-stops.md#diag)）'],
     ['trouble/slow-pc', '出た受付の番号（「受付 #123」のように）と「遅い」ことを Teams の NaTsu のチャンネルに書いてください'],
     ['settings/offline', '（［バグを報告する］ で送る今の状態にも「省エネの絞り 外した」と入ります）']]) {

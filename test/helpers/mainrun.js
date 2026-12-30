@@ -1306,7 +1306,7 @@ process.on('exit', () => {
     data: path.join(claudeDataRoot, 'claude_pzs8sxrjxfjjc'), data2: path.join(claudeDataRoot, 'claude_zz9test0000aa'),
   };
   // 0.10.1 CD-2 の場面（頭の注釈）。今の NaTsu の登録（main の mcpPaths と同じ形）・新しい場所の形の見本（作った値。JSON.stringify(v, null, 2)・終わりの改行なし）
-  const NEW_CLAUDE_SCENES = new Set(['msix-only', 'data', 'data-msix', 'data-two', 'roaming-data', 'data-broken', 'msix-broken', 'three', 'data-link', 'stale-two', 'none-data', 'stale-broken', 'roaming-only']);
+  const NEW_CLAUDE_SCENES = new Set(['msix-only', 'data', 'data-msix', 'data-other', 'data-two', 'roaming-data', 'data-broken', 'msix-broken', 'three', 'data-link', 'stale-two', 'none-data', 'stale-broken', 'roaming-only']);
   if (claudeScenePlaced) {
     // 2回目の起動（--claude-root）: 何も置かない
   } else if (claudeConfigFlag && NEW_CLAUDE_SCENES.has(claudeConfigFlag)) {
@@ -1342,6 +1342,7 @@ process.on('exit', () => {
     }
     if (sc === 'data-two') put(claudeDirs.data2, CLAUDE_CONFIG, js(sample(false)));
     if (sc === 'data-msix') { put(claudeDirs.msix, CLAUDE_CONFIG, js({ ...OTHERS, mcpServers: { ...OTHERS.mcpServers, natsu: natsuNow } })); put(claudeDirs.msix, LEFT, ''); }
+    if (sc === 'data-other') { put(claudeDirs.data2, CLAUDE_CONFIG, js(sample(false))); put(claudeDirs.msix, CLAUDE_CONFIG, js({ ...OTHERS, mcpServers: { ...OTHERS.mcpServers, natsu: natsuNow } })); }   // 名前の違う2つの Store 版（0.22.13）
     if (sc === 'msix-only') put(claudeDirs.msix, CLAUDE_CONFIG, js(OTHERS));
     if (sc === 'roaming-data') put(claudeDirs.roaming, CLAUDE_CONFIG, js(OTHERS));
     if (sc === 'roaming-only') put(claudeDirs.roaming, CLAUDE_CONFIG, js({ ...OTHERS, mcpServers: { ...OTHERS.mcpServers, natsu: natsuNow } }));
@@ -3722,6 +3723,7 @@ process.on('exit', () => {
           out.ipc.push(['door', await D.callDoor({ dataDir: path.join(userData, 'data'), cmd: a[0], args: a[1], tx: D.newTx() })]);
         } else dbOnEvent(a[0]);
         await sleep(a[k === 'claude-door' ? 2 : 1] || 200);
+        out.extSeen = (out.extSeen || 0) + sent.slice(from).filter(([ch]) => ch === 'mcp:ext-seen').length;   // 0.22.13: 拡張機能からつながった知らせの数
         (out.wrote = out.wrote || []).push(sent.slice(from).filter(([ch]) => ch === 'claude:wrote' || ch === 'pages:updated')
           .map(([ch, p]) => (ch === 'pages:updated' ? [ch, Array.isArray(p) ? p.map((x) => x && x.id) : null] : [ch, p])));
       }

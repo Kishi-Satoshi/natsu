@@ -49,7 +49,7 @@ test('XM-2: 扉の mcp.ext は版を main へ渡し、設定に { v, at } を書
   assert.strictEqual(e.v, '1.2.3');
   assert.ok(Math.abs(Date.now() - Date.parse(e.at)) < 60000);
   assert.deepStrictEqual(o.wrote[0], []);
-  assert.deepStrictEqual(ipcOf(o, 'mcp:status')[0].ext, { v: '1.2.3', at: e.at, old: false, opened: false, auto: true });
+  assert.deepStrictEqual(ipcOf(o, 'mcp:status')[0].ext, { v: '1.2.3', at: e.at, old: false, opened: false, auto: false });
 });
 
 test('XM-2: 画面からの設定の保存では、つながりの印を書けない・消えない', S, async () => {
@@ -145,7 +145,7 @@ test('XM-3: 押すと、データの場所へ写して開く。もう一度押�
   assert.deepStrictEqual(o.openedNow, [file, file]);
   assert.strictEqual(o.extFile, fs.readFileSync(OUT).toString('base64'));
   assert.deepStrictEqual([o.revealed, ipcOf(o, 'mcp:ext-reveal')], [[file], [false, true]]);   // 写す前は開く物が無い
-  assert.deepStrictEqual(ipcOf(o, 'mcp:status')[0].ext, { v: '', at: '', old: false, opened: true, auto: true });
+  assert.deepStrictEqual(ipcOf(o, 'mcp:status')[0].ext, { v: '', at: '', old: false, opened: true, auto: false });
   assert.ok(!('mcpKeepOld' in setOf(o)) && !('mcpOldRemoved' in setOf(o)));
   assert.strictEqual(hasNatsu(o.claudeConfigs.roaming), false);   // 前の形の登録は足さない
   const n = await run([['ipc-raw', 'mcp:ext-open'], ['ext-file']], '--claude-config=noclaude');
@@ -168,7 +168,7 @@ test('XM-4: 拡張機能がつながっていて Claude が動いていなけれ
   assert.strictEqual(ipcOf(o, 'mcp:status')[0].desktop.state, 'none');
 });
 
-test('XM-4: 動いている・分からない・つながったのが 24 時間より前・もう一度外した・前の形を選んだ・場所が2つ → 外さない', S, async () => {
+test('XM-4: 動いている・分からない・つながったのが 24 時間より前・もう一度外した・前の形を選んだ → 外さない', S, async () => {
   const cases = [
     ['--claude-config=roaming-only', '--tasklist=running', extra(seen())],
     ['--claude-config=roaming-only', '--tasklist=fail', extra(seen())],
@@ -177,8 +177,34 @@ test('XM-4: 動いている・分からない・つながったのが 24 時間�
     ['--claude-config=roaming-only', '--tasklist=stopped', extra({ ...seen(), mcpKeepOld: true })],
   ];
   for (const c of cases) assert.strictEqual(hasNatsu((await run([['old-tick']], ...c)).claudeConfigs.roaming), true, c.join(' '));
-  const two = await run([['old-tick']], '--claude-config=data-msix', '--data-has-natsu', '--tasklist=stopped', extra(seen()));
-  assert.deepStrictEqual([hasNatsu(two.claudeConfigs.data), hasNatsu(two.claudeConfigs.msix)], [true, true]);
+});
+
+// 計画 docs/plans/2026-12-30-0.22.13.md の 2 で意図して変えた: 名前の合う Claude-Data と Packages は、同じ Store 版の1つと数える（前は「場所が2つ → 外さない」）
+test('XM-4: 設定の場所を移った Store 版（場所が2つ・Claude は1つ）でも外す。片方だけに残っていても外す。名前の違う2つなら外さない', S, async () => {
+  for (const f of [['--data-has-natsu'], []]) {
+    const o = await run([['status']], '--claude-config=data-msix', ...f, '--tasklist=stopped', extra(seen()));
+    assert.deepStrictEqual([hasNatsu(o.claudeConfigs.data), hasNatsu(o.claudeConfigs.msix), setOf(o).mcpOldRemoved, o.notices], [false, false, true, []], f.join(' '));
+  }
+  const on = await run([['status']], '--claude-config=data-msix', '--tasklist=running', extra(seen()));
+  assert.deepStrictEqual([hasNatsu(on.claudeConfigs.msix), ipcOf(on, 'mcp:status')[0].ext.auto], [true, true]);
+  const two = await run([['old-tick'], ['status']], '--claude-config=data-other', '--tasklist=stopped', extra(seen()));
+  assert.deepStrictEqual([hasNatsu(two.claudeConfigs.msix), ipcOf(two, 'mcp:status')[0].ext.auto], [true, false]);
+});
+
+test('XM-3: もう今の版でつながっている人が開き直しても、待たない。前の形を選んだ印も消さない', S, async () => {
+  const o = await run([['ipc-raw', 'mcp:ext-open'], ['status']], '--claude-config=others', extra({ ...seen(), mcpKeepOld: true, mcpOldRemoved: true }));
+  assert.deepStrictEqual([ipcOf(o, 'mcp:ext-open'), o.openedNow.length], [[{ ok: true, again: true }], 1]);
+  assert.strictEqual(ipcOf(o, 'mcp:status')[0].ext.opened, false);
+  assert.deepStrictEqual([setOf(o).mcpKeepOld, setOf(o).mcpOldRemoved], [true, true]);
+  const old = await run([['ipc-raw', 'mcp:ext-open'], ['status']], '--claude-config=others', extra(seen(1000, '0.9.0')));   // 古い版は入れ直しを待つ
+  assert.deepStrictEqual([ipcOf(old, 'mcp:ext-open'), ipcOf(old, 'mcp:status')[0].ext.opened], [[{ ok: true }], true]);
+});
+
+test('XM-3: つながったら、本体の窓に知らせる', S, async () => {
+  const o = await run([['db-event', { type: 'mcp-ext', v: '1.0.0' }, 20]], '--claude-config=others');
+  assert.strictEqual(o.extSeen, 1);
+  const bad = await run([['db-event', { type: 'mcp-ext', v: 'x' }, 20]], '--claude-config=others');
+  assert.strictEqual(bad.extSeen, 0);
 });
 
 test('XM-4: 起動の後につながったら、Claude を終えた後の見回りで外す。前の形で登録し直したら、もう外さない', S, async () => {
