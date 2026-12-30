@@ -31,6 +31,37 @@ permissions:
   contents: read
 
 jobs:
+  # 一時の仕事: 近道の表に行が増えた設定の9枚を test/shots/win32 に置く。書き込みの権限はこの仕事だけ・この枝だけ。置けたら、すぐこの仕事ごと消す。
+  put-shots:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/claude/project-thread-gj515b'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: 画像を置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 52673262992 -n shots -D "$RUNNER_TEMP/shots"
+          printf '%s\n' settings-light settings-dark settings-zoom200-dark settings-shortcuts-light settings-shortcuts-db-light settings-report-busy-light settings-report-sent-light settings-report-fail-dark settings-report-last-dark | sort > "$RUNNER_TEMP/want"
+          find "$RUNNER_TEMP/shots" -name '*.after.png' -printf '%f\n' | sed 's/\.after\.png$//' | sort > "$RUNNER_TEMP/got"
+          diff "$RUNNER_TEMP/want" "$RUNNER_TEMP/got"
+          while read -r n; do
+            A="$(find "$RUNNER_TEMP/shots" -name "$n.after.png")"
+            D="test/shots/win32/$n.png"
+            cmp "${A%.after.png}.before.png" "$D"
+            cp "$A" "$D"
+          done < "$RUNNER_TEMP/want"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add test/shots/win32
+          git commit -m '近道の表に行が増えた設定の画面 9 枚を、CI run 52673262992 の .after.png にバイトのまま替える（D260）'
+          git push origin HEAD:refs/heads/claude/project-thread-gj515b
+
   test:
     strategy:
       fail-fast: false # 片方が落ちても、もう片方の結果を見られるようにする
