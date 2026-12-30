@@ -1899,7 +1899,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 「聞くこと」の位置と［会議の準備をする］（計画 docs/plans/2026-12-28-asks-position.md・D255）: 写る画面はどれも RETAKE_D255 にある（取り直した）。値を今の app.html に合わせた（前の値は 91179702…）
   // 議事録のページに、出席者の欄を初めから出した（計画 docs/plans/2026-12-28-attendees.md・D256）: 写る画面はどれも RETAKE_D256 にある（取り直した）。値を今の app.html に合わせた（前の値は cdd7abbc…）
   // Claude デスクトップの拡張機能（計画 docs/plans/2026-12-29-claude-ext.md・D257）: 変わる画面はどれも RETAKE_D257 にある（CI run 52389325117 の画面の比べで、ほかは基準と同じ）。値を今の app.html に合わせた（前の値は b0333421…）
-  assert.strictEqual(sha, 'cc411f221209936a78df09ff8b45896687c563fbabe42a1da12a5a5ae01fafc8',
+  // ハラスメントチェックの「参加者に伝える文」を外した（持ち主の答え 2026-12-30）: 変わるのは、使える版の時だけ出るカードの中。撮る画面は変わらない見込み。値を今の app.html に合わせた（前の値は cc411f22…）
+  assert.strictEqual(sha, '9ad2f4d55d4009b52060ed7a5f8d71dc27a606923134e9b77aa792c03f404987',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

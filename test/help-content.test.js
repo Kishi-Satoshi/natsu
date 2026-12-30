@@ -1773,6 +1773,7 @@ test('0.18.2 点検の直し: README の「ロック・タスク管理・行の�
 test('ハラスメントチェック: 記事に、認定でない・伝える役目・残るもの・送るもの・議事録は消えない・渡し方がある。約束の文のある記事と README にも例外がある', { timeout: 5000 }, () => {
   const t = read(fileOf('record/harassment-check'));
   for (const w of ['認定ではありません', '無かったという意味ではありません', '参加者へ伝えるのは、録音する人の役目', '1 時間で約 230 MB', '全文をもう一度 Claude（Anthropic', '消すまで残ります', '議事録（要約・メモ・文字起こし）は消えません', '受け取り証を作った PC の NaTsu でしか開けない', 'だれが作ったかは、ファイルからは確かめられません', '届いたファイルは開けなくなります', '［この音声を削除する］', 'NaTsu は、どこへも送りません']) assert.ok(t.includes(w), `「${w}」が無い`);
+  assert.ok(!t.includes('文を写す'), '外したボタンの説明が残っている（持ち主の答え 2026-12-30）');
   assert.ok(!/総合労働相談|法テラス|人権110番/.test(t), '社外の相談先の一覧は載せない（持ち主の答え 2026-12-24）');
   for (const ref of ['start/overview', 'start/getting-started', 'start/what-natsu-does', 'start/claude-mcp', 'find/delete-and-backups', 'record/start-stop', 'record/pc-only', 'trouble/slow-pc']) assert.ok(read(fileOf(ref)).includes('](record/harassment-check.md'), `${ref} に例外が無い`);
   assert.ok(read('docs/guides/tester-guide.md').includes('ハラスメントチェック'));
