@@ -62,7 +62,7 @@ const CL_223 = [
 // 0.22.4（計画 docs/plans/2026-12-25-0.22.4.md）で意図して変えた: 版は 0.22.4（stage224 が見る）。0.22.3 の日付は公開の日（日本の 2026-12-24）に直し、節は頭から2つ目
 test('Task G（0.22.3）: 版は 0.22.3 から後（Electron は 45.5.0 のまま）', T, () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.14', '45.5.0', '>=45.5.0']);
+  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.15', '45.5.0', '>=45.5.0']);
 });
 
 test('Task G（0.22.3）: CHANGELOG の 0.22.3 の節は日付つきの見出しで頭（0.22.2 の節のすぐ上）にあり、字のまま。計画の番号・コードの名前・「`」・絵文字を写さず、引いた［…］と画面の字は src/ にある', T, () => {

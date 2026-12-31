@@ -49,7 +49,7 @@ const appTableText = (table, key) => {
 const NOW_NAMES = (w) => w.replace(/Claude Code/g, 'Claude').replace(/ChatGPT（Codex）/g, 'ChatGPT ');
 test('Task G（0.22.2）: 版は 0.22.2 から後（Electron は 45.5.0 のまま）', T, () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.14', '45.5.0', '>=45.5.0']);
+  assert.deepStrictEqual([pkg.version, pkg.devDependencies.electron, pkg.engines.electron], ['0.22.15', '45.5.0', '>=45.5.0']);
 });
 
 test('Task G（0.22.2）: CHANGELOG の 0.22.2 の節は日付つきの見出しで頭（0.22.1 の節のすぐ上）にあり、字のまま。計画の番号・コードの名前・「`」を写さず、引いた［…］は src/ にあり、ヘルプの記事の題がある', T, () => {
