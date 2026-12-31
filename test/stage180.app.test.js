@@ -476,7 +476,7 @@ test('CU-1・点検 3・F244: 要約の行・文字起こしの行の打ちか�
     // 文字起こし
     $(l, 'paneBtnScript').onclick(); await l.drain();
     // 偽 DOM の focus・blur は受け口を呼ばないので、本物と同じく呼ぶ（直している印 .editing と、blur での保存）
-    t = segTxt(l, 's2'); t.focus(); t.onfocus(); t.blur = () => t.onblur(); t.textContent = '来月の予算案の作成は担当Bさんが進めることにしました（追記）';
+    t = segTxt(l, 's2'); t.focus(); t.dispatchEvent({ type: 'click' }); t.blur = () => t.onblur(); t.textContent = '来月の予算案の作成は担当Bさんが進めることにしました（追記）';
     const n2 = claude(l, 'mcp.fixNames', { pageId: 'pm1', pairs: [{ from: '担当B', to: '担当C' }] }, AT3);
     l.fire('onClaudeWrote', n2.wrote); await l.drain(200);
     const seg = l.call('page.get', { id: 'pm1' }).segments.find((x) => x.id === 's2').text;

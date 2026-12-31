@@ -1,7 +1,7 @@
 ---
 title: ハラスメントチェック
 description: 会議の後に AI が文字起こしを読み、気になる発言とその前後の音声を残す機能。会社が使えるようにした人だけに出ます。残るもの・消し方・相談窓口への渡し方
-updated: 2026-12-25
+updated: 2026-12-30
 sources: README.md, src/renderer/app.html, src/main.js, src/hc/desk.js, src/hc/flow.js, src/hc/policy.js, src/hc/pack.js, src/hc/carry.js
 related: record/start-stop, record/pc-only, find/delete-and-backups
 ---
@@ -24,7 +24,7 @@ related: record/start-stop, record/pc-only, find/delete-and-backups
 やめるときは、同じ所をオフにします。残っている録音も消すかを聞きます。
 
 > [!WARNING]
-> 会議を録音することと、AI に読ませることを、会議の前に参加者へ伝えるのは、録音する人の役目です。オンの間は、同じ画面の ［文を写す］ で、伝える文を写せます。
+> 会議を録音することと、AI に読ませることを、会議の前に参加者へ伝えるのは、録音する人の役目です。
 
 ## 残るもの・送るもの {#kept}
 

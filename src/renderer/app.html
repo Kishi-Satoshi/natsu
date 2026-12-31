@@ -2753,6 +2753,7 @@
     { keys: 'Ctrl+Shift+P', what: '録音の一時停止・再開', where: '窓のどこでも', codes: [] },
     { keys: 'Ctrl+\\', what: 'サイドバーを畳む・出す', where: '窓のどこでも', codes: [] },
     { keys: 'Ctrl+Shift+L', what: 'ライトとダークを切り替える', where: '窓のどこでも', codes: [] },
+    { keys: 'Ctrl+A', what: '議事録のページで、開いているタブ（AI 要約・メモ・文字起こし）の中身を全部選ぶ（入力欄の外で）', where: '窓のどこでも', codes: [] },
     { keys: 'Ctrl+＋・Ctrl+－・Ctrl+0', what: '拡大・縮小・元の大きさ（200% まで）', where: '窓のどこでも', codes: [] },
     { keys: 'Esc', what: '設定を閉じる（設定の検索の欄に文字があるときは、文字を消す）', where: '設定', codes: [] },
     { keys: 'Ctrl+Z', what: '元に戻す', where: '要約の行を直しているとき', codes: [] },
@@ -8486,28 +8487,13 @@
     // 文字起こしタブなら文字起こし、メモタブならメモ。
     if (!dbp && !rowp) mk('コピー', async () => {   // 0.16.0 DV-1: データベースのページは写す本文が無い（DV-4: 行のページの「···」にも無い: R90）
       let text = ''; let what = '';
-      if (pane === 'script') {
-        // 空にした行（実質の削除）は写さない
-        // 0.12.0 SP-4（決めたこと 148）: タイムラインの行ごとに「[0:12] 自分: 文」（札の無い行は今どおり「[0:12] 文」）
-        text = timelineView(curSegs).filter((r) => r.text).map((r) => `${rowClock(r) ? `[${rowClock(r)}] ` : ''}${spkName(r.src) ? `${spkName(r.src)}: ` : ''}${r.text}`).join('\n');
-        what = '文字起こし';
-      } else if (pane === 'memo') {
-        // 保存は500ms遅れで走るので、書いた直後に押すと保存前の古い値を
-        // 写してしまう。画面の入力欄にある「今の文字」をそのまま使う。
-        // 0.14.0 MB-4（BQ25 (a)・決めたこと 67）: 欄の今の行（打ってまだ保存していない文も）を素の文字のメモと同じ形で（見出しは「■ 」・飾りは文字だけ）
-        const tg = memoTgOf(memoKeyOf(curId));
-        text = tg ? memoDocView.memoPlain(memoNowDoc(tg)) : String(curPage.memo || '');
-        what = 'メモ';
+      if (pane !== 'note') { text = paneCopyText(); what = pane === 'script' ? '文字起こし' : 'メモ';   // D260: Ctrl+A の後の Ctrl+C と同じ字
       } else if (blank) {
         // 0.15.0 PH-4: 白紙のページは本文を書いた順のまま（要約の並べ替えと打ち合わせの質の行は無い）
         text = blocksMarkdown(curPage.blocks, 0, { base: 0, title: subTitle });   // 0.15.0 PR-2（決めたこと 57）: 子ページの行は「📄 題名」
         what = 'ページ';
       } else {
-        // 0.11.0 V-2（D48）: 画面と同じ順。点があれば最後に打ち合わせの質の行
-        // 0.13.0 ED-3（決めたこと 22）: 新しい型も写す blocksMarkdown（今の4つの型は前の式と1文字も同じ）
-        const q = qualityLinesView(curPage.qualityView);
-        const who = attLines(curPage.attendees, curPage.people ? (curPage.cells || {}).c3 : []);
-        text = [...(who.length ? [...who, ''] : []), blocksMarkdown(orderForView(curPage.blocks).map((i) => curPage.blocks[i])), ...(q.length ? ['', ...q] : [])].join('\n');
+        text = paneCopyText();
         what = '議事録';
       }
       if (!text.trim()) { toast(`${what}はまだ空です`); return; }
@@ -17493,6 +17479,8 @@
   function pageCopy(ev, cut) {
     if (selHere()) { selCopy(ev, cut); return; }
     if (inFormField(ev.target) || inFormField(document.activeElement)) return;
+    const picked = cut ? '' : paneSelText();   // D260
+    if (picked) { if (typeof ev.preventDefault === 'function') ev.preventDefault(); clipPrivate(picked, ''); return; }
     const got = copySeam.take();
     if (!got || !got.text) return;   // 選んでいない: 今のまま
     if (cut && !got.editable) return;   // 文の欄でない所の切り取りは、今どおり何もしない（Chromium も消さない）
@@ -18955,11 +18943,106 @@
   // 行の時刻（atMs の無い発言は空。計画 docs/plans/2026-12-27-minutes-import.md の決めたこと 7）
   const rowClock = (r) => (r.ms === null ? '' : fmtClock(r.ms));
 
+  // ---------------- 開いているタブの中身だけの選び（D260）: Ctrl+A と、そのコピー
+  // 選びの継ぎ目（1か所）。偽の DOM は getSelection を持たないので、台が window.__natsuPaneSel で差し替える
+  const paneSel = window.__natsuPaneSel || {
+    get() { const s = typeof window.getSelection === 'function' ? window.getSelection() : null; return s && s.rangeCount ? s.getRangeAt(0) : null; },
+    all(box) { const s = window.getSelection(); if (s) s.selectAllChildren(box); },
+    isAll(box) { const r = this.get(); return Boolean(r) && !r.collapsed && r.startContainer === box && r.endContainer === box && r.startOffset === 0 && r.endOffset === box.childNodes.length; },
+    empty() { const r = this.get(); return !r || r.collapsed; },
+    // 選びに入った文字起こしの行 → [{ el, at・tag（時刻・札が一部でも入ったか）, text（文の入った所） }]。欄の外の文字も選んでいれば null
+    rows(box) {
+      const r = this.get();
+      if (!r || r.collapsed || !r.intersectsNode(box)) return null;
+      const whole = document.createRange(); whole.selectNodeContents(box);
+      const cut = (w) => {   // 選びと w の重なり
+        const x = r.cloneRange();
+        if (x.compareBoundaryPoints(Range.START_TO_START, w) < 0) x.setStart(w.startContainer, w.startOffset);
+        if (x.compareBoundaryPoints(Range.END_TO_END, w) > 0) x.setEnd(w.endContainer, w.endOffset);
+        return x.toString();
+      };
+      if (cut(whole) !== r.toString()) {
+        const out = r.cloneRange();
+        if (r.compareBoundaryPoints(Range.START_TO_START, whole) < 0) { out.setEnd(box, 0); if (out.toString().trim()) return null; }
+        const tail = r.cloneRange();
+        if (r.compareBoundaryPoints(Range.END_TO_END, whole) > 0) { tail.setStart(box, box.childNodes.length); if (tail.toString().trim()) return null; }
+      }
+      const part = (n) => { if (!n || !r.intersectsNode(n)) return ''; const w = document.createRange(); w.selectNodeContents(n); return cut(w); };
+      return segRowsOf(box).filter((el) => !el.hidden && r.intersectsNode(el))
+        .map((el) => ({ el, at: Boolean(part(el.querySelector('.at'))), tag: Boolean(part(el.querySelector('.spk'))), text: part(el.lastElementChild) }));
+    },
+  };
+  const segRowsOf = (box) => [...box.children].filter((e) => e.classList.contains('seg'));
+  const segLine = (at, name, text) => `${at ? `[${at}] ` : ''}${name ? `${name}: ` : ''}${text}`;
+  let paneAllAt = null;     // 全部を選んだページ（録音中は ''）。別のページの選びを引き継がない
+  let tabKey = false;       // 直前の操作が Tab キー（文字起こしの文は、Tab で移ったときだけすぐ直せる）
+  document.addEventListener('keydown', (ev) => { tabKey = ev.key === 'Tab' && !ev.altKey && !ev.ctrlKey && !ev.metaKey; }, true);
+  document.addEventListener('pointerdown', () => { tabKey = false; }, true);
+  const paneBox = () => $(pane === 'script' ? 'pScript' : pane === 'memo' ? 'pMemo' : 'pNote');
+  // 3つのタブのあるページか（議事録・録音中・録音の前）。白紙・行・データベースのページとライブラリは含まない
+  const paneShown = () => liveShown() || Boolean(curPage && activeTab === `page:${curId}` && !isBodyPage(curPage) && !isDbPage(curPage));
+  // 打っている所（書ける欄・入力欄・データベースの表）にフォーカスがあるか
+  function typingNow() {
+    const a = document.activeElement;
+    if (!a) return false;
+    if (inFormField(a)) return true;
+    for (let x = a; x && x.tagName; x = x.parentNode) if (x.isContentEditable || x.contentEditable === 'true' || x.getAttribute('contenteditable') === 'true' || x.getAttribute('role') === 'grid') return true;
+    return false;
+  }
+  function paneAll(box) { paneAllAt = curId || ''; paneSel.all(box); }
+  const paneAllOn = (box) => paneAllAt === (curId || '') && paneShown() && paneBox() === box && !typingNow() && paneSel.isAll(box);
+  // 開いているタブの中身の文字（［コピー］と、全部を選んだ Ctrl+C）
+  function paneCopyText() {
+    if (pane === 'script') {
+      // 空にした行（実質の削除）は写さない
+      // 0.12.0 SP-4（決めたこと 148）: タイムラインの行ごとに「[0:12] 自分: 文」（札の無い行は今どおり「[0:12] 文」）
+      return timelineView(curSegs).filter((r) => r.text).map((r) => segLine(rowClock(r), spkName(r.src), r.text)).join('\n');
+    }
+    if (pane === 'memo') {
+      // 保存は500ms遅れで走るので、書いた直後に押すと保存前の古い値を
+      // 写してしまう。画面の入力欄にある「今の文字」をそのまま使う。
+      // 0.14.0 MB-4（BQ25 (a)・決めたこと 67）: 欄の今の行（打ってまだ保存していない文も）を素の文字のメモと同じ形で（見出しは「■ 」・飾りは文字だけ）
+      const tg = memoTgOf(memoKeyOf(curId || 'live'));
+      return tg ? memoDocView.memoPlain(memoNowDoc(tg)) : String((curPage && curPage.memo) || '');
+    }
+    if (!curPage) return '';
+    // 0.11.0 V-2（D48）: 画面と同じ順。点があれば最後に打ち合わせの質の行
+    // 0.13.0 ED-3（決めたこと 22）: 新しい型も写す blocksMarkdown（今の4つの型は前の式と1文字も同じ）
+    const q = qualityLinesView(curPage.qualityView);
+    const who = attLines(curPage.attendees, curPage.people ? (curPage.cells || {}).c3 : []);
+    return [...(who.length ? [...who, ''] : []), blocksMarkdown(orderForView(curPage.blocks).map((i) => curPage.blocks[i])), ...(q.length ? ['', ...q] : [])].join('\n');
+  }
+  // Ctrl+C: 開いているタブの全部を選んでいれば［コピー］と同じ字・文字起こしの一部なら1発言1行。どちらでもなければ ''（今のまま写す）
+  function paneSelText() {
+    if (!paneShown()) return '';
+    const box = paneBox();
+    if (paneAllOn(box)) return paneCopyText().trim();
+    if (pane !== 'script') return '';
+    const rows = (paneSel.rows(box) || []).filter((r) => r.text && !r.el.classList.contains('pending'));
+    if (!rows.length || (rows.length === 1 && !rows[0].at && !rows[0].tag)) return '';
+    const of = (el, c) => { const x = el.querySelector(c); return x ? x.textContent : ''; };
+    return rows.map((r) => segLine(r.at ? of(r.el, '.at') : '', r.tag ? of(r.el, '.spk') : '', r.text)).join('\n');
+  }
+  document.addEventListener('keydown', (ev) => {
+    if (!ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey || ev.code !== 'KeyA' || ev.defaultPrevented) return;
+    if (imeEnter(ev) || settingsOpen() || popOpen() || palOpen || regenAsking || !paneShown()) return;
+    const box = paneBox();
+    const a = document.activeElement;
+    if (pane === 'script' && a && a.contentEditable === 'true' && isIn(a, box)) {   // 直している文: 1回目はその文（既定）、2回目で保存して全部
+      const r = caretRange(a); const n = a.textContent.length;
+      if (n && !(r && r[0] === 0 && r[1] === n)) return;
+      a.blur();
+    } else if (typingNow()) return;
+    ev.preventDefault();
+    if (paneCopyText().trim()) paneAll(box);   // 中身が無ければ、窓の全部も選ばない
+  });
+
   function renderScript() {
     const box = $('pScript');
     // 編集中は描き直さない。要約完了などで page:updated が来ても、入力中の行を失わない。
     // main は createPage のあと文字起こしを書き換えないので、いま画面にある文で正しい。
     if (box.querySelector('.seg.editing')) return;
+    const again = paneAllOn(box);
     box.textContent = '';
     if (!curSegs.length) {
       const d = document.createElement('div'); d.className = 'empty'; d.textContent = '文字起こしがありません';
@@ -18978,21 +19061,51 @@
       if (row.part <= 0) el.id = `seg-${s.id}`;   // 検索の当たりへ飛ぶ印は区間の最初の行だけ
       const at = document.createElement('span'); at.className = 'at'; at.textContent = rowClock(row);
       const tx = document.createElement('span');
-      tx.className = 'txt'; tx.contentEditable = 'true'; tx.spellcheck = false; tx.title = 'クリックで編集';
+      tx.className = 'txt'; tx.contentEditable = 'false'; tx.spellcheck = false; tx.title = 'クリックで編集';
+      // D260: 書ける欄は押したときだけ。いつも書ける欄だと、Chromium は引いた選びの端を欄の手前へ戻し、最後の文だけが選べない
+      tx.tabIndex = 0; tx.setAttribute('role', 'textbox');
       tx.textContent = piece ? row.text : s.text;
       // 文ごとの行を押すと、その区間の文全体を1つの行で直す（ほかの文の行は直している間だけ隠す: 決めたこと 145）
       const showPieces = (on) => { for (const o of rowsOf(row.id)) if (o !== el) o.hidden = !on; };
-      tx.onfocus = () => {
-        el.classList.add('editing');
+      let back = -1;   // 直している間に窓が外れた時のカーソルの位置（戻ったら続きを直す）
+      // at はこの行の文の中の位置。区間の全文の中の位置に直す（行に出していない、文の頭の空白も足す）
+      const segAt = (at) => { if (!piece) return at; const from = s.parts[row.part].at; const rest = s.text.slice(from); return at + from + rest.length - rest.trimStart().length; };
+      const segEdit = (n) => {
         if (piece) { tx.textContent = s.text; showPieces(false); }
+        back = -1;
+        tx.contentEditable = 'true';
+        el.classList.add('editing');
+        tx.focus();
+        setCaret(tx, n);
+      };
+      const segEditing = () => tx.contentEditable === 'true';
+      tx.onfocus = () => {
+        if (segEditing()) return;
+        if (back >= 0) segEdit(back);
+        else if (tabKey) segEdit(segAt(0));
+      };
+      let down = null;   // 押した所。選んだ字の上を押しただけのとき、選びは click の後まで残るので、動いたかで引いたのと分ける
+      tx.onmousedown = (ev) => { down = [ev.clientX, ev.clientY]; };
+      tx.onclick = (ev) => {
+        if (segEditing()) return;
+        const still = down && !ev.shiftKey && ev.detail < 2 && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) < 4;
+        if (!still && !paneSel.empty()) return;   // 引いて（Shift で伸ばして）選んだだけなら直し始めない
+        const r = still ? caretSeam.point(tx, ev.clientX, ev.clientY) : (caretRange(tx) || [0])[0];
+        segEdit(segAt(r || 0));
       };
       tx.onkeydown = (ev) => {
         // 日本語入力の変換確定 Enter を「保存して抜ける」にしない
         if (imeEnter(ev)) return;
+        if (!segEditing()) { if (ev.key === 'Enter' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey) { ev.preventDefault(); segEdit(segAt(0)); } return; }
         if (ev.key === 'Enter') { ev.preventDefault(); tx.blur(); }
         else if (ev.key === 'Escape') { ev.preventDefault(); tx.textContent = s.text; tx.blur(); }
       };
       tx.onblur = async () => {
+        // 直していない文では何もしない（文ごとの行の文で区間の全文を上書きしない）。印は .editing でなく書ける欄か（flushSegEdit は先に .editing を外す）
+        if (!segEditing()) { back = -1; return; }
+        const r0 = document.activeElement === tx ? caretRange(tx) : null;   // 窓が外れただけなら、フォーカスの要素は替わらない
+        back = document.activeElement === tx ? (r0 ? r0[0] : 0) : -1;
+        tx.contentEditable = 'false';
         el.classList.remove('editing');
         const pid = curId;
         const prev = String(s.text || '');
@@ -19022,6 +19135,7 @@
       box.appendChild(el);
     }
     insertPauseMarks(box, curSegs, curPage.pauses);   // 止めていた時間の印（第1b回 N4c。古いページには無い）
+    if (again) paneAll(box);
   }
 
   // ---------------- 会議の種類とメモの型（0.11.0 V-1。決めたこと 2〜10）
@@ -19848,7 +19962,9 @@
     }
 
     curSegs = st.segments || [];
-    const box = $('pScript'); box.textContent = '';
+    const box = $('pScript');
+    const again = paneAllOn(box);
+    box.textContent = '';
     // 0.12.0 SP-4（決めたこと 85・142）: 行はタイムラインの順で、文字起こし待ちの行にも札
     for (const s of timelineView(curSegs)) {
       // 音声は届いたが文字起こしがまだの区間（pending）は本文が空。空行で出すと
@@ -19894,6 +20010,7 @@
       }
       box.appendChild(t);
     }
+    if (again) paneAll(box);
     box.scrollTop = box.scrollHeight;
   }
   function setMeetingUi(st) {
@@ -20533,7 +20650,6 @@
   // どれも同じカードの中で描き替える。ファイルは受け取り証で守る（計画 docs/plans/2026-12-26-hc-receipt.md）。
   // 文字はすべて textContent で入れる。音は IPC で受けた物を Web Audio で直に鳴らす（blob: はディスクへ逃げることがある）
   const HC_RESULT = 'ハラスメントチェックの結果';
-  const HC_TELL = 'この会議は録音し、文字起こしします。後で AI が文字を読み、要約と、ハラスメントに当たるかもしれない発言の確認に使います。';
   // 付けたままの題名には会議の日が入っているので、日付を重ねない
   const hcName = (r) => (r.title.startsWith(`${hcDay(r.startedAt)} `) ? r.title : `${hcDay(r.startedAt)} ${r.title}`);
   const HC_WINDOW = 5 * 60000, HC_PART = 10 * 60000;
@@ -20672,10 +20788,6 @@
     const d = hcData;
     if (hcSt.allowed) hcCard.append(hcSwitch());
     if (hcNote) hcCard.append(hcSay(hcNote.text, hcNote));
-    if (hcSt.allowed && hcSt.on) {
-      hcAdd(hcCard, hcEl('div', 'schead', '参加者に伝える文'), hcEl('div', 'hcmsg', HC_TELL),
-        hcAdd(hcEl('div', 'hcacts'), hcBtn('文を写す', async () => { await window.koeApp.copy(HC_TELL); toast('文を写しました。'); })));
-    }
     if (!d) return;
     if (!d.rows.length) { hcMore(); return; }
     if (d.big) hcCard.append(hcSay('残している音声が 2 GB を超えました。要らない物を消すと、PC の空きが増えます。'));

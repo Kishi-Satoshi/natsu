@@ -1728,8 +1728,8 @@ test('0.18.0 Task G の前半: README の Claude の節と画面の使い方・C
   // 0.22.10（計画 docs/plans/2026-12-28-0.22.10.md）で意図して変えた: CHANGELOG の頭は 0.22.10 の節になったので、その下の2つ
   // 0.22.11（計画 docs/plans/2026-12-29-0.22.11.md）で意図して変えた: CHANGELOG の頭は 0.22.11 の節になったので、その下の2つ
   // 0.22.12（計画 docs/plans/2026-12-29-0.22.12.md）で意図して変えた: CHANGELOG の頭は 0.22.12 の節になったので、その下の2つ
-  // 0.22.13（計画 docs/plans/2026-12-30-0.22.13.md）で意図して変えた: CHANGELOG の頭は 0.22.13 の節になったので、その下の2つ
-  assert.deepStrictEqual(heads.slice(19, 21), ['## natsu-v0.18.0 （2026-11-25）', '## natsu-v0.17.1 （2026-11-21）'], 'CHANGELOG の 0.18.1 の節の下が日付つきの 0.18.0 の節と 0.17.1 の節でない');
+  // 0.22.14 で意図して変えた: CHANGELOG の頭は 0.22.14 の節になったので、その下の2つ
+  assert.deepStrictEqual(heads.slice(20, 22), ['## natsu-v0.18.0 （2026-11-25）', '## natsu-v0.17.1 （2026-11-21）'], 'CHANGELOG の 0.18.1 の節の下が日付つきの 0.18.0 の節と 0.17.1 の節でない');
   const sec = cl.slice(cl.indexOf('## natsu-v0.18.0'), cl.indexOf('## natsu-v0.17.1'));
   for (const w of ['Claude デスクトップから、NaTsu に書き戻せるようになりました。', 'Claude の変更を戻せます。', '［Claude の変更を戻す］', '🤖 要約: Claude（本人）',
     '約 0.5 秒', 'すぐ下に入ります', '見た目の1行ずつ', '新しいタブは後ろに開き', '［複製］（Ctrl+D）', '見出し4', '当たらない字を5つ続けて打つと閉じます', '文字の色のメニュー',
@@ -1774,6 +1774,7 @@ test('0.18.2 点検の直し: README の「ロック・タスク管理・行の�
 test('ハラスメントチェック: 記事に、認定でない・伝える役目・残るもの・送るもの・議事録は消えない・渡し方がある。約束の文のある記事と README にも例外がある', { timeout: 5000 }, () => {
   const t = read(fileOf('record/harassment-check'));
   for (const w of ['認定ではありません', '無かったという意味ではありません', '参加者へ伝えるのは、録音する人の役目', '1 時間で約 230 MB', '全文をもう一度 Claude（Anthropic', '消すまで残ります', '議事録（要約・メモ・文字起こし）は消えません', '受け取り証を作った PC の NaTsu でしか開けない', 'だれが作ったかは、ファイルからは確かめられません', '届いたファイルは開けなくなります', '［この音声を削除する］', 'NaTsu は、どこへも送りません']) assert.ok(t.includes(w), `「${w}」が無い`);
+  assert.ok(!t.includes('文を写す'), '外したボタンの説明が残っている（持ち主の答え 2026-12-30）');
   assert.ok(!/総合労働相談|法テラス|人権110番/.test(t), '社外の相談先の一覧は載せない（持ち主の答え 2026-12-24）');
   for (const ref of ['start/overview', 'start/getting-started', 'start/what-natsu-does', 'start/claude-mcp', 'find/delete-and-backups', 'record/start-stop', 'record/pc-only', 'trouble/slow-pc']) assert.ok(read(fileOf(ref)).includes('](record/harassment-check.md'), `${ref} に例外が無い`);
   assert.ok(read('docs/guides/tester-guide.md').includes('ハラスメントチェック'));
