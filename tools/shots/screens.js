@@ -1209,10 +1209,10 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // Claude デスクトップの拡張機能（計画 docs/plans/2026-12-29-claude-ext.md・D257。取り直し待ちを空にする commit。できた画面を見て、見本にして次の版の準備に入れるかの問いへの答え「見本にして次の版に入れる」（2026-12-28））:
 // CI run 52389325117（00016894）の artifact `shots` の .after.png（10 枚。うち足した2枚は settings-mcp-waiting-light と settings-mcp-connected-light）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ）
 // Claude の行と最後に送った報告の行に年を入れた（計画 docs/plans/2026-12-30-0.22.13.md・D259）: その字の写る3枚を、CI run 52656907837 の .after.png にバイトのまま替えた（ほかの画面は基準と同じ）
-// 議事録の「区間」の行を「文字起こし」の行にした（D263）: その行の写る 46 枚を取り直し待ちにする（行の高さは同じで、本文の位置は動かない）
+// 議事録の「区間」の行を「文字起こし」の行にした（D263）: その行の写る 43 枚を取り直し待ちにする（行の高さは同じで、本文の位置は動かない）
 const RETAKE = new Set([
   'claude-pop-dark', 'claude-pop-light', 'edit-marks-dark', 'edit-marks-light', 'edit-toggle-light', 'icon-pop-dark', 'icon-pop-icons-dark',
-  'icon-pop-icons-light', 'icon-pop-icons-search-light', 'icon-pop-light', 'memo-image-dark', 'memo-image-light', 'memo-image-viewer-light',
+  'icon-pop-icons-light', 'icon-pop-icons-search-light', 'icon-pop-light', 
   'move-pop-light', 'new-pop-light', 'notes-collapsed-light', 'notes-page-dark', 'notes-page-light', 'notes-page-zoom200-light',
   'notes-script-spk-light', 'notes-tabs-light', 'page-asks-light', 'page-attend-light', 'page-claude-light', 'page-menu-claude-dark',
   'page-menu-claude-light', 'page-menu-claude-zoom200-light', 'page-menu-link-dark', 'page-menu-link-light', 'page-summary-lock-light',
