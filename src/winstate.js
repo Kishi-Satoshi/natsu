@@ -77,7 +77,7 @@ function defaults() {
     sidebar: { width: SIDEBAR.width, collapsed: false },
     tabs: { open: [], active: '' },
     slashRecent: [],   // 0.13.0 ED-5（決めたこと 37〜40）: / メニューで選んだ鍵だけ（新しい順に3つまで。会議の題名・行の文・ID は持たない）
-    tree: { open: [] },   // 0.15.0 PH-1（決めたこと 19）: サイドバーの木で開いている行のページの ID（題名は持たない）
+    tree: { open: [], own: true },   // 0.15.0 PH-1（決めたこと 19）: サイドバーの木で開いている行のページの ID（題名は持たない）
     emojiRecent: [],   // 0.15.0 PL-1（決めたこと 37）: アイコンの選びで最近使った絵文字（辞書の絵文字だけ・新しい順に 24 まで）
     // 0.15.1 PS-1（D124・決めたこと 24・PQ5）: サイドバーのセクションの畳み・並べ替え・表示の数（その PC の見た目。後の版のセクションも残す）
     sections: { private: { ...sideSection.SECTION_DEFAULT } },
@@ -168,8 +168,9 @@ function keepTabs(tabs, exists) {
 
 // 0.15.0 PH-1（決めたこと 19・F118）: 木の開け閉め。形の悪い ID・重なりは落とす（ほかの項目は残す）
 // PH-3 直し（R28 (2)）: 並びは開いた順（後ろが新しい）なので、500 個を越えたら古い（先の）方を落として新しい 500 個を残す
+// D262: own は「自分で開いた枝だけを覚えた」印（いつも付ける）。印の無い前の版の覚え書きは、読むとき（normalize）に空にする
 function normTree(t) {
-  if (!isObj(t) || !Array.isArray(t.open)) return { open: [] };
+  if (!isObj(t) || !Array.isArray(t.open)) return { open: [], own: true };
   const open = [];
   const seen = new Set();
   for (const id of t.open) {
@@ -178,7 +179,7 @@ function normTree(t) {
     seen.add(id);
     open.push(id);
   }
-  return { open: open.slice(-TREE_MAX) };
+  return { open: open.slice(-TREE_MAX), own: true };
 }
 
 // 0.15.0 PL-1（決めたこと 37・F119）: 最近使ったアイコン。辞書に無い値・重なりは落とし、新しい（先の）24 個を残す（ほかの項目は残す）
@@ -196,7 +197,7 @@ function normEmojiRecent(list) {
 }
 
 function sameTree(a, raw) {
-  return isObj(raw) && Array.isArray(raw.open) && Object.keys(raw).length === 1
+  return isObj(raw) && Array.isArray(raw.open) && raw.own === true && Object.keys(raw).length === 2
     && raw.open.length === a.open.length && raw.open.every((k, i) => k === a.open[i]);
 }
 
@@ -241,7 +242,7 @@ function normalize(raw, displays) {
     if (JSON.stringify(state.slashRecent) !== JSON.stringify(raw.slashRecent)) repaired.push('slashRecent');
   }
   if (raw.tree !== undefined) {
-    state.tree = normTree(raw.tree);
+    state.tree = normTree(isObj(raw.tree) && raw.tree.own === true ? raw.tree : null);
     if (!sameTree(state.tree, raw.tree)) repaired.push('tree');
   }
   if (raw.emojiRecent !== undefined) {

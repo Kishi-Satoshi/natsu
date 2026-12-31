@@ -194,7 +194,7 @@ test('PH-3・F118: 開け閉めを uiSave({ tree }) で覚え、uiState の tree
   await l3.drain();
   assert.deepStrictEqual(ids(l3), ['pa3', 'pa2', 'k1', 'g1', 'k2', 'pa1'], '開いたページの祖先を開かない');
   assert.ok(rowOf(l3, 'g1').classList.contains('sel'));
-  assert.deepStrictEqual(saves(l3).pop(), { tree: { open: ['pa2', 'k1'] } }, '開いた祖先を覚えない');
+  assert.deepStrictEqual(saves(l3), [], '自動で開いた祖先を覚えた');   // D262 で意図して変えた: 自動の枝は覚えない
   assert.deepStrictEqual([...l.errors, ...l2.errors, ...l3.errors].map(fmt), []);
 });
 
@@ -213,7 +213,7 @@ test('PH-3: 行の［＋］→ pageCreate(行の id) の1回で、作ったペ�
   await l.drain();
   assert.deepStrictEqual(l.called('pageCreate').map((c) => c.args), [['pa1']], '行の［＋］が行の中に作らない');
   assert.deepStrictEqual(l.called('pageGet').slice(n0).map((c) => c.args[0]), ['pnew1'], '作ったページを開かない');
-  assert.deepStrictEqual(saves(l).pop(), { tree: { open: ['pa1'] } }, '作った親の行を開かない');
+  assert.deepStrictEqual([ids(l).includes('pnew1'), saves(l)], [true, []], '作った親の行を開かないか、覚えた');   // D262 で意図して変えた: 親は自動の枝で、覚えない
   // 行のメニュー
   const menuOf = () => l.document.querySelector('.treemenu');
   rowOf(l, 'pa2').dispatchEvent({ type: 'contextmenu', preventDefault() {} });

@@ -74,10 +74,10 @@ test('ND-1・F152: 覚え書きの音声入力のタブを黙って落とす（�
   assert.deepStrictEqual(W.keepTabs({ open: ['page:pa1', 'dictation', 'page:pa2'], active: 'page:pa1' }, () => true), { tabs: { open: ['page:pa1', 'page:pa2'], active: 'page:pa1' }, dropped: 0 });
   // 無いページは今どおり数える（音声入力のタブは数えない）
   assert.deepStrictEqual(W.keepTabs({ open: ['dictation', 'page:pgone'], active: 'dictation' }, () => false), { tabs: { open: [], active: '' }, dropped: 1 });
-  const raw = { v: 1, sidebar: { width: 300, collapsed: false }, tabs: { open: ['dictation', 'page:pa1'], active: 'dictation' }, tree: { open: ['pa1'] } };
+  const raw = { v: 1, sidebar: { width: 300, collapsed: false }, tabs: { open: ['dictation', 'page:pa1'], active: 'dictation' }, tree: { open: ['pa1'], own: true } };   // D262 で意図して変えた: tree の印 own
   const n = W.normalize(raw, [{ x: 0, y: 0, width: 1920, height: 1040 }]);
   assert.deepStrictEqual(n.state.tabs, { open: ['page:pa1'], active: 'page:pa1' });
-  assert.deepStrictEqual(n.state.tree, { open: ['pa1'] }, 'ほかの項目まで既定に戻した');
+  assert.deepStrictEqual(n.state.tree, { open: ['pa1'], own: true }, 'ほかの項目まで既定に戻した');
   assert.deepStrictEqual(n.state.sidebar, { width: 300, collapsed: false });
   assert.deepStrictEqual(W.normalize({ v: 1, tabs: { open: ['dictation'], active: 'dictation' } }, []).state.tabs, { open: [], active: '' });
   assert.deepStrictEqual(W.applyUi(W.defaults(), { tabs: { open: ['dictation', 'page:pa1'], active: 'dictation' } }).tabs, { open: ['page:pa1'], active: 'page:pa1' });

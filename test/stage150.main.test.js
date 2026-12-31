@@ -24,6 +24,7 @@ test('PH-3・F118: ui:get の tree は今あるページだけ（無いページ
   const r = await run(['text', '--json-scene=ws-tree-get']);
   assert.deepStrictEqual(r.ui.tree, { open: ['ptkeep2', 'ptkeep1'] }, '無いページの開け閉めを返した（覚えた並びのまま残す）');
   assert.deepStrictEqual(r.again.tree, { open: ['ptkeep2', 'ptkeep1'] });
+  assert.deepStrictEqual(JSON.parse(r.winStateText).tree, { open: ['ptkeep2', 'ptkeep1'], own: true }, 'D262: 無いページを外したら印 own が消えた（次の起動で枝を全部忘れる）');
   assert.deepStrictEqual(r.engineLog.filter((l) => /無いページの木の開け閉め/.test(l)), ['画面の覚え書き: 無いページの木の開け閉めを 2 個外した'], r.engineLog.join('\n'));
   assert.ok(!r.engineLog.some((l) => /ptgone|ptkeep/.test(l)), 'engine.log にページの id を書いた');
 });

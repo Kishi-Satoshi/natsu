@@ -8441,7 +8441,7 @@ function setupIpc() {
     const treeOpen = ids ? treeWas.filter((id) => ids.has(id)) : treeWas.slice();
     if (treeOpen.length !== treeWas.length) {
       engineLog(`画面の覚え書き: 無いページの木の開け閉めを ${treeWas.length - treeOpen.length} 個外した`);
-      winState.tree = { open: treeOpen };
+      winState.tree = { ...winState.tree, open: treeOpen };
     }
     return { sidebar: { ...winState.sidebar }, tabs: { open: winState.tabs.open.slice(), active: winState.tabs.active },
       slashRecent: Array.isArray(winState.slashRecent) ? winState.slashRecent.slice() : [],   // 0.13.0 ED-5（決めたこと 39）
