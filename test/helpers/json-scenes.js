@@ -1507,10 +1507,12 @@ module.exports = {
   'ws-tree-get': { files: { 'settings.json': pretty(TYPICAL),
       'data/pages/ptkeep1.json': JSON.stringify({ id: 'ptkeep1', title: titleAt('2026-10-01T00:00:00.000Z'), blocks: [], createdAt: '2026-10-01T00:00:00.000Z' }),
       'data/pages/ptkeep2.json': JSON.stringify({ id: 'ptkeep2', title: titleAt('2026-10-02T00:00:00.000Z'), blocks: [], createdAt: '2026-10-02T00:00:00.000Z' }) },
-    local: { [WS_FILE]: WS({ tree: { open: ['ptgone1', 'ptkeep2', 'ptgone2', 'ptkeep1'] } }) },
+    local: { [WS_FILE]: WS({ tree: { open: ['ptgone1', 'ptkeep2', 'ptgone2', 'ptkeep1'], own: true } }) },
     act: async (c) => {
       c.out.ui = await c.handlers['ui:get']({});
       c.out.again = await c.handlers['ui:get']({});
+      await c.handlers['ui:set']({}, { sidebar: { width: 300 } });   // D262: 別の項目を書いた後の覚え書き
+      c.app.emit('will-quit', { preventDefault() {} });   // まとめ書きの残りを書き出す
     } },
   // 0.15.0 PL-1（計画 docs/plans/2026-11-03-150.md の決めたこと 37・F119）: ui:get はアイコンの選びの最近使ったもの（emojiRecent）も返す（辞書に無い値・重なりは
   // 読むときに落とす）。ui:set で足した値も同じ照らしで覚え、次の ui:get に出る

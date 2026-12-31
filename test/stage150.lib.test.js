@@ -197,38 +197,39 @@ test('PH-1・F115: 5,000 ページ・深さ 1,000 の木の pageTree と descend
   assert.strictEqual(T.trashGroup(rows, 'pc0').length, 1000, '深い木でも子孫を全部');
 });
 
+// D262 で意図して変えた: 覚え書きの tree に「自分で開いた枝だけ」の印 own が付く（印の無い物を空にすることは stage240 で見る）
 test('PH-1・F118: winstate の tree.open（形の悪い ID・重なり・501 個目は落とす・repaired に tree・ほかの項目は残る・applyUi の tree も同じ照らし）', () => {
   const D1 = [{ id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }];
   const good = (o = {}) => ({ v: 1, bounds: { x: 100, y: 80, width: 1200, height: 800 }, maximized: false, zoom: 1.25, sidebar: { width: 300, collapsed: false },
-    tabs: { open: ['page:pa1'], active: 'page:pa1' }, slashRecent: ['h2'], tree: { open: ['pa1', 'pb2'] }, emojiRecent: [],
+    tabs: { open: ['page:pa1'], active: 'page:pa1' }, slashRecent: ['h2'], tree: { open: ['pa1', 'pb2'], own: true }, emojiRecent: [],
     sections: { private: { open: true, sort: 'manual', show: 0 } }, ...o });   // 0.15.0 PL-1 で意図して変えた: emojiRecent も覚える。0.15.1 PS-1（計画 docs/plans/2026-11-04-151.md の決めたこと 24）で意図して変えた: sections も覚える
-  assert.deepStrictEqual(W.defaults().tree, { open: [] });
+  assert.deepStrictEqual(W.defaults().tree, { open: [], own: true });
   assert.strictEqual(W.TREE_MAX, 500);
   assert.deepStrictEqual(W.normalize(good(), D1), { state: good(), repaired: [] }, '正しい値はそのまま');
   const { tree: _t, ...noTree } = good();
   void _t;
-  assert.deepStrictEqual(W.normalize(noTree, D1), { state: { ...good(), tree: { open: [] } }, repaired: [] }, '無ければ既定（直したことにしない）');
+  assert.deepStrictEqual(W.normalize(noTree, D1), { state: { ...good(), tree: { open: [], own: true } }, repaired: [] }, '無ければ既定（直したことにしない）');
   for (const [v, want] of [
-    [{ open: ['pa1', 'pa1', 'PA2', 'x', `p${'a'.repeat(41)}`, 3, null, 'page:pa3', 'pb2', 'p'] }, ['pa1', 'pb2']],
-    [{ open: 'pa1' }, []], ['pa1', []], [null, []], [[], []], [{}, []], [{ open: ['pa1'], extra: 1 }, ['pa1']],
+    [{ own: true, open: ['pa1', 'pa1', 'PA2', 'x', `p${'a'.repeat(41)}`, 3, null, 'page:pa3', 'pb2', 'p'] }, ['pa1', 'pb2']],
+    [{ own: true, open: 'pa1' }, []], ['pa1', []], [null, []], [[], []], [{}, []], [{ own: true, open: ['pa1'], extra: 1 }, ['pa1']],
     // PH-3 直し（R28 (2)）で意図して変えた: 501 個目からは、古い（先の）方を落として新しい 500 個を残す（開いた順に並ぶので、新しく開いた行を覚え続ける）
-    [{ open: Array.from({ length: 501 }, (_, i) => `p${i}`) }, Array.from({ length: 500 }, (_, i) => `p${i + 1}`)],
+    [{ own: true, open: Array.from({ length: 501 }, (_, i) => `p${i}`) }, Array.from({ length: 500 }, (_, i) => `p${i + 1}`)],
   ]) {
     const r = W.normalize(good({ tree: v }), D1);
-    assert.deepStrictEqual(r.state.tree, { open: want }, JSON.stringify(v).slice(0, 80));
+    assert.deepStrictEqual(r.state.tree, { open: want, own: true }, JSON.stringify(v).slice(0, 80));
     assert.deepStrictEqual(r.repaired, ['tree'], JSON.stringify(v).slice(0, 80));
     assert.deepStrictEqual({ ...r.state, tree: null }, { ...good(), tree: null }, 'ほかの項目が変わった');
   }
   const many = Array.from({ length: 500 }, (_, i) => `p${i}`);
-  assert.deepStrictEqual(W.normalize(good({ tree: { open: many } }), D1).repaired, [], '500 個ちょうどは直さない');
+  assert.deepStrictEqual(W.normalize(good({ tree: { open: many, own: true } }), D1).repaired, [], '500 個ちょうどは直さない');
   // applyUi（画面から来た値）も同じ照らし。tree を送らなければ今のまま
-  assert.deepStrictEqual(W.applyUi(good(), { tree: { open: ['pc3', 'pc3', 'bad', 'page:pa1'] } }).tree, { open: ['pc3'] });
+  assert.deepStrictEqual(W.applyUi(good(), { tree: { open: ['pc3', 'pc3', 'bad', 'page:pa1'] } }).tree, { open: ['pc3'], own: true });
   assert.deepStrictEqual(W.applyUi(good(), { tree: { open: [...many, 'p999'] } }).tree.open.length, 500);
   assert.deepStrictEqual(W.applyUi(good(), { tree: { open: [...many, 'p999'] } }).tree.open.slice(-2), ['p499', 'p999'], '501 個目に開いた行を落とした');
   assert.deepStrictEqual(W.applyUi(good(), { tree: { open: [...many, 'p999'] } }).tree.open[0], 'p1', 'いちばん古い行を落とさない');
-  assert.deepStrictEqual(W.applyUi(good(), { sidebar: { width: 320 } }).tree, { open: ['pa1', 'pb2'] }, '別の項目を送ると開け閉めが消えた');
-  assert.deepStrictEqual(W.applyUi(good(), { tree: 'x' }).tree, { open: ['pa1', 'pb2'] }, '形の悪い値で今の開け閉めを消した');
-  assert.deepStrictEqual(W.applyUi(W.defaults(), { tree: { open: ['pa1'] } }).tree, { open: ['pa1'] });
+  assert.deepStrictEqual(W.applyUi(good(), { sidebar: { width: 320 } }).tree, { open: ['pa1', 'pb2'], own: true }, '別の項目を送ると開け閉めが消えた');
+  assert.deepStrictEqual(W.applyUi(good(), { tree: 'x' }).tree, { open: ['pa1', 'pb2'], own: true }, '形の悪い値で今の開け閉めを消した');
+  assert.deepStrictEqual(W.applyUi(W.defaults(), { tree: { open: ['pa1'] } }).tree, { open: ['pa1'], own: true });
 });
 
 // ---------------------------------------------------------------- 0.15.0 PH-1 直し（2026-11-03 の点検。計画の R11・R15）

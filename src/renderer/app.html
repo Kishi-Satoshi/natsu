@@ -3792,6 +3792,7 @@
     if (!pages.length && listSel.on) listSel = selStep(listSel, { type: 'toggleMode' }, []);
     listSel = selStep(listSel, { type: 'keep', ids: listOrder() }, listOrder());
     syncListSel();
+    if (treeWait) { const w = treeWait; treeWait = ''; if (w === curId) revealInTree(w); }   // D262: 一覧が届く前に開いたページの道筋
     renderList();
     if (palOpen) await refreshResults();
   }
@@ -6614,6 +6615,10 @@
   const TREE_INDENT_MAX = 8;    // 字下げは 8 段で止める（HR1。aria-level は本当の段）
   const TREE_OPEN_MAX = 500;    // 覚える開け閉めの数（winstate の TREE_MAX と同じ）
   let treeOpen = new Set();     // 開いている行のページの ID（uiState の tree.open。開け閉めは uiSave({ tree }) で覚える: 決めたこと 19）
+  // D262: ページを開いて自動で開いた祖先（道筋）は treeOpen と分けて持ち、覚えない。見えている開け閉めは2つを合わせた treeShown
+  let treeAuto = new Set();
+  let treeWait = '';            // 開いたのに一覧にまだ無いページ（起動のとき）。次に一覧が届いたら1回だけ道筋を開く
+  const treeShown = { has: (id) => treeOpen.has(id) || treeAuto.has(id) };
   let treeTouched = false;      // 覚えた開け閉めが届く前に利用者が開け閉めしたら、届いた値で上書きしない
   let treeFocus = '';           // 木の中で最後にフォーカスした行（Tab で届く行: 決めたこと 20）
   let treeOf = null; let treeFor = null;   // 一覧（pages）から組んだ木（pages を替えたら組み直す）
@@ -6649,7 +6654,7 @@
   // 「議事録」データベースの子の議事録か（中の議事録は外へ出さない: 決めたこと 54。議事録の子ページは今どおり動かせる）
   const inMinutesDb = (id) => { const p = pages.find((x) => x && x.id === id); const m = minutesIdNow(); return Boolean(p && m && p.parentId === m); };
   // 見えている行（閉じた行の子は出さない: F115）。0.15.1 PS-2（決めたこと 23）: 並べ替え（手動・最終更新）と表示の数（いちばん上の段だけ数える）を当てる
-  const treeView = () => sideSectionView.sectionRows(treeNow(), treeOpen, { ...privSt, pin: [minutesIdNow(), tasksIdNow()] });   // 0.17.0 MG-3: 「議事録」はいちばん上（TK-1: その下に「タスク管理」）   // 0.15.1 PS-2 直し（R42）: 描くときは行と出していない数を1回で
+  const treeView = () => sideSectionView.sectionRows(treeNow(), treeShown, { ...privSt, pin: [minutesIdNow(), tasksIdNow()] });   // 0.17.0 MG-3: 「議事録」はいちばん上（TK-1: その下に「タスク管理」）   // 0.15.1 PS-2 直し（R42）: 描くときは行と出していない数を1回で
   const treeRows = () => treeView().rows;
   // 0.17.0 SV-2（決めたこと 37〜42）: サイドバーの木だけは、開いたデータベースの下にビューの行（ライブラリ・選ぶ並び・引っ張りの落とす所は treeRows のページの行だけ）。
   // 行の鍵はページの行がページの ID、ビューの行が '<データベースの ID>/<ビューの ID>'（ページの ID に / は無い）
@@ -6658,7 +6663,7 @@
     if (viewsFor !== pages) { viewsMap = new Map(pages.filter((p) => isDbPage(p) && !p.inRow && Array.isArray(p.views) && p.views.length).map((p) => [p.id, p.views])); viewsFor = pages; }
     return viewsMap.has(id) ? viewsMap.get(id) : null;
   }
-  const sideRowsOf = (rows) => pageTreeView.withViewRows(rows, treeOpen, viewsOfTree);
+  const sideRowsOf = (rows) => pageTreeView.withViewRows(rows, treeShown, viewsOfTree);
   const sideRows = () => sideRowsOf(treeRows());
   const rowKey = (r) => (r.view ? r.key : r.id);
   const isTreeEl = (e) => Boolean(e && e.dataset && (e.dataset.pid || e.dataset.vkey));
@@ -6673,22 +6678,40 @@
   // PR-2 直し（R39）: 開いている行をもう一度開く（行の［＋］で子を作った後）ときも、新しい側に入れ直して覚える（子が無くて覚え書きから外れていた行も）。
   // 描き直すのは開け閉めが替わったときだけ
   function setTreeOpen(id, on) {
-    const was = treeOpen.has(id);
+    const was = treeShown.has(id);
     if (!on && !was) return false;
     treeTouched = true;
+    treeAuto.delete(id);   // D262: 手で開け閉めしたら、自動の枝ではなくなる
     if (on) treeOpen.delete(id);
     if (on) treeOpen.add(id); else treeOpen.delete(id);
     saveTree();
     return on !== was;
   }
-  function toggleTreeRow(id, on = !treeOpen.has(id)) {
+  function toggleTreeRow(id, on = !treeShown.has(id)) {
     if (setTreeOpen(id, on)) renderList();
   }
-  // 開いたページの祖先を開く（HR5。検索・リンク・タブ・パンくずから開いても、サイドバーのどこにあるかが見える）
-  function revealInTree(id) {
-    let changed = false;
-    for (const a of pageTreeView.crumbsOf(treeNow(), id)) if (!treeOpen.has(a)) { treeOpen.add(a); changed = true; }
-    if (changed) { treeTouched = true; saveTree(); }
+  // 木の中の場所の ID（D262）: データベースの行と、行の中のページは木に無いので、そのデータベース
+  function treeSpotOf(id) {
+    let at = id;
+    for (let n = 0; n < 20; n++) {
+      const p = crumbPage(at);
+      const up = p ? (p.inRow ? p.inRow.db : '') : rowPages.get(at);
+      if (!up) break;
+      at = up;
+    }
+    return at;
+  }
+  // ページまでの祖先を自動で開く（検索・リンク・タブ・パンくずから開いても、サイドバーのどこにあるかが見える）。自動の枝は覚えない（D262）。
+  // now は別のページを開いたとき: 前のページの道筋を閉じて、このページの道筋だけにする（自動で開いていた行そのものを開いたら、その行は開いたまま。
+  // 選ぶ形の間は、選んだ行が隠れないように足すだけ）。now でなければ（動かした・戻した・作った行）足すだけ
+  function revealInTree(id, now = false) {
+    const at = treeSpotOf(id);
+    if (now) treeWait = crumbPage(at) ? '' : id;
+    const next = new Set(now && !listSel.on ? [] : treeAuto);
+    if (treeAuto.has(id)) next.add(id);
+    for (const a of pageTreeView.crumbsOf(treeNow(), at)) if (!treeOpen.has(a)) next.add(a);
+    const changed = next.size !== treeAuto.size || [...next].some((a) => !treeAuto.has(a));
+    treeAuto = next;
     return changed;
   }
   // 見えている行のうち id か、閉じて隠れていれば一番近い見えている祖先（無ければ ''）
@@ -6892,7 +6915,7 @@
     // （小さな本文は読み直さない）。開いていない親だけ pageGet の1回
     if (!openHost) await noteRowless(parentId, r.id);
     else if (fullBefore) await noteRowless(parentId, r.id, await openPage(parentId));
-    if (parentId && treeNow().byId.has(parentId)) setTreeOpen(parentId, true);   // PH-3 直し（R28 (2)）: 覚えるのは子のある行だけなので、作った子が一覧に入ってから開く（R97: 木の外の行・行の中のページは開かない）
+    if (parentId && treeOpen.has(parentId) && treeNow().byId.has(parentId)) setTreeOpen(parentId, true); else revealInTree(r.id);   // D262: 自分で開いた親だけを覚え、ほかは自動の枝。 PH-3 直し（R28 (2)）: 覚えるのは子のある行だけなので、作った子が一覧に入ってから開く（R97: 木の外の行・行の中のページは開かない）
     const ok = await openPageTab(r.id);
     if (ok && curId === r.id) $('pTitle').focus();   // 0.15.0 PH-4（決めたこと 25・N-11）: 作るとすぐ題名から書ける
     return r.id;
@@ -8105,12 +8128,13 @@
       return false;
     }
     if (curId !== id) { peekOpen = new Map(); mediaRelease(); }   // 0.13.1 NR16・NR18: 画面だけの開け閉めはページを替えると消える。0.20.0 IM-3: メモの画像の URL を放す
+    const moved = curId !== id;
     curId = id; curPage = r.page; curSegs = r.segments; titleHand = '';
     if (r.people === true) curPage.people = true;   // 「参加者」の列のある議事録（出席者の「そのほか」。DB へは送らない）
     if (rowDb) Object.assign(curPage, { kind: 'row', db: rowDb, rel: r.rel && typeof r.rel === 'object' ? r.rel : {} });   // 0.16.0 DR-1: リレーションの相手の題名
     if (typeof curPage.title === 'string') tabTitles.set(id, curPage.title);
     pane = curPage.blocks.length ? 'note' : 'script';
-    revealInTree(id);   // 0.15.0 PH-3（HR5）: 開いたページの祖先を開いて、サイドバーの行を見せる
+    if (moved) revealInTree(id, true);   // 0.15.0 PH-3（HR5）: 開いたページの祖先を開いて、サイドバーの行を見せる。D262: 同じページの読み直しでは作り直さない
     renderList(); renderPage();
     return true;
   }
