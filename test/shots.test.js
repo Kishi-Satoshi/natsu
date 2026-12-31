@@ -374,6 +374,8 @@ const NEW_D257 = ['settings-mcp-waiting-light', 'settings-mcp-connected-light'];
 const RETAKE_D259 = ['settings-mcp-connected-light', 'settings-report-sent-light', 'settings-report-last-dark'];
 // 文字起こしの選択（D260）: 近道の表に Ctrl+A の行が増え、表と捲り棒の写る設定の画面（CI run 52673262992 の .after.png にバイトのまま替えた）
 const RETAKE_D260 = ['settings-light', 'settings-dark', 'settings-zoom200-dark', 'settings-shortcuts-light', 'settings-shortcuts-db-light', 'settings-report-busy-light', 'settings-report-sent-light', 'settings-report-fail-dark', 'settings-report-last-dark'];
+// 前の登録の行の字（D261）の写る1枚
+const RETAKE_D261 = ['settings-mcp-connected-light'];
 const RETAKE_D257 = ['settings-summary-light', 'settings-mcp-light', 'settings-mcp-running-light',
   'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-quality-light', 'settings-info-mcp-claude-light', 'settings-summary-path-light', ...NEW_D257];
 const NEW_223X = [...NEW_223, ...NEW_BR, ...NEW_G2, ...NEW_AN, ...NEW_D241, ...NEW_D247, ...NEW_D252, ...NEW_D253, ...NEW_D257];   // 0.22.3 Task G2 で意図して変えた: NEW_G2 も。Task AN: NEW_AN も
@@ -1202,6 +1204,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // D259 で意図して変えた: RETAKE_D259 の3枚を年の入ったものに替えた（持ち主の答え「作って 0.22.13 で配る」（2026-12-30））
   for (const n of RETAKE_D259) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D259 で取り直した ${n} の基準が無い`);
   for (const n of RETAKE_D260) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D260 で取り直した ${n} の基準が無い`);
+  // D261 で意図して変えた: RETAKE_D261 の1枚を新しい字のものに替えた（持ち主の答え「直して 0.22.15 で配る」（2026-12-31））
+  for (const n of RETAKE_D261) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D261 で取り直した ${n} の基準が無い`);
   assert.strictEqual(RETAKE_D257.length, 10);
   for (const n of RETAKE_D257) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D257 で取り直した ${n} の基準が無い`);
   assert.strictEqual(RETAKE_D255.length, 31);
