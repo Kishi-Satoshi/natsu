@@ -545,10 +545,11 @@ const IDS_HELP_RELNOTES = [
   'hrn-heading-space', 'hrn-body-same',
   'hrn-order', 'hrn-date-real', 'hrn-undated', 'hrn-render', 'hrn-line',
   'hrn-page-date', 'hrn-home-card', 'hrn-onpage-scroll', 'hrn-no-labels', 'hrn-public-check', 'hrn-no-search',
-  'hrn-deploy-after-release', 'hrn-deploy-paths', 'hrn-toc-row',
-  'hrn-redeploy-continue', 'hrn-redeploy-if', 'hrn-installer-actions', 'hrn-email-tld', 'hrn-path-case', 'hrn-path-placeholder', 'hrn-id-prefix', 'hrn-table-prefix', 'hrn-dup-id', 'hrn-toc-h-44',
+  'hrn-deploy-paths', 'hrn-toc-row',
+  'hrn-email-tld', 'hrn-path-case', 'hrn-path-placeholder', 'hrn-id-prefix', 'hrn-table-prefix', 'hrn-dup-id', 'hrn-toc-h-44',
   'hrn-anchor-shown',
 ];
+// 公開の流れを分けたので、release.yml のヘルプの出し直しの変異 4 個を外した。代わりは rf-fin-help
 test('G3: help-relnotes の変異が一覧にそろい、IDS_HELP_RELNOTES は計画 docs/plans/2026-10-23-help-relnotes.md の「変異確認」の表とちょうど同じ（RN-7）で、当てるファイルと赤になるテストが表と同じ。hrn- の変異は IDS_HELP_RELNOTES にある', { timeout: 5000 }, () => {
   const byId = new Map(MUTANTS.map((m) => [m.id, m]));
   assert.deepStrictEqual(IDS_HELP_RELNOTES.filter((id) => !byId.has(id)), [], 'IDS_HELP_RELNOTES の変異が一覧に無い');
@@ -1191,7 +1192,7 @@ const IDS_140 = [
   'dq-relay-blank',   // 0.14.0 DQ-3 直し2（R202。DQ-2 直しの R199 の変異）
   'dq-relay-mark',   // 0.14.0 DQ-4 直し（R205）
   // 0.14.0 DQ-3（表の行の順に。DQ-1 直しで作った dq-long-send は 0.15.1 ND-1 で GONE_151 へ外した）
-  'dq-meeting', 
+  'dq-meeting',
 ];
 test('G3・0.14.0: 0.14.0 の変異が一覧にそろい、IDS_140 は計画の「変異確認」の表の行とちょうど同じ（行の順）。eb-・ek-・mo-・dq- の変異は IDS_140 にある。どれも決まったテストのファイルを持ち、why が 0.14.0 で始まる', { timeout: 5000 }, () => {
   const byId = new Map(MUTANTS.map((m) => [m.id, m]));
@@ -1771,28 +1772,23 @@ const IDS_190 = [
   // 0.19.0 Task DS-1（配る側の名前とエンジンのピン）
   'ds-repo', 'ds-engine-url', 'ds-ps1-repo', 'ds-open-releases',
   // 0.19.0 Task DS-2（release.yml の2か所へ出す形）
-  'ds-wf-env', 'ds-wf-token-job', 'ds-wf-token-first', 'ds-wf-dist-target',
-  'ds-wf-dist-guard', 'ds-wf-source-too', 'ds-wf-same-bytes', 'ds-wf-info-zip',
-  'ds-wf-order', 'ds-wf-public-latest', 'ds-wf-tag-trigger', 'ds-wf-publish-ref',
-  'ds-wf-token-build', 'ds-wf-publish-npm', 'ds-wf-pin', 'ds-wf-concurrency',
-  'ds-wf-source-tag', 'ds-wf-tag-other', 'ds-wf-dist-readonly', 'ds-wf-draft-keep',
-  'ds-wf-exe-keep', 'ds-wf-source-from-dist', 'ds-wf-latest-token', 'ds-wf-source-note',
-  'ds-wf-two-phase', 'ds-wf-electron-source', 'ds-wf-redeploy-gate', 'ds-wf-needs-direct',
-  'ds-wf-finished-early', 'ds-wf-phase2-pre', 'ds-wf-exe-optional', 'ds-wf-rehearsal',
-  'ds-wf-dist-body-same', 'ds-wf-electron-404',
+  'ds-wf-tag-trigger',
+  'ds-wf-pin', 'ds-wf-concurrency',
+  'ds-wf-needs-direct',
   // 0.19.0 Task DS-3（whisper-vulkan.yml を配る側へ）
   'ds-vk-repo', 'ds-vk-branch', 'ds-vk-latest', 'ds-vk-token-step', 'ds-vk-draft-first',
   // 0.19.0 Task EL-2（版の固定）と EL-1（45 の壊れる変更。el-preload は表の順のため EL-2 の commit で足した: CR31）
   'el-pin', 'el-engines', 'el-preload',
   // 0.19.0 実装の後の点検（2026-11-30。計画の「別のモデルの点検（実装の後、2026-11-30）」）。表の el- の行の後に足した（CR22 の「表の頭からの続き」のまま）
-  'ds-wf-tag-first', 'ds-wf-same-empty', 'ds-wf-same-count', 'ds-wf-fail-state', 'ds-wf-ref-tag', 'ds-vk-view-err', 'ds-vk-latest-natsu',
+  'ds-wf-ref-tag', 'ds-vk-view-err', 'ds-vk-latest-natsu',
   // 0.19.0 Task G の後の点検（2026-11-30。計画の「別のモデルの点検（Task G の後、2026-11-30）」の TG2・CR49）。表の最後の行の後に足した（表とちょうど同じのまま）
   'ds-wf-retake-gate',
 ];
 // 実装の後の点検（2026-11-30）で意図して変えた: 表に ds- の 7 行（ds-wf- 5・ds-vk- 2）を el- の行の後に足したので 46 → 53
 // Task G の後の点検（2026-11-30。TG2・CR49）で意図して変えた: 表に ds-wf-retake-gate の 1 行を最後に足したので 53 → 54
 // 頭 ds- は第2a1回（IDS_2A1）の ds-short-like ほか 8 つと重なる（M14）。表の行は 0.19.0 の id の形（ds-repo・ds-engine-url・ds-ps1-repo・ds-open-releases・ds-wf-・ds-vk-・el-）だけを読む
-test('G3・0.19.0: 0.19.0 の変異が一覧にそろい、IDS_190 は計画の「変異の表」の ds-・el- の行とちょうど同じ（行の順・54 行）。why が 0.19.0 で始まる変異は IDS_190 にあり、ほかの ds-・el- は第2a1回の物だけ。どれも決まったテストのファイルを持つ。前の版の IDS に 0.19.0 の id が無い', { timeout: 5000 }, () => {
+// 公開の流れを作る側と置く側に分けたので（test/release-flow.test.js）、release.yml の「配る側へ出す」仕事と、その変異 34 個を外した。代わりは rf- の変異
+test('G3・0.19.0: 0.19.0 の変異が一覧にそろい、IDS_190 は計画の「変異の表」の ds-・el- の行とちょうど同じ（行の順。今は無い仕事の行を除く）。why が 0.19.0 で始まる変異は IDS_190 にあり、ほかの ds-・el- は第2a1回の物だけ。どれも決まったテストのファイルを持つ。前の版の IDS に 0.19.0 の id が無い', { timeout: 5000 }, () => {
   const byId = new Map(MUTANTS.map((m) => [m.id, m]));
   assert.deepStrictEqual(IDS_190.filter((id) => !byId.has(id)), [], 'IDS_190 の変異が一覧に無い');
   assert.strictEqual(new Set(IDS_190).size, IDS_190.length, 'IDS_190 に重なり');

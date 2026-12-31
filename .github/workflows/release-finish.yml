@@ -1,0 +1,74 @@
+# 配る側で公開した後の片付け。手で始める（Actions → release-finish → Run workflow。main で）。
+# 公開された物が、ここの札 natsu-v<版> の SHA-256 と同じことを照らし、一時の枝 release/natsu-v<版> を消し、ヘルプを出し直す。
+# 忘れても、配った物には影響しない。何度動かしてもよい。
+name: release-finish
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '公開した版（例: 1.0.0）'
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  finish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # 一時の枝を消す
+      actions: write # help-deploy を起こす
+    env:
+      DIST_REPO: Kishi-Satoshi/natsu-releases # src/updater.js の REPO と同じ（test/release-flow.test.js が照らす）
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: 公開された物を、札の SHA-256 と照らす
+        id: check
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::版は 1.0.0 の形で入れてください"; exit 1; }
+          TAG="natsu-v$VERSION"
+          REF="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')"
+          case "$REF" in "tag "*) ;; *) echo "::error::札 $TAG が、注釈つきではありません"; exit 1 ;; esac
+          OBJ="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${REF#tag }")"
+          # 本文（notes.md）は資産に無いので除く
+          WANT="$(jq -r .message <<<"$OBJ" | grep -E '^[^ ]+ [0-9]+ [0-9a-f]{64}$' | grep -v '^notes\.md ' | LC_ALL=C sort)"
+          # github.token は配る側に権限が無いので、外の人と同じ物（公開済み）だけが見える
+          HAVE="$(gh api "repos/$DIST_REPO/releases/tags/$TAG" --jq '.assets[] | "\(.name) \(.size) \(.digest | ltrimstr("sha256:"))"' | LC_ALL=C sort)"
+          echo "$HAVE"
+          if [ "$(grep -c . <<<"$WANT")" != "5" ] || [ "$WANT" != "$HAVE" ]; then
+            echo "::error::配る側の $TAG が、札の SHA-256 と違います。だれかが置き換えたおそれがあります。片付けを止めました"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "commit=$(jq -r .object.sha <<<"$OBJ")" >> "$GITHUB_OUTPUT"
+
+      - name: 一時の枝を消す（公開した commit のままのときだけ）
+        shell: bash
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          COMMIT: ${{ steps.check.outputs.commit }}
+        run: |
+          B="release/$TAG"
+          if ! HEAD="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$B" --jq .object.sha 2> "$RUNNER_TEMP/b.err")"; then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/b.err" || { cat "$RUNNER_TEMP/b.err"; exit 1; }
+            echo "枝 $B はもうありません"
+          elif [ "$HEAD" != "$COMMIT" ]; then
+            echo "::warning::枝 $B は、公開した commit から進んでいるので消しません"
+          else
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$B"
+            echo "枝 $B を消しました"
+          fi
+
+      # リリースノートに新しい版を載せる（main の最新から作る）
+      - name: ヘルプセンターを出し直す
+        shell: bash
+        run: gh workflow run help-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main

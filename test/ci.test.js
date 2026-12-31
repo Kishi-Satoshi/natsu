@@ -275,10 +275,9 @@ test('release.yml: release/natsu-v* の push と Run workflow だけで動き、
   assert.ok(!/- 'v\*'|- 'release\/v\*'/.test(rel()));
 });
 
-// 0.19.0 DS-2（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・CR3）で意図して変えた: 配る側と今のリポジトリに書く仕事 publish を足した5つ
 test('release.yml: ci を呼び、release は ci が緑のときだけ走る', () => {
   const j = jobsOf(rel());
-  assert.deepStrictEqual(Object.keys(j), ['ci', 'release', 'installer', 'publish', 'help-redeploy']);   // help-redeploy は help-relnotes の Ruling R-RN3
+  assert.deepStrictEqual(Object.keys(j), ['ci', 'release', 'installer', 'seal']);   // 置くのは配る側の作業（形は release-flow.test.js）
   assert.match(j.ci, /^    uses: \.\/\.github\/workflows\/ci\.yml$/m);
   // CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の決めたこと 2・F319）で意図して変えた: リリースは変異と Electron の Node の全部のテストも回す
   assert.match(j.ci, /^    with:\n      full: true$/m, 'release.yml が ci を full で呼ばない');
@@ -465,10 +464,7 @@ test('ci.yml の electron-smoke（Windows）: 本体を取り込み、node_modul
   assert.ok(i[0] >= 0 && i.every((v, k) => k === 0 || v > i[k - 1]), `順が違う: ${i.join(',')}`);
 });
 // 0.10.0 PB-1 で意図して変えた（D76）: ポータブル版を作らず、setup だけを添付する
-// 0.19.0 DS-2（計画 docs/plans/2026-11-28-190.md の「意図して変えるテスト」・CR3・CR4・CR17）で意図して変えた: installer は鍵を持たず、setup を
-// gh release upload でなく artifact（actions/upload-artifact を SHA で固定）で publish の仕事へ渡す。作らない条件は、公開済みの配る側に exe があるか（github.token で読む）。
-// 作ったかは出力 built で渡す
-test('release.yml の installer: 本体を取り込んで煙テストを通してから exe を作り、詰めた NaTsu.exe でも通してから、setup を artifact で publish の仕事へ渡す', () => {
+test('release.yml の installer: 本体を取り込んで煙テストを通してから exe を作り、詰めた NaTsu.exe でも通してから、setup を artifact で seal の仕事へ渡す', () => {
   const job = jobsOf(read('.github/workflows/release.yml')).installer;
   const st = stepsOf(job);
   const i = [/npm install --no-audit --no-fund/, /node node_modules\/electron\/install\.js/,
@@ -477,17 +473,14 @@ test('release.yml の installer: 本体を取り込んで煙テストを通し�
     /ELECTRON_RUN_AS_NODE=1 dist\/win-unpacked\/NaTsu\.exe tools\/sqlite-probe\.js/,
     /uses: actions\/upload-artifact@[0-9a-f]{40} # v\d+\.\d+\.\d+\n\s+with:\n\s+name: installer\n\s+path: dist\/\*-setup\.exe\n/].map((re) => idxOf(st, re));
   assert.ok(i[0] >= 0 && i.every((v, k) => k === 0 || v > i[k - 1]), `順が違う: ${i.join(',')}`);
-  for (const k of [1, 2, 3, 4, 5]) assert.match(st[i[k]], /^\s*if: steps\.exists\.outputs\.skip == 'false'$/m, `${k} 番目の段が、既に exe があるときも走る`);
   assert.strictEqual(i[5], st.length - 1, 'artifact で渡す段が最後でない');
   assert.ok(!/gh release (upload|edit|create)|secrets\.|environment:/.test(job.replace(/^[ \t]*#[^\n]*\n/gm, '')), 'installer が添付・公開・鍵を持つ');
-  const ex = st.find((s) => /^\s*id: exists$/m.test(s));
-  assert.ok(ex && ex.includes('gh api "repos/$DIST_REPO/releases/tags/$TAG" --jq \'.assets[].name\'') && /GH_TOKEN: \$\{\{ github\.token \}\}/.test(ex), '公開済みの配る側の exe を github.token で見ていない');
-  assert.match(job, /^      built: \$\{\{ steps\.exists\.outputs\.skip == 'false' && 'true' \|\| 'false' \}\}/m);
+  assert.ok(!/^\s*if:/m.test(st.join('')), '条件で飛ばす段がある（煙テストを通さずに exe を渡しうる）');
 });
 // 0.22.2 Task L（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 12・M2）: 詰めた NaTsu.exe を ELECTRON_RUN_AS_NODE の無い形（形の古い MCP の登録と同じ）で
 // server.js 付きで起こし、守りで何もせずに終わることを tools/launch-probe.js で見る。ci.yml の electron-smoke と release.yml の installer の、詰めた NaTsu.exe の MCP の往復の後
 const LAUNCH_PROBE = 'node tools/launch-probe.js --exe dist/win-unpacked/NaTsu.exe --script dist/win-unpacked/resources/app/src/mcp/server.js';
-test('XL-11 ci.yml の electron-smoke と release.yml の installer: 詰めた NaTsu.exe の MCP の往復の後に launch-probe の段（bash・ELECTRON_RUN_AS_NODE を置かない）。release は exe があるときは走らず、artifact で渡す前', () => {
+test('XL-11 ci.yml の electron-smoke と release.yml の installer: 詰めた NaTsu.exe の MCP の往復の後に launch-probe の段（bash・ELECTRON_RUN_AS_NODE を置かない）。release は artifact で渡す前', () => {
   const PACKED_MCP = /node tools\/mcp-probe\.js --exe dist\/win-unpacked\/NaTsu\.exe --script dist\/win-unpacked\/resources\/app\/src\/mcp\/server\.js/;
   for (const [f, job] of [['.github/workflows/ci.yml', 'electron-smoke'], ['.github/workflows/release.yml', 'installer']]) {
     const st = stepsOf(jobsOf(read(f))[job]);
@@ -501,7 +494,6 @@ test('XL-11 ci.yml の electron-smoke と release.yml の installer: 詰めた N
     assert.match(s, /^\s+shell: bash$/m, `${f}: bash でない`);
     assert.ok(!/ELECTRON_RUN_AS_NODE/.test(s), `${f}: launch-probe の段に ELECTRON_RUN_AS_NODE がある（窓のある形で起こせない）`);
     if (job === 'installer') {
-      assert.match(s, /^\s*if: steps\.exists\.outputs\.skip == 'false'$/m, 'release の launch-probe の段が、既に exe があるときも走る');
       assert.ok(hits[0] < idxOf(st, /uses: actions\/upload-artifact@/), 'release の launch-probe の段が artifact で渡した後');
     }
   }

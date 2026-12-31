@@ -656,59 +656,46 @@ Node.js 22.12 以上と、`npm install` の後の `node node_modules/electron/in
 ### リリース手順
 
 0.19.0 から、配る物（zip・`natsu-update.json`・`get-installer.ps1`・`setup-local-engine.ps1`・`NaTsu-<版>-setup.exe`）は、
-配るためだけの公開のリポジトリ `natsu-releases`（`src/updater.js` の `REPO`）に出します。このリポジトリ（ソース）へも出すのは、
-`release.yml` の `SOURCE_TOO` の版（アプリの土台を入れ替える版。0.18 までのアプリが入れ直しの知らせを見るため）だけです。
+配るためだけの公開のリポジトリ `natsu-releases`（`src/updater.js` の `REPO`）に出します。
 `main` と `release/*` への push は、持ち主のはっきりした言葉があるときだけ行います。
+
+流れは3つに分かれ、どれも手で始めます。**作る**（ここの `release.yml`）→ **置く**（配る側の `publish`。持ち主の承認つき）→ **片付ける**（ここの `release-finish.yml`）。
 
 1. `package.json` の `version` を上げる
 2. `CHANGELOG.md` に `## natsu-v0.1.0 （2026-10-17）` の節（版の後ろに半角の空白、全角の括弧の中に日。空白が無いとリリース本文が取れません）を足して変更点を書く
-3. コミットする
-4. **始める前に:** Actions の release の一覧で、承認を待つ実行（「Waiting」）と待ちの列の実行（「Queued」）が無いことを見ます。
-   あれば、持ち主が［Review deployments］→［Reject］で断るか、実行を開いて［Cancel workflow］で止めます
-   （`concurrency` の組 `release` で待てるのは1つだけで、承認を待つ実行は最長 30 日、組を持ったままになるため）。
-5. **下書きの通し（公開しない）:** `git push origin HEAD:refs/heads/release/try-natsu-v0.1.0` → Actions の **Run workflow** で、
-   枝に `release/try-natsu-v0.1.0` を選び、`publish` を外して動かします（この枝では入力に依らず公開しません。試しの段が、ソースの札と枝を
-   作って消せることと latest を読めることを確かめます）。配る側（と `SOURCE_TOO` の版はこのリポジトリ）に、exe を添付した下書きができます。
-   下書きの `natsu-update.json` とインストーラーで実機を確かめます（下の「入れ直しが要る版の知らせ」）。
-   下書きの通しでも、`publish` の仕事は環境 `dist` の承認を待ちます（持ち主が実行の画面の［Review deployments］で `dist` を選び、［Approve and deploy］を押すと下書きを作ります）。
-6. **`main` を push する時（AQ190-19）:** `SOURCE_TOO` に無い版（0.19.1 から）は、0.19.0 より前と同じく、
-   `release/natsu-v<版>` を push する前に `git push origin HEAD:main` します。押すのは、下書きの通し（5）と実機の確かめが通った後、7 の push の直前です
-   （`main` の push でヘルプが出し直されるので、確かめていない版のヘルプを `main` に載せないため。配る側の latest はもうあるので、ヘルプのリンクは切れません）。
-   `SOURCE_TOO` の版（2回に分けて出す版。0.19.0 を含む）は、1回目の後・2回目の前に push します（8）。
-   アプリの中身を変えない字だけの直し（ヘルプ・README・INSTALL など）は、持ち主のはっきりした言葉があれば、版を上げずに `main` に push してよい（2026-12-11 の持ち主の答え。`main` の push でヘルプが出し直される。CHANGELOG には載らないので、試しの人にはチャンネルで伝える）。0.19.0 は配る側の latest がまだ無く、
-   先に push するとヘルプのリンクが配る側の公開まで切れるため、`main` を後にしました。
-7. **1回目（公開）:** 通した commit のまま `git push origin HEAD:refs/heads/release/natsu-v0.1.0`。
-   流れは CI の後、`publish` の仕事の前で、環境 `dist` の承認を待ちます。持ち主が実行の画面の［Review deployments］で `dist` を選び、
-   ［Approve and deploy］を押します（作り手は承認しません）。流れは下書きにある資産をバイトのまま使い（作り直した zip と exe は捨てる）、
-   照らし → ソースの札 `natsu-v<版>`（注に配る側の資産の SHA-256）→ 配る側を公開 → 配る側の latest の確かめ、の順に進みます。
-   `SOURCE_TOO` に無い版は、ここで一時ブランチを消してヘルプを出し直し、終わります。
-8. **2回目（`SOURCE_TOO` の版だけ）:** 1回目はこのリポジトリを下書きのまま止め、要約に「配る側だけ公開しました」と出します。
-   実機で配る側の版を確かめ、`main` を push した後（ヘルプのリンクが指す配る側の latest がもうあるため）、
-   4 と同じく待ちの実行が無いことを見てから `gh workflow run release.yml --ref release/natsu-v0.1.0 -f source_publish=true`
-   （だめなら Run workflow で枝 `release/natsu-v0.1.0` を選び、`source_publish` にチェック）。承認の一押しもまた要ります。
-   流れは配る側を読むだけで、このリポジトリの下書きが配る側と同じバイトかを照らして公開し、一時ブランチを消し、ヘルプを出し直します。
+3. コミットし、その commit で CI を1回、全部通します（`gh workflow run ci.yml --ref <枝> -f full=true`）。
+   同じ commit で7日以内に全部通っていれば、作る流れはその結果を使い、もう一度は走らせません（`tools/ci-plan.js`）。
+4. **作る:** `git push origin HEAD:refs/heads/release/natsu-v0.1.0`。検査 → zip と exe を作る → 照らし →
+   注釈つきの札 `natsu-v0.1.0`（注に、配る物の名前・大きさ・SHA-256）、の順に進みます。まだ、どこにも公開しません。
+   試すだけなら、枝を `release/try-natsu-v0.1.0` にして **Run workflow** で動かします（札は `try-natsu-v0.1.0` になり、配る側では下書きにしかできません）。
+5. **下書きを置く:** 配る側の Actions → `publish` → **Run workflow** で、版（`0.1.0`）と、4 の作業の番号（実行の住所の最後の数字）を入れます。
+   環境 `dist` の承認を待つので、持ち主が［Review deployments］で `dist` を選び、［Approve and deploy］を押します（作り手は承認しません）。
+   札の SHA-256 と照らしてから、下書きができます。下書きで実機を確かめます（下の「入れ直しが要る版の知らせ」）。
+6. **`main` を push する時:** 実機の確かめが通った後、公開の直前に `git push origin HEAD:main` します
+   （`main` の push でヘルプが出し直されるので、確かめていない版のヘルプを `main` に載せないため）。
+   アプリの中身を変えない字だけの直し（ヘルプ・README・INSTALL など）は、持ち主のはっきりした言葉があれば、版を上げずに `main` に push してよい（2026-12-11 の持ち主の答え。CHANGELOG には載らないので、試しの人にはチャンネルで伝える）。
+7. **公開する:** 5 と同じ版と番号で、`publish` に印を入れて動かします。承認の一押しがまた要ります。
+   下書きを同じ物で作り直し、照らしてから公開し、外の人と同じ見え方で最新になったことを確かめます。
+8. **片付ける:** ここの Actions → `release-finish` → **Run workflow**（`main` で）に版を入れます。
+   公開された物を札と照らし、一時の枝を消し、ヘルプを出し直します。忘れても、配った物には影響しません。
 
-タグの push では起こしません（このリポジトリの作業環境のプロキシはタグの push を通さず、環境 `dist` も `release/*` の枝にだけ鍵を渡すため）。
-起こし方は `release/natsu-v<版>` の枝の push と、`release/*` の枝の上の **Run workflow** の2つです。
-`.github/workflows/release.yml` がテストを回し、zip と exe を作り、配る側（`SOURCE_TOO` の版はこのリポジトリにも）に出します。
-その commit で Linux と Windows の CI（`.github/workflows/ci.yml`）が両方緑のときだけ出ます。
+タグの push では起こしません（この作業環境のプロキシはタグの push を通さないため）。
 `CHANGELOG.md` の該当節がそのままリリース本文になり、アプリの
-[設定] → [更新] に表示されます。このリポジトリへ出す本文だけ、いちばん上に配る側への1行が付きます。
+[設定] → [更新] に表示されます。
 札は `natsu-v<版>` の形にします（古い `v<版>` では動きません）。
 形が違うときと、`natsu-v` を外した版が `package.json` のバージョンと食い違うときは、ワークフローが止まります。
+公開済みの版は作り直せません（版を上げます）。
 
-配る側の公開より前に止まったときは、どちらも **draft** のままで、`releases/latest` には前の版が出続けます（新しい版が見えないだけで、壊れはしません）。
-配る側の公開より後に止まったときは、配る側は公開済みで、配る側を見るアプリには新しい版が見えています
-（latest の確かめ・2回目の今のリポジトリの公開・一時ブランチの片付けで止まったとき。`SOURCE_TOO` の版のこのリポジトリは、2回目で公開するまで下書きのまま）。
-どちらかは Actions の要約の赤い見出しに出ます（配る側を読めなかったときは、そう出るので、両方の Releases ページで確かめます）。
-原因を直して、同じ commit で Run workflow をやり直します（公開済みの配る側は読むだけで、資産は変わりません）。
-手で公開はしません（公開は `release/<札>` の枝の流れで行います）。
+公開の前に止まったときは、`releases/latest` には前の版が出続けます（新しい版が見えないだけで、壊れはしません）。
+原因を直して、同じ番号で 5 か 7 をやり直します。前の下書きは、照らし終えた物で作り直します。公開済みなら、照らすだけで何も変えません。
+手で公開はしません。作った物は 14 日で消えるので、過ぎたら 4 からやり直します。
 
-- **ソースの札を消すとき**（別の commit で出し直すなど。持ち主の言葉の後だけ）: `gh api -X DELETE repos/<このリポジトリ>/git/refs/tags/natsu-v<版>` か、
-  持ち主の画面（［Tags］→ 札 →［Delete］）で消します（プロキシが `refs/tags` を拒否するので、`git push` で札を消しません）。
-- **鍵:** 配る側に書く鍵 `DIST_TOKEN`（配る側だけに効く細かい権限の鍵。Contents: Read and write）は、環境 `dist`（`release/*` の枝だけ・承認つき）にだけ置きます。
-  期限（1 年）の前に持ち主が作り直して入れ替えます。期限が近いと、リリースの要約に知らせが出ます。切れていると、下書きを作る前に止まります。
-- **文字起こしのエンジンを作り直すとき:** `whisper-vulkan.yml` を `release/whisper-vulkan-<頭7桁>` の枝の上の **Run workflow** で動かしたときだけ、配る側に先行版を置きます（下書きを経て公開し、latest にはしません。ほかの枝では作って artifact に残すだけ）。
+- **札を消すとき**（公開していない版を、別の commit で出し直すなど。持ち主の言葉の後だけ）: `gh api -X DELETE repos/<このリポジトリ>/git/refs/tags/natsu-v<版>` か、
+  持ち主の画面（［Tags］→ 札 →［Delete］）で消します（プロキシが `refs/tags` を拒否するので、`git push` で札を消しません）。公開済みの版の札は動かしません。
+- **鍵:** このリポジトリを読むだけの鍵 `SOURCE_READ_TOKEN`（Contents と Actions の Read-only）を、配る側の環境 `dist`（`main` だけ・承認つき）にだけ置きます。
+  期限（1 年）の前に、持ち主が作り直して入れ替えます。切れていると、何も書かずに止まります。
+- **文字起こしのエンジンを作り直すとき:** `whisper-vulkan.yml` を `release/whisper-vulkan-<頭7桁>` の枝の上の **Run workflow** で動かしたときだけ、配る側に先行版を置きます
+  （下書きを経て公開し、latest にはしません。ほかの枝では作って artifact に残すだけ）。この流れだけは、配る側に書く鍵 `DIST_TOKEN`（このリポジトリの環境 `dist`）を使います。
 
 各PCの NaTsu が起動時、または [設定] → [更新] → [更新を確認] で検出します。
 
@@ -738,7 +725,7 @@ Electron を上げる版を出すときは `devDependencies.electron` と `engin
   起動時の知らせ・トレイの［更新を確認］の3か所で、上の「入れ直してください」の文と［ダウンロード］を出します
   （［更新して再起動］は出しません）。［ダウンロード］でリリースのページが開きます。
   当てるときは、落とした zip を `natsu-update.json` の SHA-256 で照らします。
-- **公開する前の確かめ:** 上の「リリース手順」の 5（下書きの通し）で、exe を添付した下書きのまま止まります。
+- **公開する前の確かめ:** 上の「リリース手順」の 5 で、exe を添付した下書きのまま止まります。
   下書きの `natsu-update.json` を落として置き、`setx NATSU_UPDATE_FEED "%LOCALAPPDATA%\natsu-test\natsu-update.json"`
   （置いた場所）を実行して NaTsu を起動し直すと、その版の知らせが出ます（テスト用の取得先では当てはしません）。
   `NATSU_UPDATE_FEED` には `owner/repo` の形（テスト用のリポジトリの公開したリリース）も入れられます。

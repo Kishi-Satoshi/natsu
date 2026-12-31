@@ -5,6 +5,7 @@
 //   書けるリポジトリでは下書きも見える（本物も、push の権限が無いと下書きは見えない）。ほかのリポジトリは公開済みだけを読める。
 // 流れが使う形だけを持つ:
 //   gh api [-i] [-X 方法] [--paginate] [-f k=v]... [--jq 式] <道>
+//   gh workflow run <ファイル> --repo <リポジトリ> --ref <枝>
 //   gh release create|edit|upload|download|view <札> --repo <リポジトリ> …
 // 呼ばれた書き込みは state.log に積む（テストが「何も書かなかった」を見る）。--jq は本物の jq -r に渡す。
 // 失敗の形は本物に寄せる（0.19.0 の実装の後の点検 M6・CR36）: gh api の失敗は stdout に JSON の本文（--jq を当てない）、stderr に
@@ -227,6 +228,7 @@ function release(sub, args) {
 try {
   if (cmd === 'api') api([sub, ...rest]);
   else if (cmd === 'release') release(sub, rest);
+  else if (cmd === 'workflow' && sub === 'run') { const repo = rest[rest.indexOf('--repo') + 1]; needWrite(repo); log({ op: 'workflow', repo, file: rest[0], ref: rest[rest.indexOf('--ref') + 1] }); }
   else die(400, `unknown command ${cmd}`);
   save();
 } catch (e) {
