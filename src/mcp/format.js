@@ -8,7 +8,7 @@ const { getLabel, isSelectable } = require('../meetingType');
 // 会議の種類の名前。選べる鍵のほか（決まらなかった ''・前の版の一般・その他）は、判定済みの「自動」と見分けられる文（0.11.0 P-12・R2 (2)）
 const UNDECIDED_LABEL = '自動（決まらなかったので会議の要点の型）';
 const typeLabel = (v) => (isSelectable(v) ? getLabel(v) : UNDECIDED_LABEL);
-const { citeStatOf } = require('../pagerules');
+const { citeStatOf, sttKind } = require('../pagerules');
 const memoTypes = require('../memoTypes');
 const quality = require('../quality');
 // 0.11.0 T-6（決めたこと 40）: 打ち合わせの質は照らした写し（quality.qualityView）だけを出す。壊れた・無い点は null（点の文を出さない）
@@ -77,13 +77,9 @@ function quoteLines(memo) {
 
 // 経路の欄（一覧と会議の頭）。route は DB の attrs.route（中の名前は出さない）。
 // 0.18.1 PF-6（計画 docs/plans/2026-11-25-181.md の決めたこと 10・AQ181-11・AQ181-12）: PC の中の文字起こしと要約は「オフライン」（前は「PC」。議事録の上の行と同じ名前）
-function sttOf(route) {
-  const stt = route && typeof route === 'object' && route.stt && typeof route.stt === 'object' ? route.stt : null;
-  if (!stt) return '';
-  const n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
-  const cloud = n(stt.cloud), local = n(stt.local);
-  return cloud && local ? '両方' : cloud ? 'クラウド' : local ? 'オフライン' : '';
-}
+// D263: 判定は議事録の上の行と同じ pagerules.sttKind（page は route と recovered を持つもの）。記録が無ければ ''
+const STT_WORDS = Object.freeze({ online: 'オンライン', offline: 'オフライン', both: 'オンラインとオフラインの両方' });
+const sttOf = (page) => STT_WORDS[sttKind(page)] || '';
 function summaryOf(entry, route) {
   if (!entry.hasSummary) return 'なし';
   const by = route && typeof route === 'object' && route.summary && typeof route.summary === 'object' ? route.summary.by : '';
@@ -124,7 +120,7 @@ function meetingLine(entry, attrs = {}, { place = '', rows = 0 } = {}) {
   ];
   const qv = qualityOf(attrs && attrs.quality);
   if (qv) parts.push(`質 ${qv.total}/${qv.max}`);   // 0.11.0 T-6: 打ち合わせの質
-  const stt = sttOf(route);
+  const stt = sttOf(attrs);
   if (stt) parts.push(`文字起こし: ${stt}`);
   parts.push(`開いた ToDo ${Number(entry.openActionCount) || 0}`);
   parts.push(`ID ${entry.id}`);
@@ -292,7 +288,7 @@ function propLines(page, place = '', dump = null) {
   lines.push(`- 要約の型: ${memoTypes.MEMO_TYPES[memoTypes.memoTypeOf(page.meetingType)].label}`);
   const qv = qualityOf(page.quality);
   if (qv) lines.push(`- 打ち合わせの質: ${qv.total} / ${qv.max}`);
-  const stt = sttOf(page.route);
+  const stt = sttOf(page);
   if (stt) lines.push(`- 文字起こし: ${stt}`);
   const by = page.route && typeof page.route === 'object' && page.route.summary && typeof page.route.summary === 'object' ? page.route.summary.by : '';
   const byName = { 'claude-code': 'Claude', codex: 'ChatGPT', local: 'オフライン' };   // 0.22.0 CX-1: 知らない印は行を出さない

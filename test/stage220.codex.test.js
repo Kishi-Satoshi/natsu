@@ -285,7 +285,7 @@ test('CX-1・cx-route・cx-reach（決めたこと 4）: Codex を選んだ人�
   assert.ok(!o.netHosts.includes('api.anthropic.com'), 'Codex を選んだのに Anthropic へ届くかを確かめた');
   const p = o.pages[0];
   assert.strictEqual(p.route.summary.by, 'codex');
-  assert.deepStrictEqual(p.routeText, ['文字起こし: クラウド（OpenAI）2', '要約: ChatGPT']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(p.routeText, ['文字起こし: オンライン（OpenAI）', '要約: ChatGPT']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   assert.ok(p.blocks.length > 0, '要約が書かれていない');
   assert.ok(o.mainProgress.some((m) => typeof m === 'string' && m.startsWith('ChatGPT で議事録を作成中…')), JSON.stringify(o.mainProgress));
   assert.ok(o.engineLog.includes('要約: ChatGPT（Codex） → ok'), o.engineLog.filter((l) => l.includes('要約')).join('\n'));

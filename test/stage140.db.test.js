@@ -51,7 +51,7 @@ function withDb(fn, patch = {}, more = []) {
 }
 
 // ページの中身の比べ（updatedAt・citeStat・summaryEdited・rev は除く。R60: 戻さない・作り直す欄。画面に添える routeText・qualityView も除く）
-const body = (p) => { const o = structuredClone(p); for (const k of ['updatedAt', 'citeStat', 'summaryEdited', 'rev', 'routeText', 'qualityView']) delete o[k]; return o; };
+const body = (p) => { const o = structuredClone(p); for (const k of ['updatedAt', 'citeStat', 'summaryEdited', 'rev', 'routeText', 'sttText', 'qualityView']) delete o[k]; return o; };
 
 // ---------------------------------------------------------------- 前提 P2・P3・P8
 test('EB-2・P2: 文のある行の頭の block.split（上に空の行）の後の edit.revert で、空の行が消え、今の行は前と同じ（ID・担当・期限・出典も）', T, () => withDb((db) => {

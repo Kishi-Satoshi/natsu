@@ -18800,7 +18800,7 @@
     }
   }
 
-  // 日付・所要時間・区間数・出典・アクションの行。文字起こしを直したあと
+  // 日付・所要時間・文字起こしの方法・出典・アクションの行。文字起こしを直したあと
   // 「🔗 出典 x/y」だけ描き直したいので、renderPage から切り出してある。
   // 行は「アイコン・名前・値」（.prop の .k に「アイコン 名前」、.v に値。第1b回 N4）
   const ROUTE_IC = Symbol('route');   // 0.22.2 AQ2212-15: どこで処理したかの行の頭（空の .ic.route）
@@ -18826,13 +18826,16 @@
     add('ic:calendar_month', '作成日時', new Date(curPage.createdAt).toLocaleString('ja-JP'));
     if (curPage.durationSec > 0) add('ic:timer', '長さ', fmtDur(curPage.durationSec));
     if (curPage.imported) add('ic:download', '取り込み', new Date(curPage.imported.at).toLocaleDateString('ja-JP'));
-    add('ic:chat', '区間', `${curSegs.length}`);
+    // 文字起こしの方法（D263）。字は main と DB が pagerules.sttText で作る。文があるのに記録が無ければ、推測せずに「記録なし」（録音中の写しには出さない）
+    const heard = !isLiveCopy(curPage) && curSegs.some((s) => s && !s.failed && !s.pending && String(s.text || '').trim());
+    const stt = curPage.sttText || (heard ? `記録なし${curPage.imported ? '（取り込んだ議事録）' : ''}` : '');
+    if (stt) add('ic:chat', '文字起こし', stt);
     const st = curPage.citeStat;
     // そろったときは緑の文字に加えて「✔」の印を付ける（色だけで意味を伝えない）
     if (st && st.total) add('ic:link', '出典', st.linked === st.total ? `✔ ${st.linked}/${st.total}` : `${st.linked}/${st.total}`, st.linked === st.total ? 'var(--ok)' : '');
     const ast = curPage.actionStat;
     if (ast && ast.total) add('ic:task_alt', 'アクション', `${ast.total}（担当${ast.withAssignee} / 期限${ast.withDue}）`);
-    // どこで処理したか（第1c回 OL6）。文は main が mainlib.routeLabel で作って page:get に添える。古いページ・古い main には無い。
+    // 要約をどこで作ったか（第1c回 OL6）。文は main が mainlib.routeLabel で作って page:get に添える。古いページ・古い main には無い。
     // 1行を最初の ': ' で名前と値に分ける（': ' が無ければ名前だけ）。文そのものは変えない
     for (const t of Array.isArray(curPage.routeText) ? curPage.routeText : []) {
       if (typeof t !== 'string') continue;

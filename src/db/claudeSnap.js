@@ -101,6 +101,11 @@ function restoreOf(nowPage, nowSegs, body, cols) {
       if (k === 'cells' && Array.isArray(cols)) {
         const c = cellsBack(nowPage.cells, b.attrs.cells, cols);
         if (Object.keys(c).length) page.cells = c; else delete page.cells;
+      } else if (k === 'route') {   // D263: 戻すのは要約の経路だけ。文字起こしの記録（stt・localOnly）は、控えの後に会議の後の文字起こしが足した分も残す
+        const back = isObj(b.attrs.route) ? b.attrs.route.summary : undefined;
+        const { summary, ...rest } = isObj(nowPage.route) ? clone(nowPage.route) : {};
+        if (back !== undefined) rest.summary = clone(back);
+        if (Object.keys(rest).length) page.route = rest; else delete page.route;
       } else if (Object.hasOwn(b.attrs, k)) page[k] = clone(b.attrs[k]);
       else if (k !== 'attendees') delete page[k];   // 出席者の無い控え（前の版の控えも）で、後から入れた出席者を消さない
     }
