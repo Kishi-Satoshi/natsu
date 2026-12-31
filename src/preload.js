@@ -464,7 +464,7 @@ contextBridge.exposeInMainWorld('koeApp', {
   // Claude デスクトップの拡張機能（計画 2026-12-29-claude-ext.md）: 開く → { ok, code?, again? }・写したファイルの場所を見せる → 真偽
   mcpExtOpen: () => ipcRenderer.invoke('mcp:ext-open'),
   mcpExtReveal: () => ipcRenderer.invoke('mcp:ext-reveal'),
-  onMcpExtSeen: (cb) => ipcRenderer.on('mcp:ext-seen', () => cb()),   // 拡張機能からつながった（中身は渡さない。状態は mcpStatus で聞き直す）
+  onMcpExtSeen: (cb) => ipcRenderer.on('mcp:ext-seen', (_e, p) => cb(Boolean(p && p.removed))),   // 拡張機能からつながった・前の形の登録を外した（真。D261）。状態は mcpStatus で聞き直す
   // 0.22.2 Task C（計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 5・8）: ChatGPT（Codex）への MCP の登録（引数なし。場所は main が決める）。
   // 答えは { state, custom } と { ok, state, code?, changed?, custom }（0.22.2 字の点検 AQ2212-14 で手で入れる値 manual を外した）
   mcpChatgptStatus: () => ipcRenderer.invoke('mcp:chatgpt-status'),

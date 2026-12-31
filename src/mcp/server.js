@@ -58,7 +58,10 @@ function leaveAppDir() {
   }
 }
 
-function main({ tools: toolList = tools.TOOLS, call = null } = {}) {
+// つながった知らせを送り直す間隔（D261）
+const TELL_MS = 60 * 60 * 1000;
+
+function main({ tools: toolList = tools.TOOLS, call = null, tellMs = TELL_MS } = {}) {
   guardConsole();
   leaveAppDir();
   process.on('uncaughtException', (e) => {
@@ -95,6 +98,9 @@ function main({ tools: toolList = tools.TOOLS, call = null } = {}) {
   const session = rpc.createSession({ version: pkg.version, tools: toolList, call: wrapped, prompts, instructions: rpc.instructionsFor({ image: tools.MCP_IMAGE }) });   // 0.20.0 IM-6: 画像の道具の1文は MCP_IMAGE で
   errLine(`NaTsu MCP: 起動（NaTsu ${pkg.version}・MCP ${[...rpc.SUPPORTED, ...rpc.LEGACY].join(' / ')}）`);
   tellExt();
+  // 1時間ごとに送り直す（D261）。何日も動かし続けた Claude でも、NaTsu が「拡張機能が動いていた最後の時刻」を知れる（前の形の登録を外す 24 時間の決まりに使う）。
+  // 道具が呼ばれなくても送る。届かなければ、次の道具の呼び出しか次の1時間で。終わりは引き止めない
+  if (extV) setInterval(() => { extDone = false; tellExt(); }, tellMs).unref();
 
   let buf = '';
   let dropping = false;   // 1行が大きすぎるので、次の改行まで捨てている
@@ -145,6 +151,6 @@ function main({ tools: toolList = tools.TOOLS, call = null } = {}) {
   return { dataDir, loaded: LOADED };
 }
 
-module.exports = { main, dataDirOf: reader.dataDirOf };
+module.exports = { main, TELL_MS, dataDirOf: reader.dataDirOf };
 
 if (require.main === module) main();

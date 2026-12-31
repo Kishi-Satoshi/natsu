@@ -22074,7 +22074,7 @@
     waiting: 'Claude デスクトップの画面で［インストール］を押してください。画面が出ないときは、［ファイルの場所を開く］で出るファイルを、Claude デスクトップの拡張機能の設定の画面に落としてください。Claude から議事録を読めても、ここの表示が変わらないことがあります。',
     move: 'Claude の画面に NaTsu のロゴが出る、新しい形があります。今のままでも使えます。',
     old: '［登録し直す］を押して、Claude デスクトップの画面で入れ直してください。',
-    auto: '前の形の登録（ロゴの出ない「natsu」）が残っています。Claude デスクトップを終了している間に、NaTsu が外します。',
+    auto: '前の形の登録（ロゴの出ない「natsu」）が残っています。Claude デスクトップをタスクトレイのアイコンからも終了して、1分ほど待つと、NaTsu が外します。',
     hand: '前の形の登録（ロゴの出ない「natsu」）が残っています。要らなければ、Claude デスクトップを終了してから［前の形の登録を外す］を押してください。',
     open: 'Claude デスクトップで開けませんでした。［ファイルの場所を開く］で出るファイルを、Claude デスクトップの拡張機能の設定の画面に落としてください。',
     again: 'Claude デスクトップで開きました。入れ直すときは、出た画面で［インストール］を押してください。入れ直さないなら、その画面は閉じてかまいません。',
@@ -22174,7 +22174,7 @@
   $('mcpExtReveal').onclick = () => { window.koeApp.mcpExtReveal(); };
   // Claude デスクトップで入れて戻ってきたら、行を描き直す（待っている間だけ）
   window.addEventListener('focus', () => { if (mcpWaiting) refreshMcpClaude(); });
-  window.koeApp.onMcpExtSeen(() => { if (mcpWaiting) refreshMcpClaude(); });   // 窓に戻るのが、つながるより早いことがある
+  window.koeApp.onMcpExtSeen((removed) => { if (mcpWaiting || removed) refreshMcpClaude(); });   // 窓に戻るのが、つながるより早いことがある
   $('mcpRegister').onclick = () => mcpAct(() => window.koeApp.mcpRegister(), MCP_DONE);
   $('mcpUnregister').onclick = () => mcpAct(() => window.koeApp.mcpUnregister(), MCP_OFF);
 

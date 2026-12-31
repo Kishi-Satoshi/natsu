@@ -149,6 +149,7 @@ test('XT-5: 古い登録を消してよいのは、全部がそろったとき�
   const ok = { settings: { mcpExt: { v: '1.0.0', at: '2026-12-29T00:00:00.000Z' } }, now, states: ['same'], claudes: 1, running: false };
   assert.strictEqual(X.removeOld(ok), true);
   assert.strictEqual(X.removeOld({ ...ok, states: ['stale'] }), true);
+  assert.deepStrictEqual([X.oldReady(ok), X.oldReady({ ...ok, now: now + 86400000 }), X.oldReady({ ...ok, claudes: 2 })], [true, false, false]);   // D261: 画面の「外します」と見回りの条件
   const no = (o, why) => assert.strictEqual(X.removeOld({ ...ok, ...o }), false, why);
   no({ settings: {} }, 'つながっていない');
   no({ settings: { mcpExt: { v: '1.0.0', at: '2026-12-28T11:59:59.000Z' } } }, '24 時間を過ぎた');

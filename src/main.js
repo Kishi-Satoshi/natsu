@@ -2867,7 +2867,7 @@ function saveMcpExt(patch) {
 }
 function mcpExtSeen(v) {
   if (!MX.versionOk(v)) return;
-  mcpExtOpened = false;
+  if (!MX.extOld(v)) mcpExtOpened = false;   // 古い版の送り直し（1時間ごと）で「待っています」を消さない（D261）
   const was = MX.seenOf(settings);
   if (!was || was.v !== v) engineLog(`Claude の拡張機能: つながりました（${v}）`);
   saveMcpExt({ mcpExt: { v, at: new Date().toISOString() } });
@@ -2879,7 +2879,7 @@ function mcpExtState() {
   const seen = MX.seenOf(settings);
   if (!seen && !mcpExtOpened) return null;
   const old = Boolean(seen) && MX.extOld(seen.v);
-  return { v: seen ? seen.v : '', at: seen ? seen.at : '', old, opened: mcpExtOpened && (!seen || old), auto: MX.clearable(mcpOldState()) && settings.mcpOldRemoved !== true && settings.mcpKeepOld !== true };
+  return { v: seen ? seen.v : '', at: seen ? seen.at : '', old, opened: mcpExtOpened && (!seen || old), auto: MX.oldReady({ settings, now: Date.now(), ...mcpOldState() }) };
 }
 // 前の形の登録の、場所ごとの状態と Claude の数（読むだけ）
 function mcpOldState() {
@@ -2930,18 +2930,37 @@ function writeMcpPaper() {
     fs.renameSync(tmpFile, file);
   } catch (e) { engineLog(`Claude の拡張機能: 場所の紙を書けませんでした（${errCode(e)}）`); }
 }
-// 拡張機能がつながった PC の、前の形の登録（natsu）を1回だけ外す（決めたこと 5。条件は MX.removeOld）。起動のときと1時間ごと。投げない
+// 拡張機能がつながった PC の、前の形の登録（natsu）を1回だけ外す（決めたこと 5。条件は MX.removeOld）。投げない。
+// 起動のときと1分ごと（D261。前は1時間ごとで、Claude を終了している間に重ならないと外れなかった）。重ねて走らせない
+const OLD_TICK_MS = 60 * 1000;
+const OLD_RETRY_MS = 60 * 60 * 1000;   // 外せなかったら、次に書くのは1時間後（記録と控えを毎分増やさない）。Claude がまた動いたのを見たら待たない
+let oldMcpBusy = false;
+let oldMcpWait = 0;
+let oldMcpWhy = '';
+function oldMcpSkip(why) {
+  if (why !== oldMcpWhy) engineLog(`Claude の拡張機能: 前の形の登録をまだ外しません（${why}）`);
+  oldMcpWhy = why;
+}
 async function retireOldMcp() {
+  if (oldMcpBusy || quitting) return;
+  oldMcpBusy = true;
   try {
-    if (!MX.mayRemoveOld(settings, Date.now())) return;
-    if (!mcpDesktopState().hasEntry) return;
+    if (!MX.seenOf(settings) || settings.mcpOldRemoved === true || settings.mcpKeepOld === true) return;
+    const st = mcpOldState();
+    if (!st.states.some((s) => s === 'same' || s === 'stale')) return;
+    if (!MX.oldReady({ settings, now: Date.now(), ...st })) { oldMcpSkip(MX.clearable(st) ? '最後につながってから 24 時間を越えた' : 'Claude が2つか、外せない形'); return; }
     const running = await claudeDesktopRunning();
-    if (!MX.removeOld({ settings, now: Date.now(), ...mcpOldState(), running })) return;
+    if (running) oldMcpWait = 0;
+    if (running !== false) { oldMcpSkip(running ? '動いている' : '動いているか分からない'); return; }
+    if (quitting || Date.now() < oldMcpWait) return;
+    if (!MX.removeOld({ settings, now: Date.now(), ...mcpOldState(), running })) return;   // 確かめる間に押された分を読み直す
+    oldMcpWait = Date.now() + OLD_RETRY_MS;
     if (mcpApply(false).ok) {
       saveMcpExt({ mcpOldRemoved: true });
       engineLog('Claude の拡張機能: つながっているので、前の形の登録を外しました');
+      sendToMainWin('mcp:ext-seen', { removed: true });
     }
-  } catch (e) { engineLog(`Claude の拡張機能: 前の形の登録を外せませんでした（${errCode(e)}）`); }
+  } catch (e) { engineLog(`Claude の拡張機能: 前の形の登録を外せませんでした（${errCode(e)}）`); } finally { oldMcpBusy = false; }
 }
 
 // ---------------------------------------------------------------- AI との連携（MCP）: ChatGPT の行（0.22.2 Task C。計画 docs/plans/2026-12-12-0.22.2.md の決めたこと 5・8）
@@ -8753,7 +8772,7 @@ if (!gotLock) {
 
     // 起動から少し置いて更新確認。オフラインなら黙って諦める
     setTimeout(async () => { tellUpdate(await checkUpdateNow()); }, 8000);
-    setInterval(retireOldMcp, UPDATE_TICK_MS);
+    setInterval(retireOldMcp, OLD_TICK_MS);
     setInterval(updateTick, UPDATE_TICK_MS);   // 0.22.3 SU-F
   });
   app.on('window-all-closed', () => { /* トレイ常駐 */ });

@@ -37,12 +37,14 @@ function mayRemoveOld(settings, now) {
   const age = now - Date.parse(seen.at);
   return age >= 0 && age <= FRESH_MS;
 }
-// 残っている前の形の登録が、外してよい形か（画面の「NaTsu が外します」もこれで決める）。states は設定ファイルごとの状態（mcpFileStates）、claudes は Claude の数（MC.claudeCount）
+// 残っている前の形の登録が、外してよい形か。states は設定ファイルごとの状態（mcpFileStates）、claudes は Claude の数（MC.claudeCount）
 const CLEAR_OK = new Set(['same', 'stale', 'none']);
 const clearable = ({ states, claudes }) => claudes === 1 && states.every((s) => CLEAR_OK.has(s)) && states.some((s) => s !== 'none');
+// Claude が終了すれば外せるか（画面の「NaTsu が外します」と見回りは、同じこれで決める。D261）
+const oldReady = ({ settings, now, states, claudes }) => mayRemoveOld(settings, now) && clearable({ states, claudes });
 // running は Claude デスクトップが動いているか（true・false・null）
 function removeOld({ settings, now, states, claudes, running }) {
-  return mayRemoveOld(settings, now) && clearable({ states, claudes }) && running === false;
+  return oldReady({ settings, now, states, claudes }) && running === false;
 }
 
-module.exports = { EXT_VERSION, EXT_FILE, PAPER_NAME, paperText, versionOk, extOld, seenOf, mayRemoveOld, clearable, removeOld };
+module.exports = { EXT_VERSION, EXT_FILE, PAPER_NAME, paperText, versionOk, extOld, seenOf, mayRemoveOld, clearable, oldReady, removeOld };

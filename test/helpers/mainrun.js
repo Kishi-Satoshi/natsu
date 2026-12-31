@@ -525,12 +525,12 @@ const { titleAt } = require('./titles');
 //     0.10.1 3回目の点検の直し: 場面 stale-broken（古い natsu と壊れた JSON）・--claude-fail-restore-write（戻しの一時ファイルの書き込みを途中で EBUSY）
 //     --mcp-gone  … 置く settings.json に、前に登録した印 mcpRegisteredFor（ファイル 1・版 0.9.4）を書く
 //     拡張機能（計画 docs/plans/2026-12-29-claude-ext.md）: 場面 roaming-only（%APPDATA%\Claude に others と今の NaTsu の natsu）・--settings-extra=<JSON>（置く settings.json に足す）・
-//                        手順 ["paper"]（場所の紙の中身を out.mcpPaper に）・["ext-file"]（写した拡張機能のファイルを out.extFile（base64）に）・["old-tick"]（前の登録を外す見回りを呼ぶ）・
+//                        手順 ["paper"]（場所の紙の中身を out.mcpPaper に）・["ext-file"]（写した拡張機能のファイルを out.extFile（base64）に）・["old-tick"]（前の登録を外す見回りを呼ぶ）・["old-tick-go"]（待たずに呼ぶ。D261）・["before-quit"]（終わり始める。D261。出力の tickMs は見回りの間隔）・
 //                        ["mcp-server", 版, [method…]]（本物の MCP のサーバーを、この場面のデータの場所で起こして聞く。版が空なら拡張機能からでない形）。出力に openedNow・revealed
 //     --open-fail … shell.openPath が誤りの字を返す
 //     --mcp-stale … 置く設定ファイルの mcpServers の頭に、場所の違う NaTsu の登録（印あり）を足す
 //     --tasklist=<running|stopped|fail> … 偽の execFile が tasklist.exe に答える（動いている・動いていない・失敗）。呼んだ引数を out.tasklistCalls に
-//                        （0.10.1 CD-3: 「fail,running,fail」のように並べると呼ばれるたびに順に答える。MCP の場面で旗が無ければ stopped）
+//                        （0.10.1 CD-3: 「fail,running,fail」のように並べると呼ばれるたびに順に答える。MCP の場面で旗が無ければ stopped。D261: slow-stopped は 400ms 遅れて stopped）
 //     --packaged・--protocol-default … app.isPackaged を真に・isDefaultProtocolClient を真に（LN-3。呼んだ口は out.protocolCalls）
 //     --login-item=<JSON> … 0.22.3 SU-B: Windows の自動起動の登録の偽物に、起動の前から { args, enabled } の登録を置く（refuse は書けない形）。
 //                        呼んだ setLoginItemSettings の引数は out.loginCalls、今の登録は out.loginItem（計画 docs/plans/2026-12-22-startup-on.md）
@@ -2455,7 +2455,8 @@ process.on('exit', () => {
         tasklistCalls.push({ cmd: _cmd, args: _args, opts: typeof _opts === 'function' ? null : _opts });
         const kind = tasklistPlan[Math.min(tasklistCalls.length - 1, tasklistPlan.length - 1)];
         const answer = kind === 'running' ? '"claude.exe","1234","Console","1","123,456 K"\r\n' : 'INFO: No tasks are running which match the specified criteria.\r\n';
-        if (done) setImmediate(() => (kind === 'fail' ? done(new Error('tasklist failed')) : done(null, answer, '')));
+        if (done && kind === 'slow-stopped') setTimeout(() => done(null, answer, ''), 400);
+        else if (done) setImmediate(() => (kind === 'fail' ? done(new Error('tasklist failed')) : done(null, answer, '')));
         return anyProxy();
       }
       // 0.22.3 Task D3: --wevtutil（頭の注釈）。旗が無ければ下の「not in test」
@@ -2699,6 +2700,7 @@ process.on('exit', () => {
   // 60 秒ごとの見回り（releaseIdleEngines）を拾い、待たずに呼べるようにする（本物の setInterval にも渡す）
   const ticks = [];
   const winStateText = () => { try { return fs.readFileSync(path.join(localAppData, 'natsu', 'window-state.json'), 'utf8'); } catch (_) { return null; } };   // 0.22.3 SU-C
+  const tickMs = {};   // 見回りの間隔（D261）
   const oldMcpTicks = [];   // 前の形の MCP の登録を外す見回り（retireOldMcp）
   const updateTicks = [];   // 0.22.3 SU-F: 更新の確かめの見回り（updateTick）
   // 0.9.0 O-4: 録音バーのカーソルの見張り（watchPanelHover）を始めた数と、それを止めた（clearInterval）か。場面は関数を偽のカーソルで直に呼ぶ
@@ -2726,6 +2728,7 @@ process.on('exit', () => {
       offHandles.add(h);
       return h;
     }
+    if (fn && (fn.name === 'retireOldMcp' || fn.name === 'updateTick')) tickMs[fn.name] = ms;
     if (fn && fn.name === 'retireOldMcp') oldMcpTicks.push(fn);
     if (fn && fn.name === 'updateTick') updateTicks.push(fn);   // 0.22.3 SU-F
     if (fn && fn.name === 'releaseIdleEngines') ticks.push(fn);
@@ -3696,7 +3699,9 @@ process.on('exit', () => {
       else if (k === 'peek-next') peekNext = a[0];
       else if (k === 'paper') out.mcpPaper = (readUser('data/natsu.mcp-app') || null) && readUser('data/natsu.mcp-app').toString('utf8');
       else if (k === 'ext-file') out.extFile = (readUser('claude/NaTsu.mcpb') || null) && readUser('claude/NaTsu.mcpb').toString('base64');
-      else if (k === 'old-tick') { for (const t of oldMcpTicks) await t(); }
+      else if (k === 'old-tick') { const from = sent.length; for (const t of oldMcpTicks) await t(); out.oldTold = [...(out.oldTold || []), ...sent.slice(from).filter(([ch]) => ch === 'mcp:ext-seen').map(([, p]) => p)]; }
+      else if (k === 'old-tick-go') { for (const t of oldMcpTicks) t(); }
+      else if (k === 'before-quit') { appEvents.emit('before-quit', { preventDefault() {} }); }
       else if (k === 'mcp-server') {
         const D = require(path.join(ROOT, 'src', 'mcp', 'door'));
         for (let i = 0; i < 200 && !D.readDoor(path.join(userData, 'data')); i += 1) await sleep(50);
@@ -3732,7 +3737,7 @@ process.on('exit', () => {
     await sleep(30);
     Object.assign(out, {
       claudeConfigs: claudeConfigsNow(), notices: sent.filter(([ch]) => ch === 'app:notice').map(([, p]) => p), engineLog: elogLines(),
-      settingsText: (readUser('settings.json') || '').toString('utf8'), dataDir: path.join(userData, 'data'), tasklistCalls, protocolCalls,
+      settingsText: (readUser('settings.json') || '').toString('utf8'), dataDir: path.join(userData, 'data'), tasklistCalls, tickMs, protocolCalls,
       openedNow: opened.slice(), revealed,
       mainSent: sent.filter(([ch]) => ch === 'page:open-link'), mainWinCalls: mainWinCalls.slice(),
       qualityTrace: trace.filter((t) => t.kind === 'quality'),   // 0.18.0 AQ41

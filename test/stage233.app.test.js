@@ -34,7 +34,7 @@ const OLD = '前の形で登録する';
 const WAIT = 'Claude で［インストール］を押すのを待っています';
 const WAITING = 'Claude デスクトップの画面で［インストール］を押してください。画面が出ないときは、［ファイルの場所を開く］で出るファイルを、Claude デスクトップの拡張機能の設定の画面に落としてください。Claude から議事録を読めても、ここの表示が変わらないことがあります。';
 const MOVE = 'Claude の画面に NaTsu のロゴが出る、新しい形があります。今のままでも使えます。';
-const AUTO = '前の形の登録（ロゴの出ない「natsu」）が残っています。Claude デスクトップを終了している間に、NaTsu が外します。';
+const AUTO = '前の形の登録（ロゴの出ない「natsu」）が残っています。Claude デスクトップをタスクトレイのアイコンからも終了して、1分ほど待つと、NaTsu が外します。';
 const HAND = '前の形の登録（ロゴの出ない「natsu」）が残っています。要らなければ、Claude デスクトップを終了してから［前の形の登録を外す］を押してください。';
 
 test('XU-1: 行の状態ごとの字とボタン', T, async () => {
@@ -124,6 +124,15 @@ test('XU-2: つながった知らせが届いたら、待っている間だけ�
   const n = l.called('mcpStatus').length;
   l.fire('onMcpExtSeen'); await l.drain();
   assert.strictEqual(l.called('mcpStatus').length, n);
+});
+
+test('XU-2: 前の登録が外れた知らせが届いたら、待っていなくても行を聞き直す（D261）', T, async () => {
+  let st = ST('same', EXT());
+  const l = await open({ mcpStatus: () => st });
+  assert.strictEqual(row(l)[2], AUTO);
+  st = ST('none', EXT());
+  l.fire('onMcpExtSeen', true); await l.drain();
+  assert.strictEqual(row(l)[2], '');
 });
 
 test('XU-3: 行の ⓘ に、入れる手順・Claude の赤い注意・外し方がある', T, async () => {
