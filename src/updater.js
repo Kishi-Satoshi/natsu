@@ -2,7 +2,7 @@
  * updater.js — GitHub Releases から更新を取得して適用する
  *
  * 方針:
- *  - 配布するのは src/ だけを固めた軽量zip（約1.3MB。0.18.2 で 1,337,220 バイト）。
+ *  - 配布するのは src/ だけを固めた軽量zip（約1.6MB）。
  *    インストーラー丸ごと（80MB超）だと、大容量ダウンロードを切断する
  *    ネットワーク環境で更新のたびに失敗しかねないため。
  *  - 適用前に必ず現行の src/ をバックアップする。
@@ -31,12 +31,16 @@ const J = require('./jsonfile');
 // 更新の配布元。変えるときは get-installer.ps1 の $repo も同じにする（identity.test.js が突き合わせる）。
 // 0.19.0 から、配る物だけを置く公開のリポジトリ（ソースのリポジトリとは別。D102）。エンジンの URL・［ダウンロード］・release.yml もここから読む
 const REPO = 'Kishi-Satoshi/natsu-releases';
-const API_LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;
-// 最新のリリースの natsu-update.json（下の INFO_ASSET）の決まった住所。API ではないので、ログインの無い呼び出しの回数（1つの IP で1時間 60 回）に入らない
-const INFO_LATEST = `https://github.com/${REPO}/releases/latest/download/natsu-update.json`;
+const GITHUB = 'https://github.com';
+// 最新のリリースの natsu-update.json（下の INFO_ASSET）の決まった住所。API（api.github.com）は使わない: ログインの無い呼び出しは
+// 1つの IP で1時間 60 回までなので、同じ出口を使う会社の全員が起動すると届く
+const infoLatest = (repo) => `${GITHUB}/${repo}/releases/latest/download/${INFO_ASSET}`;
+// その版の更新ファイルの住所（版の入った決まった形。確かめた後に次の版が出ても、確かめた版の物を取る）
+const zipUrl = (repo, info) => `${GITHUB}/${repo}/releases/download/natsu-v${info.version}/${info.zip}`;
+const NOTES_MAX = 4000;
 // release.yml がリリースに添える、入れ直しが要るかを見分けるための小さな JSON（tools/update-info.js が作る）
 const INFO_ASSET = 'natsu-update.json';
-// 実機の確かめ用の取得先。手元の natsu-update.json のパスか owner/repo（下書きのリリースは API から見えないため）
+// 実機の確かめ用の取得先。手元の natsu-update.json のパスか owner/repo（下書きのリリースは外から見えないため）
 const FEED_ENV = 'NATSU_UPDATE_FEED';
 // 入れ直しの文。設定の画面・起動時の知らせ・トレイが同じ文を出す。版の詳しいこと（Electron の語）は update.log にだけ残す
 const REINSTALL_MESSAGE = 'この版はアプリの土台を入れ替えるため、インストーラーで入れ直してください。議事録・設定・エンジンはそのまま残ります。';
@@ -166,9 +170,9 @@ function isFileSync(p) {
  */
 function readFeed(env = process.env, isFile = isFileSync) {
   const v = String((env && env[FEED_ENV]) || '').trim();
-  if (!v) return { kind: 'default', api: API_LATEST, test: false };
+  if (!v) return { kind: 'default', repo: REPO, test: false };
   if (isFile(v)) return { kind: 'file', file: v, test: true };
-  if (FEED_REPO_PATTERN.test(v)) return { kind: 'repo', api: `https://api.github.com/repos/${v}/releases/latest`, test: true };
+  if (FEED_REPO_PATTERN.test(v)) return { kind: 'repo', repo: v, test: true };
   return { kind: 'bad', test: true, error: FEED_BAD_ERROR };
 }
 
@@ -196,6 +200,18 @@ function parseUpdateInfo(text, { version, zipName } = {}) {
     throw new Error(`natsu-update.json の zip（${o.zip}）がリリース（${zipName}）と合いません`);
   }
   return { version: o.version, electron, zip: o.zip, sha256: o.sha256, size: o.size };
+}
+
+/** natsu-update.json を取りに行って読む。答えが 2xx でなければ status を付けて投げる。peek と check が同じ物を読む */
+async function fetchInfo(repo) {
+  const res = await httpFetch(infoLatest(repo), { headers: { 'User-Agent': 'NaTsu' }, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+  const text = await res.text();
+  const info = parseUpdateInfo(text);
+  if (info.zip !== `natsu-src-${info.version}.zip`) throw new Error(`natsu-update.json の zip（${info.zip}）が版（${info.version}）と合いません`);
+  // 変更の知らせの文（リリースの本文と同じ物。前の形のファイルには無い）
+  const { notes } = JSON.parse(text.replace(/^\uFEFF/, ''));
+  return { ...info, notes: typeof notes === 'string' ? notes.slice(0, NOTES_MAX) : '' };
 }
 
 /** 今の Electron が natsu-update.json の範囲を満たさないときだけ真。情報が無い・版が取れないときは apply() の門に任せる */
@@ -237,7 +253,6 @@ function checkFile(feed, currentVersion, userDataPath, electronVersion) {
     notes: `テスト用の取得先（${path.basename(feed.file)}）の版です。`,
     url: '',
     size: info.size,
-    publishedAt: '',
     reinstall,
     requires: info.electron,
     sha256: info.sha256,
@@ -262,55 +277,20 @@ async function check(currentVersion, userDataPath, opts = {}) {
   }
   if (feed.kind === 'file') return checkFile(feed, currentVersion, userDataPath, electronVersion);
   try {
-    const res = await httpFetch(feed.api, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'NaTsu' },
-      signal: AbortSignal.timeout(15000),
-    });
-    if (res.status === 404) return { ok: false, error: 'リリースが見つかりません（まだ公開されていない可能性があります）' };
-    if (!res.ok) return { ok: false, error: `更新情報を取得できません（${res.status}）。少し待ってから［更新を確認］を押してください。続くときは、会社の通信の検査で api.github.com が止められていないかを情報システムに確かめてください` };
-    const data = await res.json();
-    const tag = String(data.tag_name || '');
-    if (!tag) return { ok: false, error: 'リリースにバージョン情報がありません' };
-    const m = tag.match(TAG_PATTERN);
-    if (!m) return { ok: false, error: `リリースのタグ（${tag}）が natsu-v<版> の形ではありません` };
-    const latest = m[1];
-
-    const asset = (data.assets || []).find((a) => ASSET_PATTERN.test(a.name));
-    if (!asset) return { ok: false, error: '更新ファイル（natsu-src-*.zip）がリリースに添付されていません' };
-
-    // 入れ直しが要るかは natsu-update.json で見分ける。無い古いリリースでは reinstall: false（apply() の門に任せる）
-    let info = null;
-    const infoAsset = (data.assets || []).find((a) => a && a.name === INFO_ASSET);
-    if (infoAsset) {
-      const ir = await httpFetch(infoAsset.browser_download_url, {
-        headers: { 'User-Agent': 'NaTsu' },
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!ir.ok) return { ok: false, error: `${INFO_ASSET} を取得できません (${ir.status})。時間をおいて［更新を確認］からやり直してください`, test: feed.test };
-      const text = await ir.text();
-      try {
-        info = parseUpdateInfo(text, { version: latest, zipName: asset.name });
-      } catch (e) {
-        // 形が違う・合わないのはオフラインではない。理由をそのまま見せる
-        log(userDataPath, `check: ${e.message}`);
-        return { ok: false, error: e.message, test: feed.test };
-      }
-    }
-
-    const newer = cmpVersion(latest, currentVersion) > 0;
+    const info = await fetchInfo(feed.repo);
+    const newer = cmpVersion(info.version, currentVersion) > 0;
     const reinstall = newer && needsReinstall(info, electronVersion);
-    log(userDataPath, `check: current=${currentVersion} latest=${latest} newer=${newer} reinstall=${reinstall}${feed.test ? ` feed=${feed.api}` : ''}`);
+    log(userDataPath, `check: current=${currentVersion} latest=${info.version} newer=${newer} reinstall=${reinstall}${feed.test ? ` feed=${feed.repo}` : ''}`);
     return {
       ok: true,
       update: newer,
-      version: latest,
-      notes: String(data.body || '').slice(0, 4000),
-      url: asset.browser_download_url,
-      size: asset.size || 0,
-      publishedAt: data.published_at || '',
+      version: info.version,
+      notes: info.notes,
+      url: zipUrl(feed.repo, info),
+      size: info.size,
       reinstall,
-      requires: info ? info.electron : '',
-      sha256: info ? info.sha256 : '',
+      requires: info.electron,
+      sha256: info.sha256,
       test: feed.test,
     };
   } catch (e) {
@@ -318,6 +298,8 @@ async function check(currentVersion, userDataPath, opts = {}) {
     // 「ネットワークに接続できません」だけでは、切断なのか
     // プロキシなのか証明書なのかが切り分けられない。
     log(userDataPath, `check failed: ${e.message}`);
+    if (e.status === 404) return { ok: false, error: 'リリースが見つかりません（まだ公開されていない可能性があります）' };
+    if (e.status) return { ok: false, error: `更新情報を取得できません（${e.status}）。少し待ってから［更新を確認］を押してください。続くときは、会社の通信の検査で github.com が止められていないかを情報システムに確かめてください` };
     const offline = /fetch failed|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|abort|ERR_/i.test(e.message || '');
     return {
       ok: false,
@@ -340,9 +322,7 @@ async function peek(currentVersion, userDataPath, opts = {}) {
   if (readFeed((opts && opts.env) || process.env).kind !== 'default') return { ok: false };
   const say = (line) => { if (line !== peekSaid) { peekSaid = line; log(userDataPath, `peek: ${line}`); } };
   try {
-    const res = await httpFetch(INFO_LATEST, { headers: { 'User-Agent': 'NaTsu' }, signal: AbortSignal.timeout(15000) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const { version } = parseUpdateInfo(await res.text());
+    const { version } = await fetchInfo(REPO);
     const newer = cmpVersion(version, currentVersion) > 0;
     say(`current=${currentVersion} latest=${version} newer=${newer}`);
     return { ok: true, newer, version };

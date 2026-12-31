@@ -30,7 +30,7 @@ test('DS-1 配る側: updater.REPO は配る側（今のリポジトリと同じ
   const [owner, name] = updater.REPO.split('/');
   assert.strictEqual(owner, SOURCE.split('/')[0]);
   assert.strictEqual(name, 'natsu-releases');
-  assert.deepStrictEqual(updater.readFeed({}), { kind: 'default', api: `https://api.github.com/repos/${owner}/natsu-releases/releases/latest`, test: false });
+  assert.deepStrictEqual(updater.readFeed({}), { kind: 'default', repo: `${owner}/natsu-releases`, test: false });
 });
 
 test('DS-1 エンジンは配る側: エンジンの URL の持ち主は REPO（配る側の先行版 whisper-vulkan-d1be6fd）。大きさ・SHA-256・置き場所・id・版は前のまま', () => {
@@ -63,26 +63,13 @@ async function checkWith(answer) {
     return { r, seen };
   } finally { globalThis.fetch = orig; }
 }
-const json = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body, text: async () => JSON.stringify(body) });
 
-test('DS-1・F266 配る側の latest がエンジンの先行版（natsu-v の札でない）なら、check() は落ちずに理由を返し、起動の知らせも［更新して再起動］も出ない', async () => {
-  const { r, seen } = await checkWith(() => json(200, {
-    tag_name: 'whisper-vulkan-d1be6fd', body: 'エンジン',
-    assets: [{ name: 'whisper-vulkan-bin-x64-d1be6fd.zip', browser_download_url: `https://github.com/${updater.REPO}/releases/download/${ENGINE_FILE}`, size: 20440811 }],
-  }));
-  assert.deepStrictEqual(seen, [`https://api.github.com/repos/${SOURCE.split('/')[0]}/natsu-releases/releases/latest`]);
-  assert.strictEqual(r.ok, false);
-  assert.strictEqual(r.error, 'リリースのタグ（whisper-vulkan-d1be6fd）が natsu-v<版> の形ではありません');
+test('DS-1・F266 配る側に公開した版が無い・latest がエンジンの先行版（natsu-update.json が無い）なら、check() は「リリースが見つかりません」を返し、起動の知らせは出ない', async () => {
+  const { r, seen } = await checkWith(() => new Response('Not Found', { status: 404 }));
+  assert.deepStrictEqual(seen, [`https://github.com/${SOURCE.split('/')[0]}/natsu-releases/releases/latest/download/natsu-update.json`]);
+  assert.deepStrictEqual(r, { ok: false, error: 'リリースが見つかりません（まだ公開されていない可能性があります）' });
   // 起動の確かめは r.ok && r.update のときだけ知らせを送る（src/main.js）。画面の知らせも「最新」の形（何も出さない）
   assert.ok(!(r.ok && r.update));
-  assert.strictEqual(updater.updateNotice(r).action, 'latest');
-});
-
-test('DS-1・F266 配る側にまだ公開した版が無い（latest が 404）なら、check() は「リリースが見つかりません」を返し、起動の知らせは出ない', async () => {
-  const { r, seen } = await checkWith(() => json(404, { message: 'Not Found' }));
-  assert.strictEqual(seen.length, 1);
-  assert.ok(seen[0].startsWith(`https://api.github.com/repos/${updater.REPO}/`), seen[0]);
-  assert.deepStrictEqual(r, { ok: false, error: 'リリースが見つかりません（まだ公開されていない可能性があります）' });
   assert.strictEqual(updater.updateNotice(r).action, 'latest');
 });
 

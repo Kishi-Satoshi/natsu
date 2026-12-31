@@ -352,8 +352,8 @@ NaTsu には入っていません。0.15.1 から［ローカル AI を使う］
 
 更新とヘルプは、次の接続先を使います。
 
-- `api.github.com` … 更新の確かめ（新しい版があるか）
-- `github.com`、`release-assets.githubusercontent.com` … 更新の取り込みと、インストーラーの取得
+- `api.github.com` … インストーラーを台本（get-installer.ps1）で取るときと、エンジンを手で入れるとき
+- `github.com`、`release-assets.githubusercontent.com` … 更新の確かめと取り込み、インストーラーの取得
 - `natsu-help.natsu-code.workers.dev`（ヘルプセンター）… サイドバーの［ヘルプ］と、設定の「ヘルプで詳しく見る ↗」
 
 取り込んだファイルの中身は SHA-256 で確かめるので、接続先の名前では照らしません。

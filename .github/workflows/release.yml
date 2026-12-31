@@ -84,13 +84,14 @@ env:
 
 jobs:
   # その commit を Linux と Windows で検査する（ci.yml の全部。full で呼ぶので、変異確認と Electron の Node の全部のテストも回す）。
-  # 片方でも赤なら release に進まない。
+  # 片方でも赤なら release に進まない。同じ commit で全部通った回が7日以内にあれば、その結果を使う（tools/ci-plan.js）。
   ci:
     uses: ./.github/workflows/ci.yml
     with:
       full: true
     permissions:
       contents: read
+      actions: read # 同じ commit の、前の回の結果を読む（ci.yml の plan）
 
   release:
     needs: ci
@@ -232,13 +233,6 @@ jobs:
           rm -rf release/_stage
           unzip -l "release/natsu-src-${VER}.zip"
 
-      # 入れ直しが要る版かを、アプリが確かめた時点で見分けるための小さな情報（第0c回 EL4）。
-      # electron は package.json の engines.electron の写し。sha256 は上の zip のもの（当てる前に照らす）
-      - name: 更新の情報（natsu-update.json）を作る
-        run: |
-          node tools/update-info.js "release/natsu-src-${VER}.zip" > release/natsu-update.json
-          cat release/natsu-update.json
-
       # 本文の決め方: 入力 -> CHANGELOG.md の該当節 -> タグの注釈 -> 既定文
       - name: リリース本文を組み立てる
         env:
@@ -263,6 +257,14 @@ jobs:
           printf '%s\n' "$NOTES" | sed -e '/./,$!d' | tac | sed -e '/./,$!d' | tac > "$RUNNER_TEMP/notes.md"
           echo '--- リリース本文 ---'
           cat "$RUNNER_TEMP/notes.md"
+
+      # 入れ直しが要る版かを、アプリが確かめた時点で見分けるための小さな情報（第0c回 EL4）。
+      # electron は package.json の engines.electron の写し。sha256 は上の zip のもの（当てる前に照らす）。
+      # notes は上で組み立てたリリースの本文（アプリの変更の知らせに出る）
+      - name: 更新の情報（natsu-update.json）を作る
+        run: |
+          node tools/update-info.js "release/natsu-src-${VER}.zip" "$RUNNER_TEMP/notes.md" > release/natsu-update.json
+          cat release/natsu-update.json
 
       # 配る物を1か所にそろえて publish の仕事へ渡す（publish は取り出しも npm も走らせないので、ここで作った物だけを使う）
       - name: 配る物をそろえる（zip・natsu-update.json・ps1・本文）
@@ -293,7 +295,7 @@ jobs:
   # 「クライアントは要求された特権を保有していません」で止まるため、
   # ここで作って publish の仕事へ渡す。配布先はこれを落として入れるだけでよい。
   #
-  # 更新は軽量zip（数百KB）で配るので、この exe を落とすのは初回だけ。
+  # 更新は軽量zip（約1.6MB）で配るので、この exe を落とすのは初回だけ。
   #
   # この仕事は鍵を持たない（npm install で入る外のコードが動くため）。exe は artifact で publish の仕事へ渡す（CR3）。
   installer:

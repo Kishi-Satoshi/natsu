@@ -25,7 +25,8 @@ test('ci.yml: Linux と Windows で、改行を変えずに履歴ごと取り、
   const ci = read('.github/workflows/ci.yml');
   assert.ok(!/\t/.test(ci), 'YAML にタブがある');
   assert.match(ci, /^  workflow_call:/m);
-  assert.match(ci, /os: \[ubuntu-latest, windows-latest\]/);
+  // 動かす OS は plan のジョブ（tools/ci-plan.js。形は ci-plan.test.js）が決める。全部走る回は両方
+  assert.deepStrictEqual(require('../tools/ci-plan').decide({ event: 'workflow_dispatch', files: [], done: null }).os, ['ubuntu-latest', 'windows-latest']);
   const st = stepsOf(jobsOf(ci).test);
   const iCrlf = st.findIndex((s) => s.includes('git config --global core.autocrlf false'));
   const iCo = st.findIndex((s) => /uses: actions\/checkout@v4/.test(s));
@@ -130,7 +131,7 @@ test('D0: ci.yml の engine-smoke は --start の後に --d0 の段を持ち、�
   assert.match(d, /^\s*if: \$\{\{ !cancelled\(\) \}\}$/m);
   assert.match(d, /^\s*timeout-minutes: \d+$/m);
   assert.match(d, /^\s*shell: bash$/m);
-  assert.ok(!/inputs\.full/.test(d) && !/^    if:/m.test(j), 'full の回でしか動かない');
+  assert.ok(!/inputs\.full/.test(d) && !/inputs\.full/.test(j), 'full の回でしか動かない');
 });
 
 test('D0: 文字の切り出し（asciiRuns）は 0x20〜0x7E とタブ・改行の4字以上の並びを、場所と一緒に1回ずつ渡す', () => {
@@ -537,11 +538,11 @@ test('CI-1（F318）: Run workflow と呼び出しの入力 full は真か偽で
   const jobs = jobsOf(ci);
   const gated = [];
   for (const [name, body] of Object.entries(jobs)) {
-    if (/^    if: \$\{\{ inputs\.full \}\}$/m.test(body)) gated.push(name);
+    if (/^    if: \$\{\{ inputs\.full && needs\.plan\.outputs\.mutate == 'true' \}\}$/m.test(body)) gated.push(name);
     for (const st of stepsOf(body)) if (/^\s+if: \$\{\{ inputs\.full \}\}$/m.test(st)) gated.push(`${name}: ${(st.match(/name: ([^\n]+)/) || [])[1]}`);
   }
   assert.deepStrictEqual(gated, ['electron-smoke: テスト全部を Electron の Node（ELECTRON_RUN_AS_NODE=1）でも回す', 'mutate-1', 'mutate-2', 'mutate-3', 'mutate-4']);  // 0.22.3 で意図して変えた: mutate-4 を足した
-  assert.strictEqual((ci.match(/inputs\.full/g) || []).length, 5, 'full を見る所が決めた5か所でない');  // 0.22.3 で意図して変えた: mutate-4
+  assert.strictEqual((ci.match(/inputs\.full/g) || []).length, 6, 'full を見る所が決めた6か所（上の5か所と、plan に渡す env）でない');  // 0.22.3 で意図して変えた: mutate-4
   assert.ok(!/github\.event\.inputs/.test(ci), 'github.event.inputs を使っている（Run workflow では字、呼び出しでは呼んだ側の入力になる）');
 });
 

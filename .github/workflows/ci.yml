@@ -1,6 +1,9 @@
 # main の push・PR・手で動かす（Run workflow）・release.yml からの呼び出しで、Linux と Windows で検査する。
 # 作業の枝の push では動かさない（計画 docs/plans/2026-12-08-ci.md。Actions の使う時間を減らす。作り手はタスクの区切りで手で動かす）。
-# 変異確認の3つのジョブと「テスト全部を Electron の Node でも回す」段は、入力 full が真のときだけ（release.yml はいつも full で呼ぶ）。
+# どのジョブを動かすかは、はじめの plan のジョブ（tools/ci-plan.js）が決める:
+#   PR の push は Linux のテストだけ（文書だけの変更なら、文書を見るテストだけ）。Windows と画面の検査は、版の枝に入れる直前に Run workflow で1回動かす。
+#   main の push と release.yml からの呼び出しは、同じ commit で要る検査が全部通っていれば、その結果を使う。Run workflow はいつも全部走る。
+# 変異確認の4つのジョブと「テスト全部を Electron の Node でも回す」段は、入力 full が真のときだけ（release.yml はいつも full で呼ぶ）。
 #
 #  - 両方の OS で npm test と変更危険度ゲートを回す。
 #  - Windows ではさらに、.ps1 を Windows PowerShell 5.1（配布先が使う版）で
@@ -31,11 +34,71 @@ permissions:
   contents: read
 
 jobs:
+  # この回に動かすジョブを決める。ここが落ちれば、後のジョブは動かず、この回は赤になる
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # 同じ commit の、前の回の結果を読む
+    outputs:
+      os: ${{ steps.plan.outputs.os }}
+      windows: ${{ steps.plan.outputs.windows }}
+      mutate: ${{ steps.plan.outputs.mutate }}
+      docs: ${{ steps.plan.outputs.docs }}
+    steps:
+      - name: 改行の変換を止める
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - name: 取り出す（履歴ごと。PR で変わったファイルを見る）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Node を用意する
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 動かすジョブを決める
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FULL: ${{ inputs.full }}
+        run: node tools/ci-plan.js
+
+  # 文書だけの PR で、文書を見るテストだけを回す（全部のテストは、版の枝に入れる直前の Run workflow で回る）
+  docs:
+    needs: plan
+    if: ${{ needs.plan.outputs.docs == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 改行の変換を止める
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - name: 取り出す（履歴ごと）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Node を用意する
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 文書を見るテスト
+        run: node --test --test-reporter=tap "test/help-*.test.js" "test/stage*.release.test.js" "test/stage*.taskg*.test.js" test/repo.test.js test/identity.test.js test/ci.test.js test/stage3.dist.test.js test/stage190.dist.test.js
+
   test:
+    needs: plan
+    if: ${{ needs.plan.outputs.os != '[]' }}
     strategy:
       fail-fast: false # 片方が落ちても、もう片方の結果を見られるようにする
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -216,6 +279,8 @@ jobs:
   #  - --d0:    0.22.3 Task D0 の記録だけ（頭が「D0: 」の行。OK／NG に数えず、落ちてもジョブを止めない）。
   # キャッシュは SHA-256 を照らしてから使う（合わなければ取り直す）。
   engine-smoke:
+    needs: plan
+    if: ${{ needs.plan.outputs.windows == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -259,6 +324,8 @@ jobs:
   # 127.0.0.1 の偽の取得元と CDN だけを使う（外へはつながない）。結果は 1 行ずつ OK／NG で出る。
   # Electron は一時フォルダに入れる（リポジトリの依存は変えない）。
   electron-net:
+    needs: plan
+    if: ${{ needs.plan.outputs.windows == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -300,6 +367,8 @@ jobs:
   #    （配る exe で node:sqlite が動くことと、exe を Node として起動できる設定〔RunAsNode〕が切られていないこと）
   # 履歴ごと取る（Task 14 でテスト全部をここでも回す。gate.test.js が古いコミットを読む）
   electron-smoke:
+    needs: plan
+    if: ${{ needs.plan.outputs.windows == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 45   # full のとき 0.22.11 で 26 分かかった。30 では余りが少ない
     steps:
@@ -402,7 +471,8 @@ jobs:
   # 変異確認（第1a回 G3）。tools/mutants.js の変異を1つずつ当て、決めたテストが赤になるか（殺せるか）を見る。
   # 生き残り・当たらない変異が1つでもあれば赤。release.yml は ci.yml を呼ぶので、リリースも止まる
   mutate-1:
-    if: ${{ inputs.full }}
+    needs: plan
+    if: ${{ inputs.full && needs.plan.outputs.mutate == 'true' }}
     runs-on: ubuntu-latest
     # 0.9.0 G-1: 0.8.0 で 16 分 41 秒（650 の変異）。0.9.0 で約 99 足すと 20 分を越える見込みなので 40 分に（30 分を越えたら --jobs か pattern を見直す）
     # 0.10.0 G-1（決めたこと 117）: 変異が約 1,100 になり 1つのジョブで 31 分（7ddf748 の CI）。id の順に交互に2つに分け、どちらも 40 分
@@ -431,7 +501,8 @@ jobs:
         run: node tools/mutate.js --jobs 2 --part 1/4
 
   mutate-2:
-    if: ${{ inputs.full }}
+    needs: plan
+    if: ${{ inputs.full && needs.plan.outputs.mutate == 'true' }}
     runs-on: ubuntu-latest
     # 0.9.0 G-1: 0.8.0 で 16 分 41 秒（650 の変異）。0.9.0 で約 99 足すと 20 分を越える見込みなので 40 分に（30 分を越えたら --jobs か pattern を見直す）
     # 0.10.0 G-1（決めたこと 117）: 変異が約 1,100 になり 1つのジョブで 31 分（7ddf748 の CI）。id の順に交互に2つに分け、どちらも 40 分
@@ -460,7 +531,8 @@ jobs:
         run: node tools/mutate.js --jobs 2 --part 2/4
 
   mutate-3:
-    if: ${{ inputs.full }}
+    needs: plan
+    if: ${{ inputs.full && needs.plan.outputs.mutate == 'true' }}
     runs-on: ubuntu-latest
     # 0.9.0 G-1: 0.8.0 で 16 分 41 秒（650 の変異）。0.9.0 で約 99 足すと 20 分を越える見込みなので 40 分に（30 分を越えたら --jobs か pattern を見直す）
     # 0.10.0 G-1（決めたこと 117）: 変異が約 1,100 になり 1つのジョブで 31 分（7ddf748 の CI）。id の順に交互に2つに分け、どちらも 40 分
@@ -489,7 +561,8 @@ jobs:
         run: node tools/mutate.js --jobs 2 --part 3/4
 
   mutate-4:
-    if: ${{ inputs.full }}
+    needs: plan
+    if: ${{ inputs.full && needs.plan.outputs.mutate == 'true' }}
     runs-on: ubuntu-latest
     # 0.9.0 G-1: 0.8.0 で 16 分 41 秒（650 の変異）。0.9.0 で約 99 足すと 20 分を越える見込みなので 40 分に（30 分を越えたら --jobs か pattern を見直す）
     # 0.10.0 G-1（決めたこと 117）: 変異が約 1,100 になり 1つのジョブで 31 分（7ddf748 の CI）。id の順に交互に2つに分け、どちらも 40 分

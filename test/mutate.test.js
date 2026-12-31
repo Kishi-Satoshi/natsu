@@ -170,7 +170,7 @@ test('ci.yml: mutate-1〜mutate-4 のジョブ（Linux）が node tools/mutate.j
     assert.match(j, /^    runs-on: ubuntu-latest$/m);
     assert.ok(stepsOf(j).some((s) => new RegExp(`^\\s*run: node tools/mutate\\.js --jobs 2 --part ${k}/4$`, 'm').test(s)), `mutate-${k} が --part ${k}/4 を回さない`);
     // CI の使う時間を減らす（計画 docs/plans/2026-12-08-ci.md の決めたこと 2・F318）で意図して変えた: 変異確認は full のとき（リリース・頼んだとき）だけ
-    assert.match(j, /^    if: \$\{\{ inputs\.full \}\}$/m, `mutate-${k} が full のときだけになっていない`);
+    assert.match(j, /^    if: \$\{\{ inputs\.full && needs\.plan\.outputs\.mutate == 'true' \}\}$/m, `mutate-${k} が full のときだけになっていない`);
   }
   assert.ok(!jobs['mutate-5'], '5つ目の mutate のジョブがある');
   assert.match(fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8'), /^    uses: \.\/\.github\/workflows\/ci\.yml$/m);

@@ -142,7 +142,7 @@ test('EL4: release.yml は natsu-update.json を作って添え、Run workflow �
   const j = jobsOf(y);
   const st = stepsOf(j.release);
   const iZip = st.findIndex((s) => s.includes('zip -q -r -X'));
-  const iInfo = st.findIndex((s) => s.includes('node tools/update-info.js "release/natsu-src-${VER}.zip" > release/natsu-update.json'));
+  const iInfo = st.findIndex((s) => s.includes('node tools/update-info.js "release/natsu-src-${VER}.zip" "$RUNNER_TEMP/notes.md" > release/natsu-update.json'));
   const iArt = st.findIndex((s) => /uses: actions\/upload-artifact@/.test(s) && s.includes('name: release-files') && s.includes('path: release/'));
   assert.ok(iZip >= 0 && iInfo > iZip && iArt > iInfo, `順が違う（zip → 情報 → artifact）: ${iZip},${iInfo},${iArt}`);
   const pst = stepsOf(j.publish);
