@@ -80,8 +80,8 @@ test('PH-7: 議事録だけの種では、どの道具の答えも今と1文字�
     const ids = linesOf(call('list_meetings', { limit: 100 }).text).map((l) => (/｜ID (\S+)$/.exec(l) || [])[1]).filter(Boolean);
     assert.ok(ids.length >= 15, `種の会議が少ない: ${ids.length}`);
     const all = allCalls(call, ids);
-    // 名前をそろえる直し（計画 docs/plans/2026-12-27-ai-names.md・D248）で意図して変えた: 要約の名前の字と、「要約の型」（計画 2026-12-28-type-checks）の字だけを前に戻して比べる（ほかは1文字も同じ）
-    assert.strictEqual(crypto.createHash('sha256').update(all.replace(/あり（Claude）/g, 'あり（Claude Code）').replace(/^- 要約: Claude$/gm, '- 要約: Claude Code').replace(/^- 要約の型: /gm, '- メモの型: ')).digest('hex'), BEFORE_SHA);
+    // 名前をそろえる直し（計画 docs/plans/2026-12-27-ai-names.md・D248）で意図して変えた: 要約の名前の字と、「要約の型」（計画 2026-12-28-type-checks）・文字起こしの方法（D263）の字だけを前に戻して比べる（ほかは1文字も同じ）
+    assert.strictEqual(crypto.createHash('sha256').update(all.replace(/あり（Claude）/g, 'あり（Claude Code）').replace(/^- 要約: Claude$/gm, '- 要約: Claude Code').replace(/^- 要約の型: /gm, '- メモの型: ').replace(/文字起こし: オンライン(?=｜|$)/gm, '文字起こし: クラウド').replace(/文字起こし: オンラインとオフラインの両方/g, '文字起こし: 両方')).digest('hex'), BEFORE_SHA);
   } finally { m.done(); }
 });
 

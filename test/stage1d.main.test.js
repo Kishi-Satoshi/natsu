@@ -67,7 +67,7 @@ test('RL11: ログインしてオンラインなら、会議の全部の区間�
   assert.match(up[1].fields.prompt, /確認です。区間1$/, '2つ目の区間の認識ヒントの終わりに、直前の区間の尻尾が無い（#15）');
   assert.strictEqual(whisperSpawned(o), false, 'オンラインでログインしているのに手元の whisper を起動した');
   assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 2, local: 0, provider: 'openai' });
-  assert.deepStrictEqual(o.pages[0].routeText.slice(0, 1), ['文字起こし: クラウド（OpenAI）2']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(o.pages[0].routeText.slice(0, 1), ['文字起こし: オンライン（OpenAI）']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   assert.ok(allText(o.pages[0].segments));
   assert.strictEqual(o.statusCloud, true, 'ログインしているのに会議の状態の cloud が true でない（［PC の中だけ］のボタンが出ない）');
   assert.strictEqual(count(o, L1), 1, `L1 が1回でない: ${JSON.stringify(o.notices)}`);
@@ -104,7 +104,8 @@ test('RL11: ログインしていなければ、中継へ1回も送らず（/hea
 test('F5・F19: 会議の途中で偽の Access の前がその人を取り消す（Zero Trust の Revoke と同じ）→ その区間から手元でやり直し、全部の区間に文字がある。L3 の知らせは1回で action: account。cookie は secrets.json から消える。次の会議は手元のまま（中継に送らない）。録音中はログインの窓を開かない（次の会議の始めに自動の窓が1つ）', T, async () => {
   const o = await run(['text', '--json-scene=relay-revoke', '--relay=text']);
   assert.strictEqual(o.firstCloud, true, '1つ目の区間が中継で文字にならなかった');
-  assert.deepStrictEqual(o.m1.route.stt, { cloud: 1, local: 2, provider: 'openai' });
+  assert.deepStrictEqual(o.m1.route.stt, { cloud: 1, local: 1, provider: 'openai' });   // D263 で意図して変えた: 直前と同じ文で消えた区間は数えない（送り先は下の記録の行で見る）
+  for (const id of ['s2', 's3']) assert.ok(o.engineLog.some((l) => l.includes(`区間 ${id} → local（`)), `${id} を手元で文字にしていない`);
   assert.ok(allText(o.m1.segments), `取り消した後の区間に文字が無い: ${JSON.stringify(o.m1.segments)}`);
   // 2つ目の区間で Access の 401（cf-ray つきの HTML）。3つ目の区間はログインが無いので、/health も文字起こしも送らない
   assert.strictEqual(posts(o.m1.calls), 2);
@@ -188,7 +189,8 @@ test('F4・RF35: --relay=slow（中継の後ろが 1.5 秒待つ）→ クラウ
 
 test('RF27・RF35: 中継へ送っている途中で切れた区間だけ手元でやり直し（L4 を1回）、次の区間はクラウドに戻る', T, async () => {
   const o = await run(['text', '--relay=cut-first', '--segs=2']);
-  assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 1, local: 1, provider: 'openai' });
+  assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 0, local: 1, provider: 'openai' });   // D263 で意図して変えた: 直前と同じ文で消えた区間は数えない（送り先は下の記録の行で見る）
+  assert.ok(o.engineLog.some((l) => /区間 s2 → cloud\(relay\)/.test(l)), '次の区間がクラウドに戻らない');
   assert.ok(allText(o.pages[0].segments));
   assert.ok(o.engineLog.some((l) => /区間 s1 → local（理由: net）/.test(l)), o.engineLog.join('\n'));
   assert.strictEqual(count(o, L4), 1);
@@ -226,7 +228,8 @@ for (const mode of ['415', 'badjson']) {
 
 test('RL11: daily-cap（user）→ その区間から今日の残りは手元（hold）・L6 を1回・その間は /health も聞かない。日が替わる（main の時計を進める）とクラウドに戻る', T, async () => {
   const o = await run(['text', '--json-scene=relay-day', '--relay=daily-cap']);
-  assert.deepStrictEqual(o.m1.route.stt, { cloud: 1, local: 2, provider: 'openai' });
+  assert.deepStrictEqual(o.m1.route.stt, { cloud: 1, local: 1, provider: 'openai' });   // D263 で意図して変えた: 直前と同じ文で消えた区間は数えない（送り先は下の記録の行で見る）
+  for (const id of ['s2', 's3']) assert.ok(o.engineLog.some((l) => l.includes(`区間 ${id} → local（`)), `${id} を手元で文字にしていない`);
   assert.ok(allText(o.m1.segments), JSON.stringify(o.m1.segments));
   // 2つ目の区間で上限（429 daily-cap）。3つ目は hold の間なので、中継へは何も送らない（/health も）
   assert.strictEqual(posts(o.m1.calls), 2);
@@ -251,7 +254,8 @@ test('CI-1: relay-day の場面は走らせる時刻に左右されない（本�
   const d = new Date(Date.now() + 9 * 3600 * 1000);
   const late = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 55) - 9 * 3600 * 1000;   // その日の 23:55 JST
   const o = await run(['text', '--json-scene=relay-day', '--relay=daily-cap', `--real-now=${late}`]);
-  assert.deepStrictEqual(o.m1.route.stt, { cloud: 1, local: 2, provider: 'openai' });
+  assert.deepStrictEqual(o.m1.route.stt, { cloud: 1, local: 1, provider: 'openai' });   // D263 で意図して変えた: 直前と同じ文で消えた区間は数えない（送り先は下の記録の行で見る）
+  for (const id of ['s2', 's3']) assert.ok(o.engineLog.some((l) => l.includes(`区間 ${id} → local（`)), `${id} を手元で文字にしていない`);
   assert.deepStrictEqual(o.m2.calls, [], `日が替わる前に中継へ送った: ${o.m2.calls}`);
   assert.deepStrictEqual(o.m2.route.stt, { cloud: 0, local: 1, provider: 'openai' });
   assert.deepStrictEqual(o.m3.route.stt, { cloud: 1, local: 0, provider: 'openai' });
@@ -261,7 +265,7 @@ for (const mode of ['quota', 'upstream-auth', 'daily-cap-all']) {
   test(`RL11: ${mode} → 手元・L7 を1回・その後の区間は中継に送らない（/health も聞かない）`, T, async () => {
     const o = await run(['text', `--relay=${mode}`, '--segs=3']);
     const cloud = mode === 'daily-cap-all' ? 1 : 0;   // 全体の上限 4 秒は、1つ目（3 秒）の区間の後に越える
-    assert.deepStrictEqual(o.pages[0].route.stt, { cloud, local: 3 - cloud, provider: 'openai' }, mode);
+    assert.deepStrictEqual(o.pages[0].route.stt, { cloud, local: cloud ? 1 : 3, provider: 'openai' }, mode);   // D263 で意図して変えた: 直前と同じ文で消えた区間は数えない
     assert.ok(allText(o.pages[0].segments), mode);
     assert.strictEqual(posts(o.relayCalls), cloud + 1, `${mode}: ${o.relayCalls}`);
     assert.strictEqual(o.relayCalls[o.relayCalls.length - 1], STT, `${mode}: hold の間に中継へ送った: ${o.relayCalls}`);

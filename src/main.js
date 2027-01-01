@@ -51,6 +51,7 @@ const memoDoc = require('./memoDoc');   // 0.14.0 MB-3: メモの行（照らし
 const media = require('./media');   // 0.20.0 IM-2: メモの画像のファイル（<userData>/data/media/）
 const dictTidy = require('./dictTidy');   // 0.14.0 DQ-1。0.15.1 ND-2 から会議の区間の文のつなぎ言葉の決まり（dropFillers）だけを使う
 const quality = require('./quality');
+const { sttText } = require('./pagerules');
 // 試し版では、更新を確かめない（当てる物は確かめた更新だけなので、当ても起きない）
 const updater = hcTrial.on ? { ...require('./updater'), peek: async () => ({ ok: false }), check: async () => ({ ok: false, error: '試し版では、更新を確かめません' }) } : require('./updater');
 const { chooseDisplayMedia } = require('./loopback');
@@ -4406,14 +4407,14 @@ function sendToMainWin(ch, p) {
   // 開いているページを描き直す知らせにも経路の行を添える（要約の後に描き直しても、プロパティの行から消えない。第1c回 OL6）
   mainWin.webContents.send(ch, ch === 'page:updated' && p && p.page ? { ...p, page: pageForView(p.page) } : p);
 }
-// 画面に渡すページ（第1c回 OL6）: 経路の行（mainlib.routeLabel）を routeText に添えた写し。ページのファイルには書かない。
+// 画面に渡すページ（第1c回 OL6・D263）: 要約の経路の行（mainlib.routeLabel）を routeText に、文字起こしの方法（pagerules.sttText）を sttText に添えた写し。ページのファイルには書かない。
 // 送り先の名前は、そのページを文字起こしした送り先（page.route.stt.provider）のもの（今の設定の送り先ではない）
 function pageForView(page) {
   if (!page || typeof page !== 'object') return page;
   const id = page.route && page.route.stt ? page.route.stt.provider : '';
   const preset = typeof id === 'string' && Object.prototype.hasOwnProperty.call(sttCloud.PRESETS, id) ? sttCloud.PRESETS[id] : null;
   // 0.11.0 Q-3（決めたこと 33）: 要約の直後の知らせにも、照らした点（qualityView）を添える（画面は qualityView だけを読む）
-  return { ...page, routeText: lib.routeLabel(page.route, preset ? preset.label : ''), qualityView: quality.qualityView(page.quality) };
+  return { ...page, routeText: lib.routeLabel(page.route), sttText: sttText(page, preset ? preset.label : ''), qualityView: quality.qualityView(page.quality) };
 }
 function sendToOverlay(ch, p) {
   if (!overlayWin || overlayWin.isDestroyed()) return;
@@ -5269,6 +5270,7 @@ function writeDraftOf(meeting) {
       localOnly: Boolean(meeting.localOnly),   // ［この会議は PC の中だけ］（復旧した会議の送り直しも手元。第1c回 RF28）
       pauses: meeting.pauses || [],   // 止めていた時間の印（落ちて復旧したページにも残す。第1b回 N4c）
       stateLog: meeting.stateLog || [],   // 議事録の経過（0.10.0 K-1。落ちて戻したページにも残す）
+      sttRoute: { ...meeting.route, provider: sttProvider().id },   // 文字起こしの方法の数（D263。落ちて戻したページに引き継ぐ）
       ...(mtype.isSelectable(meeting.meetingType) ? { meetingType: meeting.meetingType } : {}),   // 0.11.0 M-4: 録音中に選んだ種類（鍵のときだけ）
       ...askedOf(meeting),   // 「聞くこと」のチェック（落ちて戻した議事録にも残す）
       ...attendOf(meeting),   // 出席者（打ちかけの字もブロックにして残す）
@@ -5281,6 +5283,14 @@ function writeDraftOf(meeting) {
   }
 }
 
+// 落ちて戻した議事録の、文字起こしの方法の数（D263）: 下書きの数を引き継ぎ、欠けの無い印 whole を付ける。前の版の下書き・壊れた値は
+// 0 から数え、印を付けない（pagerules.sttKind が「記録なし」にする）
+function recoveredStt(v) {
+  const ok = (n) => Number.isSafeInteger(n) && n >= 0;
+  if (!v || typeof v !== 'object' || !ok(v.cloud) || !ok(v.local)) return { cloud: 0, local: 0, provider: sttProvider().id };
+  const known = typeof v.provider === 'string' && Object.hasOwn(sttCloud.PRESETS, v.provider);
+  return { cloud: v.cloud, local: v.local, provider: known ? v.provider : sttProvider().id, whole: true };
+}
 // 落ちて戻した議事録の経過（0.10.0 K-1）: 下書きの経過の後に「戻した（アプリ）」を積み、記録に1行
 function recoveredStateLog(list) {
   const item = { s: 'recover', by: 'app', at: new Date().toISOString() };
@@ -5600,7 +5610,7 @@ async function recoverDraftsNow() {
       // 文字起こしが終わっていなかった区間（pending）は失敗扱いでページに載せ、wav が残っていれば
       // あとで文字起こしして差し替える（mainlib.recoverSegments）。先にページを作るのは、
       // エンジンの起動を待たずに復旧した本文を開けるようにするため
-      const rec = recoverSegments(d.segments, (f) => fs.existsSync(f));
+      const rec = recoverSegments(dropLoneSrc(d.segments), (f) => fs.existsSync(f));
       // 要約の欄の文（summaryError）も同じ1回の頼みで入れる（今の「作ってから保存し直す」と同じ中身）
       const { page, already } = await db.call('meeting.recover', fitLiveMemoDoc({ pageId: draftId || store.newId('p'), segments: rec.segments, page: {
         title: `${dt.getFullYear()}/${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')} の議事録（復旧）`,
@@ -5613,8 +5623,8 @@ async function recoverDraftsNow() {
         blocks: [],
         createdAt: new Date(d.startedAt || Date.now()).toISOString(),
         recovered: true,
-        // 送り直しで数え直す（transcribeRecoveredItems）。会議の印は下書きから写す（第1c回 RF28）
-        route: { stt: { cloud: 0, local: 0, provider: sttProvider().id }, localOnly: Boolean(d.localOnly) },
+        // 落ちる前の数の続きから数える（D263。transcribeRecoveredItems が足す）。会議の印は下書きから写す（第1c回 RF28）
+        route: { stt: recoveredStt(d.sttRoute), localOnly: Boolean(d.localOnly) },
         pauses: d.pauses,   // 止めていた時間の印（形の悪い印は store が捨てる。第1b回 N4c・F6）
         // 議事録の経過（0.10.0 K-1）: 下書きの経過（表に無い項目は落とす）の後に「戻した（アプリ）」
         stateLog: recoveredStateLog(d.stateLog),
@@ -5972,8 +5982,8 @@ async function transcribeRecoveredItems(q, { cloudOnly = false } = {}) {
       }
     }
     // 経路ごとの数え直し（ページの route.stt。第1c回 OL6）
-    // 0.9.1 Q-2: 無音で送らなかった区間（経路 none）は数えない
-    if (!err && route !== 'none') await saveIfExists(db, q.pageId, (p) => { if (p.route && p.route.stt) p.route.stt[route] = (Number(p.route.stt[route]) || 0) + 1; });
+    // 0.9.1 Q-2: 無音で送らなかった区間（経路 none）は数えない。D263: 文が残らなかった区間も数えない
+    if (!err && text && route !== 'none') await saveIfExists(db, q.pageId, (p) => { if (p.route && p.route.stt) p.route.stt[route] = (Number(p.route.stt[route]) || 0) + 1; });
     if (err) {
       // 失敗の文を残す（segment.update は failed を外してしまうので、失敗の印を付ける命令で書く）。0.9.4 S-3: 音声は残す
       const tries = (Number.isInteger(item.tries) && item.tries > 0 ? item.tries : 0) + 1;
@@ -6673,7 +6683,6 @@ function onMeetingSegment(buffer, durationMs, isFinal, metaIn) {
     }
     noteSttRoute(m, { route, why, scope });
     segmentRouted(m, route, why);
-    m.route[route] += 1;   // 経路ごとの、文字起こしできた区間の数（ページの route.stt。第1c回 OL6）
     eta.record(Date.now() - t0, durationMs, route);   // 成功した区間だけで、経路ごとに学習（失敗は時間の目安にならない。クラウドの速さを手元の見積もりに混ぜない）
     m.etaRoute = route;
     // 実際の速さを残す（第0b回 Task 16）。0.9.4 S-4（決めたこと 7・8）: 処理の時間は PC への要求の時間だけ。10 秒以上の区間を遅い PC の判断に数える
@@ -6704,6 +6713,7 @@ function onMeetingSegment(buffer, durationMs, isFinal, metaIn) {
       noteHeard(m, seg, 'quiet');
       return;
     }
+    m.route[route] += 1;   // 経路ごとの、文が残った区間の数（ページの route.stt。第1c回 OL6）。D263: 空・繰り返しで消した区間は数えない
     noteSttText(m, route);
     // 0.12.0 SP-3b（決めたこと 128）: PC の側の長い区間は、whisper の文の時刻で文の頭（parts）を作る。作れなければ1行（S5 (a)）
     const parts = lane && route === 'local' && sentences ? lib.partsOf(sentences, { text, durationMs, clean: cleanSentence }) : null;

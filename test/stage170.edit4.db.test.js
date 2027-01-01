@@ -21,7 +21,7 @@ const find = (page, id) => BT.locate(page.blocks, id);
 const T = { timeout: 8000 };
 // ページの中身の比べ（stage140.db の body と同じ欄を除く）。citeSkip は書くたびに照合（src/cite.js の attachCitations）が付け直す印で、種（seed）は照合を通らないので除く
 const noSkip = (list) => (Array.isArray(list) ? list.map((b) => { const { citeSkip, ...x } = b; if (Array.isArray(x.children)) x.children = noSkip(x.children); return x; }) : list);   // eslint-disable-line no-unused-vars
-const body = (p) => { const o = structuredClone(p); for (const k of ['updatedAt', 'citeStat', 'summaryEdited', 'rev', 'routeText', 'qualityView']) delete o[k]; o.blocks = noSkip(o.blocks); return o; };
+const body = (p) => { const o = structuredClone(p); for (const k of ['updatedAt', 'citeStat', 'summaryEdited', 'rev', 'routeText', 'sttText', 'qualityView']) delete o[k]; o.blocks = noSkip(o.blocks); return o; };
 const kid = (id, o = {}) => ({ id, type: 'paragraph', text: `${id}の文`, citeState: 'manual', cites: [], ...o });
 function withDb(fn, patch = {}) {
   const t = tmpDb();

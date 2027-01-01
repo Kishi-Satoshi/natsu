@@ -345,13 +345,13 @@ function editPage(db, id, ctx, fn, { summary = false, view = false } = {}) {
   return { ops, pageIds: [id], result: readPage(db, id) };
 }
 
-// 画面に渡すページ（第1c回 OL6）: 経路の行を routeText に添えた写し。送り先の名前は main が init で渡した表示の名前
+// 画面に渡すページ（第1c回 OL6・D263）: 要約の経路の行を routeText に、文字起こしの方法を sttText に添えた写し。送り先の名前は main が init で渡した表示の名前
 function forView(page, labels) {
   if (!isObj(page)) return page;
   const id = page.route && page.route.stt ? page.route.stt.provider : '';
   const label = typeof id === 'string' && isObj(labels) && Object.hasOwn(labels, id) && typeof labels[id] === 'string' ? labels[id] : '';
   // 0.11.0 Q-3（決めたこと 33）: 照らした点（qualityView。DB が作る欄で保存しない）
-  return { ...page, routeText: routeLabel(page.route, label), qualityView: quality.qualityView(page.quality) };
+  return { ...page, routeText: routeLabel(page.route), sttText: R.sttText(page, label), qualityView: quality.qualityView(page.quality) };
 }
 
 // ---------------------------------------------------------------- 一覧

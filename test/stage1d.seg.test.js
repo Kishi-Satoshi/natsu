@@ -89,7 +89,8 @@ test('D16: 1 区間だけ中継が 502 でも区切りは変えない（その�
   assert.deepStrictEqual(starts(o), [15]);
   assert.deepStrictEqual(live(o), [], JSON.stringify(o.overlaySent));
   assert.ok(texts(o.pages[0].segments), JSON.stringify(o.pages[0].segments));
-  assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 3, local: 1, provider: 'openai' });
+  assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 3, local: 0, provider: 'openai' });   // D263 で意図して変えた: 直前と同じ文で消えた区間は数えない（手元で文字にしたことは下の記録の行で見る）
+  assert.ok(o.engineLog.some((l) => l.includes('区間 s2 → local（')), o.engineLog.join('\n'));
 });
 
 test('D16: ログインが切れたら、その区間の後すぐ 30 秒', T, async () => {

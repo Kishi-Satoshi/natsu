@@ -62,6 +62,16 @@ const UI = (o = {}) => { const u = { ...TYPICAL, ...o }; delete u.pillCustom; de
 // 第1a回 Task 2-5: 前の起動で落ちた会議の控え（文字起こし済みの区間 1 つ）
 // recovery-write-later: 起動の間は recovery.json の一時ファイルを開けない（act の途中で times を 0 にして離す）
 const RECOVERY_OPEN_FAIL = { op: 'open', match: /recovery\.json\.\d+-[0-9a-z]+\.tmp$/, code: 'EACCES', times: Infinity };
+// D263: sec 秒の 220Hz の音（場面の files は mainrun の toneWav を受け取らないので、ここで作る）
+const wavOf = (sec) => {
+  const n = 16000 * sec;
+  const b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0, 'ascii'); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8, 'ascii');
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36, 'ascii'); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(12000 * Math.sin(2 * Math.PI * 220 * i / 16000)), 44 + i * 2);
+  return b;
+};
 const OLD_DRAFT = { startedAt: 1760000000000, memo: '', offsetMs: 3000, savedAt: 1760000003000, segments: [{ id: 's1', atMs: 0, durationMs: 3000, text: '落ちた会議の発言です' }] };
 // 第1b回 Task A-2: 画面の覚え書き（%LOCALAPPDATA%\natsu\window-state.json）。値は stage1b.main.test.js が見る
 const WS = (o = {}) => JSON.stringify({ v: 1, bounds: { x: 100, y: 80, width: 1200, height: 800 }, maximized: false, zoom: 1, sidebar: { width: 260, collapsed: false }, tabs: { open: [], active: '' }, ...o }, null, 2);
@@ -388,6 +398,36 @@ module.exports = {
       c.out.titles = c.store.listPages().map((p) => p.title);
       c.out.draftsAfter = c.store.draftFiles();
     } },
+  // D263: 落ちた会議の下書きが持つ文字起こしの数（sttRoute）を、戻したページが引き継ぐか。残った音声は PC の中で文字にする。値は test/stt-route.main.test.js が見る
+  ...Object.fromEntries(Object.entries({
+    'stt-both': { sttRoute: { cloud: 2, local: 0, provider: 'openai' } },
+    'stt-old': {},
+    'stt-broken': { sttRoute: { cloud: 'x', local: -1, provider: 'openai' } },
+    'stt-provider': { sttRoute: { cloud: 1, local: 0, provider: 'constructor' } },
+  }).map(([name, more]) => [name, { engine: true, files: {
+    'settings.json': ({ base }) => JSON.stringify(base),
+    'data/segbuf/1760000000000/0002.wav': () => wavOf(3),
+    'data/draft.json': ({ userData }) => JSON.stringify({ ...OLD_DRAFT, ...more, pageId: 'psttroute1', localOnly: true, segments: [
+      { id: 's1', atMs: 0, durationMs: 3000, text: '落ちた会議の発言です', src: 'mic' },
+      { id: 's2', atMs: 3000, durationMs: 3000, pending: true, text: '', src: 'mic', wav: require('node:path').join(userData, 'data', 'segbuf', '1760000000000', '0002.wav') }] }),
+  }, act: async (c) => {
+    const segs = () => (c.store.listPages().length ? c.store.getTranscript('psttroute1') : []);
+    await c.waitFor(() => segs().length === 2 && segs().every((s) => !s.pending && !s.failed), 15000);
+    await c.waitFor(() => c.store.getPage('psttroute1').route.stt.local > 0, 3000).catch(() => {});
+    c.out.page = c.store.getPage('psttroute1');
+    c.out.segs = segs();
+  } }])),
+  // D263: 録音中の下書きに、そこまでの数を書く
+  'stt-draft': { engine: true, files: { 'settings.json': ({ base }) => JSON.stringify(base) }, act: async (c) => {
+    await c.handlers['meeting:toggle']();
+    c.listeners['audio:segment']({}, { buffer: new Uint8Array(c.toneWav(3)), durationMs: 3000, final: false });
+    const read = () => { const n = c.store.draftFiles()[0]; return n ? JSON.parse(c.read(`data/${n}`).toString('utf8')) : null; };
+    await c.waitFor(() => { const d = read(); return d && d.segments.some((s) => s.text && !s.pending); }, 15000);
+    c.out.draft = read().sttRoute;
+    await c.handlers['meeting:toggle']();
+    c.listeners['audio:segment']({}, { buffer: new Uint8Array(c.toneWav(2)), durationMs: 2000, final: true });
+    await c.waitFor(() => c.store.draftFiles().length === 0, 15000);
+  } },
   // 下書きから復旧したページを保存できない。下書きは消さず、記録には理由の符号だけを書く。第2a1回 M-2b から議事録は DB のプロセスが
   // 書くので、main の fs の失敗（ページの一時ファイルを開けない）の代わりに、DB を使えない（--db-down）で保存できなくする
   // 0.14.0 MB-3 直し（R181）: 復旧する下書きのメモの行が照らしに合わず、写し（.broken-）も作れない（copy が EACCES）→ ページは memo だけで作り、下書きは消さずに残す

@@ -131,7 +131,7 @@ function typeIn(l, id, text, at = text.length, end = at) {
 }
 // ページの中身（R60: 戻さない・作り直す欄と、画面に添える欄は比べない。行の citeSkip は書く読みが毎回付け直す短い行の印で、戻さない: 決めたこと 5）
 const noSkip = (list) => (Array.isArray(list) ? list.map((b) => { const { citeSkip, ...x } = b; return Array.isArray(x.children) ? { ...x, children: noSkip(x.children) } : x; }) : list);   // eslint-disable-line no-unused-vars
-const body = (p) => { const o = structuredClone(p); for (const k of ['updatedAt', 'citeStat', 'summaryEdited', 'rev', 'routeText', 'qualityView']) delete o[k]; o.blocks = noSkip(o.blocks); return o; };
+const body = (p) => { const o = structuredClone(p); for (const k of ['updatedAt', 'citeStat', 'summaryEdited', 'rev', 'routeText', 'sttText', 'qualityView']) delete o[k]; o.blocks = noSkip(o.blocks); return o; };
 const Z = { key: 'z', code: 'KeyZ', ctrlKey: true };
 const SZ = { key: 'Z', code: 'KeyZ', ctrlKey: true, shiftKey: true };
 const Y = { key: 'y', code: 'KeyY', ctrlKey: true };

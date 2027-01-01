@@ -16,6 +16,9 @@ const tools = require('../src/mcp/tools');
 const DQ = require('../src/mcp/dbQuery');
 const DM = require('../src/dbModel');
 const lib = require('../src/mainlib');
+// D263: 議事録の上の行（文字起こしの方法は pagerules.sttText、要約の経路は routeLabel）
+const { sttText } = require('../src/pagerules');
+const way = (route, label) => [...[sttText({ route }, label)].filter(Boolean).map((t) => `文字起こし: ${t}`), ...lib.routeLabel(route)];
 const { mcpDb } = require('./helpers/mcpdb');
 
 const T = { timeout: 60000 };
@@ -72,8 +75,8 @@ test('AI-2・決めたこと 7: 字の表（道具の答えの戻し方・誤り
   // 誤りの字 newer（起動し直すアプリの名前を AI の名前に依らない字に）
   assert.strictEqual(tools.ERROR_TEXT.newer, 'NaTsu が新しくなっています。AI のアプリ（Claude デスクトップや ChatGPT）を起動し直すと読めます。');
   // 議事録の上の行（保存する値 by は claude のまま。ほかの札は変えない）
-  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'claude' } }, ''), ['要約: AI（書き戻し）']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
-  assert.deepStrictEqual(lib.routeLabel({ summary: { by: 'claude-code' } }, ''), ['要約: Claude']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(way({ summary: { by: 'claude' } }, ''), ['要約: AI（書き戻し）']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(way({ summary: { by: 'claude-code' } }, ''), ['要約: Claude']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   // 作成者・最終更新者（値は me・claude・system のまま）
   assert.deepStrictEqual(DM.WHO, ['me', 'claude', 'system']);
   assert.deepStrictEqual(['me', 'claude', 'system'].map((v) => DM.fmtCell({ id: 'x', name: 'x', type: 'cby' }, v)), ['自分', 'AI', 'NaTsu']);
@@ -93,8 +96,8 @@ test('AI-2・決めたこと 7: 字の表（道具の答えの戻し方・誤り
 // AQ2212-15「この欄の絵文字を全部外す（おすすめ）」。Claude デスクトップや ChatGPT が書き戻した要約（by claude）は「要約: AI（書き戻し）」
 test('RT-1・rs-emoji・rs-emoji-stt・ai-route（AQ2212-13・AQ2212-15）: routeLabel のどの行にも絵文字が無く、書き戻した要約は「要約: AI（書き戻し）」', () => {
   const all = [
-    [{ stt: { cloud: 3, local: 0, provider: 'openai' } }, 'OpenAI', ['文字起こし: クラウド（OpenAI）3']],
-    [{ stt: { cloud: 3, local: 2, provider: 'openai' } }, 'OpenAI', ['文字起こし: クラウド（OpenAI）3・オフライン 2']],
+    [{ stt: { cloud: 3, local: 0, provider: 'openai' } }, 'OpenAI', ['文字起こし: オンライン（OpenAI）']],
+    [{ stt: { cloud: 3, local: 2, provider: 'openai' } }, 'OpenAI', ['文字起こし: オンライン（OpenAI）とオフラインの両方']],
     [{ stt: { cloud: 0, local: 2 } }, '', ['文字起こし: オフライン']],
     [{ summary: { by: 'claude-code' } }, '', ['要約: Claude']],
     [{ summary: { by: 'codex' } }, '', ['要約: ChatGPT']],
@@ -102,7 +105,7 @@ test('RT-1・rs-emoji・rs-emoji-stt・ai-route（AQ2212-13・AQ2212-15）: rout
     [{ summary: { by: 'claude' } }, '', ['要約: AI（書き戻し）']],
   ];
   for (const [route, label, want] of all) {
-    const got = lib.routeLabel(route, label);
+    const got = way(route, label);
     assert.deepStrictEqual(got, want, JSON.stringify(route));
     for (const t of got) assert.ok(!/\p{Extended_Pictographic}/u.test(t), `絵文字が残っている: ${t}`);
   }

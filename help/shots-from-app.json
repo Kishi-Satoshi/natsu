@@ -3,13 +3,13 @@
     {
       "name": "notes-tabs",
       "from": "test/shots/win32/notes-tabs-light.png",
-      "fromSha256": "fAcjV4yNTsgCPOaWlWJ6xpuA-WWUOd8fme6I3omTtsM",
+      "fromSha256": "YhUlf5R4hFCJUJUrz6eMLjFTibalIiEL5NY4J_UEcFo",
       "crop": null
     },
     {
       "name": "minutes",
       "from": "test/shots/win32/page-asks-light.png",
-      "fromSha256": "mU9NtmJ7dtvszMPtapcFNIGZGWnmd0gevLtR_yCMEPU",
+      "fromSha256": "wJFpk7XCAhWnf-p3ZSRhB7FNll2U7i-4FHLnbwIb9v4",
       "crop": [285, 88, 790, 476]
     },
     {
@@ -95,11 +95,11 @@
         },
         {
           "at": [1050, 196],
-          "box": [303, 170, 769, 563]
+          "box": [303, 170, 769, 484]
         },
         {
-          "at": [545, 757],
-          "box": [321, 755, 198, 23]
+          "at": [545, 699],
+          "box": [321, 682, 198, 34]
         }
       ]
     },
@@ -209,9 +209,9 @@
           "box": [689, 435, 40, 24]
         },
         {
-          "at": [-22, 55],
-          "box": [23, 43, 232, 24],
-          "to": [23, 55]
+          "at": [-22, 92],
+          "box": [23, 80, 300, 24],
+          "to": [23, 92]
         }
       ]
     },

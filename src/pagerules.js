@@ -2,7 +2,7 @@
  * pagerules.js — ページの決まり（純粋な関数。第2a1回 D-1 で src/store.js から切り出した）
  *
  * 一覧のまとめ（summarize・listEntry）、出典の数（citeStatOf）、短い行の印（markShortBlocks）、
- * 一時停止の印（cleanPauses）、アクションの行と並び（actionRow・byDue）、畳んだ文字の抜き出し（foldWithMap・snippetOf）。
+ * 文字起こしの方法（sttKind・sttText）、一時停止の印（cleanPauses）、アクションの行と並び（actionRow・byDue）、畳んだ文字の抜き出し（foldWithMap・snippetOf）。
  * 今の JSON の保存（store.js）と議事録の DB（src/db/）の両方が、同じ答えを出すためにここを使う。
  * ファイルも DB も読まない（引数だけを見て答える）。
  */
@@ -161,7 +161,23 @@ function snippetOf(text, q) {
   return (head > 0 ? '…' : '') + text.slice(head, e + 40);
 }
 
+// ---------------------------------------------------------------- 文字起こしの方法（D263）
+// ページの route.stt（文が残った区間の数 { cloud, local }）→ 'online' | 'offline' | 'both' | ''（記録が無い）。推測しない:
+// 録音中に落ちて戻した議事録は、落ちる前の数を引き継いだ印（whole）が無ければ、数が欠けているかもしれないので ''
+function sttKind(page) {
+  const stt = isObj(page) && isObj(page.route) && isObj(page.route.stt) ? page.route.stt : null;
+  if (!stt || (page.recovered === true && stt.whole !== true)) return '';
+  const has = (v) => Number.isInteger(v) && v > 0;
+  return has(stt.cloud) ? (has(stt.local) ? 'both' : 'online') : has(stt.local) ? 'offline' : '';
+}
+// 議事録の上の「文字起こし」の行の値。label は送り先の表示の名前（無ければ付けない）。記録が無ければ ''
+function sttText(page, label) {
+  const online = `オンライン${label ? `（${label}）` : ''}`;
+  const k = sttKind(page);
+  return k === 'online' ? online : k === 'both' ? `${online}とオフラインの両方` : k === 'offline' ? 'オフライン' : '';
+}
+
 module.exports = {
   SEARCH_TEXT_MAX, MEMO_TEXT_MAX,
-  summarize, listEntry, citeStatOf, markShortBlocks, cleanPauses, actionRow, byDue, foldWithMap, snippetOf,
+  summarize, listEntry, citeStatOf, markShortBlocks, sttKind, sttText, cleanPauses, actionRow, byDue, foldWithMap, snippetOf,
 };

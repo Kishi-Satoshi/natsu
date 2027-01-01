@@ -54,7 +54,7 @@ test('OL2・RL11: オンラインでログインしていれば、区間は中�
   assert.match(sttPosts(o)[1].fields.prompt, /確認です。区間1$/, '2つ目の区間の認識ヒントの終わりに、直前の区間の尻尾が無い（#15）');
   assert.strictEqual(whisperSpawned(o), false, 'オンラインなのに手元の whisper を起動した');
   assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 2, local: 0, provider: 'openai' });
-  assert.deepStrictEqual(o.pages[0].routeText.slice(0, 1), ['文字起こし: クラウド（OpenAI）2'], 'page:get の返事に経路の行が無い（C-3）');   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(o.pages[0].routeText.slice(0, 1), ['文字起こし: オンライン（OpenAI）'], 'page:get の返事に経路の行が無い（C-3）');   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   assert.strictEqual(o.statusCloud, true, 'ログインしているのに会議の状態の cloud が true でない（［PC の中だけ］のボタンが出ない）');
   assert.deepStrictEqual(sttHosts(o), [HOST], '中継のほかの宛先へ文字起こしの要求を出した');
   assert.ok(o.pages[0].segments.every((s) => s.text.startsWith('本日の議題は進捗の確認です') && !s.failed));
@@ -132,7 +132,8 @@ test('RF28: ［この会議は PC の中だけ］なら、中継に音声を送�
 
 test('RF27: 中継へ送っている途中で切れた区間だけ手元でやり直し、次の区間はクラウドに戻る', { timeout: sceneTimeout(20000) }, async () => {
   const o = await run(['text', '--relay=cut-first', '--segs=2']);
-  assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 1, local: 1, provider: 'openai' });
+  assert.deepStrictEqual(o.pages[0].route.stt, { cloud: 0, local: 1, provider: 'openai' });   // D263 で意図して変えた: 直前と同じ文で消えた区間は数えない（送り先は下の記録の行で見る）
+  assert.ok(o.engineLog.some((l) => /区間 s2 → cloud\(relay\)/.test(l)), '次の区間がクラウドに戻らない');
   assert.ok(o.pages[0].segments.every((s) => !s.failed));
   assert.ok(o.engineLog.some((l) => /区間 s1 → local（理由: net）/.test(l)));
 });
@@ -258,7 +259,7 @@ test('D2: オンラインの自動の要約は Claude Code で作られ、出典
   const p = o.pages[0];
   assert.strictEqual(p.route.summary.by, 'claude-code');
   // C-3: 画面に渡る経路の行は page:get の返事にも、要約の後の page:updated にも載る（要約の後に描き直しても消えない）
-  assert.deepStrictEqual(p.routeText, ['文字起こし: クラウド（OpenAI）2', '要約: Claude']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+  assert.deepStrictEqual(p.routeText, ['文字起こし: オンライン（OpenAI）', '要約: Claude']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   assert.deepStrictEqual(o.updatedRouteText, p.routeText, '要約の後の page:updated に経路の行が無い（描き直すとプロパティの行から消える）');
   assert.deepStrictEqual(o.segUpdateRouteText, p.routeText, '文字起こしの行を直した返事に経路の行が無い（直すとプロパティの行から消える）');
   assert.ok(p.citeStat && p.citeStat.total > 0, '出典の照合を通っていない');

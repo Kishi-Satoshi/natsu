@@ -1,7 +1,7 @@
 /*
  * stage181.mcp.test.js — 0.18.1（計画 docs/plans/2026-11-25-181.md）の MCP（Claude が読む行）。
  *  PF-6（決めたこと 10・AQ181-10〜AQ181-12 の (a)）: 一覧の行と会議の頭の「文字起こし」「要約」の経路で、PC の中を「オフライン」と呼ぶ。
- *  「両方」「クラウド」と保存の形（route.stt.local・route.summary.by）は変えない。
+ *  D263 で「クラウド」は「オンライン」、「両方」は「オンラインとオフラインの両方」。保存の形（route.stt.local・route.summary.by）は変えない。
  */
 'use strict';
 process.env.TZ = 'UTC';
@@ -15,10 +15,10 @@ const ENTRY = { id: 'pm1', title: titleAt('2026-11-20T01:00:00.000Z'), date: '20
 const PAGE = { id: 'pm1', title: titleAt('2026-11-20T01:00:00.000Z'), date: '2026-11-20', createdAt: '2026-11-20T01:00:00.000Z', durationSec: 60, meetingType: 'general', blocks: [], rev: 1 };
 const headOf = (route) => F.meetingMarkdown({ ...PAGE, route }, [], { header: false }).text.split('\n');
 
-test('PF-6 Claude が読む行: 文字起こしの経路は PC の中だけなら「オフライン」、両方・クラウドは今どおり。一覧の行と会議の頭の行も同じ', T, () => {
-  assert.strictEqual(F.sttOf({ stt: { cloud: 0, local: 3 } }), 'オフライン');
-  assert.strictEqual(F.sttOf({ stt: { cloud: 2, local: 1 } }), '両方');
-  assert.strictEqual(F.sttOf({ stt: { cloud: 2, local: 0 } }), 'クラウド');
+test('PF-6 Claude が読む行: 文字起こしの経路は PC の中だけなら「オフライン」、オンラインだけ・両方は議事録の上の行と同じ言葉（D263）。一覧の行と会議の頭の行も同じ', T, () => {
+  assert.strictEqual(F.sttOf({ route: { stt: { cloud: 0, local: 3 } } }), 'オフライン');
+  assert.strictEqual(F.sttOf({ route: { stt: { cloud: 2, local: 1 } } }), 'オンラインとオフラインの両方');
+  assert.strictEqual(F.sttOf({ route: { stt: { cloud: 2, local: 0 } } }), 'オンライン');
   assert.strictEqual(F.sttOf({}), '');
   const line = F.meetingLine(ENTRY, { route: { stt: { cloud: 0, local: 3 } } });
   assert.ok(line.includes('｜文字起こし: オフライン｜'), line);

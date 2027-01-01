@@ -101,7 +101,7 @@ test('F5: エンジンのある PC で中継が止まると、その区間は PC
   const o = await run(['text', '--relay-seq=cnc']);
   assert.strictEqual(o.start.ok, true);
   assert.ok(allText(o.pages[0].segments), JSON.stringify(o.pages[0].segments));
-  assert.ok(o.pages[0].route.stt.local >= 1, JSON.stringify(o.pages[0].route));
+  assert.ok(o.engineLog.some((l) => l.includes('区間 s2 → local（')), o.engineLog.join('\n'));   // D263 で意図して変えた: 直前と同じ文で消えた区間は route.stt に数えないので、記録の行で見る
   assert.strictEqual(whisperSpawned(o), true);
   assert.ok(o.engineLog.includes('起動: オフラインの準備 選んだ'), o.engineLog.join('\n'));
 });

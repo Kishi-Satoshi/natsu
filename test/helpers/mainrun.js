@@ -796,6 +796,7 @@ const segSettle = flags.includes('--seg-settle');   // 0.15.1 GV-2b（頭の注�
 const backSettle = flags.includes('--back-settle');   // 0.15.1 GV-2b（頭の注釈）
 const warmSettle = flags.includes('--warm-settle');   // 0.15.1 rv52 の直し（R51。頭の注釈）
 let autoFetchFn = null;   // 起動のときの自動の取り込みの時計（走らせずに覚える。--old-set・--auto-fetch が呼ぶ）
+const wayLines = (p) => [...(p.sttText ? [`文字起こし: ${p.sttText}`] : []), ...(p.routeText || [])];   // D263
 const recoverMode = flags.includes('--recover');
 // 0.13.2 LN-1（LR14）: --finalize-delay=<ms> … 偽の DB の締め（meeting.finalize）の答えだけを ms 遅らせる（呼んだ印 call を残した後、DB へ渡す前に待つ。
 // CI が混んで DB の書き込みが遅れた形。試験の台の中だけで、src/ には足さない）
@@ -3204,7 +3205,8 @@ process.on('exit', () => {
   // 0.9.0 O-1: 起動の直後に画面と同じ口で読む設定（前の位置の直しが、画面の最初の settings:get より前に済んでいるか: F18）
   const settingsGetAtStart = pillSettings ? await handlers['settings:get']() : null;
   // 第2a1回 M-3: 画面と同じ役 app の口で読む（main はもう page:get を中継しない）。DB を使えなければ null
-  const pageRouteText = async (id) => { let r = null; try { r = await appCall('page.get', { id }); } catch (_) { r = null; } return r && r.page ? r.page.routeText : null; };
+  // D263: 文字起こしの方法は sttText、要約の経路は routeText。議事録の上の行の並びとして1つにして返す
+  const pageRouteText = async (id) => { let r = null; try { r = await appCall('page.get', { id }); } catch (_) { r = null; } return r && r.page ? wayLines(r.page) : null; };
   // ページの形（議事録の場面の出力。第2a1回 M-3 で id・title・recovered を足した）
   const pageOut = async (p) => {
     const page = store.getPage(p.id);
@@ -3425,7 +3427,7 @@ process.on('exit', () => {
   // 第2a1回 M-1（ST1）: ページの口は async（中身は await db.call）。答えを待ってから見る
   const lastUpdatedRouteText = () => {
     const u = sent.filter(([ch]) => ch === 'page:updated').pop();
-    return u && u[1] && u[1].page ? u[1].page.routeText : null;
+    return u && u[1] && u[1].page ? wayLines(u[1].page) : null;
   };
   const sttOut = async () => {
     if (!fakeStt && !relayLocal) return;
@@ -4570,7 +4572,7 @@ process.on('exit', () => {
     const pid = store.listPages()[0].id;
     const sg = store.getTranscript(pid)[0];
     const r = sg ? await appCall('segment.update', { pageId: pid, segId: sg.id, patch: { text: sg.text } }) : null;
-    out.segUpdateRouteText = r && r.page ? r.page.routeText : null;
+    out.segUpdateRouteText = r && r.page ? wayLines(r.page) : null;
   }
   // 0.10.0 LS-2: つながったら見回りで要約待ちのページを作る（--summary-online-after・--summary-reconnect）
   if (summaryOffline && summaryOnlineAfter >= 0) {

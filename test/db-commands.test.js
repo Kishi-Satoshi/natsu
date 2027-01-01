@@ -44,7 +44,7 @@ test('ST4: 画面の 14 の命令は json-backend（今の保存）と同じ答�
     // 点検で足した確かめ: 足した行は afterBlockId のすぐ後（型の並びだけでは、前に足しても同じに見える）
     const ids = ins.result.page.blocks.map((b) => b.id);
     assert.strictEqual(ids.indexOf(ins.result.blockId), ids.indexOf('b2') + 1, '足した行が afterBlockId のすぐ後でない（Enter で上に行が増える）');
-    assert.strictEqual(call(db, 'page.get', { id: 'pa1' }).result.page.routeText[0], '文字起こし: クラウド（Groq（無料枠））3');   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+    assert.strictEqual(call(db, 'page.get', { id: 'pa1' }).result.page.sttText, 'オンライン（Groq（無料枠））');   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   } finally { t.done(); j.done(); }
 });
 
@@ -75,7 +75,7 @@ test('F6: page.put は baseRev が今の rev と違えば conflict（画面の�
     assert.strictEqual(call(db, 'page.put', { page: { ...p4, summaryError: 'z' }, baseRev: p4.rev }, 'main').code, 'conflict', 'ページの行が変わらない直しで rev が上がらない（要約が ToDo の印を消す）');
     assert.strictEqual(call(db, 'page.get', { id: 'pa1' }).result.page.blocks.find((b) => b.id === 'b4').checked, true);
     const attrs = JSON.parse(db.prepare("select attrs from blocks where id='pa1'").get().attrs);
-    assert.ok(!('rev' in attrs) && !('routeText' in attrs), 'DB が作る欄を attrs に保存した');
+    assert.ok(!('rev' in attrs) && !('routeText' in attrs) && !('sttText' in attrs), 'DB が作る欄を attrs に保存した');
     assert.strictEqual(call(db, 'page.put', { page: { ...p, id: 'gone' }, baseRev: 1 }, 'main').result, null, '無いページを作った（要約中に消したページが戻る）');
   } finally { t.done(); }
 });

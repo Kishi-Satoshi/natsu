@@ -20,6 +20,7 @@
 const { refreshCitations } = require('../cite');
 const { parseDue } = require('../actions');
 const { routeLabel } = require('../mainlib');
+const { sttText } = require('../pagerules');
 const mtype = require('../meetingType');
 const { cleanAsked } = require('../asked');
 const AT = require('../attendees');
@@ -30,7 +31,7 @@ const MD = require('../memoDoc');   // 0.14.0 MB-2: メモの行（DB の page.s
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
 // DB の側で作る欄。ページを書くときはファイルに残さない
-const DB_MADE = ['rev', 'routeText', 'qualityView'];   // 0.11.0 Q-3: qualityView も DB が作る欄
+const DB_MADE = ['rev', 'routeText', 'sttText', 'qualityView'];   // 0.11.0 Q-3: qualityView も DB が作る欄
 
 function fail(code) {
   const e = new Error(code);
@@ -56,12 +57,12 @@ function memoDocOr(v) {
 }
 
 function makeJsonBackend(store, { labels = {} } = {}) {
-  // 画面に渡すページ（第1c回 OL6）: 経路の行を routeText に添えた写し。送り先の名前は、そのページを文字起こしした送り先のもの
+  // 画面に渡すページ（第1c回 OL6・D263）: 要約の経路の行を routeText に、文字起こしの方法を sttText に添えた写し。送り先の名前は、そのページを文字起こしした送り先のもの
   const forView = (page) => {
     if (!isObj(page)) return page;
     const id = page.route && page.route.stt ? page.route.stt.provider : '';
     const label = typeof id === 'string' && isObj(labels) && Object.hasOwn(labels, id) && typeof labels[id] === 'string' ? labels[id] : '';
-    return { ...page, routeText: routeLabel(page.route, label), qualityView: quality.qualityView(page.quality) };   // 0.11.0 Q-3
+    return { ...page, routeText: routeLabel(page.route), sttText: sttText(page, label), qualityView: quality.qualityView(page.quality) };   // 0.11.0 Q-3
   };
 
   const create = (page, segments) => {

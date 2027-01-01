@@ -1787,21 +1787,13 @@ function buildClaudeInput({ memoText, plain, template, more = '', who = '' }) {
   return `${who}${memoBlock}【会議の文字起こし】\n${memoTypes.fenceLines(plain)}\n\n上記から、次の構成のMarkdown議事録を作成してください。見出しはこの通りに使い、本文だけを出力してください。\n\n${template}${more}`;
 }
 
-// ページのプロパティの行に出す経路（第1c回 OL6）。route はページの route（main の maybeFinalizeMeeting・doRunSummary が書く）、
-// providerLabel はその文字起こしの送り先の表示の名前。画面は mainlib を読めないので、main が page:get の返事に添える。
-// 文字起こしは区間の数（クラウドと PC）、要約は1回ごとの経路。形の違う欄は出さない（古いページ・壊れたページは []）
-// 0.18.1 PF-6（計画 docs/plans/2026-11-25-181.md の決めたこと 10・AQ181-10〜AQ181-12）: PC の中で文字起こし・要約した分は「オフライン」と呼ぶ（前は「PC」。保存の形 route.stt.local・summary.by は同じ）
-// 0.22.2 字の点検（AQ2212-13「🤖は使わないで。おすすめの案で。」→「絵文字は使わないで。」・AQ2212-15「この欄の絵文字を全部外す（おすすめ）」）: どの行にも絵文字を付けない
-function routeLabel(route, providerLabel) {
+// ページのプロパティの行に出す要約の経路（第1c回 OL6）。route はページの route（main の doRunSummary が書く）。画面は mainlib を読めないので、
+// main と DB が page:get の返事に添える。形の違う欄は出さない（古いページ・壊れたページは []）。文字起こしの行は pagerules.sttText（D263）
+// 0.18.1 PF-6（計画 docs/plans/2026-11-25-181.md の決めたこと 10・AQ181-12）: PC の中で要約した分は「オフライン」と呼ぶ（保存の形 summary.by は同じ）
+// 0.22.2 字の点検（AQ2212-15）: どの行にも絵文字を付けない
+function routeLabel(route) {
   const out = [];
   if (!route || typeof route !== 'object') return out;
-  const n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
-  const stt = route.stt;
-  if (stt && typeof stt === 'object') {
-    const cloud = n(stt.cloud), local = n(stt.local);
-    if (cloud) out.push(`文字起こし: クラウド（${String(providerLabel || stt.provider || '')}）${cloud}${local ? `・オフライン ${local}` : ''}`);
-    else if (local) out.push('文字起こし: オフライン');
-  }
   const by = route.summary && typeof route.summary === 'object' ? route.summary.by : '';
   if (by === 'claude-code') out.push('要約: Claude');
   else if (by === 'codex') out.push('要約: ChatGPT');   // 0.22.0 CX-1（計画 docs/plans/2026-12-09-0.22.0.md の決めたこと 4）: Codex で作った要約

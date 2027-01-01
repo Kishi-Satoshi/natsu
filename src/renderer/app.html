@@ -16310,19 +16310,10 @@
     const moved = Boolean(subs1) && (subs0.some((x) => !subs1.includes(x)) || subs1.some((x) => !subs0.includes(x)));
     if (pid === curId) {
       const listed = refreshList();
-      refreshEditMeta(pid);
       if (moved || Number(r.trashed) > 0) listed.then(() => afterSubRows(near)).catch(() => {});   // PH-6（F118・R38 の申し送り）: ゴミ箱へ入ったページと子孫のタブを閉じる
     }
     noteTrashed(r);   // 0.15.0 PR-2（決めたこと 49・HR21）: 子ページの行を消してページをゴミ箱へ入れたら一度知らせる
     return r;
-  }
-  // 命令の答えは DB の素のページ（出典の数などは添えていない）。「🔗 出典」の行だけを読み直す
-  function refreshEditMeta(pid) {
-    Promise.resolve().then(() => window.koeApp.pageGet(pid)).then((g) => {
-      if (!g || !g.page || pid !== curId || !curPage || pendingEdits) return;
-      curPage.citeStat = g.page.citeStat; curPage.actionStat = g.page.actionStat;
-      renderProps();
-    }).catch(() => {});
   }
   // 答えのページを描く。描き直すのは変わった行だけ（E4）。フォーカス中の行は要素を替えずに中身を直す（blur が来ない問題を作らない）
   function applyEditAnswer(pid, page, where) {
@@ -18800,7 +18791,7 @@
     }
   }
 
-  // 日付・所要時間・区間数・出典・アクションの行。文字起こしを直したあと
+  // 日付・所要時間・文字起こしの方法の行（出典の数とアクションの数の行は D263 で外した。数は今までどおり保存する）。文字起こしを直したあと
   // 「🔗 出典 x/y」だけ描き直したいので、renderPage から切り出してある。
   // 行は「アイコン・名前・値」（.prop の .k に「アイコン 名前」、.v に値。第1b回 N4）
   const ROUTE_IC = Symbol('route');   // 0.22.2 AQ2212-15: どこで処理したかの行の頭（空の .ic.route）
@@ -18809,8 +18800,8 @@
     rpSt = null;
     const props = $('pProps'); props.textContent = '';
     if (isBlankPage(curPage) || isDbPage(curPage)) return;   // 0.15.0 PH-4（BQ2 (a)）: 白紙のページにプロパティは無い（0.16.0 DV-1: データベースのページも）
-    // 名前の欄のアイコンは灰色の .ic に包む（k.textContent は今と同じ「🔗 出典」。第1b2回 P-2）
-    const add = (icon, name, value, color) => {
+    // 名前の欄のアイコンは灰色の .ic に包む（k.textContent は「 長さ」のように空白と名前。第1b2回 P-2）
+    const add = (icon, name, value) => {
       const r = document.createElement('div'); r.className = 'prop';
       const k = document.createElement('span'); k.className = 'k';
       if (icon) {
@@ -18820,19 +18811,16 @@
         k.append(ic, document.createTextNode(` ${name}`));
       } else k.textContent = name;
       const v = document.createElement('span'); v.className = 'v'; v.textContent = value;
-      if (color) v.style.color = color;
       r.append(k, v); props.appendChild(r);
     };
     add('ic:calendar_month', '作成日時', new Date(curPage.createdAt).toLocaleString('ja-JP'));
     if (curPage.durationSec > 0) add('ic:timer', '長さ', fmtDur(curPage.durationSec));
     if (curPage.imported) add('ic:download', '取り込み', new Date(curPage.imported.at).toLocaleDateString('ja-JP'));
-    add('ic:chat', '区間', `${curSegs.length}`);
-    const st = curPage.citeStat;
-    // そろったときは緑の文字に加えて「✔」の印を付ける（色だけで意味を伝えない）
-    if (st && st.total) add('ic:link', '出典', st.linked === st.total ? `✔ ${st.linked}/${st.total}` : `${st.linked}/${st.total}`, st.linked === st.total ? 'var(--ok)' : '');
-    const ast = curPage.actionStat;
-    if (ast && ast.total) add('ic:task_alt', 'アクション', `${ast.total}（担当${ast.withAssignee} / 期限${ast.withDue}）`);
-    // どこで処理したか（第1c回 OL6）。文は main が mainlib.routeLabel で作って page:get に添える。古いページ・古い main には無い。
+    // 文字起こしの方法（D263）。字は main と DB が pagerules.sttText で作る。文があるのに記録が無ければ、推測せずに「記録なし」（録音中の写しには出さない）
+    const heard = !isLiveCopy(curPage) && curSegs.some((s) => s && !s.failed && !s.pending && String(s.text || '').trim());
+    const stt = curPage.sttText || (heard ? `記録なし${curPage.imported ? '（取り込んだ議事録）' : ''}` : '');
+    if (stt) add('ic:chat', '文字起こし', stt);
+    // 要約をどこで作ったか（第1c回 OL6）。文は main が mainlib.routeLabel で作って page:get に添える。古いページ・古い main には無い。
     // 1行を最初の ': ' で名前と値に分ける（': ' が無ければ名前だけ）。文そのものは変えない
     for (const t of Array.isArray(curPage.routeText) ? curPage.routeText : []) {
       if (typeof t !== 'string') continue;
@@ -19146,7 +19134,7 @@
           if (cur && cur !== s) { cur.text = v; delete cur.failed; }
           if (piece) { delete s.parts; if (cur) delete cur.parts; }   // 文を直すと文の頭は消える（決めたこと 144）
           curPage = r.page;
-          renderBlocks(); renderProps();                 // 出典チップと「🔗 出典」だけ。文字起こし面は触らない
+          renderBlocks(); renderProps();                 // 出典チップと項目の行だけ。文字起こし面は触らない
           if (piece) renderScript();                     // 文ごとの行だった区間は1行に描き直す
           if (filter === 'full') refreshList();          // 文字起こし検索の一覧は本文の抜粋を出している
         } catch (e) {

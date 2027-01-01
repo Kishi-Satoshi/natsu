@@ -376,6 +376,20 @@ const RETAKE_D259 = ['settings-mcp-connected-light', 'settings-report-sent-light
 const RETAKE_D260 = ['settings-light', 'settings-dark', 'settings-zoom200-dark', 'settings-shortcuts-light', 'settings-shortcuts-db-light', 'settings-report-busy-light', 'settings-report-sent-light', 'settings-report-fail-dark', 'settings-report-last-dark'];
 // 前の登録の行の字（D261）の写る1枚
 const RETAKE_D261 = ['settings-mcp-connected-light'];
+// 議事録の項目の行（「区間」を「文字起こし」に、「出典」「アクション」を外した。D263）の写る 64 枚
+const RETAKE_D263 = [
+  'claude-pop-dark', 'claude-pop-light', 'edit-block-menu-light', 'edit-color-menu-light', 'edit-link-light', 'edit-marks-dark', 'edit-marks-light',
+  'edit-select-dark', 'edit-select-light', 'edit-slash-dark', 'edit-slash-light', 'edit-slash-recent-light', 'edit-toggle-light',
+  'edit-toolbar-light', 'edit-toolbar-zoom200-light', 'icon-pop-dark', 'icon-pop-icons-dark', 'icon-pop-icons-light', 'icon-pop-icons-search-light',
+  'icon-pop-light', 'memo-blocks-dark', 'memo-blocks-light', 'memo-image-dark', 'memo-image-light', 'memo-image-viewer-light', 'move-pop-light',
+  'new-pop-light', 'notes-collapsed-light', 'notes-page-dark', 'notes-page-light', 'notes-page-zoom200-light', 'notes-script-spk-light',
+  'notes-tabs-light', 'page-asks-light', 'page-attend-light', 'page-claude-light', 'page-kids-light', 'page-menu-claude-dark',
+  'page-menu-claude-light', 'page-menu-claude-zoom200-light', 'page-menu-link-dark', 'page-menu-link-light', 'page-pending-light',
+  'page-pending-running-light', 'page-quality-dark', 'page-quality-light', 'page-summary-lock-light', 'page-type-dark', 'page-type-light',
+  'page-type-undecided-light', 'search-palette-light', 'search-palette-newtab-light', 'side-private-folded-dark', 'side-private-folded-light',
+  'side-private-zoom200-light', 'side-row-dup-light', 'side-row-menu-light', 'side-row-rename-light', 'sidebar-tree-dark', 'sidebar-tree-light',
+  'sidebar-tree-zoom200-light', 'todo-task-light', 'trash-pop-light', 'trash-pop-rows-light'
+];
 const RETAKE_D257 = ['settings-summary-light', 'settings-mcp-light', 'settings-mcp-running-light',
   'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-quality-light', 'settings-info-mcp-claude-light', 'settings-summary-path-light', ...NEW_D257];
 const NEW_223X = [...NEW_223, ...NEW_BR, ...NEW_G2, ...NEW_AN, ...NEW_D241, ...NEW_D247, ...NEW_D252, ...NEW_D253, ...NEW_D257];   // 0.22.3 Task G2 で意図して変えた: NEW_G2 も。Task AN: NEW_AN も
@@ -1206,6 +1220,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   for (const n of RETAKE_D260) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D260 で取り直した ${n} の基準が無い`);
   // D261 で意図して変えた: RETAKE_D261 の1枚を新しい字のものに替えた（持ち主の答え「直して 0.22.15 で配る」（2026-12-31））
   for (const n of RETAKE_D261) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D261 で取り直した ${n} の基準が無い`);
+  // D263 で意図して変えた: RETAKE_D263 の 64 枚を新しい項目の行のものに替えた（持ち主の答え「OK」（2027-01-01））
+  for (const n of RETAKE_D263) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D263 で取り直した ${n} の基準が無い`);
   assert.strictEqual(RETAKE_D257.length, 10);
   for (const n of RETAKE_D257) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D257 で取り直した ${n} の基準が無い`);
   assert.strictEqual(RETAKE_D255.length, 31);
@@ -1916,7 +1932,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 文字起こしの選択（D260）: 変わる画面は RETAKE_D260 の9枚だけ（取り直した）。値を今の app.html に合わせた（「参加者に伝える文」の変更と合わせた値。前の値は d991ade1…）
   // 前の登録の行の字（D261）: 写る画面は RETAKE_D261 の1枚だけ（取り直した）
   // サイドバーの自動の枝（D262）: <script> の中だけ。撮る画面の開いている枝は uiState で渡すので見た目は変わらない。値を今の app.html に合わせた（2つを合わせた値。前の値は 02f14a07…）
-  assert.strictEqual(sha, 'fcdd8e1371f30c77ac245929a9ed955c3f82b2432a4836d7a266d2f1f96913fe',
+  // 「区間」の行を「文字起こし」の行にし、「出典」と「アクション」の行を外した（D263）: 変わる画面は、項目の行か、その下の本文・捲り棒の写る画面だけ（RETAKE_D263 の 64 枚。取り直した）。値を今の app.html に合わせた（前の値は fcdd8e13…）
+  assert.strictEqual(sha, '6a8007c31e4a109e8a49b84d14c6b92f1f4526db55bb2fb6ec3893e597f592c0',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

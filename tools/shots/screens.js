@@ -1209,6 +1209,7 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // Claude デスクトップの拡張機能（計画 docs/plans/2026-12-29-claude-ext.md・D257。取り直し待ちを空にする commit。できた画面を見て、見本にして次の版の準備に入れるかの問いへの答え「見本にして次の版に入れる」（2026-12-28））:
 // CI run 52389325117（00016894）の artifact `shots` の .after.png（10 枚。うち足した2枚は settings-mcp-waiting-light と settings-mcp-connected-light）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ）
 // Claude の行と最後に送った報告の行に年を入れた（計画 docs/plans/2026-12-30-0.22.13.md・D259）: その字の写る3枚を、CI run 52656907837 の .after.png にバイトのまま替えた（ほかの画面は基準と同じ）
+// 議事録の「区間」の行を「文字起こし」の行にし、「出典」と「アクション」の行を外した（D263）: 項目の行か、その下の本文の写る 64 枚を、CI run 53101750962 の .after.png にバイトのまま替えた（ほかの画面は基準と同じ）
 const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 // 長い一覧の捲り（計画 docs/plans/2026-12-27-list-jump.md・D251）: 本物のホイール（sendInputEvent）を1回ずつ送り、落ち着いてから位置と行の動きを読む。
@@ -1274,6 +1275,7 @@ const PAGE = {
   meetingType: 'standup', typeAuto: true, autoType: 'standup',
   createdAt: '2026-10-16T01:00:00.000Z', updatedAt: '2026-10-16T01:40:00.000Z',
   recovered: false, summaryError: '',
+  sttText: 'オンライン（OpenAI）',   // 文字起こしの方法の行（D263。main が page:get に添える字）
   blocks: [
     { id: 'b1', type: 'heading', text: '概要' },
     { id: 'b2', type: 'bullet', text: '結合の試験が終わり、残りの不具合は2件になった。', cites: ['s2'] },

@@ -65,7 +65,7 @@ test('MR4: list_meetings は新しい順・from と to は両端を含む・limi
     assert.strictEqual(lines[1], 'すべての議事録 3 件（新しい順）');
     assert.deepStrictEqual(lines.slice(2).map((l) => /ID (\w+)$/.exec(l)[1]), ['pm3', 'pm2', 'pm1']);
     // 0.11.0 P-12（R2 (2)）で意図して変えた: 前の版の一般・その他の会議は、決まらなかったことの分かる名前
-    assert.strictEqual(lines[2], `- 2026-10-20（火）｜${TITLES.plain3}｜長さ 1:00｜自動（決まらなかったので会議の要点の型）｜要約: あり（Claude）｜文字起こし: クラウド｜開いた ToDo 1｜ID pm3`);
+    assert.strictEqual(lines[2], `- 2026-10-20（火）｜${TITLES.plain3}｜長さ 1:00｜自動（決まらなかったので会議の要点の型）｜要約: あり（Claude）｜文字起こし: オンライン｜開いた ToDo 1｜ID pm3`);
     const range = call('list_meetings', { from: '2026-10-19', to: '2026-10-20' });
     assert.deepStrictEqual(linesOf(range.text).slice(2).map((l) => /ID (\w+)$/.exec(l)[1]), ['pm3', 'pm2']);
     assert.match(range.text, /2026-10-19〜2026-10-20 の議事録 2 件/);
@@ -428,7 +428,7 @@ test('MR4: get_meeting は題名・プロパティ・要約（### に下げた�
     assert.strictEqual(lines[1], `# ${TITLES.plain1}`);
     assert.ok(lines.includes(`- 日付: 2026-10-18（日）${F.timeOf('2026-10-18T01:00:00.000Z')}`), r.text);
     // 0.11.0 P-12（R2 (2)）で意図して変えた: 前の版の一般・その他の会議の種類は、決まらなかったことの分かる名前
-    for (const l of ['- 長さ: 1:00', '- 会議の種類: 自動（決まらなかったので会議の要点の型）', '- 文字起こし: クラウド', '- 要約: Claude', '- 出典: 2/2', '- ID: pm1', `- リンク: ${'https://natsu-help.natsu-code.workers.dev'}/open#p=pm1`]) assert.ok(lines.includes(l), l);
+    for (const l of ['- 長さ: 1:00', '- 会議の種類: 自動（決まらなかったので会議の要点の型）', '- 文字起こし: オンライン', '- 要約: Claude', '- 出典: 2/2', '- ID: pm1', `- リンク: ${'https://natsu-help.natsu-code.workers.dev'}/open#p=pm1`]) assert.ok(lines.includes(l), l);
     assert.ok(!r.text.includes('openai'));
     // LN-2（D72・D78）で意図して変えた: 要点の出典は押すと NaTsu でその発言が開くリンク
     // 0.18.0 点検 2（計画 docs/plans/2026-11-18-180.md の CR87）で意図して直した: ToDo の行の末の「｜印 …」を withoutCt4 で外して比べる（印は下で見る）

@@ -94,13 +94,13 @@ test('D-1: json-backend の残りの命令（経路の行・page.put は DB が�
     assert.notStrictEqual(p.id, 'pignored');
     const got = await jb.call('page.get', { id: p.id });
     // 0.18.1 PF-6（計画 docs/plans/2026-11-25-181.md の決めたこと 10）で意図して変えた: PC の中の文字起こし・要約は「オフライン」（前は「PC」）
-    assert.deepStrictEqual(got.page.routeText, ['文字起こし: クラウド（Groq（無料枠））2・オフライン 1']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
+    assert.deepStrictEqual(got.page.sttText, 'オンライン（Groq（無料枠））とオフラインの両方');   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
     assert.strictEqual(await jb.call('page.get', { id: 'nope' }), null);
     // page.put: page.get の答え（rev・routeText つき）をそのまま渡しても、その2つはファイルに残らない
     const put = await jb.call('page.put', { page: { ...got.page, rev: 7, summaryError: '要約の文' }, baseRev: 7 });
     assert.strictEqual(put.summaryError, '要約の文');
     const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'pages', `${p.id}.json`), 'utf8'));
-    assert.ok(!('rev' in onDisk) && !('routeText' in onDisk), 'DB が作る欄をページのファイルに書いた');
+    assert.ok(!('rev' in onDisk) && !('routeText' in onDisk) && !('sttText' in onDisk), 'DB が作る欄をページのファイルに書いた');
     assert.strictEqual(onDisk.summaryError, '要約の文');
     assert.strictEqual(await jb.call('page.put', { page: { ...got.page, id: 'pgone' }, baseRev: 1 }), null, '無いページを作った');
     assert.ok(!fs.existsSync(path.join(dir, 'data', 'pages', 'pgone.json')));
@@ -114,7 +114,7 @@ test('D-1: json-backend の残りの命令（経路の行・page.put は DB が�
     assert.deepStrictEqual([act.blocks[0].assignee, act.blocks[0].dueRaw, act.blocks[0].due], ['担当B', '未定', '']);
     const su = await jb.call('segment.update', { pageId: p.id, segId: 's1', patch: { text: '直した発言' } });
     assert.deepStrictEqual(su.segments.map((s) => s.text), ['直した発言', '次の発言']);
-    assert.ok(Array.isArray(su.page.routeText), 'segment.update の答えに経路の行が無い（画面の curPage から消える）');
+    assert.ok(Array.isArray(su.page.routeText) && typeof su.page.sttText === 'string', 'segment.update の答えに経路の行が無い（画面の curPage から消える）');
     // 復旧の失敗の文・やり直しの成功（出典を引き直さない）・無音の区間の削除
     await jb.call('segment.fail', { pageId: p.id, segId: 's2', text: '（この区間の認識に失敗: x）' });
     assert.deepStrictEqual(store.getTranscript(p.id)[1], { id: 's2', atMs: 1000, durationMs: 1000, text: '（この区間の認識に失敗: x）', failed: true });
