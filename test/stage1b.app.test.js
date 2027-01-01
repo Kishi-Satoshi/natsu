@@ -257,7 +257,7 @@ test('N4: プロパティは「アイコン・名前・値」の行。会議の�
   const l = await openPa1({ pageGet: (id) => ({ ...PAGE(id), page: { ...PAGE(id).page, citeStat: { linked: 2, total: 2 }, sttText: 'オンライン（Groq（無料枠））', routeText: ['要約: Claude'] } }) });   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   const rows = propRows(l);
   // 0.17.0 IV-3（計画 docs/plans/2026-11-13-170.md の決めたこと 23・R61）で意図して変えた: 決まった項目の印は .ic の中の線の絵（字は「 出典」。「🔗 出典」でない）
-  assert.match(rows.find((r) => r[0] === ' 出典')[1], /✔ 2\/2/, '出典がそろったことを色だけで伝えている');
+  assert.ok(!rows.some((r) => r[0] === ' 出典'), '外した「出典」の行が出ている');   // D263 で意図して変えた（持ち主の答え 2027-01-01）
   assert.ok(rows.map((r) => r[0]).filter((k) => /作成日時|長さ|会議の種類|文字起こし|要約$/.test(k)).length >= 5, JSON.stringify(rows));
   assert.deepStrictEqual(rows.find((r) => r[0] === ' 文字起こし'), [' 文字起こし', 'オンライン（Groq（無料枠））']);   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた
   assert.ok(l.byId.get('pType').closest('.prop'), '会議の種類がプロパティの行に無い');

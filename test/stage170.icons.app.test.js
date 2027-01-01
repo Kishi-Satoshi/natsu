@@ -409,7 +409,7 @@ test('IV-3: ライブラリのタブの印が線のアイコン（.ti が ic:lib
   assert.deepStrictEqual(l.errors.map(fmt), []);
 });
 
-test('IV-3: 議事録の項目の行（作成日時・長さ・文字起こし・出典・アクション・会議の種類）の印が線のアイコン。字（「作成日時」など）と値は今のまま・どこで処理したかの行は字のまま', T, async () => {
+test('IV-3: 議事録の項目の行（作成日時・長さ・文字起こし・会議の種類）の印が線のアイコン。字（「作成日時」など）と値は今のまま・どこで処理したかの行は字のまま', T, async () => {
   const base = LIST();
   const l = await boot({ list: base, returns: { pageGet: (id) => {
     const r = PAGE(id, base);
@@ -419,11 +419,13 @@ test('IV-3: 議事録の項目の行（作成日時・長さ・文字起こし�
   await open(l, 'pa1');
   const rows = $(l, 'pProps').querySelectorAll('.prop');
   const k = (r) => r.querySelector('.k');
-  const named = rows.slice(0, 5).map((r) => [iconOf(k(r).querySelector('.ic')), k(r).textContent]);
-  assert.deepStrictEqual(named, [['ic:calendar_month', ' 作成日時'], ['ic:timer', ' 長さ'], ['ic:chat', ' 文字起こし'], ['ic:link', ' 出典'], ['ic:task_alt', ' アクション']], '項目の行の印と字');
-  assert.deepStrictEqual(rows.slice(1, 5).map((r) => r.querySelector('.v').textContent), ['10分0秒', 'オンライン（OpenAI）', '1/2', '3（担当1 / 期限2）'], '値');
-  for (const r of rows.slice(0, 5)) assert.ok(k(r).querySelector('.ic svg'), '線の絵でない');
-  const route = rows[5];
+  const named = rows.slice(0, 3).map((r) => [iconOf(k(r).querySelector('.ic')), k(r).textContent]);
+  assert.deepStrictEqual(named, [['ic:calendar_month', ' 作成日時'], ['ic:timer', ' 長さ'], ['ic:chat', ' 文字起こし']], '項目の行の印と字');
+  assert.deepStrictEqual(rows.slice(1, 3).map((r) => r.querySelector('.v').textContent), ['10分0秒', 'オンライン（OpenAI）'], '値');
+  // D263 で意図して変えた（持ち主の答え「出典とアクションもいらない」（2027-01-01））: 数があっても、出典とアクションの行は出さない
+  assert.ok(!rows.some((r) => /出典|アクション/.test(k(r).textContent)), '出典かアクションの行が残っている');
+  for (const r of rows.slice(0, 3)) assert.ok(k(r).querySelector('.ic svg'), '線の絵でない');
+  const route = rows[3];
   // 0.22.2 AQ2212-15「この欄の絵文字を全部外す（おすすめ）」で意図して変えた: どこで処理したかの行は絵文字も線の絵も無く、頭は空の .ic（線の絵と同じ幅の印 route）で字をそろえる
   assert.ok(route && route.querySelector('.ic.route') && !route.querySelector('.ic svg'), 'どこで処理したかの行の頭が空の .ic でない');
   assert.deepStrictEqual([route.querySelector('.ic').textContent, route.querySelector('.k').textContent, route.querySelector('.v').textContent], ['', ' 要約', 'Claude']);

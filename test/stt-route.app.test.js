@@ -29,8 +29,8 @@ async function open(page, segments = [SEG]) {
 }
 const stt = async (page, segments) => (rowsOf(await open(page, segments)).find(([k]) => k === '文字起こし') || [])[1];
 
-test('D263: 長さのすぐ下に「文字起こし」が出て、「区間」の行は無い。「要約」の行は下のまま', T, async () => {
-  const rows = rowsOf(await open({ sttText: 'オンライン（OpenAI）' }));
+test('D263: 長さのすぐ下に「文字起こし」が出て、「区間」「出典」「アクション」の行は無い。「要約」の行は下のまま', T, async () => {
+  const rows = rowsOf(await open({ sttText: 'オンライン（OpenAI）', citeStat: { linked: 5, total: 6 }, actionStat: { total: 3, withAssignee: 2, withDue: 1 } }));   // 出典・アクションの数があっても、その行は出さない
   assert.deepStrictEqual(rows.map(([k]) => k), ['作成日時', '長さ', '文字起こし', '要約']);
   assert.strictEqual(rows[2][1], 'オンライン（OpenAI）');
 });
