@@ -1209,21 +1209,8 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // Claude デスクトップの拡張機能（計画 docs/plans/2026-12-29-claude-ext.md・D257。取り直し待ちを空にする commit。できた画面を見て、見本にして次の版の準備に入れるかの問いへの答え「見本にして次の版に入れる」（2026-12-28））:
 // CI run 52389325117（00016894）の artifact `shots` の .after.png（10 枚。うち足した2枚は settings-mcp-waiting-light と settings-mcp-connected-light）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ）
 // Claude の行と最後に送った報告の行に年を入れた（計画 docs/plans/2026-12-30-0.22.13.md・D259）: その字の写る3枚を、CI run 52656907837 の .after.png にバイトのまま替えた（ほかの画面は基準と同じ）
-// 議事録の「区間」の行を「文字起こし」の行にし、「出典」と「アクション」の行を外した（D263）: 項目の行か、その下の本文・捲り棒の写る 70 枚を取り直し待ちにする（本文は2行分、上へ動く）
-const RETAKE = new Set([
-  'claude-pop-dark', 'claude-pop-light', 'edit-block-menu-light', 'edit-color-menu-light', 'edit-link-light', 'edit-marks-dark', 'edit-marks-light',
-  'edit-nested-dark', 'edit-nested-light', 'edit-nested-zoom200-light', 'edit-select-dark', 'edit-select-light', 'edit-slash-dark',
-  'edit-slash-light', 'edit-slash-recent-light', 'edit-toggle-light', 'edit-toolbar-light', 'edit-toolbar-zoom200-light', 'edit-types-dark',
-  'edit-types-light', 'edit-types-zoom150-light', 'icon-pop-dark', 'icon-pop-icons-dark', 'icon-pop-icons-light', 'icon-pop-icons-search-light',
-  'icon-pop-light', 'memo-blocks-dark', 'memo-blocks-light', 'memo-image-dark', 'memo-image-light', 'memo-image-viewer-light', 'move-pop-light',
-  'new-pop-light', 'notes-collapsed-light', 'notes-page-dark', 'notes-page-light', 'notes-page-zoom200-light', 'notes-script-spk-light',
-  'notes-tabs-light', 'page-asks-light', 'page-attend-light', 'page-claude-light', 'page-kids-light', 'page-menu-claude-dark',
-  'page-menu-claude-light', 'page-menu-claude-zoom200-light', 'page-menu-link-dark', 'page-menu-link-light', 'page-pending-light',
-  'page-pending-running-light', 'page-quality-dark', 'page-quality-light', 'page-summary-lock-light', 'page-type-dark', 'page-type-light',
-  'page-type-undecided-light', 'search-palette-light', 'search-palette-newtab-light', 'side-private-folded-dark', 'side-private-folded-light',
-  'side-private-zoom200-light', 'side-row-dup-light', 'side-row-menu-light', 'side-row-rename-light', 'sidebar-tree-dark', 'sidebar-tree-light',
-  'sidebar-tree-zoom200-light', 'todo-task-light', 'trash-pop-light', 'trash-pop-rows-light'
-]);
+// 議事録の「区間」の行を「文字起こし」の行にし、「出典」と「アクション」の行を外した（D263）: 項目の行か、その下の本文の写る 64 枚を、CI run 53101750962 の .after.png にバイトのまま替えた（ほかの画面は基準と同じ）
+const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 // 長い一覧の捲り（計画 docs/plans/2026-12-27-list-jump.md・D251）: 本物のホイール（sendInputEvent）を1回ずつ送り、落ち着いてから位置と行の動きを読む。
 // at は送り始めの位置（px）、turns は [1回の量, 回数] の並び。wrap は折り返しのある列の表（行の高さが揃わない）
