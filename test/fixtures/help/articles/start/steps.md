@@ -1,6 +1,6 @@
 ---
 title: 試しの手順の記事
-description: 手順の見出しが3つある記事（このページの内容が出る）
+description: 手順の見出しが3つある記事
 updated: 2026-10-20
 sources: README.md, INSTALL.md
 ---

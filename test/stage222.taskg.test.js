@@ -92,11 +92,18 @@ test('Task G（0.22.2）: ヘルプ start/claude-mcp は Claude デスクトッ�
   assert.match(t, /^title: Claude や ChatGPT から議事録を読む・書き戻す（MCP）$/m);
   assert.match(t, /^updated: 2026-12-(?:1[2-9]|2\d|3[01])$|^updated: 20(?:2[7-9]|[3-9]\d)-\d\d-\d\d$/m);   // ハラスメントチェックの行を足して updated が進んだので、意図して緩めた 年をまたいだ直しも通す
   // 前からの見出しの印（ほかの記事とアプリのリンクを保つ）と、足した見出しの印
-  for (const id of ['what', 'pages', 'database', 'write', 'undo', 'prompts', 'closed', 'link', 'tips', 'register', 'unregister', 'reinstall', 'delete', 'trouble',
-    'chatgpt', 'chatgpt-states', 'chatgpt-risk', 'send', 'stray-launch']) assert.ok(t.includes(` {#${id}}\n`), `start/claude-mcp に {#${id}} の見出しが無い`);
-  // ほかの記事が指す見出しの印は、どれもこの記事にある
+  const IDS = {// 2027-01-01 に記事を「できること」とアプリごとのつなぎ方に分けて意図して変えた
+    'start/claude-mcp': ['send', 'what', 'pages', 'database', 'write', 'undo', 'prompts', 'closed', 'link', 'tips', 'reinstall', 'delete', 'stray-launch', 'trouble'],
+    'start/mcp-claude': ['register', 'ext-manual', 'claude-states', 'old-form', 'unregister', 'trouble'],
+    'start/mcp-chatgpt': ['register', 'states', 'risk', 'trouble'],
+    'start/mcp-hermes': ['connect', 'risk', 'trouble'],
+  };
+  for (const [ref, ids] of Object.entries(IDS)) for (const id of ids) assert.ok(art(ref).includes(` {#${id}}\n`), `${ref} に {#${id}} の見出しが無い`);
+  // つなぎ方の記事へは、送られるものより前から行ける
+  for (const ref of Object.keys(IDS).slice(1)) assert.ok(t.slice(0, t.indexOf('{#send}')).includes(`](${ref}.md)`), `start/claude-mcp の頭に ${ref} へのリンクが無い`);
+  // ほかの記事が指す見出しの印は、どれもその記事にある
   for (const a of fs.readdirSync(path.join(ROOT, 'help', 'articles')).flatMap((c) => fs.readdirSync(path.join(ROOT, 'help', 'articles', c)).map((f) => `${c}/${f}`))) {
-    for (const m of read(`help/articles/${a}`).matchAll(/claude-mcp\.md#([a-z-]+)/g)) assert.ok(t.includes(` {#${m[1]}}\n`), `${a} が指す #${m[1]} が start/claude-mcp に無い`);
+    for (const m of read(`help/articles/${a}`).matchAll(/start\/(claude-mcp|mcp-[a-z]+)\.md#([a-z-]+)/g)) assert.ok(art(`start/${m[1]}`).includes(` {#${m[2]}}\n`), `${a} が指す #${m[2]} が start/${m[1]} に無い`);
   }
   // 吹き出しの 8 番目の箇条と、その「ヘルプで詳しく見る」の先
   const app = read('src/renderer/app.html');
@@ -120,41 +127,41 @@ test('Task G（0.22.2）: ヘルプ start/claude-mcp は Claude デスクトッ�
 
 test('Task G（0.22.2）: ヘルプの ChatGPT の節は、手順・行の状態と次の手・気をつけること・送られるものを書き、引いた字は app.html の字のまま', T, () => {
   const t = art('start/claude-mcp');
-  // 点検の直し（M1）: 送られるものの注意は記事の頭（できることより前）。ChatGPT を使う人への飛び先の1行も頭に
+  // 点検の直し（M1）: 送られるものの注意は記事の頭（できることより前）。2027-01-01 に記事を「できること」とアプリごとのつなぎ方に分けて意図して変えた
   assert.ok(t.indexOf('## 送られるもの {#send}') < t.indexOf('## できること {#what}'), '送られるものの節が記事の頭に無い');
-  assert.ok(t.slice(0, t.indexOf('## 送られるもの {#send}')).includes('**ChatGPT を使う人は:** [ChatGPT から読む](#chatgpt)・[行の状態と次の手](#chatgpt-states)・[ChatGPT で気をつけること](#chatgpt-risk)'), 'ChatGPT を使う人への飛び先の1行が頭に無い');
-  const gpt = sectionOf(t, '## ChatGPT から読む（試しの機能） {#chatgpt}');
+  const gpt = art('start/mcp-chatgpt');
   for (const w of ['Windows の ChatGPT のデスクトップアプリ', 'ブラウザやスマホの ChatGPT では使えません', '試しの機能です', '情報システムの承認と、OpenAI の規約',
     '［ChatGPT を入れる］', '要約に使う ChatGPT の命令を使います', '要約を Claude で作っていても要ります', '［ChatGPT に登録］', 'ChatGPT のアプリが動いていても押せます', '［登録を外す］',
     '控え', '新しい3つ', '起動のときには確かめません', '](summary/how-summaries.md#codex)']) assert.ok(gpt.includes(w), `ChatGPT の節に「${w}」が無い`);
   // 押した後の字は app.html の GPT_DONE・GPT_GONE のまま
   for (const k of ['GPT_DONE', 'GPT_GONE']) assert.ok(gpt.includes(`「${appConst(k)}」`), `ChatGPT の節に ${k} の字が無い`);
   // 行の状態の表の左の欄は、app.html の GPT_SHORT の字（確かめています… のほか。2つずつまとめた行もある）
-  const states = sectionOf(t, '### 行の状態と次の手 {#chatgpt-states}');
+  const states = sectionOf(gpt, '## 行の状態と次の手 {#states}');
   const left = states.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| 行の状態') && !l.startsWith('| ---')).flatMap((l) => l.split(' | ')[0].slice(2).split('・'));
   const shorts = ['none', 'same', 'stale', 'stale-env', 'off', 'other', 'error', 'old', 'nocodex', 'home-relative', 'home-missing'].map((k) => appTableText('GPT_SHORT', k));
   assert.deepStrictEqual([...new Set(shorts)].sort(), [...new Set(left)].sort(), '行の状態の表の字が app.html の GPT_SHORT と合わない');
   assert.ok(states.includes('NaTsu の設定を開き直します'), '「NaTsu の設定を開き直し」（ST-R7）が無い');
-  const risk = sectionOf(t, '### ChatGPT で気をつけること {#chatgpt-risk}');
+  const risk = sectionOf(gpt, '## 気をつけること {#risk}');
   for (const w of ['Codex（要約に使うソフト）と IDE の拡張（プログラムを書く道具に入れた Codex）からも', 'Codex は PC のファイルやコマンドも扱えます', '分けることはできません',
     'タスクにする・白紙のページを作る・書き足す・データベースに行を足すの4つを、聞かずに書きます', '頼みや URL に従ってしまうことがある', '［AI の変更を戻す］', '既定に戻ります']) assert.ok(risk.includes(w), `気をつけることに「${w}」が無い`);
   const send = sectionOf(t, '## 送られるもの {#send}');
   for (const w of ['Claude なら Anthropic、ChatGPT なら OpenAI へ送られます', 'メモ（画像も）', 'オフラインモードで録った会議も同じです', 'モデルの学習（改善）に使わない設定']) assert.ok(send.includes(w), `送られるものに「${w}」が無い`);
   // 書き戻しの節: 道具は2つの AI で同じ・Claude は聞く・ChatGPT は4つを聞かずに書く・「AI」の字（作成者と最終更新者も）・議事録の上の行
   const write = sectionOf(t, '## AI から書き戻す {#write}');
-  for (const w of ['使える道具は同じです', 'Claude デスクトップは、書く道具を使う前に', '[ChatGPT で気をつけること](#chatgpt-risk)', '「要約: AI（書き戻し）」',
+  for (const w of ['使える道具は同じです', 'Claude デスクトップは、書く道具を使う前に', '[ChatGPT で気をつけること](start/mcp-chatgpt.md#risk)', '「要約: AI（書き戻し）」',
     '「AI が「題名」を書き換えました（要約を書き戻した）」', '「AI が書き換えたので、打ちかけの文は入りませんでした」', '従うかは AI 次第']) assert.ok(write.includes(w), `書き戻しの節に「${w}」が無い`);
   // 「要約: AI（書き戻し）」は src/mainlib.js の routeLabel の字
   assert.ok(read('src/mainlib.js').includes('要約: AI（書き戻し）'), 'mainlib の書き戻した要約の行の字が変わった');
 });
 
 test('Task G（0.22.2）: Claude デスクトップの行の古い登録の字（短い字・起動の知らせ）は app.html と main.js の字のまま。古い Codex の「古いようです」も app.html の字', T, () => {
-  const t = art('start/claude-mcp');
+  const t = art('start/mcp-claude');   // 2027-01-01 に記事を「できること」とアプリごとのつなぎ方に分けて意図して変えた
+  const g = art('start/mcp-chatgpt');
   assert.strictEqual(appTableText('MCP_SHORT', 'stale'), '登録が古くなっています');
   // 点検の直し（H1）: NaTsu のボタンで登録した古い登録は、Claude デスクトップが動いていれば mcpFix の知らせ（src/main.js の checkMcpRegistration・mcp-config の autoPlan）。
   // mcpStale は、NaTsu の登録の印が無い（手で足したなど）か、書けないとき。どちらの字もコードの字のまま
   const main = read('src/main.js');
-  const un = sectionOf(t, '## 外す・登録が消えたとき（Claude デスクトップ） {#unregister}');
+  const un = sectionOf(t, '## 外す・登録が消えたとき {#unregister}');
   for (const k of ['mcpFix', 'mcpStale']) {
     const m = main.match(new RegExp(`${k}: '([^']+)'`));
     assert.ok(m, `main.js に ${k} が無い`);
@@ -165,9 +172,9 @@ test('Task G（0.22.2）: Claude デスクトップの行の古い登録の字�
   assert.ok(un.includes('NaTsu を別の場所に入れ直したときも同じです（Claude デスクトップが終了していれば起動のときに自動で直し、動いていれば知らせます）。'), '入れ直したときの文（0.10.1 R12）が無い');
   const tr = sectionOf(t, '## つながらないとき {#trouble}');
   // 点検の直し（L1）: 「登録が消えています」は Claude デスクトップの行だけの状態（app.html の MCP_SHORT.gone。ChatGPT の行には無い）
-  assert.ok(tr.includes('Claude デスクトップの行が「登録が古くなっています」か「登録が消えています」なら') && tr.includes('ChatGPT の行が「登録が古くなっています」なら') && !t.includes('登録の場所が古くなっています'), 'つながらないときの状態の字が今の字でない');
+  assert.ok(tr.includes('Claude デスクトップの行が「登録が古くなっています」か「登録が消えています」なら') && g.includes('ChatGPT の行が「登録が古くなっています」なら') && !(t + g).includes('登録の場所が古くなっています'), 'つながらないときの状態の字が今の字でない');
   assert.strictEqual(appTableText('MCP_SHORT', 'gone'), '登録が消えています');
-  assert.ok(tr.includes('README の「つながらないとき（ChatGPT）」'), 'つながらないときに README の ChatGPT の手順への案内が無い');
+  assert.ok(g.includes('README の「つながらないとき（ChatGPT）」'), 'つながらないときに README の ChatGPT の手順への案内が無い');
   const how = art('summary/how-summaries');
   assert.match(how, /^updated: 2026-12-28$/m);   // 出席者（計画 docs/plans/2026-12-28-attendees.md）で意図して変えた: 出席者と題名の文を足した日
   assert.ok(how.includes(`「${appConst('CODEX_SEEN_OLD')}」`), 'how-summaries に「古いようです」の字（app.html の CODEX_SEEN_OLD）が無い');

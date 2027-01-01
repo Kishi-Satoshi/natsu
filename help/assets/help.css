@@ -93,10 +93,9 @@ a:focus-visible { background-color: var(--focus-link-bg) !important; color: var(
 
 /* ===== 本文の枠 ===== */
 .wrap { max-width: 1200px; margin: 0 auto; padding: 32px 24px 72px; }
-.layout { display: grid; grid-template-columns: 240px minmax(0, 1fr) 200px; column-gap: 48px; align-items: start; }
+.layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); column-gap: 48px; align-items: start; }
 .layout > main { grid-column: 2; grid-row: 1; max-width: 720px; min-width: 0; }
 .toc { grid-column: 1; grid-row: 1; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; padding: calc(6 / 16 * 1rem); margin: calc(-6 / 16 * 1rem); scroll-padding-block: calc(6 / 16 * 1rem); font-size: 1rem; line-height: 1.6; }
-.onpage { grid-column: 3; grid-row: 1; position: sticky; top: 24px; font-size: 1rem; line-height: 1.6; border-top: 1px solid var(--ink); padding-top: .6rem; }
 .toc-btn { display: none; font: inherit; }
 
 h1 { color: var(--ink); font-weight: 700; font-size: 2rem; line-height: 1.4; letter-spacing: .01em; margin: 0 0 .8em; }
@@ -168,15 +167,6 @@ td { border-top: 1px solid var(--rule); padding: 8px 12px; vertical-align: top; 
 .toc li a[aria-current="page"] { color: var(--ink); font-weight: 700; border-left: 2px solid var(--ink); padding-left: 9px; }
 .toc-h a[aria-current="page"] { text-decoration: underline; text-decoration-color: var(--ink); }
 
-/* このページの内容 */
-.onpage-h { margin: 0 0 .4em; font-weight: 700; font-size: .875rem; color: var(--ink); }
-.onpage ul { list-style: none; max-height: calc(100vh - 48px - 2.5rem); overflow-y: auto; padding: calc(6 / 16 * 1rem); margin: calc(-6 / 16 * 1rem); scroll-padding-block: calc(6 / 16 * 1rem); }   /* help-relnotes RN-4（RNF5）: 版が増えても窓の中で送れる。余白の決まりは左の目次と同じ */
-.onpage li { margin: .25em 0; }
-.onpage a { color: var(--body); text-decoration: none; }
-@media (hover: hover) {
-  .onpage a:hover { color: var(--ink); text-decoration: underline; }
-}
-
 /* ===== 一覧（rows）: 上に ink の 1px、各行の下に罫線。題名の下に左寄せの薄い説明（HD-6 Q5。広い画面もスマホと同じ縦の並び） ===== */
 .rows { list-style: none; padding: 0; margin: 0 0 2rem; border-top: 1px solid var(--ink); }
 .rows li { margin: 0; padding: .75rem 0; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: .2rem; align-items: flex-start; }
@@ -212,7 +202,6 @@ main > h2 { font-size: 1.0625rem; margin: 2.6rem 0 .6rem; }
 /* ===== 幅に合わせる ===== */
 @media (max-width: 1099px) {
   .layout { grid-template-columns: 220px minmax(0, 1fr); column-gap: 40px; }
-  .onpage { display: none; }
 }
 @media (max-width: 959px) {
   .cats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -168,16 +168,13 @@ test('RN-3（RN2・RN3）: /release-notes/ のページ。題名・パンくず�
   assert.strictEqual(doc.querySelectorAll('h1').length, 1);
 });
 
-test('RN-3（D・RNF5）: 右の「このページの内容」に全部の版（新しい順。#v… へのリンク）。左の目次の最後に「リリースノート」の行（このページでは aria-current="page"、ほかのページでは付けない）', { timeout: 10000 }, (t) => {
+test('RN-3（D・RNF5）: 右の「このページの内容」は出ない（2027-01-01 に持ち主の言葉でやめた）。本文に全部の版が新しい順にある。左の目次の最後に「リリースノート」の行（このページでは aria-current="page"、ほかのページでは付けない）', { timeout: 10000 }, (t) => {
   const { html } = buildReal(t);
   const h = html('release-notes/index.html');
   const want = R.renderRelnotes(R.parseChangelog(read('CHANGELOG.md')));
   const doc = parseHTML(h).root;
-  const on = doc.querySelector('aside.onpage');
-  assert.ok(on, '「このページの内容」が無い');
-  assert.strictEqual(on.getAttribute('aria-labelledby'), 'hc-onpage');
-  assert.strictEqual(on.querySelector('h2#hc-onpage').textContent, 'このページの内容');
-  assert.deepStrictEqual(on.querySelectorAll('a').map((a) => [a.getAttribute('href'), a.textContent]), want.map((v) => [`#${v.id}`, v.version]));
+  assert.strictEqual(doc.querySelector('aside.onpage'), null, '「このページの内容」が残る');
+  assert.deepStrictEqual(doc.querySelectorAll('main section h2').map((x) => [x.getAttribute('id'), x.textContent]), want.map((v) => [v.id, v.version]));
   const tocRow = (page) => {
     const toc = parseHTML(page).root.querySelector('nav#hc-toc');
     const cats = toc.children.filter((c) => c.classList.contains('toc-cat'));

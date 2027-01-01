@@ -40,7 +40,7 @@ test('H-4: search-index.json は v: 1 と、site.json の順の記事ごとの u
   for (const it of idx.items) assert.deepStrictEqual(Object.keys(it), ['u', 't', 'd', 'c', 'h', 'x']);
   const steps = idx.items[1];
   assert.strictEqual(steps.t, '試しの手順の記事');
-  assert.strictEqual(steps.d, '手順の見出しが3つある記事（このページの内容が出る）');
+  assert.strictEqual(steps.d, '手順の見出しが3つある記事');
   assert.strictEqual(steps.c, 'はじめに');
   assert.deepStrictEqual(steps.h, ['用意するもの', '手順1. インストールする', '手順2. ログインする', '見出しの id の無い節']);
   assert.ok(steps.x.includes('大事な注意') && steps.x.includes('Alt+M') && steps.x.includes('irm x | iex'));

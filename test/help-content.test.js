@@ -667,7 +667,7 @@ test('HO-5（HO1）: はじめに・会議を記録する の 7 本に、その�
   const want = {
     'start/what-natsu-does': ['shots/minutes.svg'],
     'start/login': ['shots/login.svg', 'diagrams/passkey-qr.svg'],   // 2026-12-26（計画 docs/plans/2026-12-26-passkey-help.md）で意図して変えた: 登録の QR コードを足した
-    'start/claude-mcp': ['shots/mcp.svg'],
+    'start/mcp-claude': ['shots/mcp.svg'],   // 2027-01-01 に記事を分けて意図して変えた
     'record/start-stop': ['shots/ready.svg', 'shots/live.svg', 'shots/bar.svg'],
     'record/pause': ['shots/bar-paused.svg'],
     'record/status-line': ['shots/status.svg'],

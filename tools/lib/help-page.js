@@ -97,13 +97,8 @@ ${list.length ? rows(list) : '<p class="empty">この分類の記事はまだあ
   return shell(site, { title: pageTitle(site, cat.title), main: `<div class="layout">\n${TOC_BTN}\n${main}\n${toc(site, ctx, cat.id)}\n</div>` });
 }
 
-/** 右の「このページの内容」（items: [[id, 文字]]）。help-relnotes RN-3 でリリースノートのページも使う */
-const onpageAside = (items) => `\n<aside class="onpage" aria-labelledby="hc-onpage"><h2 class="onpage-h" id="hc-onpage">このページの内容</h2>\n<ul>\n${items.map(([id, t]) => `<li><a href="#${id}">${esc(t)}</a></li>`).join('\n')}\n</ul>\n</aside>`;
-
 function pageArticle(site, art, ctx) {
   const cat = site.categories.find((c) => c.id === art.cat);
-  const h2 = art.headings.filter((h) => h.level === 2 && h.linkable);
-  const onpage = h2.length >= 3 ? onpageAside(h2.map((h) => [h.id, h.text])) : '';
   const related = art.related.map((r) => ctx.articles.get(r));
   const main = `<main id="hc-main" class="article">
 <nav class="crumbs" aria-label="パンくず"><a href="/">ホーム</a> ${ARROW} <a href="/${cat.id}/">${esc(cat.title)}</a> ${ARROW} <span aria-current="page">${esc(art.meta.title)}</span></nav>
@@ -113,7 +108,7 @@ function pageArticle(site, art, ctx) {
 ${art.html}
 </div>
 ${related.length ? `<section class="related" aria-labelledby="hc-related"><h2 id="hc-related">関連記事</h2>\n${rows(related)}\n</section>\n` : ''}</main>`;
-  return shell(site, { title: pageTitle(site, art.meta.title), main: `<div class="layout">\n${TOC_BTN}\n${main}\n${toc(site, ctx, art.ref)}${onpage}\n</div>` });
+  return shell(site, { title: pageTitle(site, art.meta.title), main: `<div class="layout">\n${TOC_BTN}\n${main}\n${toc(site, ctx, art.ref)}\n</div>` });
 }
 
 /** help-relnotes RN-3（RN2・RN3。計画の決めたこと D）: リリースノートのページ。頭の注は R-RN1 の文 */
@@ -126,7 +121,6 @@ function pageRelnotes(site, ctx) {
 <p class="relnote-date"><time datetime="${v.date}">${jaDate(v.date)}</time></p>
 ${v.html}
 </section>`).join('\n');
-  const onpage = rn.versions.length ? onpageAside(rn.versions.map((v) => [v.id, v.version])) : '';
   const main = `<main id="hc-main" class="article relnotes">
 <nav class="crumbs" aria-label="パンくず"><a href="/">ホーム</a> ${ARROW} <span aria-current="page">${esc(rn.title)}</span></nav>
 <h1>${esc(rn.title)}</h1>
@@ -135,7 +129,7 @@ ${v.html}
 ${secs}
 </div>
 </main>`;
-  return shell(site, { title: pageTitle(site, rn.title), main: `<div class="layout">\n${TOC_BTN}\n${main}\n${toc(site, ctx, 'release-notes')}${onpage}\n</div>` });
+  return shell(site, { title: pageTitle(site, rn.title), main: `<div class="layout">\n${TOC_BTN}\n${main}\n${toc(site, ctx, 'release-notes')}\n</div>` });
 }
 
 function page404(site, ctx) {

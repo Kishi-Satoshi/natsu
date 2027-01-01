@@ -177,17 +177,13 @@ test('H-3: 記事のページにパンくず・題名・最終更新日（2026 �
   assert.ok(html('record/pause/index.html').includes('<a href="https://example.com/docs" rel="noreferrer">外の資料</a>'));
 });
 
-test('H-3: 「このページの内容」は linkable な ## が3つ以上の記事にだけ出る（HD-6 Q11: 見出しの h2）', { timeout: 5000 }, (t) => {
+// 2027-01-01 の持ち主の言葉「このページの内容の機能は削除してください」で意図して変えた: どのページにも出さず、CSS にも残さない
+test('「このページの内容」（右の目次）は、見出しが3つ以上の記事にも出ない。CSS に残りが無く、本文の列は2つ目のまま', { timeout: 5000 }, (t) => {
   const { html } = buildFixture(t);
-  const s = html('start/steps/index.html');
-  assert.ok(s.includes('<aside class="onpage" aria-labelledby="hc-onpage">'));
-  // help-dads HD-6（Q11）: 「このページの内容」は見出し（h2。見た目は 14px のまま。aside の中なので本文の見出しの順は変わらない）
-  assert.ok(s.includes('<aside class="onpage" aria-labelledby="hc-onpage"><h2 class="onpage-h" id="hc-onpage">このページの内容</h2>'), 'HD-6 Q11: このページの内容が見出しでない');
-  assert.strictEqual(C.declsFor(C.parse(CSS()), '.onpage-h', { at: '' })['font-size'], '.875rem');
-  const on = s.slice(s.indexOf('<aside class="onpage"'), s.indexOf('</aside>', s.indexOf('<aside class="onpage"')));
-  assert.deepStrictEqual([...on.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]), [['#prepare', '用意するもの'], ['#install', '手順1. インストールする'], ['#login', '手順2. ログインする']]);
-  assert.ok(!html('start/first/index.html').includes('class="onpage"'), '## が2つの記事に出ている');
-  assert.ok(!html('record/pause/index.html').includes('class="onpage"'));
+  for (const f of ['start/steps/index.html', 'start/first/index.html', 'record/pause/index.html']) assert.ok(!/onpage|このページの内容<\/h2>/.test(html(f)), `${f} に「このページの内容」が残る`);
+  assert.ok(html('start/steps/index.html').includes('<h2 id="prepare"'), '見出しの印（リンクの先）が消えた');
+  assert.ok(!CSS().includes('onpage'), 'CSS に onpage が残る');
+  assert.strictEqual(C.declsFor(C.parse(CSS()), '.layout', { at: '' })['grid-template-columns'], '240px minmax(0, 1fr)');
 });
 
 test('H-3: ホームに分類の格子（題名・説明・記事の件数）と「はじめての方へ」（featured の順）がある。格子の順は site.json の順', { timeout: 5000 }, (t) => {
@@ -360,7 +356,7 @@ test('白黒: 文字と地の濃さの差が明るい版で 4.5:1 以上（本�
   }
 });
 
-test('HD-1（HD1・Q1・Q2・Q10。重要 2）: 文中のリンク（本文・404・パンくず・一覧の題名・/open の説明）は :any-link で var(--link) と下線（文字と同じ色・1px・3px 空け）、:visited で var(--link-visited)、ホバーで var(--link-hover) と 3px、押している間 var(--link-active) と 1px。ホバーの規則はどれも @media (hover: hover) の中。左の目次・このページの内容・検索の結果・分類のカード・上の帯の名前は青にしない', { timeout: 5000 }, () => {
+test('HD-1（HD1・Q1・Q2・Q10。重要 2）: 文中のリンク（本文・404・パンくず・一覧の題名・/open の説明）は :any-link で var(--link) と下線（文字と同じ色・1px・3px 空け）、:visited で var(--link-visited)、ホバーで var(--link-hover) と 3px、押している間 var(--link-active) と 1px。ホバーの規則はどれも @media (hover: hover) の中。左の目次・検索の結果・分類のカード・上の帯の名前は青にしない', { timeout: 5000 }, () => {
   const rules = C.parse(CSS());
   const HOVER = '@media (hover: hover)';
   for (const sel of BODY_LINKS) {
@@ -387,7 +383,7 @@ test('HD-1（HD1・Q1・Q2・Q10。重要 2）: 文中のリンク（本文・40
   for (const r of rules) if (r.sel.includes(':hover')) assert.strictEqual(r.at, HOVER, `${r.sel} が @media (hover: hover) の外`);
   // ナビゲーションは黒のまま（DADS の目次の部品も地の文字の色を継ぐ）
   for (const r of rules) {
-    if (/\.(toc|onpage|search-results|cats|brand)\b/.test(r.sel)) {
+    if (/\.(toc|search-results|cats|brand)\b/.test(r.sel)) {
       for (const k of ['color', 'text-decoration-color']) assert.ok(!/--link/.test(r.decls[k] || ''), `${r.sel} の ${k} が青`);
     }
   }
@@ -449,7 +445,7 @@ test('HD-2（HD2・HL2）: キーボードの輪は DADS の形（黒 4px・2px 
   for (const r of rules) if (r.decls.outline !== undefined) assert.ok(r.sel.includes(':focus-visible') || r.at === '@media (forced-colors: active)', `${r.sel} が outline を書く`);
 });
 
-test('HD-3（HD4・Q3）: 文字の大きさはどれも rem・em・inherit（px が無い。ブラウザの文字の設定に従う）。body は 1rem。説明・目次・パンくず・このページの内容・検索の箱・メモは 1rem（16px）、補足は .875rem（14px）以上', { timeout: 5000 }, () => {
+test('HD-3（HD4・Q3）: 文字の大きさはどれも rem・em・inherit（px が無い。ブラウザの文字の設定に従う）。body は 1rem。説明・目次・パンくず・検索の箱・メモは 1rem（16px）、補足は .875rem（14px）以上', { timeout: 5000 }, () => {
   const rules = C.parse(CSS());
   for (const r of rules) {
     const fs0 = r.decls['font-size'];
@@ -459,8 +455,8 @@ test('HD-3（HD4・Q3）: 文字の大きさはどれも rem・em・inherit（px
   }
   const size = (sel, at = '') => C.declsFor(rules, sel, { at })['font-size'];
   assert.strictEqual(size('body'), '1rem');
-  for (const sel of ['.crumbs', '.toc', '.onpage', '.rows .desc', '.cats .d', '.search-q', '.note']) assert.strictEqual(size(sel), '1rem', `${sel} は 16px`);
-  for (const sel of ['.toc-h', '.onpage-h', '.article-meta dt', '.cats .c', '.search-results .rc', '.step .k', '.foot-in']) {
+  for (const sel of ['.crumbs', '.toc', '.rows .desc', '.cats .d', '.search-q', '.note']) assert.strictEqual(size(sel), '1rem', `${sel} は 16px`);
+  for (const sel of ['.toc-h', '.article-meta dt', '.cats .c', '.search-results .rc', '.step .k', '.foot-in']) {
     const v = size(sel);
     assert.ok(/rem$/.test(v || '') && parseFloat(v) >= 0.875, `${sel} は 14px 以上: ${v}`);
   }
@@ -567,18 +563,10 @@ test('画面の使いやすさ: 広い画面の左の目次は止まる（sticky
   assert.strictEqual(narrow.margin, '2.5rem 0 0');
 });
 
-test('help-relnotes RN-4（RNF5・決めたこと D 12）: リリースノートの公開日の行（.relnote-date）は補足の大きさ .875rem と var(--muted)。「このページの内容」の一覧は窓より高くならず（max-height）その中で縦に送れ、内の余白 6px を外へ戻し、送った後の行の輪が切れない（scroll-padding-block）。広い画面の記事でも同じ', { timeout: 5000 }, () => {
+test('help-relnotes RN-4（RNF5・決めたこと D 12）: リリースノートの公開日の行（.relnote-date）は補足の大きさ .875rem と var(--muted)', { timeout: 5000 }, () => {
   const rules = C.parse(CSS());
   const d = C.declsFor(rules, '.relnote-date', { at: '' });
   assert.deepStrictEqual([d['font-size'], d.color], ['.875rem', 'var(--muted)']);
-  const u = C.declsFor(rules, '.onpage ul', { at: '' });
-  assert.match(u['max-height'] || '', /^calc\(100vh - /, '「このページの内容」の高さの上限が無い');
-  assert.strictEqual(u['overflow-y'], 'auto');
-  assert.strictEqual(u.padding, 'calc(6 / 16 * 1rem)');
-  assert.strictEqual(u.margin, 'calc(-6 / 16 * 1rem)');
-  assert.strictEqual(u['scroll-padding-block'], 'calc(6 / 16 * 1rem)');
-  // 右の列は sticky のまま（狭い画面では出さない: 今のまま）
-  assert.strictEqual(C.declsFor(rules, '.onpage', { at: '' }).position, 'sticky');
 });
 
 test('白黒: 大きな数字は順番のある手順（.step .n）にだけ。HD-4（HD3）: 書体は同梱の Noto Sans JP（本文）と Noto Sans Mono（コード。日本語の字は Noto Sans JP に落ちる）', { timeout: 5000 }, () => {
@@ -729,8 +717,8 @@ test('3回目の指摘 1: site.js は狭い画面（matchMedia の (max-width: 6
     const flip = (m) => { media[0].matches = m; for (const fn of media[0].fns) fn({ matches: m }); };
     return { order, flip, media };
   };
-  const WIDE = ['toc-btn', 'hc-main', 'hc-toc', 'onpage'];
-  const NARROW = ['toc-btn', 'hc-toc', 'hc-main', 'onpage'];
+  const WIDE = ['toc-btn', 'hc-main', 'hc-toc'];
+  const NARROW = ['toc-btn', 'hc-toc', 'hc-main'];
   const n = run(true);
   assert.deepStrictEqual(n.media.map((m) => m.media), ['(max-width: 639px)']);
   assert.deepStrictEqual(n.order(), NARROW, '狭い画面で目次が［目次］の直後に無い');

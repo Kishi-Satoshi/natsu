@@ -504,7 +504,6 @@ const IDS_HELP_DADS = [
   'hd-rows-left',
   'hd-table-region',
   'hd-gate-main',
-  'hd-onpage-h2',
   'hd-term-note',
   'hd-search-option',
   'hd-forced-search', 'hd-toc-scrollpad',
@@ -540,11 +539,11 @@ test('G3: help-dads の変異が一覧にそろい、IDS_HELP_DADS は計画 doc
 });
 
 // help-relnotes（計画 docs/plans/2026-10-23-help-relnotes.md の「変異確認」の表）: ヘルプセンターのリリースノートの直しを1つずつ戻す変異。
-// RN-7 で表の全部（16）とちょうど同じにそろえた（多くも少なくもない）
+// RN-7 で表の全部とちょうど同じにそろえた（多くも少なくもない）。2027-01-01 に「このページの内容」をやめたので hrn-onpage-scroll を外した
 const IDS_HELP_RELNOTES = [
   'hrn-heading-space', 'hrn-body-same',
   'hrn-order', 'hrn-date-real', 'hrn-undated', 'hrn-render', 'hrn-line',
-  'hrn-page-date', 'hrn-home-card', 'hrn-onpage-scroll', 'hrn-no-labels', 'hrn-public-check', 'hrn-no-search',
+  'hrn-page-date', 'hrn-home-card', 'hrn-no-labels', 'hrn-public-check', 'hrn-no-search',
   'hrn-deploy-after-release', 'hrn-deploy-paths', 'hrn-toc-row',
   'hrn-redeploy-continue', 'hrn-redeploy-if', 'hrn-installer-actions', 'hrn-email-tld', 'hrn-path-case', 'hrn-path-placeholder', 'hrn-id-prefix', 'hrn-table-prefix', 'hrn-dup-id', 'hrn-toc-h-44',
   'hrn-anchor-shown',
