@@ -1,7 +1,7 @@
 ---
 title: NaTsu でできること
 description: 会議の録音・文字起こし・要約・出典リンク。オンラインとオフラインで何が違うか
-updated: 2026-12-28
+updated: 2027-01-01
 sources: README.md, INSTALL.md, src/renderer/app.html, src/main.js
 related: start/getting-started, start/install-update, start/login
 ---
@@ -44,6 +44,8 @@ NaTsu は、会議を録音して文字起こしし、要約まで作る Windows
 ## AI から読む {#claude}
 
 Claude デスクトップか、Windows の ChatGPT のデスクトップアプリ（0.22.2 から。試しの機能）に NaTsu を登録すると、AI に「10/20 の議事録を読んで、レポートして」のように頼めます。AI は議事録を読み、頼んだときは書き戻します（消すことはしません。書き換えはページの「···」の ［AI の変更を戻す］ で戻せます）。AI が読んだ議事録の文は、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（[Claude や ChatGPT から議事録を読む・書き戻す](start/claude-mcp.md)）。
+
+Hermes Agent からも読めます。読んだ文は、Hermes Agent で選んでいる AI モデルの会社へ送られます（[Hermes Agent から読む](start/claude-mcp.md#hermes)）。
 
 ## このヘルプを開く {#help}
 

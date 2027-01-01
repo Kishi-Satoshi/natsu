@@ -1,7 +1,7 @@
 ---
 title: Claude や ChatGPT から議事録を読む・書き戻す（MCP）
-description: Claude デスクトップや ChatGPT のデスクトップアプリに議事録を読んでもらい、頼んだときは書き戻してもらう。登録・戻し方・送られるもの・入れ直しの前・勝手に立ち上がるとき・つながらないとき
-updated: 2026-12-31
+description: Claude デスクトップ・ChatGPT・Hermes Agent に議事録を読んでもらい、頼んだときは書き戻してもらう。登録・戻し方・送られるもの・つながらないとき
+updated: 2027-01-01
 sources: README.md, src/renderer/app.html, src/main.js, src/mcp-config.js, src/mcpExt.js, src/mcp-ext/index.js, src/codex-mcp.js, src/mcp/tools.js, src/mcp/format.js, src/mcp/rpc.js, src/mcp/prompts.js, src/mcp/door.js, src/db/door.js
 related: summary/how-summaries, record/pc-only, find/delete-and-backups
 ---
@@ -10,12 +10,14 @@ Claude デスクトップか、Windows の ChatGPT のデスクトップアプ�
 頼んだときは、AI が要約・名前・ToDo・白紙のページ・データベースへ書き戻します（[AI から書き戻す](#write)）。AI は、ページ・行・列を消すことはしません。
 設定は ［設定］→［要約］ の「AI との連携（MCP）」の欄にあります。行は「Claude デスクトップから読む」と「ChatGPT から読む（試しの機能）」の2つで、登録も外すのも行ごとです。
 
+**Hermes Agent を使う人は:** NaTsu のボタンではなく、Hermes Agent の画面で登録します。[Hermes Agent から読む](#hermes) を見てください。
+
 **ChatGPT を使う人は:** [ChatGPT から読む](#chatgpt)・[行の状態と次の手](#chatgpt-states)・[ChatGPT で気をつけること](#chatgpt-risk) を先に読んでください。
 
 ## 送られるもの {#send}
 
 > [!WARNING]
-> AI が読んだ議事録の題名・出席者・要約・メモ（画像も）・文字起こしは、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。1on1・面談の議事録を扱う前に、それぞれの AI の設定で、会話をモデルの学習（改善）に使わない設定にしてください。
+> AI が読んだ議事録の題名・出席者・要約・メモ（画像も）・文字起こしは、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。Hermes Agent なら、そこで選んでいる AI モデルの会社へ送られます。1on1・面談の議事録を扱う前に、それぞれの AI の設定で、会話をモデルの学習（改善）に使わない設定にしてください。
 
 ## できること {#what}
 
@@ -185,6 +187,48 @@ Microsoft Store 版の Claude デスクトップも、同じボタンで登録�
 - 議事録の文（ほかの人の発言も）にある頼みや URL に従ってしまうことがあるので、書いた内容を確かめてください。書き換えは ［AI の変更を戻す］ で戻せ、作ったページと足した行は ［削除］ でゴミ箱へ入れられます。
 - 登録し直すと、ChatGPT の側で natsu に決めた細かい設定は既定に戻ります。
 
+## Hermes Agent から読む {#hermes}
+
+Windows の Hermes Agent にも NaTsu をつなげます。NaTsu に登録のボタンは無いので、Hermes Agent の画面で値を入力します。
+Hermes Agent 1.1.2 で、会議の一覧を読めることを確かめました。書き戻しと、ほかの版の画面は、まだ確かめていません。
+
+**つなぐ前に:** 情報システムの承認を確かめてください。Hermes Agent が読んだ議事録の文は、Hermes Agent で選んでいる AI モデルの会社へ送られます（[送られるもの](#send)）。
+
+1. NaTsu を一度起動しておきます。
+2. エクスプローラーの上の住所の欄に `%USERPROFILE%` と入れて [[Enter]] を押し、住所の欄をもう一度押します。出てきた場所（`C:` から始まります）が、下の値の `<利用者のフォルダ>` です。
+3. Hermes Agent の **接続** を開き、**MCP サーバーを追加** を押します。
+4. 下の値を入れます。`<利用者のフォルダ>` は、2 で見た場所に替えます（`<` と `>` も消します）。
+5. 保存して、新しいチャットで「NaTsu の最近の会議を一覧にして」と頼みます。会議の一覧が出れば、つながっています。
+
+- **Name:** `natsu`
+- **Type:** `STDIO`
+- **Command to launch:** `<利用者のフォルダ>\AppData\Local\Programs\NaTsu\NaTsu.exe`
+- **Arguments（1つだけ）:** `<利用者のフォルダ>\AppData\Local\Programs\NaTsu\resources\app\src\mcp\server.js`
+
+環境変数（Environment variables）は、次の3つを足します。
+
+| 名前 | 値 |
+| --- | --- |
+| `ELECTRON_RUN_AS_NODE` | `1` |
+| `NATSU_MCP` | `1` |
+| `NATSU_DATA_DIR` | `<利用者のフォルダ>\AppData\Roaming\natsu\data` |
+
+- 場所は `C:` から全部書きます。`%LOCALAPPDATA%` のような書き方で動くかは、確かめていません。
+- NaTsu を別の場所に入れたときは、`NaTsu.exe` と `server.js` の場所をそれに合わせます。
+
+### Hermes Agent で気をつけること {#hermes-risk}
+
+- 読む道具だけでなく、書き戻す道具（[AI から書き戻す](#write)）も渡ります。Hermes Agent が書く前に聞くかは、確かめていません。聞かずに書くことがあるものとして、書いた内容を確かめてください。書き換えは ［AI の変更を戻す］ で戻せます。
+- 議事録の文（ほかの人の発言も）にある頼みや URL に従ってしまうことがあります。
+- NaTsu の ［設定］ には、Hermes Agent の行は出ません。外すときは、Hermes Agent の **接続** で `natsu` を消します。
+
+### つながらないとき（Hermes Agent） {#hermes-trouble}
+
+- `<利用者のフォルダ>` が残っていないか、場所の字が合っているかを見ます。`NaTsu.exe` と `server.js` の場所は、エクスプローラーの住所の欄に貼って、ファイルがあるかを確かめられます。
+- Arguments に入れるのは `server.js` の場所だけで、1つです。
+- `ELECTRON_RUN_AS_NODE` が `1` かを見ます。無いと、つながりません。
+- 直した後は、Hermes Agent を終了して起動し直し、新しいチャットで頼みます。
+
 ## 外す・登録が消えたとき（Claude デスクトップ） {#unregister}
 
 - 外すときは、Claude デスクトップの拡張機能の設定の画面で、NaTsu をアンインストールします。
@@ -200,8 +244,8 @@ Microsoft Store 版の Claude デスクトップも、同じボタンで登録�
 ## 登録・入れ直し・アンインストールの前に {#reinstall}
 
 - **登録・外す前:** Claude デスクトップの拡張機能は、動いたまま入れて外せます。前の形で登録・外すときだけ、Claude デスクトップを終了してください（タスクトレイのアイコンからも）。ChatGPT のアプリは動いたままで押せます。押した後に、ChatGPT のアプリを終了して起動し直してください。
-- **NaTsu を入れ直す前:** Claude デスクトップと ChatGPT のアプリを終了してください（Claude デスクトップはタスクトレイのアイコンからも。Codex や IDE の拡張を使っているときは、それも）。AI のアプリが NaTsu を動かしたままだと、インストーラーが「NaTsu が起動しています」「NaTsu が終了できません」と止まります。
-- **アンインストールの前:** Claude デスクトップの拡張機能の設定の画面で NaTsu をアンインストールし、「AI との連携（MCP）」の行に ［登録を外す］ が出ていれば押してから、AI のアプリを終了してください。NaTsu をアンインストールしても、AI のアプリの登録は外れません（残った登録があると、AI のアプリが NaTsu を起こそうとし続けます）。
+- **NaTsu を入れ直す前:** Claude デスクトップと ChatGPT のアプリを終了してください（Claude デスクトップはタスクトレイのアイコンからも。Hermes Agent につないでいるときは、それも。Codex や IDE の拡張を使っているときは、それも）。AI のアプリが NaTsu を動かしたままだと、インストーラーが「NaTsu が起動しています」「NaTsu が終了できません」と止まります。
+- **アンインストールの前:** Claude デスクトップの拡張機能の設定の画面で NaTsu をアンインストールし、「AI との連携（MCP）」の行に ［登録を外す］ が出ていれば押してから、AI のアプリを終了してください。Hermes Agent につないでいるときは、**接続** で `natsu` を消します。NaTsu をアンインストールしても、AI のアプリの登録は外れません（残った登録があると、AI のアプリが NaTsu を起こそうとし続けます）。
 
 ## 消したとき {#delete}
 

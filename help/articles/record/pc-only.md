@@ -1,7 +1,7 @@
 ---
 title: ネットワークが不安定なときの会議（［オフラインモード］）
 description: ネットワークが不安定なとき・つながらないときに、その会議の文字起こしを PC の中に固定するボタン。押すときと、効く範囲（守秘の機能ではありません）
-updated: 2026-12-25
+updated: 2027-01-01
 sources: README.md, INSTALL.md, src/renderer/app.html, src/main.js, src/mainlib.js
 related: start/what-natsu-does, record/start-stop, start/login
 ---
@@ -44,7 +44,7 @@ Web 会議の始めに出るパネルの ⌄ から「オフラインモード�
 - 印は会議ごとです。戻すボタンはありません。次の会議では、送る側に戻ります。
 - ハラスメントチェックは、オフラインモードの会議の文を AI へ送りません（[ハラスメントチェック](record/harassment-check.md#kept)）。
 - 落ちて復旧した会議でも、印は残ります。
-- オフラインモードの会議も、AI のアプリ（Claude デスクトップや ChatGPT）に NaTsu を登録していれば、ほかの会議と同じに AI から読めます。AI が読んだ議事録の文は、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（[Claude や ChatGPT から議事録を読む](start/claude-mcp.md)）。
+- オフラインモードの会議も、AI のアプリ（Claude デスクトップ・ChatGPT・Hermes Agent）に NaTsu を登録していれば、ほかの会議と同じに AI から読めます。AI が読んだ議事録の文は、Claude なら Anthropic、ChatGPT なら OpenAI、Hermes Agent なら、そこで選んでいる AI モデルの会社へ送られます（[Claude や ChatGPT から議事録を読む](start/claude-mcp.md)）。
 
 ## 効かないもの {#not-covered}
 
