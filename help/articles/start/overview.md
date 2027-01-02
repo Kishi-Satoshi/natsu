@@ -1,7 +1,7 @@
 ---
 title: NaTsu の全体像
 description: 画面のどこに何があるか、1回の会議で何が起きるか、音声と文字がどこへ行きどこに保存されるかを、画面の写真と図で説明する
-updated: 2026-12-29
+updated: 2027-01-02
 sources: README.md, src/renderer/app.html, src/renderer/overlay.html, src/main.js, src/mcp-config.js, tools/help-appshots.js
 related: start/what-natsu-does, record/start-stop, record/pc-only
 ---
@@ -77,7 +77,7 @@ NaTsu は、会議を録音して文字起こしし、要約まで作る Windows
 1. **NaTsu:** 録音して、文字起こしと要約を画面に出します。
 2. **議事録の保存:** 議事録は、この PC の中にだけ保存します。
 3. **文字起こしの中継（音声を OpenAI へ取り次ぐ NaTsu のサーバー）:** ログインしていて、つながっているときに、会議の音声を受けて OpenAI へ渡し、文字だけを返します。音声も文字も保存しません。
-4. **OpenAI:** 音声を文字にします。ChatGPT に議事録を読んでもらうとき（試しの機能）は、ChatGPT が読んだ文とメモの画像もここへ送られます。
+4. **OpenAI:** 音声を文字にします。ChatGPT に議事録を読んでもらうとき（試しの機能）は、ChatGPT が読んだ文と画像もここへ送られます。
 5. **ご自分の Claude:** 会議が終わると、NaTsu が文字起こしの文とメモを、この PC に入れた Claude（正式な名前は Claude Code）に渡し、Anthropic のサーバーで要約を作ります。
 6. **Anthropic（Claude）:** 要約を作ります。Claude デスクトップから議事録を読んでもらうときも、Claude が読んだ文はここへ送られます。
 7. **Claude デスクトップ・ChatGPT のデスクトップアプリ:** NaTsu を登録すると、議事録を読めます。頼んだときは書き戻します（NaTsu を閉じている間は読むだけです。書き換えはページの「···」の ［AI の変更を戻す］ で戻せます）。0.22.2 から、Windows の ChatGPT のデスクトップアプリにも登録できます（試しの機能。[Claude や ChatGPT から議事録を読む](start/claude-mcp.md#chatgpt)）。

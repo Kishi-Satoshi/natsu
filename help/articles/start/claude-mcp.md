@@ -1,7 +1,7 @@
 ---
 title: Claude や ChatGPT から議事録を読む・書き戻す（MCP）
 description: Claude デスクトップや ChatGPT のデスクトップアプリに議事録を読んでもらい、頼んだときは書き戻してもらう。登録・戻し方・送られるもの・入れ直しの前・勝手に立ち上がるとき・つながらないとき
-updated: 2026-12-31
+updated: 2027-01-02
 sources: README.md, src/renderer/app.html, src/main.js, src/mcp-config.js, src/mcpExt.js, src/mcp-ext/index.js, src/codex-mcp.js, src/mcp/tools.js, src/mcp/format.js, src/mcp/rpc.js, src/mcp/prompts.js, src/mcp/door.js, src/db/door.js
 related: summary/how-summaries, record/pc-only, find/delete-and-backups
 ---
@@ -15,7 +15,7 @@ Claude デスクトップか、Windows の ChatGPT のデスクトップアプ�
 ## 送られるもの {#send}
 
 > [!WARNING]
-> AI が読んだ議事録の題名・出席者・要約・メモ（画像も）・文字起こしは、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。1on1・面談の議事録を扱う前に、それぞれの AI の設定で、会話をモデルの学習（改善）に使わない設定にしてください。
+> AI が読んだ議事録の題名・出席者・要約・メモとノートの本文（画像も）・文字起こしは、Claude なら Anthropic、ChatGPT なら OpenAI へ送られます（オフラインモードで録った会議も同じです）。1on1・面談の議事録を扱う前に、それぞれの AI の設定で、会話をモデルの学習（改善）に使わない設定にしてください。
 
 ## できること {#what}
 
@@ -28,7 +28,7 @@ AI に、こんなふうに頼めます。
 
 AI は、頼みに関係のある箇所だけを、日付・題名・時刻の出典つきで NaTsu から受け取ります。必要なときは会議の全体も読みます。資料やレポートを作るのは AI です。
 相手の声も録った会議の文字起こしは、行の頭に「自分」（マイク）か「相手」（PC から流れた声）が付いたまま渡ります（[文字起こしの「自分」「相手」](record/start-stop.md#speakers)）。
-メモの画像（[メモに画像を貼る](summary/edit-summary.md#memo-image)）は、メモの中で `［画像 1］` のような印になって渡ります。AI は、画像を見るときだけ get_memo_image で1枚ずつ受け取ります（画像の中の字も読めます）。録音の前・録音中のメモの画像は見られません。
+メモやノートの画像（[メモやノートに画像を貼る](summary/edit-summary.md#memo-image)）は、文の中で `［画像 1］` のような印になって渡ります。AI は、画像を見るときだけ get_memo_image で1枚ずつ受け取ります（画像の中の字も読めます）。録音の前・録音中のメモの画像は見られません。
 答えの出典はリンクになっていて、押すと NaTsu でその会議のその箇所が開きます（初めて押したときは、ブラウザーが「NaTsu を開きますか？」と聞きます）。
 
 ## 白紙のページと中のページ {#pages}

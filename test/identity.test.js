@@ -1279,7 +1279,7 @@ test('0.20.0: CHANGELOG の 0.20.0 の節は日付つきの見出しで CHANGELO
   for (const m of sec.matchAll(/［([^］]+)］/g)) assert.ok(src.includes(m[1]), `0.20.0 の節の［${m[1]}］が src/ に無い`);
   const help = read('help/articles/summary/edit-summary.md');
   assert.ok(sec.includes(`「${(help.match(/^title: (.+)$/m) || [])[1]}」`), '0.20.0 の節にヘルプの記事の題が無い');
-  assert.ok(help.includes('\n## メモに画像を貼る {#memo-image}\n'), 'ヘルプにメモの画像の節が無い');
+  assert.ok(help.includes('\n## メモやノートに画像を貼る {#memo-image}\n'), 'ヘルプにメモの画像の節が無い');
   assert.strictEqual(pkg.devDependencies.electron, '45.5.0', 'Electron を入れ替えた（0.20.0 は入れ直しの要らない版: F301）');
 });
 

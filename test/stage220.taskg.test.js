@@ -75,7 +75,7 @@ test('総点検の字: ［データ保存先を開く］は data のフォルダ
   const ins = read('INSTALL.md');
   assert.ok(ins.includes('［設定］の［データ保存先を開く］からは、この中の `data` のフォルダ（`%APPDATA%\\natsu\\data`。'), 'INSTALL の［データ保存先を開く］');
   assert.ok(!ins.includes('バックアップはこのフォルダをコピーするだけです。'), 'INSTALL に前のバックアップの1行が残っている');
-  assert.ok(read('help/articles/find/delete-and-backups.md').includes('（`%APPDATA%\\natsu\\data`。保存のファイル・メモの画像・毎日の控え）を開けます'), 'ヘルプの［データ保存先を開く］');
+  assert.ok(read('help/articles/find/delete-and-backups.md').includes('（`%APPDATA%\\natsu\\data`。保存のファイル・メモやノートの画像・毎日の控え）を開けます'), 'ヘルプの［データ保存先を開く］');
   assert.ok(read('help/articles/find/delete-and-backups.md').includes('\n## PC を替えるとき {#move}\n'), 'ヘルプに PC を替えるときの節が無い');
   const up = code(read('src/updater.js'));
   assert.ok(up.includes("'ネットワークに接続できません（理由は %APPDATA%\\\\natsu\\\\update.log に残ります）'") && !up.includes('データ保存先の update.log'), '更新の記録の場所');

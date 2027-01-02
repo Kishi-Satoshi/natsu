@@ -37,8 +37,8 @@ const clipOf = (promise, { dropAbc = false, drop = null } = {}) => {
 // 計画 docs/plans/2026-12-09-0.22.0.md の AC-R8）
 // 0.22.3 Task Q で直した（意図: Windows で本物の常駐の台本が qos・qos-prep に答え、子に省エネの絞りから外す印を付け、別の手の GetProcessInformation で読み返せるか（24）を足して 24。
 // 計画 docs/plans/2026-12-13-0.22.3.md の「Task Q のテスト」の electron-smoke の 24）
-test('electron-smoke: 24 の確かめ。終了コードは 24 件そろって全部 OK のときだけ 0', { timeout: 5000 }, () => {
-  assert.deepStrictEqual(S.CHECKS.map(([n]) => n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+test('electron-smoke: 25 の確かめ。終了コードは 25 件そろって全部 OK のときだけ 0', { timeout: 5000 }, () => {
+  assert.deepStrictEqual(S.CHECKS.map(([n]) => n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
   const all = S.CHECKS.map(([n]) => ({ n, ok: true }));
   assert.strictEqual(S.exitCodeOf(all), 0);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 10 ? { ...r, ok: false } : r))), 1);
@@ -53,18 +53,18 @@ test('electron-smoke: 24 の確かめ。終了コードは 24 件そろって全
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 22 ? { ...r, ok: false } : r))), 1);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 23 ? { ...r, ok: false } : r))), 1);
   assert.strictEqual(S.exitCodeOf(all.map((r) => (r.n === 24 ? { ...r, ok: false } : r))), 1);
-  assert.strictEqual(S.exitCodeOf(all.slice(0, 23)), 1);
+  assert.strictEqual(S.exitCodeOf(all.slice(0, 24)), 1);
   assert.strictEqual(S.exitCodeOf([]), 1);
   const lines = [];
   S.finish({ exit: () => {} }, all, { log: (l) => lines.push(l), flush: (cb) => cb() });
-  assert.strictEqual(lines[lines.length - 1], '結果: 24 件とも OK');
-  assert.match(read('tools/electron-smoke/main.js'), /次の 24 を確かめる/);
+  assert.strictEqual(lines[lines.length - 1], '結果: 25 件とも OK');
+  assert.match(read('tools/electron-smoke/main.js'), /次の 25 を確かめる/);
 });
 
 // 第2a1回 Task P-2（ST5・ST7）: 本物の Electron で、本物の server.js（utilityProcess）と本物の preload（sandbox の窓）を往復する
 test('P-2: 15 番目の確かめ（本物の server.js と本物の preload）が一覧にあり、判定は純粋な dbResults', () => {
   const S = require('../tools/electron-smoke/main.js');
-  assert.strictEqual(S.CHECKS.length, 24);   // 0.22.3 Task Q で 24（省エネの絞りから外す印）。第1d回 A-10 で 16、0.9.0 O-2 で 17、0.10.0 LN-3 で 18、0.11.1 LG-7 で 19、0.20.0 IM-2 で 20、0.20.0 IM-7 で 21、0.20.0 IM-8 で 22、0.22.0 AUDIT AU-8 で 23 を足した（15 の場所は変えない）
+  assert.strictEqual(S.CHECKS.length, 25);   // D264 で 25（ノートの画像）。   // 0.22.3 Task Q で 24（省エネの絞りから外す印）。第1d回 A-10 で 16、0.9.0 O-2 で 17、0.10.0 LN-3 で 18、0.11.1 LG-7 で 19、0.20.0 IM-2 で 20、0.20.0 IM-7 で 21、0.20.0 IM-8 で 22、0.22.0 AUDIT AU-8 で 23 を足した（15 の場所は変えない）
   assert.match(S.CHECKS[14][1], /src\/db\/server\.js.*src\/preload\.js/);
   const good = { got: { title: S.SMOKE_DB.title, routeText: [] }, portOnWindow: false, rejectedWhileDown: true, titleAfter: '直した', oplogRows: 1, killCode: 0, resendOk: true };
   assert.strictEqual(S.dbResults(good)[0].ok, true);
@@ -432,7 +432,7 @@ test('electron-smoke: 17 は本物の録音バーと同じ作りの窓（transpa
   assert.ok(boot.indexOf('accessChecks(') < boot.lastIndexOf('panelCheck(') && boot.lastIndexOf('panelCheck(') < boot.indexOf('finish(app, results)'), '17 の場所');
   assert.ok(boot.indexOf('versionGate(') < boot.indexOf('panelCheck('), '--only=17 の起動で版を確かめていない');
   assert.ok(boot.indexOf("appendSwitch('force-device-scale-factor'") >= 0 && boot.indexOf("appendSwitch('force-device-scale-factor'") < boot.indexOf('app.whenReady()'), '拡大率のスイッチを ready の前に当てていない');
-  assert.match(m, /次の 24 を確かめる/);   // 0.22.3 Task Q で 24（省エネの絞りから外す印）。0.22.0 AUDIT AU-8 で 23（Ctrl+C の写し）。0.20.0 IM-8 で 22（ビットマップだけのクリップボード）。0.10.0 LN-3 で 18 を足した（17 の後に natsu:// の登録）。0.11.1 LG-7 で 19（ロゴの形）。0.20.0 IM-2 で 20（メモの画像）。0.20.0 IM-7 で 21（main の clipboard）
+  assert.match(m, /次の 25 を確かめる/);   // 0.22.3 Task Q で 24（省エネの絞りから外す印）。0.22.0 AUDIT AU-8 で 23（Ctrl+C の写し）。0.20.0 IM-8 で 22（ビットマップだけのクリップボード）。0.10.0 LN-3 で 18 を足した（17 の後に natsu:// の登録）。0.11.1 LG-7 で 19（ロゴの形）。0.20.0 IM-2 で 20（メモの画像）。0.20.0 IM-7 で 21（main の clipboard）
   // 統合（CI run 39474527787 の electron-smoke「NG 17 … 結果が無い」）で足した: panelCheck は panelResults の配列を返すので、ふだんの起動では
   // 広げて足し、--only=17 の起動ではそのまま finish に渡す（配列を配列で包むと 17 の結果が見つからず、Windows の CI で NG になる）
   assert.ok(boot.includes('results.push(...await panelCheck('), 'ふだんの起動で panelCheck の配列を広げずに足した');
@@ -582,4 +582,20 @@ test('AU-8「23 の判定」: htmlResults は台本・除外の印・貼り付�
   const po = m.slice(m.indexOf('const pasterOnce'), m.indexOf('const pasterOnce') + 600);
   assert.ok(po.includes("'-STA'") && po.includes('lib.pasterScript()'), '本物の常駐の台本を -STA で起こさない');
   assert.ok(m.slice(m.indexOf('async function htmlReadBack('), m.indexOf('async function htmlReadBack(') + 300).includes('lib.readClipRows(clipboard)'), 'main の読みが本物の readClipRows でない');
+});
+
+// D264・D265: 本物の app.html・preload・DB の子で、ノートと行のページに画像を貼り、起動し直して読み直す。/ メニューの大きさも見る
+test('D264: 25 の判定（noteResults）は、2つのページとも画像の行になり、起動し直した後に描け、/ メニューが4列で窓の中に収まり、名前が切れないときだけ OK', { timeout: 5000 }, () => {
+  const page = { pasted: ['image 16x16'], drawn: 16 };
+  const menu = { cols: 4, bottom: 739, right: 941, h: 780, w: 1120, cut: [] };
+  const good = { pages: [page, page], menu };
+  assert.deepStrictEqual(S.noteResults(good).map((r) => [r.n, r.ok]), [[25, true]]);
+  for (const bad of [{ error: 'x' }, { pages: [page] }, { pages: [page, { ...page, drawn: 0 }] }, { pages: [page, { ...page, pasted: ['paragraph'] }] }, { pages: [page, { ...page, pasted: ['image 16x16', 'image 16x16'] }] },
+    { menu: null }, { menu: { ...menu, cols: 3 } }, { menu: { ...menu, bottom: 796 } }, { menu: { ...menu, right: 1121 } }, { menu: { ...menu, cut: ['データベース'] } }]) {
+    assert.strictEqual(S.noteResults({ ...good, ...bad })[0].ok, false, JSON.stringify(bad));
+  }
+  assert.strictEqual(S.noteResults(undefined)[0].ok, false);
+  const m = read('tools/electron-smoke/main.js');
+  const boot = m.slice(m.indexOf('function boot()'), m.indexOf('\n}\n', m.indexOf('function boot()')));
+  assert.ok(boot.indexOf('qosCheck(') < boot.indexOf('noteCheck(') && boot.indexOf('noteCheck(') < boot.indexOf('finish(app, results)'), '25 の場所（24 の後・finish の前）');
 });

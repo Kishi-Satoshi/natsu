@@ -398,7 +398,8 @@ test('PH-2: preload の 58 の名前・pageMove の引数（afterId が無けれ
   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の page.setLook を消した: 81 → 80
   // ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md）で意図して変えた: meeting.fromPageLook と meeting.fromPage を足した: 80 → 82
   // 出席者（計画 docs/plans/2026-12-28-attendees.md）で意図して変えた: page.setAttendees を足した: 82 → 83
-  assert.strictEqual(names.length, 83);
+  // ノートの画像（D264）で意図して変えた: block.insertImage と block.imageWidth を足した: 83 → 85
+  assert.strictEqual(names.length, 85);
   assert.deepStrictEqual(names.sort(), Object.keys(core.COMMANDS).filter((k) => core.COMMANDS[k].roles.includes('app')).sort());
   for (const cmd of ['page.create', 'page.move', 'page.restore', 'pages.trash']) assert.deepStrictEqual(core.COMMANDS[cmd].roles, ['app'], cmd);
   assert.strictEqual(core.COMMANDS['pages.trash'].write, false);

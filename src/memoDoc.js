@@ -11,6 +11,12 @@ const BT = require('./blockTree');
 const RT = require('./richText');
 const V = require('./db/validate');
 
+// D264: doc の最後に、ほかの行（本文の画像の行）の画像を新しい ID で足した doc（［議事録にする…］。上限を越えれば too-big で投げる）
+function addImages(doc, rows) {
+  const ids = idMaker(doc);
+  return validateMemoDoc([...doc, ...rows.map((b) => ({ id: ids.nid(), type: IMAGE, text: '', media: b.media, w: b.w, h: b.h, ...(b.width === undefined ? {} : { width: b.width }) }))]);
+}
+
 const HEAD = '■ ';                                // 0.11.0 の雛形の見出しの頭（memoPreset と同じ）
 const MEMO_ID_RE = /^m[A-Za-z0-9_-]{0,63}$/;      // 行の ID（validate の ID の形で、頭が m）
 // 行が持てる欄（ほかは断る。出典・担当・期限・印（cites・assignee・due・aiHeading・mark・citeSkip）と開け閉め open（R44）も入らない）
@@ -553,4 +559,4 @@ function memoEdit(doc, cmd, args, { next } = {}) {
   return { doc: validateMemoDoc(d), focus, next: ids.next() };
 }
 
-module.exports = { MEMO_COMMANDS, memoFromText, memoPlain, memoEdit, validateMemoDoc, memoSearchText, isMediaName, MEDIA_DIM_MAX, IMAGE_WIDTH_MIN };
+module.exports = { MEMO_COMMANDS, memoFromText, memoPlain, memoEdit, validateMemoDoc, memoSearchText, addImages, isMediaName, MEDIA_DIM_MAX, IMAGE_WIDTH_MIN };

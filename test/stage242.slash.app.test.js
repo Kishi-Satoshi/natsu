@@ -44,11 +44,12 @@ test('D265: 場所ごとの組と、始めに選んでいる項目。同じ項�
     await show(l, l.made.P);
     await type(l, rowIn(l, 'pNote', l.made.b1), '/');
     assert.deepStrictEqual(heads(l), ['入れる', ...TYPES]);
-    assert.ok(['page', 'db:inline', 'db:linked'].every((k) => keys(l).includes(k)));
+    assert.ok(['image', 'page', 'db:inline', 'db:linked'].every((k) => keys(l).includes(k)));
     assert.strictEqual(new Set(keys(l)).size, keys(l).length);
     l.fire('onOpenLink', { id: l.made.R, anchor: '' }); await l.drain(200);
     await type(l, rowIn(l, 'pNote', l.made.rb), '/');
-    assert.ok(keys(l).includes('page') && !keys(l).includes('db:inline'), '行のページ');
+    assert.deepStrictEqual(keys(l).slice(0, 3), ['image', 'page', 'text'], '行のページ');
+    assert.strictEqual(sel(l), 'image');
     await show(l, 'pm1');
     $(l, 'paneBtnMemo').onclick(); await l.drain(120);
     await type(l, rowIn(l, 'pMemoRows', 'm1'), '/');
@@ -71,6 +72,8 @@ test('D265: 矢印で格子を動き、説明が替わる。語を打った後�
     const el = rowIn(l, 'pNote', l.made.b1);
     let t = await type(l, el, '/');
     const foot = () => menu(l).querySelector('.sfoot').textContent;
+    assert.strictEqual(foot(), '画像: ファイルを選ぶ。Ctrl+V でも貼れます');   // D264: ノートの始めは画像
+    press(l, t, 'ArrowDown');
     assert.strictEqual(foot(), 'テキスト: ふつうの文章');
     assert.strictEqual(press(l, t, 'ArrowRight').defaultPrevented, true);
     assert.strictEqual(sel(l), 'quote');
@@ -147,10 +150,24 @@ test('D265: 選ぶと型が変わり、選んだ型は覚えない（前の版�
     await show(l, l.made.P);
     const t = await type(l, rowIn(l, 'pNote', l.made.b1), '/');
     press(l, t, 'ArrowDown');
+    press(l, t, 'ArrowDown');
     press(l, t, 'Enter'); await l.drain(200);
     const b = l.call('page.get', { id: l.made.P }).page.blocks.find((x) => x.id === l.made.b1);
     assert.deepStrictEqual([b.type, b.level, b.text], ['heading', 1, '']);
     assert.ok(!l.called('uiSave').some((c) => c.args[0] && 'slashRecent' in c.args[0]));
+    assert.deepStrictEqual(l.errors.map(fmt), []);
+  } finally { l.done(); }
+});
+
+test('D265: 説明の字を入れてから、箱の全部が見える所まで捲る（字の分だけ下の端が窓の外に残らない）', T, async () => {
+  const l = await app();
+  try {
+    await show(l, l.made.P);
+    const seen = [];
+    const mk = l.document.createElement.bind(l.document);
+    l.document.createElement = (n, ...a) => { const e = mk(n, ...a); e.scrollIntoView = () => { if (e.id === 'slashMenu') seen.push(e.querySelector('.sfoot').textContent); }; return e; };
+    await type(l, rowIn(l, 'pNote', l.made.b1), '/');
+    assert.deepStrictEqual(seen, ['画像: ファイルを選ぶ。Ctrl+V でも貼れます']);
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });

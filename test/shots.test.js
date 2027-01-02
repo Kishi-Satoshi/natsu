@@ -390,9 +390,12 @@ const RETAKE_D263 = [
   'side-private-zoom200-light', 'side-row-dup-light', 'side-row-menu-light', 'side-row-rename-light', 'sidebar-tree-dark', 'sidebar-tree-light',
   'sidebar-tree-zoom200-light', 'todo-task-light', 'trash-pop-light', 'trash-pop-rows-light'
 ];
+// ノートの画像（D264）と / メニューの格子（D265）で足した 8 枚（NEW_D264）と、変わる 4 枚
+const NEW_D264 = ['note-slash-light', 'note-slash-dark', 'note-slash-zoom140-light', 'note-slash-zoom200-light', 'db-row-slash-light', 'live-asks-slash-light', 'note-image-light', 'note-image-dark'];
+const RETAKE_D264 = [...NEW_D264, 'edit-slash-light', 'edit-slash-dark', 'edit-slash-recent-light', 'edit-block-menu-light'];
 const RETAKE_D257 = ['settings-summary-light', 'settings-mcp-light', 'settings-mcp-running-light',
   'settings-mcp-chatgpt-light', 'settings-mcp-nocodex-light', 'settings-quality-light', 'settings-info-mcp-claude-light', 'settings-summary-path-light', ...NEW_D257];
-const NEW_223X = [...NEW_223, ...NEW_BR, ...NEW_G2, ...NEW_AN, ...NEW_D241, ...NEW_D247, ...NEW_D252, ...NEW_D253, ...NEW_D257];   // 0.22.3 Task G2 で意図して変えた: NEW_G2 も。Task AN: NEW_AN も
+const NEW_223X = [...NEW_223, ...NEW_BR, ...NEW_G2, ...NEW_AN, ...NEW_D241, ...NEW_D247, ...NEW_D252, ...NEW_D253, ...NEW_D257, ...NEW_D264];   // 0.22.3 Task G2 で意図して変えた: NEW_G2 も。Task AN: NEW_AN も
 const RETAKE_220 = SH.SCREENS.filter((s) => s.page === 'app' && !NEW_222.includes(s.name) && !NEW_223X.includes(s.name)).map((s) => s.name);   // 0.22.2 Task G で意図して直した: NEW_222 は数えない。0.22.3 Task G: NEW_223 も
 // 0.22.2 Task G: カード「AI との連携（MCP）」（Task C・字の点検）・書き戻しと戻しの「AI」の字（Task A）・ゴミ箱の注（字の点検 M6）・経路の行（AQ2212-15）で変わる、
 // 今の基準がある 14 枚（RETAKEN_222）。取り直し待ちは RETAKE_222（RETAKEN_222 と NEW_222。撮る道具の RETAKE と同じ並び）
@@ -545,7 +548,9 @@ test('G2: 撮る画面は決まった並び（第1b回の 13 と第1b2回の検�
     // 計画 2026-12-26-settings-info（D247）で意図して変えた: 行の ⓘ の1枚と、場所の欄が出る形の1枚を足した（取り直し待ち・まだ基準が無い）
     NEW_D247,
     // 計画 2026-12-29-claude-ext（D257）で意図して変えた: 拡張機能を入れるのを待つ形と、つながった形の2枚を足した
-    NEW_D257));
+    NEW_D257,
+    // ノートの画像（D264）と / メニューの格子（D265）で意図して変えた: 8 枚を足した
+    NEW_D264));
   assert.deepStrictEqual(SH.SCREENS.filter((s) => s.page === 'overlay').map((s) => s.name), PS.screenNames());
   // 0.9.3 M-7 で意図して変えた: 会議の検出のパネル（page nudge）の5枚を録音バーのあと（いちばん後ろ）に足した
   assert.deepStrictEqual(SH.SCREENS.filter((s) => s.page === 'nudge').map((s) => s.name), M7_NUDGE_093);
@@ -557,7 +562,8 @@ test('G2: 撮る画面は決まった並び（第1b回の 13 と第1b2回の検�
     ['settings-record-zoom200-light', 2], ['settings-info-zoom200-light', 2], ['live-late-zoom200-light', 2], ['live-ready-zoom200-light', 2],
     ['edit-types-zoom150-light', 1.5], ['edit-nested-zoom200-light', 2], ['edit-toolbar-zoom200-light', 2], ['sidebar-tree-zoom200-light', 2],   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の2枚を外した
     ['side-private-zoom200-light', 2], ['library-zoom200-light', 2], ['db-table-zoom200-light', 2],
-    ['page-menu-claude-zoom200-light', 2], ['live-asks-zoom200-light', 2], ['live-attend-zoom200-light', 2]]);   // D241（計画 2026-12-25-type-asks）で意図して足した   // 0.18.0 Task G（前半）の直し（CR164）で意図して足した   // 0.9.2 I-4・0.9.4 S-8・0.13.0 RDY-3・ED-7・0.13.1 NE-4a・0.14.0 EB-5 直し・0.15.0 PL-3（全幅の拡大 200%）・0.15.1 PS-2（見出しの行）で意図して足した
+    ['page-menu-claude-zoom200-light', 2], ['live-asks-zoom200-light', 2], ['live-attend-zoom200-light', 2],
+    ['note-slash-zoom140-light', 1.4], ['note-slash-zoom200-light', 2]]);   // D241（計画 2026-12-25-type-asks）で意図して足した   // 0.18.0 Task G（前半）の直し（CR164）で意図して足した   // 0.9.2 I-4・0.9.4 S-8・0.13.0 RDY-3・ED-7・0.13.1 NE-4a・0.14.0 EB-5 直し・0.15.0 PL-3（全幅の拡大 200%）・0.15.1 PS-2（見出しの行）で意図して足した
   const live = SH.SCREENS.find((s) => s.name === 'live-light');
   const st = live.answers['koeApp.meetingStatus'];
   assert.ok(st.active && st.cloud && st.pauses.length === 1, '記録中の画面に一時停止の印か［PC の中だけ］が出ない');
@@ -1211,7 +1217,8 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // D254 で意図して変えた（取り直し待ちを空にする commit。できた画面を見て、見本にし、次の版の準備の枝へ入れるかの問いへの答え「見本にして枝へ入れる」（2026-12-28））: RETAKE_D254 の2枚を基準にし、取り直し待ちを空に戻した
   // D255 で意図して変えた（取り直し待ちを空にする commit。持ち主の答え「見本にして次の版に入れる」（2026-12-28））: RETAKE_D255 の 31 枚を基準にし、取り直し待ちを空に戻した
   // D256 で意図して変えた（取り直し待ちを空にする commit。持ち主の答え「見本にして枝へ入れる」（2026-12-29））: RETAKE_D256 の 69 枚を基準にし、取り直し待ちを空に戻した
-  assert.deepStrictEqual([...SH.RETAKE], []);
+  // D264・D265 で意図して変えた: 足した 8 枚と変わる 4 枚が取り直し待ち
+  assert.deepStrictEqual([...SH.RETAKE], RETAKE_D264);
   assert.strictEqual(RETAKE_D256.length, 69);
   for (const n of RETAKE_D256) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D256 で取り直した ${n} の基準が無い`);
   // D257 で意図して変えた（取り直し待ちを空にする commit。持ち主の答え「見本にして次の版に入れる」（2026-12-28））: RETAKE_D257 の 10 枚を基準にし（足した2枚も）、取り直し待ちを空に戻した
@@ -1933,7 +1940,8 @@ test('基準の画像（test/shots/win32）は今の app.html で撮ったもの
   // 前の登録の行の字（D261）: 写る画面は RETAKE_D261 の1枚だけ（取り直した）
   // サイドバーの自動の枝（D262）: <script> の中だけ。撮る画面の開いている枝は uiState で渡すので見た目は変わらない。値を今の app.html に合わせた（2つを合わせた値。前の値は 02f14a07…）
   // 「区間」の行を「文字起こし」の行にし、「出典」と「アクション」の行を外した（D263）: 変わる画面は、項目の行か、その下の本文・捲り棒の写る画面だけ（RETAKE_D263 の 64 枚。取り直した）。値を今の app.html に合わせた（前の値は fcdd8e13…）
-  assert.strictEqual(sha, '6a8007c31e4a109e8a49b84d14c6b92f1f4526db55bb2fb6ec3893e597f592c0',
+  // ノートの画像（D264）と / メニューの格子（D265）: 変わる画面は RETAKE_D264 にある。値を今の app.html に合わせた（前の値は 6a8007c3…）
+  assert.strictEqual(sha, 'ff6bb5f594b6b3a51ad0704adf0d0617b887ce01aa4c41f9d1aac4e6a663439b',
     'app.html が基準の画像を撮った時と違う。Windows の CI の画面の比べ（捲り棒のつまみも）を見て、基準を取り直してからこの値を直す');
 });
 

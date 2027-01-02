@@ -279,6 +279,7 @@ function blocksMarkdown(blocks, depth = 0, at = { base: 0 }) {
     if (b.type === 'divider') return '---';
     if (b.type === 'callout') return `> ${CALLOUT_ICON} ${t}`;
     if (b.type === 'toggle') return `- ${t}`;
+    if (b.type === 'image') return `［画像 ${typeof at.image === 'function' ? at.image(b) : (at.pics = (at.pics || 0) + 1)}］`;   // D264: 番号は呼び手から（at.image。無ければ出た順）
     if (b.type === 'subpage') return `📄 ${typeof at.title === 'function' ? String(at.title(b.page) ?? '') : ''}`;   // 0.15.0 PR-1（決めたこと 57）: 題名は呼び手から（at.title）
     return t;
   };

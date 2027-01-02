@@ -1,7 +1,7 @@
 ---
 title: 「議事録」データベース
 description: 録音した議事録が入る「議事録」データベース。0.17.0 の移し替え・表の列・ロック・ページを議事録にする・前の版に戻したとき
-updated: 2026-12-28
+updated: 2027-01-02
 sources: src/db/commands.js, src/pageToMeeting.js, src/db/server.js, src/renderer/app.html, src/main.js
 related: find/database, find/tasks, record/start-stop
 ---
@@ -38,6 +38,7 @@ related: find/database, find/tasks, record/start-stop
 5. ［議事録に入れる］ を押します。
 
 選んだ行より上が ［AI 要約］ に、選んだ行から下が ［文字起こし］ に入ります。発言の時刻と会議の長さは分からないので、出しません。
+本文に貼った画像は、どちらの側にあっても ［メモ］ の最後へ移ります（[メモやノートに画像を貼る](summary/edit-summary.md#memo-image)）。
 
 元のページは「ゴミ箱」に入ります。やり直すときは、作った議事録を消してから、［ゴミ箱］ で元のページを戻してください。
 

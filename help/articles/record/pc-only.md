@@ -1,7 +1,7 @@
 ---
 title: ネットワークが不安定なときの会議（［オフラインモード］）
 description: ネットワークが不安定なとき・つながらないときに、その会議の文字起こしを PC の中に固定するボタン。押すときと、効く範囲（守秘の機能ではありません）
-updated: 2026-12-25
+updated: 2027-01-02
 sources: README.md, INSTALL.md, src/renderer/app.html, src/main.js, src/mainlib.js
 related: start/what-natsu-does, record/start-stop, start/login
 ---
@@ -49,4 +49,4 @@ Web 会議の始めに出るパネルの ⌄ から「オフラインモード�
 ## 効かないもの {#not-covered}
 
 - 押す前の区間（もう送ってあります）。
-- 要約と、AI に議事録を読んでもらうとき（文字起こしの文とメモの画像は Claude（Anthropic）へ送られます（要約に ChatGPT を選んだときは要約のための文が、ChatGPT に議事録を読んでもらうときは ChatGPT が読んだ文とメモの画像が、OpenAI へ送られます））。
+- 要約と、AI に議事録を読んでもらうとき（文字起こしの文とメモの画像は Claude（Anthropic）へ送られます（要約に ChatGPT を選んだときは要約のための文が、ChatGPT に議事録を読んでもらうときは ChatGPT が読んだ文と画像が、OpenAI へ送られます））。

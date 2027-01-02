@@ -301,12 +301,17 @@ function propLines(page, place = '', dump = null) {
   lines.push(...at, `- 版: r${Number.isSafeInteger(page.rev) ? page.rev : 0}`, `- ID: ${page.id}`, ...linkLine(page.id));
   return lines;
 }
+// D264: ページの画像の行（番号の順: メモの画像が先、続けて本文の画像。どちらも子の中も行の順）。「［画像 n］」の n と get_memo_image の n はこの並びの n 番目
+const imagesIn = (rows) => (Array.isArray(rows) ? BT.flattenBlocks(rows).filter((b) => b && b.type === 'image') : []);
+const imagesOf = (page) => [...imagesIn(page.memoDoc), ...imagesIn(page.blocks)];
 // 0.13.1（決めたこと 22・NR20）: 子は段ごとに2つの空白で下げる（閉じたトグルの子も）。番号は親ごと。トグルは「- 」、トグル見出しは見出しの決まり
 // 0.15.0 PH-7（決めたこと 34）: 白紙のページは「## 本文」。本文の子ページの行は「- 📄 題名（中のページ）」（subTitle(id) は呼び手が DB から読んで1行にした題名。
 // 一覧に出ないページ（ゴミ箱・無い）は null で、行を出さない。行の ID は出さない）
 // 0.18.0 点検 2（CR87）: mark(b) は ToDo の行の末に足す NaTsu の印（「｜印 <ID>#b:<行>」と「｜タスク <行の ID>」。呼び手が DB を読んで作る。無ければ ''）
-function summaryLines(page, subTitle = () => null, mark = () => '') {
+// D264: 本文の画像の行は「［画像 n］」（blockLine は検索の箇所も作るので、ここで足す）。image が入なら、画像のある本文の終わりに案内の1行
+function summaryLines(page, subTitle = () => null, mark = () => '', image = false) {
   const blank = isBlank(page);
+  const pics = imagesOf(page);
   const out = [blank ? '## 本文' : '## 要約'];
   // 2026-10-28 の点検 4（NR40）: 見出しは下げない（4つ以上の空白の行はコードの塊になる）。見出しの後の行は見出しの段から数え直す（blockEdit.blocksMarkdown と同じ）
   let base = 0;
@@ -319,6 +324,7 @@ function summaryLines(page, subTitle = () => null, mark = () => '') {
       // 0.13.0 ED-3: 段 1・2 は ###、段 3 は ####（段の無い前の版の見出しは段 2）。0.18.0 XN-3（決めたこと 63・M11）: 段 4 は #####
       if (b.type === 'heading') { const t = safeLine(b.text); if (t.trim()) out.push(`${HEAD_MD[blockEdit.headingLevel(b)]} ${t}`); }
       else if (b.type === 'subpage') { const t = subTitle(b.page); if (t) out.push(`${pad}- 📄 ${t}（中のページ）`); }
+      else if (b.type === 'image') out.push(`${pad}［画像 ${pics.indexOf(b) + 1}］`);
       else {
         const l = blockLine(b, page.id, nums.get(b.id));
         if (l) out.push(`${pad}${l}${b.type === 'todo' ? mark(b) : ''}`);
@@ -329,6 +335,7 @@ function summaryLines(page, subTitle = () => null, mark = () => '') {
   walk(Array.isArray(page.blocks) ? page.blocks : [], 0);
   if (out.length === 1 && blank) out.push('本文はまだありません。');
   else if (out.length === 1) out.push(`要約はまだありません。${typeof page.summaryError === 'string' && page.summaryError.trim() ? `（${safeLine(page.summaryError)}）` : ''}`);
+  if (image && pics.length > imagesIn(page.memoDoc).length) out.push(MEMO_IMAGE_HINT);
   return out;
 }
 // 0.16.0 DX-3（決めたこと 49・F145・R103）: データベースの「## 列」（1行に「名前（種類）」）と「## 行」（1行に「題名｜列: 値｜…」。空の値の列は出さない）。
@@ -364,11 +371,11 @@ function cmtThreadLines(t) {
 }
 // 0.18.0 CT-3（決めたこと 39）: 行の ID で読む行のページ（題名・場所（データベースの場所と名前）・版・ID・リンク・「## 行」（列の値。dbLines の行と同じ形）・
 // 「## 本文」（白紙のページの本文と同じ形））。r は commands.claudeRowOf の答え。place・subTitle は呼び手が1行にしたもの
-function rowMarkdown(r, { place = '', subTitle, budget = 12000, mark } = {}) {
+function rowMarkdown(r, { place = '', subTitle, budget = 12000, mark, image = false } = {}) {
   const page = r.page;
   const head = [NOTICE, `# ${safeLine(page.title || '') || BLANK_UNTITLED}`, ...(place ? [`- 場所: ${place}`] : []), `- 版: r${Number(page.rev) || 0}`, `- ID: ${page.id}`, ...linkLine(page.id)].join('\n');
   const vals = r.vals.map(([n, v]) => [safeLine(n), safeLine(v)]).filter((x) => x[1] !== '');
-  const rest = ['## 行', `- ${[safeLine(r.title) || BLANK_UNTITLED, ...vals.map(([n, v]) => `${n}: ${v}`)].join('｜')}`, ...summaryLines({ ...page, kind: 'blank' }, subTitle, mark)];
+  const rest = ['## 行', `- ${[safeLine(r.title) || BLANK_UNTITLED, ...vals.map(([n, v]) => `${n}: ${v}`)].join('｜')}`, ...summaryLines({ ...page, kind: 'blank' }, subTitle, mark, image)];
   return [head, fitLines(rest, budget - head.length - 1)].join('\n');
 }
 // 0.11.0 T-6（決めたこと 40）: 要約の後の点の節（軸の名前・点・理由・出典の印）。点が無い・壊れていれば []
@@ -381,7 +388,7 @@ function qualityLinesOf(page) {
 const MEMO_IMAGE_HINT = '画像は get_memo_image（page_id と n）で見られます。';
 function memoLines(page, { image = false } = {}) {
   const q = quoteLines(typeof page.memo === 'string' ? page.memo.replace(/\s+$/, '') : '');
-  const hint = image && Array.isArray(page.memoDoc) && BT.flattenBlocks(page.memoDoc).some((b) => b && b.type === 'image') ? [MEMO_IMAGE_HINT] : [];
+  const hint = image && imagesIn(page.memoDoc).length ? [MEMO_IMAGE_HINT] : [];
   return ['## メモ', ...(q.some((l) => l !== '>') ? q : ['メモはありません。']), ...hint];
 }
 // 行の並びを budget 文字に入れる（入らなければ切って CUT_NOTE）
@@ -408,8 +415,8 @@ function meetingMarkdown(page, segments, { includeTranscript = false, from = nul
   } else {
     take([...head, ...propLines(page, place, dump)].join('\n'));
     if (isDb(page)) { take(fitLines(dbLines(dump), left)); return { text: parts.join('\n'), next: null }; }   // 0.16.0 DX-3: データベースは頭・列・行だけ
-    if (isBlank(page)) { take(fitLines(summaryLines(page, subTitle, mark), left)); return { text: parts.join('\n'), next: null }; }
-    take(fitLines([...summaryLines(page, subTitle, mark), ...qualityLinesOf(page)], left - SECTION_RESERVE * 2));
+    if (isBlank(page)) { take(fitLines(summaryLines(page, subTitle, mark, image), left)); return { text: parts.join('\n'), next: null }; }
+    take(fitLines([...summaryLines(page, subTitle, mark, image), ...qualityLinesOf(page)], left - SECTION_RESERVE * 2));
     take(fitLines(memoLines(page, { image }), left - SECTION_RESERVE));
   }
   let next = null;
@@ -475,4 +482,4 @@ function cut(text, budget) {
   return { text: out.join('\n'), cut: true };
 }
 
-module.exports = { MEMO_IMAGE_HINT, BLANK_LABEL, BLANK_UNTITLED, isBlank, DB_UNTITLED, DB_MORE, dbLabel, isDb, titleLine, dbLines, queryRowLine, queryRowFit, cmtThreadLines, cutRow, rowMarkdown, linkLine, UNDECIDED_LABEL, typeLabel, sortSegs, meetingMarkdown, CUT_NOTE, clock, today, weekdayOf, dateWithDay, header, safeLine, quoteLines, meetingLine, sttOf, blockLine, segmentText, segPrefix, segmentLine, timelineItems, labelPrefix, rowLine, segmentLines, timeOf, placeText, placeLink, stateLine, cut, NOTICE, KEPT_TEXT, FAILED_TEXT };
+module.exports = { MEMO_IMAGE_HINT, imagesOf, BLANK_LABEL, BLANK_UNTITLED, isBlank, DB_UNTITLED, DB_MORE, dbLabel, isDb, titleLine, dbLines, queryRowLine, queryRowFit, cmtThreadLines, cutRow, rowMarkdown, linkLine, UNDECIDED_LABEL, typeLabel, sortSegs, meetingMarkdown, CUT_NOTE, clock, today, weekdayOf, dateWithDay, header, safeLine, quoteLines, meetingLine, sttOf, blockLine, segmentText, segPrefix, segmentLine, timelineItems, labelPrefix, rowLine, segmentLines, timeOf, placeText, placeLink, stateLine, cut, NOTICE, KEPT_TEXT, FAILED_TEXT };

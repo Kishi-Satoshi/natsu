@@ -2932,7 +2932,7 @@ test('DL-1 (2b)・F141: 白紙のページの / メニューに［データベ�
     l.fire('onPageOpen', l.P); await l.drain(300);
     const t = bodyRow(l, l.b1).querySelector('.txt');
     await slashIn(l, t, '/');
-    assert.deepStrictEqual(slashOpts(l).slice(0, 3), ['ページ', 'データベース', 'ほかの表を表示'], '語の無い / メニューの頭に無い');   // D265 で意図して変えた: 「入れる」の組が頭
+    assert.deepStrictEqual(slashOpts(l).slice(0, 4), ['画像', 'ページ', 'データベース', 'ほかの表を表示'], '語の無い / メニューの頭に無い');   // D264 で意図して変えた: 頭は画像。   // D265 で意図して変えた: 「入れる」の組が頭
     // 0.18.0 XN-4（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 65・AQ32 (a)）で意図して直した: よみ（でーたべーす・りんくどびゅー）を外したので、名前と英語で
     for (const [q, want] of [['データベース', ['データベース']], ['database', ['データベース']], ['リンクドビュー', ['ほかの表を表示']], ['linked', ['ほかの表を表示']]]) {
       await slashIn(l, t, `/${q}`);

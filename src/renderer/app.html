@@ -7422,7 +7422,7 @@
     popCloseAll('modal');
     closeNewPop();
     const head = k.rows.find((r) => String(r.text || '').trim());
-    mtgPop = { id, from: from && typeof from.focus === 'function' ? from : null, rows: k.rows, at: k.start ? k.rows.findIndex((r) => r.id === k.start) + 1 : -1, busy: false };
+    mtgPop = { id, from: from && typeof from.focus === 'function' ? from : null, rows: k.rows, images: k.images || 0, at: k.start ? k.rows.findIndex((r) => r.id === k.start) + 1 : -1, busy: false };
     $('mtgTitle').value = oneLine(k.title) || (head && head.type === 'heading' ? oneLine(head.text) : '');
     $('mtgDate').value = ''; $('mtgTime').value = '';
     const list = $('mtgList');
@@ -7449,7 +7449,7 @@
   }
   function mtgPick(i) { if (mtgPop && i >= 0 && i <= mtgPop.rows.length) { mtgPop.at = i; mtgPaint(); } }
   function mtgPaint() {
-    const { at, rows, busy } = mtgPop;
+    const { at, rows, images, busy } = mtgPop;
     const list = $('mtgList');
     [...list.children].forEach((el, i) => { el.setAttribute('aria-selected', i === at ? 'true' : 'false'); el.classList.toggle('said', at > 0 && i >= at); });
     if (at >= 0) {
@@ -7458,6 +7458,7 @@
       if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' });
     } else list.removeAttribute('aria-activedescendant');
     $('mtgCount').textContent = at < 0 ? '始まりの行を選んでください' : at === 0 ? `要約 ${rows.length} 行` : `要約 ${at - 1} 行・文字起こし ${rows.length - at + 1} 行`;
+    if (at >= 0 && images) $('mtgCount').textContent += `・画像 ${images} 枚はメモへ`;   // D264
     $('mtgOk').disabled = busy || at < 0 || !$('mtgDate').value || !$('mtgTime').value;
   }
   // 同じ日の議事録（同じ会議を2つ入れないための目安。止めはしない）
@@ -8528,7 +8529,7 @@
       if (pane !== 'note') { text = paneCopyText(); what = pane === 'script' ? '文字起こし' : 'メモ';   // D260: Ctrl+A の後の Ctrl+C と同じ字
       } else if (blank) {
         // 0.15.0 PH-4: 白紙のページは本文を書いた順のまま（要約の並べ替えと打ち合わせの質の行は無い）
-        text = blocksMarkdown(curPage.blocks, 0, { base: 0, title: subTitle });   // 0.15.0 PR-2（決めたこと 57）: 子ページの行は「📄 題名」
+        text = blocksMarkdown(curPage.blocks, 0, { base: 0, title: subTitle, image: imageNo });   // 0.15.0 PR-2（決めたこと 57）: 子ページの行は「📄 題名」
         what = 'ページ';
       } else {
         text = paneCopyText();
@@ -9328,6 +9329,7 @@
       if (b.type === 'divider') return '---';
       if (b.type === 'callout') return `> ${CALLOUT_ICON} ${t}`;
       if (b.type === 'toggle') return `- ${t}`;
+      if (b.type === 'image') return `［画像 ${typeof at.image === 'function' ? at.image(b) : (at.pics = (at.pics || 0) + 1)}］`;   // D264: 番号は呼び手から（at.image。無ければ出た順）
       if (b.type === 'subpage') return `📄 ${typeof at.title === 'function' ? String(at.title(b.page) ?? '') : ''}`;   // 0.15.0 PR-1（決めたこと 57）: 題名は呼び手から（at.title）
       return t;
     };
@@ -11629,6 +11631,16 @@
   // 浮いた箱（帯・リンクの欄・色の・/ と ⠿ のメニュー）は行の欄の中に置く（録音の前のページのメモで打っている間を readyBusy が数える: 決めたこと 66）
   const popHost = (el) => rowsBoxOf(el) || $('pNote');
   const rowApi = (k) => (isMemoKey(k) ? memoApi : window.koeApp);
+  // D264: 画像を置ける欄か（メモと、ページ・データベースの行の本文。議事録の要約は作り直すと消えるので置けない）と、その欄の画像の命令
+  const canImage = (k) => isMemoKey(k) || (Boolean(k) && k === curId && isBodyPage(curPage));
+  const imageApi = (k) => (isMemoKey(k) ? memoApi : { imageInsert: window.koeApp.blockInsertImage, imageWidth: window.koeApp.blockImageWidth });
+  // 写す字の「［画像 n］」の番号（メモの画像が先、続けて本文の画像。AI のアプリが読む番号と同じ）
+  function imageNo(b) {
+    const pics = (rows) => flattenBlocks(Array.isArray(rows) ? rows : []).filter((x) => x && x.type === 'image').map((x) => x.id);
+    const tg = memoTg && memoTg.rows.has(b) ? memoTg : null;
+    if (tg) return pics(tg.shown).indexOf(b.id) + 1;
+    return pics(curPage && curPage.memoDoc).length + pics(curPage && curPage.blocks).indexOf(b.id) + 1;
+  }
   // ⠿ の Shift+Tab と選んだ行の Shift+Tab の行き先（G2: メモの欄は［メモ］のタブ）
   const paneTabOf = (n) => (rowsBoxOf(n) && rowsBoxOf(n)._memoTg ? 'paneBtnMemo' : 'paneBtnNote');
   // 保存した議事録の見せるメモの行（memoDoc が無い・前の版が素の文字だけを直して memoPlain と食い違うときは、今のメモの文から行にする: BQ23 (a)。DB には書かない）
@@ -12263,13 +12275,13 @@
     const k = keyOfEl(el);
     if (isMemoKey(k)) return [SLASH_IMAGE];
     if (!k || k !== curId) return [];   // 0.16.0 R97（2026-11-09 の持ち主の答え・M14）: データベースの行の本文にも［ページ］を作れる（前は R92 で出さなかった）
-    return isBlankPage(curPage) ? [SLASH_PAGE, ...SLASH_DBS] : [SLASH_PAGE];
+    return [...(canImage(k) ? [SLASH_IMAGE] : []), SLASH_PAGE, ...(isBlankPage(curPage) ? SLASH_DBS : [])];
   }
   // 0.16.0 DL-1 (2b)（決めたこと 39・40・R107 の画面の文）: 白紙のページの本文だけの［データベース］［リンクドビュー］（型の表の外。「最近使ったもの」に入れない）
   const SLASH_DB = Object.freeze({ id: 'db:inline', label: 'データベース', md: [], words: ['database'] });   // 0.18.0 XN-4（AQ32 (a)）: よみを外した
   const SLASH_LINKED = Object.freeze({ id: 'db:linked', label: 'ほかの表を表示', md: [], words: ['linked', 'リンクドビュー'] });
   const SLASH_DBS = [SLASH_DB, SLASH_LINKED];
-  // 0.20.0 IM-3（決めたこと 4・AQ200-4）: メモの欄だけの［画像］（型の表の外。「最近使ったもの」に入れない）。選ぶと main がファイルを選ぶ窓を開いて取り込む
+  // 0.20.0 IM-3（決めたこと 4・AQ200-4）・D264: メモとページの本文の［画像］（型の表の外。「最近使ったもの」に入れない）。選ぶと main がファイルを選ぶ窓を開いて取り込む
   const SLASH_IMAGE = Object.freeze({ id: 'image', label: '画像', md: [], words: ['image', 'picture', 'png', 'jpeg'] });
   // / と打った語を消し、打った文を保存してから、選ぶ窓で取り込んだ画像を入れる（空の行はその行が画像になり、文のある行は下へ）
   function slashImagePick(s) {
@@ -16438,7 +16450,7 @@
     // 0.20.0 IM-3（決めたこと 4・F287・F288）: メモの行で、中身のある字が無く画像があるときだけ画像を取り込む（字があれば今どおり字を貼る）
     // 0.20.0 IM-7（決めたこと 14-1・F314）: 画像の項目のファイルは出来事の中で取り（後では取れない: 計画 R20）、画面から mediaPut で渡す。
     // 字も HTML も画像の項目も無いときだけ main に読ませる（HTML だけなら今どおり HTML を貼る）
-    if (!t.trim() && isMemoKey(keyOfEl(el))) {
+    if (!t.trim() && canImage(keyOfEl(el))) {
       const where = line ? { afterId: el._b.id } : imageSpotOf(el);
       if (clipHasImage(cd)) { imageFromPaste(el, where, clipImageFile(cd)); return; }
       if (!(cd && String(cd.getData('text/html') || '').trim())) { imageFromClip(el, where); return; }
@@ -17167,9 +17179,10 @@
       popPush(slashBox, { close: (why) => slashClose(why === 'esc' || why === 'outside'), name: 'slash', pass: true });
     }
     // 開いたとき・格子と一覧が替わったときに箱の全部が見える所まで捲る（行が窓の下の端に近いと、項目が窓の外に出る: ED-5 の撮った画像の確かめ）
+    // 説明の字（slashMark が入れる）も高さに入れてから捲る
+    slashMark();
     if ((first || s.grid !== grid) && typeof slashBox.scrollIntoView === 'function') slashBox.scrollIntoView({ block: 'nearest' });
     s.grid = grid;
-    slashMark();
   }
   // 箱の左・幅・高さ（D265）。幅は行の欄の右の端（重なる「聞くこと」があればその左）まで・1列も入らなければ左へ寄せる。高さは見える所に / の行と一緒に入る分
   const SLASH_MAX = { grid: 572, list: 280, min: 160, height: 440 };
@@ -17536,6 +17549,7 @@
       const kids = Array.isArray(b.children) && b.children.length ? selHtml(b.children) : '';
       if (b.type === 'heading') return `<h${headingLevel(b)}>${t}</h${headingLevel(b)}>${kids}`;
       if (b.type === 'divider') return `<hr>${kids}`;
+      if (b.type === 'image') return `<p>［画像 ${imageNo(b)}］</p>`;   // D264: 印だけ（画像そのものは写さない）
       // 0.15.0 PR-2（決めたこと 51・BQ11 (a)）: 子ページの行は題名と NaTsu のリンクの文だけ（貼るとリンクの付いた文の行。ページは増えも動きもしない）
       if (b.type === 'subpage') return `<p><a href="natsu://page/${htmlEsc(b.page)}">${htmlEsc(`📄 ${subTitle(b.page)}`)}</a></p>${kids}`;
       if (b.type === 'quote' || b.type === 'callout') return `<blockquote>${t}</blockquote>${kids}`;
@@ -17586,7 +17600,7 @@
     if (!selHere()) return;
     if (typeof ev.preventDefault === 'function') ev.preventDefault();
     const blocks = selRootIds().map((id) => locate(blocksOfKey(blockSel.pageId), id)).filter(Boolean).map((l) => l.b);
-    clipPrivate(blocksMarkdown(blocks, 0, { base: 0, title: subTitle }).replace(/^\n+/, ''), selHtml(blocks));   // 0.15.0 PR-2: 子ページの行は「📄 題名」。0.22.0 AUDIT AU-8
+    clipPrivate(blocksMarkdown(blocks, 0, { base: 0, title: subTitle, image: imageNo }).replace(/^\n+/, ''), selHtml(blocks));   // 0.15.0 PR-2: 子ページの行は「📄 題名」。0.22.0 AUDIT AU-8
     selCopied = true;
     if (cut) selRemove();
   }
@@ -17642,7 +17656,7 @@
     const pid = keyOfEl(el); const b = el._b;
     const c = await clipRead();
     if (!c || !boxOfKey(pid) || el._b !== b || !isIn(el, boxOfKey(pid))) return;
-    if (isMemoKey(pid) && !String(c.text || '').trim()) { imageFromClip(el, { afterId: b.id }); return; }   // 0.20.0 IM-3（決めたこと 4）: 字が無ければ画像を下へ（無ければ main が no-image）
+    if (canImage(pid) && !String(c.text || '').trim()) { imageFromClip(el, { afterId: b.id }); return; }   // 0.20.0 IM-3（決めたこと 4）: 字が無ければ画像を下へ（無ければ main が no-image）
     plainPasteAt = plain ? el._txt : null;
     pasteRow(el, clipEvent(c, plain));
   }
@@ -17661,7 +17675,7 @@
     const cd = ev.clipboardData;
     const clip = (kind) => (cd ? String(cd.getData(`text/${kind}`) || '') : '');   // 行の貼り付け（pasteRow）と同じ2つを読む
     // 0.20.0 IM-3（決めたこと 4）: メモの選んだ行で字が無ければ、画像を選んだ最後の行の下へ（無ければ main が no-image）
-    if (isMemoKey(blockSel.pageId) && !clip('plain').trim()) { const last = rowById(selRootIds().slice(-1)[0]); if (last) imageFromClip(last, { afterId: last.dataset.id }); return; }
+    if (canImage(blockSel.pageId) && !clip('plain').trim()) { const last = rowById(selRootIds().slice(-1)[0]); if (last) imageFromClip(last, { afterId: last.dataset.id }); return; }
     const out = ev.natsuPlain ? plainRows(clip('plain')) : pasteConvert.pasteBlocks({ html: clip('html'), text: clip('plain').replace(/\r\n?/g, '\n') });   // EK-4 直し（R153）: Ctrl+Shift+V は文字だけ
     if (out.tooBig) { toast(PASTE_TOO_BIG); return; }
     if (!out.blocks.length) return;
@@ -18134,8 +18148,8 @@
     const z = imageSizeEnd();
     if (!z || z.w === z.w0) return null;
     const pid = keyOfEl(z.el);
-    if (!isMemoKey(pid)) return null;
-    return editAnswer(pid, () => memoApi.imageWidth(pid, z.b.id, z.w), null);
+    if (!canImage(pid)) return null;
+    return editAnswer(pid, () => imageApi(pid).imageWidth(pid, z.b.id, z.w), null);
   }
   // 見る画面（1つだけ作る）。開いた行を覚え、閉じたらその行を選び直す
   let imageViewer = null;
@@ -18188,14 +18202,14 @@
   }
   // 取り込んで（take は main の口。{ ok, media, w, h } を返す）画像の行を入れ、入れた行を選ぶ。打った文の保存と入れるのを1歩に
   function imageInsertFrom(pid, where, take, el) {
-    if (!isMemoKey(pid) || revertingAt(pid)) return null;
+    if (!canImage(pid) || revertingAt(pid)) return null;
     return stepGroup(async () => {
       if (el && typeof el._txt._commit === 'function') { try { await el._txt._commit(pid); } catch (_) { /* 保存の失敗は _commit の答えで知らせる */ } }
       let r = null;
       try { r = await take(); } catch (_) { r = null; }
       if (!r || r.ok !== true) { imageRefused(r); return null; }
       if (!boxOfKey(pid)) return null;
-      return editAnswer(pid, () => memoApi.imageInsert(pid, where, r.media, r.w, r.h), (x) => ({ select: [x.blockId] }));
+      return editAnswer(pid, () => imageApi(pid).imageInsert(pid, where, r.media, r.w, r.h), (x) => ({ select: [x.blockId] }));
     });
   }
   // 貼り付けのクリップボードに画像の項目があるか（Chromium は画像を kind: 'file' の項目で持つ）
@@ -18217,7 +18231,7 @@
     return imageInsertFrom(keyOfEl(el), where, async () => window.koeApp.mediaPut(new Uint8Array(await f.arrayBuffer())), el);
   }
   // ファイルを落とす: メモの欄に、ほかの引っ張り（行・ページ）でないファイルを落とすときだけ
-  const fileDrag = (box, ev) => Boolean(box && box._memoTg && !dragBlockId && !pageDrag && ev && ev.dataTransfer && [...(ev.dataTransfer.types || [])].includes('Files'));
+  const fileDrag = (box, ev) => Boolean(box && canImage(keyOfBox(box)) && !dragBlockId && !pageDrag && ev && ev.dataTransfer && [...(ev.dataTransfer.types || [])].includes('Files'));
   function imageDropSpot(box, clientY) {
     const { idx, els } = dropIndexAt(box, clientY, []);
     const rows = els.map((e) => ({ id: e.dataset.id, depth: Number(e.dataset.depth) || 0, parentId: e.dataset.parent || null, kids: kidsCanView(e._b) }));
@@ -19101,7 +19115,7 @@
     // 0.13.0 ED-3（決めたこと 22）: 新しい型も写す blocksMarkdown（今の4つの型は前の式と1文字も同じ）
     const q = qualityLinesView(curPage.qualityView);
     const who = attLines(curPage.attendees, curPage.people ? (curPage.cells || {}).c3 : []);
-    return [...(who.length ? [...who, ''] : []), blocksMarkdown(orderForView(curPage.blocks).map((i) => curPage.blocks[i])), ...(q.length ? ['', ...q] : [])].join('\n');
+    return [...(who.length ? [...who, ''] : []), blocksMarkdown(orderForView(curPage.blocks).map((i) => curPage.blocks[i]), 0, { base: 0, image: imageNo }), ...(q.length ? ['', ...q] : [])].join('\n');
   }
   // Ctrl+C: 開いているタブの全部を選んでいれば［コピー］と同じ字・文字起こしの一部なら1発言1行。どちらでもなければ ''（今のまま写す）
   function paneSelText() {

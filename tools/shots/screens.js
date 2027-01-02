@@ -408,6 +408,21 @@ const OPEN_SLASH = (q) => `(async () => {
   t.dispatchEvent(new InputEvent('input', { bubbles: true }));
   return 1;
 })()`;
+// D265: 開いたページ（pre が開く）の字の行 sel の終わりに「 /」を打ち、全部の型の並んだ / メニューを開く
+const SLASH_AT = (pre, sel) => `(async () => {
+  await (async () => { ${pre}; })();
+  await new Promise((r) => setTimeout(r, 500));
+  const rows = [...document.querySelectorAll(${JSON.stringify(sel)})];
+  const t = rows[rows.length - 1];
+  t.scrollIntoView({ block: 'center' });
+  t.focus();
+  t.textContent = t.textContent + ' /';
+  const s = getSelection(); const rg = document.createRange(); rg.selectNodeContents(t); rg.collapse(false); s.removeAllRanges(); s.addRange(rg);
+  t.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 200));
+  if (!document.querySelector('.slashmenu.grid')) throw new Error('/ メニューの格子が出ない');
+  return 1;
+})()`;
 // 0.13.0 ED-6（E1・決めたこと 24）: ページの要約の1つ目の箇条書き（b2）の ⠿ を押してメニューを開き、［変換 ▸］の中を開いた形
 const OPEN_BLOCK_MENU = `(async () => {
   document.querySelector('#plist .pitem').click();
@@ -476,6 +491,15 @@ const OPEN_MEMO_IMAGES = (view) => `(async () => {
   await Promise.all(pics().map((x) => x.decode().catch(() => {})));
   const b = document.querySelector('#pMemo .memorows'); if (b) b.scrollIntoView({ block: 'center' });
   ${view ? "document.querySelector('#pMemo .blk.image .txt').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await document.querySelector('#imgViewer img').decode().catch(() => {});" : ''}
+  return 1;
+})()`;
+// D264: 白紙のページを開き、本文の画像が読めて描けるまで待つ
+const OPEN_NOTE_IMAGES = `(async () => {
+  ${OPEN_PAGE};
+  const pics = () => [...document.querySelectorAll('#pNote .imgframe img')];
+  for (let i = 0; i < 60 && (!pics().length || pics().some((x) => !x.getAttribute('src'))); i++) await new Promise((r) => setTimeout(r, 50));
+  if (!pics().length) throw new Error('本文の画像が出ない');
+  await Promise.all(pics().map((x) => x.decode().catch(() => {})));
   return 1;
 })()`;
 // 0.11.0 V-2: ページを開き、打ち合わせの質のカードまで捲る
@@ -959,6 +983,16 @@ const SCREENS = [
   { name: 'settings-mcp-connected-light', page: 'app', theme: 'light',
     answers: { 'koeApp.mcpStatus': { desktop: { state: 'same', files: 1, running: true, hasEntry: true }, ext: { v: '1.0.0', at: Date.UTC(2026, 11, 29, 3), old: false, opened: false, auto: true } } },
     act: `${OPEN_SETTINGS}; ${NAV('setNavSummary')}; document.getElementById('mcpCard').scrollIntoView({ block: 'start' })` },
+  // D265: 語の無い / メニュー（使い道ごとの格子）。白紙のページの明暗・いちばん小さい窓に近い幅（拡大 140%）・拡大 200%・データベースの行のページ・「聞くこと」の横の録音中のメモ
+  { name: 'note-slash-light', page: 'app', theme: 'light', get answers() { return blankAnswers(); }, act: SLASH_AT(OPEN_PAGE, '#pNote .blk .txt') },
+  { name: 'note-slash-dark', page: 'app', theme: 'dark', get answers() { return blankAnswers(); }, act: SLASH_AT(OPEN_PAGE, '#pNote .blk .txt') },
+  { name: 'note-slash-zoom140-light', page: 'app', theme: 'light', zoom: 1.4, get answers() { return blankAnswers(); }, act: SLASH_AT(OPEN_PAGE, '#pNote .blk .txt') },
+  { name: 'note-slash-zoom200-light', page: 'app', theme: 'light', zoom: 2, get answers() { return blankAnswers(); }, act: SLASH_AT(OPEN_PAGE, '#pNote .blk .txt') },
+  { name: 'db-row-slash-light', page: 'app', theme: 'light', get answers() { return dbAnswers('row'); }, act: SLASH_AT(`await ${OPEN_DB_ROW}`, '#pNote .blk .txt') },
+  { name: 'live-asks-slash-light', page: 'app', theme: 'light', get answers() { return asksAnswers({ ...liveMemoAnswers(), 'koeApp.meetingSetMemo': { ok: true }, 'koeApp.meetingSetType': { ok: true, meetingType: 'sales' } }); }, act: SLASH_AT(`await ${LIVE_ASKS}; document.getElementById('paneBtnMemo').click()`, '#pMemoRows .blk .txt') },
+  // D264: 白紙のページの本文の画像（元の幅の図と、幅を狭めた図）の明暗
+  { name: 'note-image-light', page: 'app', theme: 'light', get answers() { return noteImageAnswers(); }, act: OPEN_NOTE_IMAGES },
+  { name: 'note-image-dark', page: 'app', theme: 'dark', get answers() { return noteImageAnswers(); }, act: OPEN_NOTE_IMAGES },
 ];
 // 0.9.0 O-3（RP9）: 録音バーの画面（形 → 地 → 拡大率 → 状態の順。撮る道具は形・地・拡大率の組ごとに窓を1つ開いて状態を act で替える）。
 // 録音は始めずに見た目だけを撮る（act は pill-states の見本を録音バーの DOM に当てる。撮るときだけ体の地にデスクトップの色を塗る）。
@@ -1210,7 +1244,9 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // CI run 52389325117（00016894）の artifact `shots` の .after.png（10 枚。うち足した2枚は settings-mcp-waiting-light と settings-mcp-connected-light）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ）
 // Claude の行と最後に送った報告の行に年を入れた（計画 docs/plans/2026-12-30-0.22.13.md・D259）: その字の写る3枚を、CI run 52656907837 の .after.png にバイトのまま替えた（ほかの画面は基準と同じ）
 // 議事録の「区間」の行を「文字起こし」の行にし、「出典」と「アクション」の行を外した（D263）: 項目の行か、その下の本文の写る 64 枚を、CI run 53101750962 の .after.png にバイトのまま替えた（ほかの画面は基準と同じ）
-const RETAKE = new Set([]);
+// ノートの画像（D264）と / メニューの格子（D265）: 足した 8 枚（まだ基準が無い）と、/ メニューか［変換］の名前の写る 4 枚（今の基準がある）を取り直し待ちにする。基準にするのは持ち主の OK の後
+const RETAKE = new Set(['note-slash-light', 'note-slash-dark', 'note-slash-zoom140-light', 'note-slash-zoom200-light', 'db-row-slash-light', 'live-asks-slash-light', 'note-image-light', 'note-image-dark',
+  'edit-slash-light', 'edit-slash-dark', 'edit-slash-recent-light', 'edit-block-menu-light']);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 // 長い一覧の捲り（計画 docs/plans/2026-12-27-list-jump.md・D251）: 本物のホイール（sendInputEvent）を1回ずつ送り、落ち着いてから位置と行の動きを読む。
 // at は送り始めの位置（px）、turns は [1回の量, 回数] の並び。wrap は折り返しのある列の表（行の高さが揃わない）
@@ -1839,6 +1875,23 @@ function memoImageAnswers() {
   ];
   const out = { 'koeApp.pageGet': { page: { ...page, meetingType: 'sales', typeAuto: false, autoType: 'sales', memo: memoDoc.memoPlain(doc), memoDoc: doc }, segments: SEGMENTS } };
   for (const f of [a, b]) out[`koeApp.mediaRead:${f.media}`] = { ok: true, bytesB64: f.bytesB64, type: 'image/png' };
+  return out;
+}
+/** D264: 白紙のページの本文に画像の行を2つ置いた形 */
+function noteImageAnswers() {
+  const out = blankAnswers();
+  const figs = memoImageFigures();
+  const [a, b] = figs;
+  const m = { citeState: 'manual', cites: [] };
+  const page = out['koeApp.pageGet'].page;
+  page.blocks = [
+    { id: 'q1', type: 'heading', level: 2, text: '画面の案', ...m },
+    { id: 'q2', type: 'image', text: '', media: a.media, w: a.w, h: a.h, width: 420, ...m },
+    { id: 'q3', type: 'bullet', text: '上の帯を細くする。', ...m },
+    { id: 'q4', type: 'image', text: '', media: b.media, w: b.w, h: b.h, width: 240, ...m },
+    { id: 'q5', type: 'paragraph', text: '数字は来週に入れ直す。', ...m },
+  ];
+  for (const f of figs) out[`koeApp.mediaRead:${f.media}`] = { ok: true, bytesB64: f.bytesB64, type: 'image/png' };
   return out;
 }
 function liveMemoAnswers() {

@@ -3,7 +3,7 @@
  *
  * 走らせ方（Electron の main として。窓は見せない）:
  *   node_modules/electron/dist/electron.exe tools/electron-smoke
- * 次の 24 を確かめる（CHECKS）。
+ * 次の 25 を確かめる（CHECKS）。
  *   1〜4. utilityProcess と MessageChannelMain の口で、sandbox の隠れた窓（preload）と往復する。子を落として起こし直す。
  *         子の中で node:sqlite を開く。kill() の終わりの番号を見る
  *   5・6. mainlib の copyPrivate を本物の clipboard で動かす（44 では Promise を返す。C1）。6 は 0.15.0 まで音声入力の貼り付け（deliverText）の
@@ -72,7 +72,10 @@
  *         qos に ok を返し、別の PowerShell（OpenProcess(0x1000) と GetProcessInformation）の読み返しが ControlMask 1・StateMask 0（誤り 87 は「読み返せない」で OK）。
  *         無い番号は gone・違う名前は name・cpu は数・同じ台本の copyh も効く。Windows SDK のヘッダー（processthreadsapi.h・winnt.h）の値が台本の値と同じ
  *         （ヘッダーが無ければ「読めない」で OK）。qos の無い台本（設定が切の形）は2つ目の子に印を付けない（答えが無く、読み返しが ControlMask 0）
- * 結果は 1 行ずつ OK／NG で出す。24 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
+ *   25.   ノートの画像と / メニュー（D264・D265。noteCheck。判定は純粋な noteResults）: 本物の app.html・preload・DB の子で、白紙のページとデータベースの行のページの
+ *         本文に、クリップボードの PNG を貼ると画像の行になり、子と窓を作り直しても読めて描ける。/ メニューは4列で、下の端まで窓の中に収まる
+ *         （設定などの main の口の答えは画面の撮影の見本。media:* と DB の口は本物）
+ * 結果は 1 行ずつ OK／NG で出す。25 件（--only=17 なら 17 だけ）そろって全部 OK なら終了コード 0、そうでなければ 1（exitCodeOf）。
  * どこかで止まっても、90 秒の見張りで 1 で終わる。
  *
  * Electron を読むのは、Electron の main として動いたときだけ（下の boot。tools/net-smoke.js と同じ形）。
@@ -128,6 +131,7 @@ const CHECKS = [
   [24, '省エネの絞りから外す印（0.22.3 Task Q）: Windows で本物の常駐の台本（qos の枝のある形）が qos-prep に ready、子に qos で ok を返し、別の手（0x1000）の '
     + 'GetProcessInformation の読み返しが ControlMask 1・StateMask 0（誤り 87 は「読み返せない」で OK）。無い番号は gone・違う名前は name・cpu は数。'
     + 'SDK のヘッダーの値が台本の値と同じ（無ければ「読めない」で OK）。同じ台本の copyh も効き、qos の無い台本は印を付けない'],
+  [25, 'ノートの画像（D264）: 本物の app.html・preload・DB で、白紙のページと行のページの本文に貼った PNG が画像の行になり、起動し直しても出る。/ メニュー（D265）は4列で窓の中に収まる'],
 ];
 // 17 で当てる大きさ（横の記録中・縦の記録中・文を伸ばした横。どれも panelBounds の答えの形）
 const PANEL_SIZES = [[252, 56], [56, 252], [436, 56]];
@@ -498,6 +502,7 @@ function boot() {
     results.push(...await dibCheck({ BrowserWindow, clipboard, ClipboardItem: require('electron').ClipboardItem, nativeImage: require('electron').nativeImage }));
     results.push(...await htmlCheck({ BrowserWindow, clipboard, ClipboardItem: require('electron').ClipboardItem }));
     results.push(...await qosCheck({ clipboard }));   // 0.22.3 Task Q: 24（省エネの絞りから外す印）
+    results.push(...await noteCheck({ BrowserWindow, utilityProcess, MessageChannelMain, ipcMain: require('electron').ipcMain, clipboard, ClipboardItem: require('electron').ClipboardItem, nativeImage: require('electron').nativeImage }));
     finish(app, results);
   }, die('起動の失敗'));
 }
@@ -1614,6 +1619,129 @@ else if (require.main === module) {
   process.exitCode = 2;
 }
 
-module.exports = { CHECKS, SMOKE_STT, SMOKE_DB, exitCodeOf, clipboardChecks, securityResults, onlineResults, dbResults, accessResults, reEncryptCheck, finish,
+// 25: 本物の app.html・src/preload.js・src/db/server.js で、ノートの本文に画像を貼り、子と窓を作り直して読み直す（D264）。/ メニューの大きさも見る（D265）。
+// 設定などの main の口は、画面の撮影の見本（tools/shots/screens.js の fixtures）で答える。media:* の口は本物の src/media.js と readClipImage
+async function noteCheck({ BrowserWindow, utilityProcess, MessageChannelMain, ipcMain, clipboard, ClipboardItem, nativeImage }) {
+  const media = require('../../src/media');
+  const { encodePng } = require('../png.js');
+  const o = { pages: [] };
+  const fix = require('../shots/screens.js').fixtures();
+  const chans = [];
+  const live = [];
+  let tmp = '';
+  const until = async (fn, ms, what) => {
+    for (const end = Date.now() + ms; ; await wait(40)) {
+      const v = await fn();
+      if (v) return v;
+      if (Date.now() > end) throw new Error(`${what} が ${ms}ms で来ない`);
+    }
+  };
+  try {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'natsu-smoke-note-画像𠮷-'));
+    const dir = media.mediaDir(tmp);
+    const own = {
+      'media:from-clipboard': async () => media.fromClip(await lib.readClipImage(clipboard, media.MAX_BYTES), { dir, nativeImage }),
+      'media:put': async (_e, bytes) => media.ingest(bytes, { dir, nativeImage }),
+      'media:read': async (_e, name) => media.readOriginal(dir, name),
+    };
+    for (const m of fs.readFileSync(PRELOAD_REAL, 'utf8').matchAll(/^ {2}(\w+): .*?ipcRenderer\.invoke\('([^']+)'/gm)) {
+      if (chans.includes(m[2])) continue;
+      ipcMain.handle(m[2], own[m[2]] || (async () => { const v = fix[`koeApp.${m[1]}`]; return v === undefined ? { ok: true } : v; }));
+      chans.push(m[2]);
+    }
+    const start = async () => {
+      const child = utilityProcess.fork(DB_SERVER, [], { serviceName: 'NaTsu DB' });
+      const k = { child, exited: new Promise((r) => child.once('exit', r)), msgs: [], win: null };
+      live.push(k);
+      child.on('message', (m) => k.msgs.push(m));
+      child.postMessage({ type: 'init', dataDir: path.join(tmp, 'data'), labels: { ...SMOKE_DB.labels }, network: false });
+      await until(() => k.msgs.find((m) => m && m.type === 'ready'), 20000, '子の ready');
+      k.win = new BrowserWindow({ show: false, width: 1120, height: 780, useContentSize: true, frame: false,
+        webPreferences: { preload: PRELOAD_REAL, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+      await within(k.win.loadFile(path.join(ROOT, 'src', 'renderer', 'app.html')), 15000, 'app.html の読み込み');
+      const { port1, port2 } = new MessageChannelMain();
+      child.postMessage({ type: 'port', role: 'app' }, [port1]);
+      k.win.webContents.postMessage('db:port', null, [port2]);
+      k.js = (code) => within(k.win.webContents.executeJavaScript(code), 10000, 'ページの式');
+      k.open = async ({ id, row }) => { k.win.webContents.send('page:open', id); await until(() => k.js(`Boolean(document.querySelector('#pNote .blk[data-id="${row}"]'))`), 8000, '本文の行'); };
+      return k;
+    };
+    const stop = async (k) => {
+      k.win.destroy();
+      k.child.postMessage({ type: 'close' });
+      await until(() => k.msgs.find((m) => m && m.type === 'closed'), 10000, '子の closed');
+      k.child.kill();
+      await within(k.exited, 10000, '子の終わり');
+    };
+    const kinds = (k, id) => k.js(`koeApp.pageGet(${JSON.stringify(id)}).then((r) => r.page.blocks.map((b) => b.type === 'image' ? 'image ' + b.w + 'x' + b.h : b.type))`);
+    const a = await start();
+    const ids = await a.js(`(async () => {
+      const p = await koeApp.pageCreate();
+      const d = await koeApp.dbCreate();
+      const w = await koeApp.rowAdd(d.id);
+      const out = [];
+      for (const { id } of [p, w]) out.push({ id, row: (await koeApp.blockInsert(id, '', 'paragraph')).blockId });
+      return out;
+    })()`);
+    const data = Buffer.alloc(16 * 16 * 4, 255);
+    for (const [i, at] of ids.entries()) {
+      const { id } = at;
+      await a.open(at);
+      const focus = "(() => { const t = document.querySelector('#pNote .blk .txt'); t.focus(); return document.activeElement === t; })()";
+      a.win.webContents.focus();
+      if (!(await a.js(focus))) throw new Error('行にフォーカスが入らない');
+      if (i === 0) {
+        o.menu = await a.js(`(async () => {
+          const t = document.querySelector('#pNote .blk .txt');
+          t.textContent = '/';
+          const g = document.createRange(); g.selectNodeContents(t); g.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(g);
+          t.dispatchEvent(new InputEvent('input', { bubbles: true }));
+          await new Promise((r) => setTimeout(r, 200));
+          const m = document.querySelector('.slashmenu.grid');
+          if (!m) return null;
+          const b = m.getBoundingClientRect();
+          const out = { cols: getComputedStyle(m.querySelector('.sgrid')).gridTemplateColumns.split(' ').length, bottom: Math.round(b.bottom), right: Math.round(b.right), h: innerHeight, w: innerWidth,
+            cut: [...m.querySelectorAll('.slabel')].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent) };
+          t.textContent = '';
+          t.dispatchEvent(new InputEvent('input', { bubbles: true }));
+          return out;
+        })()`);
+      }
+      await clipboard.write([new ClipboardItem({ 'image/png': encodePng({ width: 16, height: 16, data }) })]);
+      a.win.webContents.paste();
+      const got = await until(async () => { const t = await kinds(a, id); return t.some((x) => x.startsWith('image')) && t; }, 8000, '画像の行').catch(async (e) => { o.late = msgOf(e); return kinds(a, id); });
+      o.pages.push({ pasted: got });
+    }
+    await stop(a);
+    const b = await start();
+    for (const [i, at] of ids.entries()) {
+      await b.open(at);
+      o.pages[i].drawn = await until(() => b.js("(() => { const m = document.querySelector('#pNote .blk.image img'); return m && m.complete ? m.naturalWidth : 0; })()"), 8000, '描いた画像').catch(() => 0);
+    }
+    await stop(b);
+  } catch (e) {
+    o.error = msgOf(e);
+  } finally {
+    try { clipboard.clear(); } catch (_) { /* 片付けの失敗は判定に入れない */ }
+    for (const k of live) {
+      try { k.child.kill(); } catch (_) { /* もう居ない */ }
+      try { if (k.win && !k.win.isDestroyed()) k.win.destroy(); } catch (_) { /* もう無い */ }
+      await within(k.exited, 5000, '子の終わり').catch(() => {});
+    }
+    for (const c of chans) ipcMain.removeHandler(c);
+    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) { /* 消せなくても判定は出す */ } }
+  }
+  return noteResults(o);
+}
+// 25 の判定（純粋）。2つのページとも 16×16 の画像の行になり、起動し直した後に描け、/ メニューが4列で窓の中に収まり、名前が切れないときだけ OK
+function noteResults(o) {
+  const pages = o && Array.isArray(o.pages) ? o.pages : [];
+  const pagesOk = pages.length === 2 && pages.every((p) => Array.isArray(p.pasted) && p.pasted.filter((t) => t === 'image 16x16').length === 1 && p.drawn === 16);
+  const m = o && o.menu;
+  const menuOk = Boolean(m) && m.cols === 4 && m.bottom <= m.h && m.right <= m.w && Array.isArray(m.cut) && !m.cut.length;
+  return [{ n: 25, ok: Boolean(o) && !o.error && pagesOk && menuOk, note: `画像 ${pagesOk ? 'OK' : 'NG'}・メニュー ${menuOk ? 'OK' : 'NG'}・${JSON.stringify(o)}` }];
+}
+
+module.exports = { CHECKS, noteResults, SMOKE_STT, SMOKE_DB, exitCodeOf, clipboardChecks, securityResults, onlineResults, dbResults, accessResults, reEncryptCheck, finish,
   PANEL_SIZES, panelResults, checksFor, scaleFor, protocolResults, regDefaultValue, iconDiff, iconResults, mediaResults, clipResults, dibResults,
   htmlResults, HTML_TEXT, HTML_FRAG, HTML_MARKS, qosResults, qosReadOf, QOS_PLAN };

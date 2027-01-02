@@ -453,7 +453,8 @@ test('CW-1・XE-1・XN-1: preload の 76 の名前（page.claudeSnaps・page.cla
   // 0.22.3 FW（計画 docs/plans/2026-12-22-fullwidth.md）で意図して変えた: 見た目の page.setLook を消した: 81 → 80
   // ［議事録にする…］（計画 docs/plans/2026-12-27-minutes-import.md）で意図して変えた: meeting.fromPageLook と meeting.fromPage を足した: 80 → 82
   // 出席者（計画 docs/plans/2026-12-28-attendees.md）で意図して変えた: page.setAttendees を足した: 82 → 83
-  assert.strictEqual(names.length, 83);
+  // ノートの画像（D264）で意図して変えた: block.insertImage と block.imageWidth を足した: 83 → 85
+  assert.strictEqual(names.length, 85);
   assert.deepStrictEqual(names.sort(), Object.keys(core.COMMANDS).filter((k) => core.COMMANDS[k].roles.includes('app')).sort());
   const reads = [.../const DB_READS = new Set\(\[([^\]]*)\]\)/.exec(PRE)[1].matchAll(/'([\w.]+)'/g)].map((x) => x[1]);
   assert.ok(reads.includes('page.claudeSnaps') && !reads.includes('page.claudeRevert'));

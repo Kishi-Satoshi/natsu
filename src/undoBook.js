@@ -17,6 +17,7 @@ const UNDO_CMDS = new Set([
   'rel.link', 'rel.unlink', 'db.setSub',
   // 0.16.0 DL-1（決めたこと 40・R105）: リンクドビューの行を置く（本文の歩み）・データベースの題名（データベースの歩み）
   'block.insertDbView', 'db.setTitle',
+  'block.insertImage', 'block.imageWidth',   // D264: 本文の画像の行を入れる・表示の幅（本文の歩み）
   // 0.17.0 PD-1（計画 docs/plans/2026-11-13-170.md の決めたこと 33）: 空の白紙のページをデータベースにする（データベースの歩み。Ctrl+Z で白紙のページへ）
   'page.toDb',
   // 0.17.0 TK-2（決めたこと 63）: ［タスクにする］（要約の欄・本文の歩み。Ctrl+Z で行と ToDo の印が一緒に戻る）

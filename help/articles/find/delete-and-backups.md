@@ -1,7 +1,7 @@
 ---
 title: ページを消す・戻す・毎日の控え
 description: 「···」の［削除］でページをゴミ箱へ入れる（中のページも一緒に）。［ゴミ箱］から戻す。消した中身の行き先と、AI の変更の控え・毎日の控え・保存が壊れたときの戻り方・PC を替えるとき
-updated: 2026-12-25
+updated: 2027-01-02
 sources: CHANGELOG.md, README.md, src/renderer/app.html, src/main.js, src/db/snapshot.js, src/db/commands.js, src/media.js
 related: find/search, find/page-tree, record/start-stop
 ---
@@ -27,7 +27,7 @@ related: find/search, find/page-tree, record/start-stop
 - ゴミ箱のページは、AI（Claude や ChatGPT）には出ません。一覧と検索の窓にも、戻すまで出ません。
 
 録音中にサイドバーの ［破棄］ で捨てた会議の文字は、ゴミ箱に入れず、保存のファイルに残しません（[録音を捨てる](record/start-stop.md#discard)）。
-その会議のメモに貼った画像（[メモに画像を貼る](summary/edit-summary.md#memo-image)）も、ほかのページが使っていなければ PC から消えます。録音の前のページを閉じたときも同じです。ゴミ箱へ入れたページの画像は消えません（戻すと画像も戻ります）。捨てるより前に要約や AI のアプリ（Claude デスクトップや ChatGPT）へ渡した画像は、NaTsu からは消せません。
+その会議のメモに貼った画像（[メモやノートに画像を貼る](summary/edit-summary.md#memo-image)）も、ほかのページが使っていなければ PC から消えます。録音の前のページを閉じたときも同じです。ゴミ箱へ入れたページの画像は消えません（戻すと画像も戻ります）。捨てるより前に要約や AI のアプリ（Claude デスクトップや ChatGPT）へ渡した画像は、NaTsu からは消せません。
 
 AI のアプリ（Claude デスクトップや ChatGPT）に NaTsu を登録していると、ページを消しても、AI が一度読んだ内容はその AI の会話に残ります。AI の側の会話も消してください（[Claude や ChatGPT から議事録を読む](start/claude-mcp.md#delete)）。
 
@@ -64,6 +64,7 @@ AI（Claude や ChatGPT。[Claude や ChatGPT から議事録を読む・書き�
 
 - NaTsu は、手が空いているときに1日1回、確かめた控えを `%APPDATA%\natsu\data\backup` に取ります。
 - 残すのは、毎日の控えの新しい 3 つと、毎週の控えの新しい 1 つです。
+- メモやノートに貼った画像のファイルは、この控えに入りません。画像も残したいときは、フォルダごと写してください（[自分で写しを取る](find/delete-and-backups.md#copy)）。
 - ゴミ箱のページや捨てた会議の文字も、控えに入っていれば、控えが入れ替わるまで残ります（毎日の控えで最長 3 日ほど・毎週の控えで最長 2 週ほど）。
 - 消したセルのコメント（[セルのコメント](find/database.md#comments)）の字も、セルの値と同じく、操作の記録と控えに、控えが入れ替わるまで残ります。
 
@@ -75,7 +76,7 @@ AI（Claude や ChatGPT。[Claude や ChatGPT から議事録を読む・書き�
 
 ## 自分で写しを取る {#copy}
 
-- ［設定］のいちばん下の ［データ保存先を開く］ で、保存のフォルダ（`%APPDATA%\natsu\data`。保存のファイル・メモの画像・毎日の控え）を開けます。設定（`settings.json`）は、その1つ上の `%APPDATA%\natsu` にあります。
+- ［設定］のいちばん下の ［データ保存先を開く］ で、保存のフォルダ（`%APPDATA%\natsu\data`。保存のファイル・メモやノートの画像・毎日の控え）を開けます。設定（`settings.json`）は、その1つ上の `%APPDATA%\natsu` にあります。
 - 写しを取るときは、NaTsu を終了してから `%APPDATA%\natsu` のフォルダごと写してください。動いている間は `natsu.db` と `natsu.db-wal` が組で変わります。
 
 ## PC を替えるとき {#move}
@@ -83,7 +84,7 @@ AI（Claude や ChatGPT。[Claude や ChatGPT から議事録を読む・書き�
 毎日の控えは、同じ PC の中（`%APPDATA%\natsu\data\backup`）にあります。PC をなくしたとき・壊れたときは、控えからも戻せません。PC を替えるときは、自分で写して移してください。
 
 1. 前の PC で NaTsu を終了します（タスクトレイのアイコンからも）。
-2. `%APPDATA%\natsu` のフォルダをまるごと、USB メモリなどに写します（議事録・メモの画像・設定が入っています）。
+2. `%APPDATA%\natsu` のフォルダをまるごと、USB メモリなどに写します（議事録・メモやノートの画像・設定が入っています）。
 3. 新しい PC に NaTsu を入れ（[インストールと更新](start/install-update.md)）、一度起動してから終了します。
 4. 新しい PC の `%APPDATA%\natsu` を、写したフォルダで置き換えてから、NaTsu を起動します。
 

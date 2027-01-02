@@ -13,7 +13,7 @@ const hasText = (b) => String(b.text || '').trim() !== '';
 
 // 写した会議は、要約と文字起こしの間に印が無い。最後の見出しの下の箇条書きが終わり、そこから終わりまで段落だけが続く形を文字起こしとみる
 function guessStart(blocks) {
-  const list = Array.isArray(blocks) ? blocks : [];
+  const list = (Array.isArray(blocks) ? blocks : []).filter((b) => b.type !== 'image');   // D264: 画像の行は数えない
   const head = list.findLastIndex((b) => b.type === 'heading');
   const item = list.findLastIndex((b) => LIST.has(b.type));
   if (head < 0 || item < 0) return '';

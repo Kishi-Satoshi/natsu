@@ -127,6 +127,10 @@ const HOT_QUERIES = Object.freeze({
   viewRow: 'select id, type, page_id, attrs, trashed_at from blocks where id = ?',   // 0.16.0 DL-1: リンクドビューの行（置いたページと attrs）
   pageBlocks: 'select id, type, text, rich, attrs, ord, parent_id from blocks where page_id = ? and id <> ? order by ord',
   // 0.15.0 PR-1（HR14）: 白紙のページの本文の並び（行の木の形と、子ページの行の指すページだけ。文・飾り・ほかの欄は読まない）
+  // D264: 画像を使っている物（本文の画像の行・メモに画像のあるページ・画像のある Claude の変更の控え）
+  imageRows: "select attrs as v from blocks where type = 'image'",
+  imageMemos: "select attrs as v from blocks where type = 'page' and instr(attrs, '\"image\"') > 0",
+  imageSnaps: "select body as v from page_snapshot where instr(body, '\"image\"') > 0",
   bodyRows: "select id, parent_id, ord, type, json_extract(attrs, '$.page') as sub from blocks where page_id = ? and id <> ? order by ord",
   pageSegments: 'select id, at_ms, duration_ms, text, failed, extra from segments where page_id = ? order by n',
   todoPages: "select distinct page_id from blocks where type = 'todo'",
@@ -988,17 +992,24 @@ function recoverDup(db, a, row) {
 }
 
 // 0.20.0 IM-4: 全部のページの行（ゴミ箱の中も）のメモの画像の行が使う名前のうち、names にある物（names の順）
+// D264: 本文の画像の行（ページとデータベースの行。ゴミ箱の中も）と、Claude の変更の控え（戻すと出てくる画像）も数える。読めない物が1つでもあれば、
+// 何を使っているか分からないので、どれも「使っている」と答える（消す側に倒さない）
 function mediaInUse(db, names) {
   const want = new Set(names);
   const used = new Set();
-  for (const r of db.prepare(HOT_QUERIES.list).all()) {
-    if (used.size === want.size) break;
-    if (!r.attrs || !r.attrs.includes('"image"')) continue;   // 画像の行の無いページは読み解かない
-    let attrs;
-    try { attrs = JSON.parse(r.attrs); } catch (_) { continue; }
-    if (!Array.isArray(attrs.memoDoc)) continue;
-    for (const b of BT.flattenBlocks(attrs.memoDoc)) if (b && b.type === 'image' && want.has(b.media)) used.add(b.media);
-  }
+  const take = (rows) => { for (const b of BT.flattenBlocks(Array.isArray(rows) ? rows : [])) if (isImageRow(b) && want.has(b.media)) used.add(b.media); };
+  const scan = (sql, pick) => {
+    for (const r of db.prepare(sql).iterate()) {
+      if (used.size === want.size) return;
+      const v = JSON.parse(r.v || '{}');
+      pick(isObj(v) ? v : {});
+    }
+  };
+  try {
+    scan(HOT_QUERIES.imageRows, (v) => { if (want.has(v.media)) used.add(v.media); });
+    scan(HOT_QUERIES.imageMemos, (v) => take(v.memoDoc));
+    scan(HOT_QUERIES.imageSnaps, (v) => { take(v.blocks); take(v.memoDoc); });
+  } catch (_) { return [...names]; }
   return names.filter((n) => used.has(n));
 }
 
@@ -1141,6 +1152,8 @@ function editRevert(db, a, ctx) {
   const typeNow = db.prepare('select type from blocks where id = ?');
   if (back.some((o) => (o.op === 'text' || o.op === 'retype') && (typeNow.get(o.id) || {}).type === 'subpage')) throw refuse('stale');
   // 後ろへ当てた形を一度試しに当てて、直した時刻・出典の数・印の操作を作る（当てるのは1回だけ: T4b の rev の上がり方を同じにする）
+  // D264: 画像の行に、前の字・色・型の欄を戻す歩み（空にした字・色を変えた歩みの後で、その行が画像になった）も戻さない
+  const spoiled = (page) => BT.flattenBlocks(page.blocks).filter((b) => isImageRow(b) && (b.text || IMAGE_NO_KEYS.some((k) => b[k] !== undefined) || (b.children || []).length)).length;
   let meta;
   let fits = true;
   db.exec('SAVEPOINT natsu_revert');
@@ -1148,6 +1161,7 @@ function editRevert(db, a, ctx) {
     applyOps(db, back);
     fits = placesFit(db, a.pageId, back);
     const w = loadPage(db, a.pageId);
+    if (spoiled(w.page) > spoiled(l.page)) fits = false;
     if (w.orphans > l.orphans) fits = false;   // EB-2 直し（R90）: 戻すと親の輪・親の無い子が増える（後からほかの書き手が木を変えた）
     const next = clone(w.page);
     const retexted = new Set(back.filter((o) => o.op === 'text').map((o) => o.id));
@@ -1184,7 +1198,7 @@ function editTextStep(db, a, ctx) {
   if (BT.locate(l.page.blocks || [], a.blockId)) {
     return same(editPage(db, a.pageId, ctx, (p) => {
       const b = BT.locate(p.blocks, a.blockId).b;
-      if (isFixedRow(b) || b.type === 'divider') throw refuse('bad-args');
+      if (isTextless(b) || b.type === 'divider') throw refuse('bad-args');
       if (!snapIs(b, a.from)) throw refuse('stale');
       if (snapIs(b, a.to)) return false;
       putSnap(b, a.to, true);
@@ -1276,7 +1290,7 @@ function pasteInto(db, ctx, p, a) {
   const b = l.b;
   const text = RT.plainOf(a.rich);
   // 0.15.0 PR-1（決めたこと 51）: 子ページの行の文には貼らない。PR-2（R31）: 区切り線と同じく、文の無い形（rich が空）なら行のすぐ下へ足す（行はそのまま）
-  if (isFixedRow(b) && (text !== '' || a.inside === true)) throw refuse('bad-args');   // 0.16.0 DL-1: リンクドビューの行も
+  if (isTextless(b) && (text !== '' || a.inside === true)) throw refuse('bad-args');   // 0.16.0 DL-1: リンクドビューの行も
   if (!splitAtOk(text, a.at)) throw refuse('bad-args');
   // inside は子の見えている行だけ（R66・TQ3）。0.14.0 の BQ31（2026-10-30 の持ち主の答え「すぐ下（子の先頭）に入れる」）で文の途中も通す（Enter と同じ）。
   // 文のある行の頭は上に足す形（BQ30 (a)）なので inside は断る
@@ -1863,6 +1877,12 @@ const isSubRow = (b) => isObj(b) && b.type === 'subpage';
 // 指すのは元のデータベース（attrs.db）で、ページの木には入らない（行を消しても元は何もされない）
 const isViewRow = (b) => isObj(b) && b.type === 'dbview';
 const isFixedRow = (b) => isSubRow(b) || isViewRow(b);
+// D264: 本文の画像の行 { id, type: 'image', text: '', media, w, h, width? }（メモの画像の行と同じ形）。文・飾り・色・子を持たない。写す・動かす・消すはふつうの行と
+// 同じなので isFixedRow には入れない（入れると複製から落ち、［議事録にする…］が断られる）
+const isImageRow = (b) => isObj(b) && b.type === 'image';
+const isTextless = (b) => isFixedRow(b) || isImageRow(b);
+const IMAGE_NO_KEYS = Object.freeze(['rich', 'color', 'level', 'toggle', 'checked', 'icon']);
+function noImageOrSub(b) { if (isTextless(b)) throw refuse('bad-args'); }
 // 本文に描くデータベースの表（インラインの子ページの行とリンクドビューの行）の数（決めたこと 40: 1つの本文に 10 まで）
 const tablesIn = (blocks) => BT.flattenBlocks(blocks).filter((b) => (isSubRow(b) && b.inline === true) || isViewRow(b)).length;
 const tableRoom = (blocks) => { if (tablesIn(blocks) >= LIMITS.dbTables) throw refuse('too-big'); };
@@ -2596,6 +2616,13 @@ function fromPageLook(db, id) {
     .some((r) => { const at = parseOr(r.attrs); return Boolean(at) && isObj(at.imported) && at.imported.page === id; });
   return { why: twin ? 'already' : '', page };
 }
+// D264: ページの今のメモの後ろに画像の行を足した { memoDoc, memo }。メモの上限を越えるなら too-big（何も変えない）
+function memoWithImages(page, pics) {
+  const doc = Array.isArray(page.memoDoc) ? page.memoDoc : String(page.memo || '').trim() ? MD.memoFromText(page.memo) : [];
+  let memoDoc;
+  try { memoDoc = MD.addImages(doc, pics); } catch (e) { throw refuse(e && e.code === 'too-big' ? 'too-big' : 'bad-args'); }
+  return { memoDoc, memo: MD.memoPlain(memoDoc) };
+}
 function meetingFromPage(db, a, ctx) {
   const at = PM.startOf(a.date, a.time);
   const look = fromPageLook(db, a.id);
@@ -2605,9 +2632,12 @@ function meetingFromPage(db, a, ctx) {
   if (parts.segments.length > LIMITS.segments) throw refuse('too-big');
   // 元の行はゴミ箱に残るので、写す行には新しい ID を付ける
   const used = new Set();
-  const copy = (list) => list.map((b) => ({ ...b, id: freshId(db, ctx, used), ...(Array.isArray(b.children) ? { children: copy(b.children) } : {}) }));
+  // D264: 本文の画像は、要約でなくメモの最後へ（文字起こしになる側の画像も、本文の順で）。要約は作り直すと消えるため
+  const pics = BT.flattenBlocks(look.page.blocks).filter(isImageRow);
+  const memo = pics.length ? memoWithImages(look.page, pics) : { memo: look.page.memo, memoDoc: look.page.memoDoc };
+  const copy = (list) => list.filter((b) => !isImageRow(b)).map((b) => ({ ...b, id: freshId(db, ctx, used), ...(Array.isArray(b.children) ? { children: copy(b.children) } : {}) }));
   const id = newPageId(db, ctx.now);
-  const src = { title: a.title.trim() || meetingTitleAt(at), date: a.date, createdAt: at.toISOString(), memo: look.page.memo, memoDoc: look.page.memoDoc, blocks: copy(parts.blocks) };
+  const src = { title: a.title.trim() || meetingTitleAt(at), date: a.date, createdAt: at.toISOString(), ...memo, blocks: copy(parts.blocks) };
   const page = { ...meetingPage(id, src, ctx.now, { recovered: false }), summaryEdited: true, imported: { page: a.id, at: ctx.now().toISOString() } };
   const put = putMeetingPage(db, page, parts.segments, null, ctx);
   const trash = trashPageOps(db, a.id, ctx);
@@ -3605,6 +3635,35 @@ function insertDbView(db, a, ctx) {
   return { ...out, result: out.result ? { page: out.result, blockId } : null };
 }
 
+// ---- D264: 本文の画像の行を入れる・表示の幅（どちらも1つの命令＝本文の1歩）
+// 置けるのは、生きている白紙のページと、データベースの行（行のテンプレートも）の本文だけ。議事録の要約には置けない（作り直すと消えるため）
+const imageHost = (db, id) => blankHost(db, id) || isRowId(db, id);
+// replaceId は子の無い空のテキストの行（同じ ID のまま行ごと置き換える: 前の色などを残さない）。afterId の行の下（'' は頭・無ければ最後）→ { page, blockId }
+function insertImage(db, a, ctx) {
+  if (!imageHost(db, a.pageId) || (a.replaceId !== undefined && a.afterId !== undefined)) throw refuse('bad-args');
+  const row = { id: a.replaceId || newBlockId(db, ctx.now), type: 'image', text: '', media: a.media, w: a.w, h: a.h, citeState: 'manual' };
+  const out = editPage(db, a.pageId, ctx, (p) => {
+    if (a.replaceId !== undefined) {
+      const l = BT.locate(p.blocks, a.replaceId);
+      if (!l || l.b.type !== 'paragraph' || String(l.b.text || '') !== '' || (Array.isArray(l.b.children) && l.b.children.length)) throw refuse('bad-args');
+      l.list[l.index] = row;
+    } else {
+      const s = a.afterId === undefined ? { list: p.blocks, index: p.blocks.length } : BT.spotOf(p.blocks, a.afterId);
+      if (!s) throw refuse('bad-args');
+      s.list.splice(s.index, 0, row);
+    }
+    pageFits(p, ctx);
+  }, { summary: true });
+  return { ...out, result: out.result ? { page: out.result, blockId: row.id } : null };
+}
+function imageWidth(db, a, ctx) {
+  return editPage(db, a.pageId, ctx, (p) => {
+    const l = BT.locate(p.blocks, a.blockId);
+    if (!l || !isImageRow(l.b) || a.width < MD.IMAGE_WIDTH_MIN || a.width > l.b.w) throw refuse('bad-args');
+    l.b.width = a.width;
+  }, { summary: true });
+}
+
 // ---- 元に戻す（決めたこと 47・48・R31）: データベースの歩み。行の足し引き・セル・列を戻し、戻して書き直した行の最終更新日時と更新者は今の時刻と自分
 function dbRevert(db, a, ctx, fwd) {
   let back;
@@ -4355,7 +4414,7 @@ const DEFS = {
       if (!l) return false;
       const b = l.b;
       if (a.patch.inline !== undefined) return setInline(db, p, b, a.patch);   // 0.16.0 DL-1（決めたこと 39・R113）: ［インラインにする］・［ページの行に変える］
-      noSubRow(b);   // 0.15.0 PR-1（決めたこと 59）: 子ページの行は文・チェック・型を持たない（前の版の画面の命令も断る）
+      noImageOrSub(b);   // 0.15.0 PR-1（決めたこと 59）: 子ページの行は文・チェック・型を持たない（前の版の画面の命令も断る）
       const patch = a.patch;
       // 0.14.0 EB-2（決めたこと 16）: 飾りのある行に文だけの直しは断る（黙って飾りを捨てない・ずらさない。画面はいつも rich を送る）
       if (patch.rich === undefined && typeof patch.text === 'string' && Array.isArray(b.rich)) throw refuse('bad-args');
@@ -4449,7 +4508,7 @@ const DEFS = {
       const l = BT.locate(p.blocks, a.blockId);
       if (!l) return false;
       const b = l.b;
-      noSubRow(b);   // 0.15.0 PR-1（決めたこと 43）: 子ページの行は担当と期限を持たない
+      noImageOrSub(b);   // 0.15.0 PR-1（決めたこと 43）: 子ページの行は担当と期限を持たない
       if (typeof a.assignee === 'string') b.assignee = a.assignee.trim();
       if (typeof a.dueRaw === 'string') {
         b.dueRaw = a.dueRaw.trim();
@@ -4477,7 +4536,7 @@ const DEFS = {
         if (!splitAtOk(a.text, a.at)) throw refuse('bad-args');
         if (a.afterId !== undefined && a.afterId !== '' && (a.afterId === a.blockId || !BT.locate(p.blocks, a.afterId))) throw refuse('bad-args');
         const b = l.b;
-        noSubRow(b);   // 0.15.0 PR-1（決めたこと 53・59）: 子ページの行は文を持たないので分けない（Enter は画面が下に行を足す）
+        noImageOrSub(b);   // 0.15.0 PR-1（決めたこと 53・59）: 子ページの行は文を持たないので分けない（Enter は画面が下に行を足す）
         if (a.inside === true && !BT.kidsCan(b)) throw refuse('bad-args');
         if (a.rich !== undefined && RT.plainOf(a.rich) !== a.text) throw refuse('bad-args');
         if (a.rich !== undefined) putRich(b, a.rich);   // 分ける前の今の行の飾り（画面の今の形）
@@ -4524,7 +4583,7 @@ const DEFS = {
       const out = editPage(db, a.pageId, ctx, (p) => {
         const l = BT.locate(p.blocks, a.blockId);
         if (!l) return false;
-        noSubRow(l.b);   // 0.15.0 PR-1（決めたこと 53）: 子ページの行はつなぐ元にしない（頭の行でも）
+        noImageOrSub(l.b);   // 0.15.0 PR-1（決めたこと 53）: 子ページの行はつなぐ元にしない（頭の行でも）
         let pl;
         if (a.intoId !== undefined) {
           if (BT.within(l.b, a.intoId)) throw refuse('bad-args');
@@ -4538,7 +4597,7 @@ const DEFS = {
         }
         const b = l.b;
         const prev = pl.b;
-        if (isFixedRow(prev)) throw refuse('bad-args');   // 0.15.0 PR-1（決めたこと 53・HR18）: 子ページの行はつなぐ先にもしない（画面は子ページの行を選ぶ）
+        if (isTextless(prev)) throw refuse('bad-args');   // 0.15.0 PR-1（決めたこと 53・HR18）: 子ページの行はつなぐ先にもしない（画面は子ページの行を選ぶ）
         if (a.rich !== undefined && RT.plainOf(a.rich) !== a.text) throw refuse('bad-args');
         if (a.rich !== undefined) putRich(b, a.rich);   // つなぐ今の行の飾り（画面の今の形）
         if (prev.type === 'divider') { pl.list.splice(pl.index, 1); retext(b, a.text); return true; }
@@ -4563,7 +4622,7 @@ const DEFS = {
       const l = BT.locate(p.blocks, a.blockId);
       if (!l) return false;
       const b = l.b;
-      noSubRow(b);   // 0.15.0 PR-1（決めたこと 43）: 子ページの行の型は変えない（subpage へは型の表 blockType が断る）
+      noImageOrSub(b);   // 0.15.0 PR-1（決めたこと 43）: 子ページの行の型は変えない（subpage へは型の表 blockType が断る）
       if (a.type === 'divider' && String(b.text || '') !== '') throw refuse('bad-args');
       if (a.type === 'divider' && Array.isArray(b.children) && b.children.length) throw refuse('bad-args');   // NR7（EQ16 (a)）: 子のある行も
       return turnBlock(l, a);   // 0.14.0 EK-2: blocks.turnInto と同じ部品（R65）
@@ -4655,7 +4714,7 @@ const DEFS = {
       const tops = pickRoots(p.blocks, a.ids);
       if (tops.every(isFixedRow)) throw refuse('bad-args');   // 0.16.0 DL-1: リンクドビューの行も
       for (const top of tops) {
-        for (const x of BT.flattenBlocks([top])) { if (isFixedRow(x)) continue; if (a.color) x.color = a.color; else delete x.color; }
+        for (const x of BT.flattenBlocks([top])) { if (isTextless(x)) continue; if (a.color) x.color = a.color; else delete x.color; }
       }
     }, { summary: true }),
     dupResult: reread },
@@ -4733,7 +4792,7 @@ const DEFS = {
     run: (db, a, ctx) => editPage(db, a.pageId, ctx, (p) => {
       if (!a.ids.length) throw refuse('bad-args');
       const rows = [...new Set(a.ids)].map((id) => { const l = BT.locate(p.blocks, id); if (!l) throw refuse('bad-args'); return l.b; });
-      rows.forEach(noSubRow);   // 0.15.0 PR-1（決めたこと 43）: 子ページの行の型は変えない（1つでもあれば全部を断る）
+      rows.forEach(noImageOrSub);   // 0.15.0 PR-1（決めたこと 43）: 子ページの行の型は変えない（1つでもあれば全部を断る）
       if (a.type === 'divider' && rows.some((b) => String(b.text || '') !== '')) throw refuse('bad-args');
       if (a.type === 'divider' && rows.some((b) => Array.isArray(b.children) && b.children.length > 0)) throw refuse('bad-args');
       for (const b of rows) turnBlock(BT.locate(p.blocks, b.id), a);
@@ -4801,7 +4860,7 @@ const DEFS = {
   'meeting.fromPageLook': { roles: ['app'], write: false, args: { id: 'id' },
     run: (db, a) => {
       const { why, page } = fromPageLook(db, a.id);
-      return { result: why ? { why } : { why, title: page.title, start: PM.guessStart(page.blocks), rows: page.blocks.map((b) => ({ id: b.id, type: b.type, text: b.text })) } };
+      return { result: why ? { why } : { why, title: page.title, start: PM.guessStart(page.blocks), images: BT.flattenBlocks(page.blocks).filter(isImageRow).length, rows: page.blocks.filter((b) => !isImageRow(b)).map((b) => ({ id: b.id, type: b.type, text: b.text })) } };
     } },
   'meeting.fromPage': { roles: ['app'], write: true, args: { id: 'id', title: 'title', date: 'short', time: 'short', start: 'id?' }, run: meetingFromPage,
     dupResult: (db, _a, row) => { const add = dupOps(row).find((o) => o && o.op === 'add' && isObj(o.row) && o.row.type === 'page' && isObj(o.row.attrs) && o.row.attrs.imported); return add ? { id: add.id } : null; } },
@@ -4821,6 +4880,13 @@ const DEFS = {
       const o = dupOps(row).find((x) => x && ((x.op === 'add' && isObj(x.row) && x.row.type === 'dbview') || (x.op === 'retype' && x.value === 'dbview')));
       return page ? { page, blockId: o ? o.id : null } : null;
     } },
+  'block.insertImage': { roles: ['app'], write: true, args: { pageId: 'id', afterId: 'idOrEmpty?', replaceId: 'id?', media: 'mediaName', w: 'mediaDim', h: 'mediaDim' }, run: insertImage,
+    dupResult: (db, a, row) => {
+      const page = readPage(db, a.pageId);
+      const o = dupOps(row).find((x) => x && ((x.op === 'add' && isObj(x.row) && x.row.type === 'image') || (x.op === 'retype' && x.value === 'image')));
+      return page ? { page, blockId: o ? o.id : null } : null;
+    } },
+  'block.imageWidth': { roles: ['app'], write: true, args: { pageId: 'id', blockId: 'id', width: 'mediaDim' }, run: imageWidth, dupResult: reread },
   'db.setTitle': { roles: ['app'], write: true, args: { db: 'id', title: 'title' }, pageOf: dbOfArgs, run: dbSetTitle, dupResult: (db, a) => readPage(db, a.db) },
   // 0.17.0 RT-1（決めたこと 66〜70）: 行のテンプレート（どれも役 app・データベースの歩み。作るのはロック中は断る: 決めたこと 69・74）
   'tpl.add': { roles: ['app'], write: true, lockBlocked: true, args: { db: 'id', title: 'title?' }, pageOf: dbOfArgs, run: tplAdd, dupResult: (db, a, row) => ({ id: tplDupId(row) }) },

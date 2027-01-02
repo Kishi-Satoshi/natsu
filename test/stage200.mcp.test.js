@@ -81,7 +81,7 @@ test('IM-6（F300・F302）: ファイルが無い画像・無い番号は字で
     assert.deepStrictEqual([gone.isError, gone.image], [false, undefined]);
     assert.ok(gone.text.startsWith(`${F.NOTICE}\n［画像 3］`) && gone.text.includes('画像が見つかりません'), gone.text);
     const none = call('get_memo_image', { page_id: 'pm1', n: 4 });
-    assert.ok(none.text.includes('［画像 4］ はこの議事録のメモにありません（メモの画像は 3 枚）'), none.text);
+    assert.ok(none.text.includes('［画像 4］ はこのページにありません（画像は 3 枚）'), none.text);
     assert.strictEqual(call('get_memo_image', { page_id: 'pz9', n: 1 }).code, 'not-found');
     for (const args of [{ page_id: 'pm1', n: 0 }, { page_id: 'pm1', n: 1.5 }, { page_id: 'pm1' }, { n: 1 }]) assert.strictEqual(call('get_memo_image', args).code, 'bad-arg', JSON.stringify(args));
   } finally { m.done(); }
