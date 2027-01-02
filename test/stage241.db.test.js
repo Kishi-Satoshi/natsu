@@ -220,3 +220,18 @@ test('D264: 画像だけのページは「中身がない」。文字起こし�
   const made = s.ok('page.get', { id: s.ok('meeting.fromPage', { id: plain, ...WHEN }).id }).page;
   assert.deepStrictEqual([made.memo, Object.hasOwn(made, 'memoDoc')], ['', false]);
 }));
+
+test('D264: テンプレートから作る行・テンプレートの写しに、字下げした画像と字も入る（親より前の並びの印の子も）', T, () => {
+  const s = setup(); try {
+    const db = s.ok('db.create', {}).id; const tpl = s.ok('tpl.add', { db }).id;
+    let last = '';
+    for (let i = 0; i < 5; i++) last = s.ok('block.insert', { pageId: tpl, afterBlockId: last, type: 'paragraph' }).blockId;
+    const up = s.ok('block.insert', { pageId: tpl, afterBlockId: last, type: 'bullet' }).blockId;
+    const pic = s.ok('block.insertImage', { pageId: tpl, afterId: up, ...PIC }).blockId;
+    s.ok('block.indent', { pageId: tpl, blockId: pic, dir: 'in' });
+    const tree = (id) => s.blocks(id).map((b) => [b.type, (b.children || []).map((c) => [c.type, c.media])]);
+    assert.deepStrictEqual(tree(tpl).at(-1), ['bullet', [['image', PNG]]]);
+    assert.deepStrictEqual(tree(s.ok('row.fromTpl', { db, id: tpl }).id), tree(tpl));
+    assert.deepStrictEqual(tree(s.ok('tpl.dup', { db, id: tpl }).id), tree(tpl));
+  } finally { s.m.done(); }
+});

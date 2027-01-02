@@ -148,3 +148,44 @@ test('D264: ［議事録にする…］の窓は、画像の行を並べず、�
   $(l, 'mtgList').children[0].onclick();
   assert.strictEqual($(l, 'mtgCount').textContent, '要約 2 行・画像 1 枚はメモへ');
 }, 'page', ['上', ['image'], '下']));
+
+const later = () => { let give = null; const wait = new Promise((ok) => { give = ok; }); return { wait, give: () => give({ ok: true, media: CLIP, w: 100, h: 100 }) }; };
+const typeIn = (l, t, v) => { t.focus(); t.textContent = v; l.caret.set(t, v.length); t.dispatchEvent({ type: 'input' }); };
+for (const saved of [false, true]) {
+  test(`D264: 取り込みの間に同じ行へ打った字（${saved ? '保存した後' : '保存する前'}）は消えず、画像はその下に入る`, T, () => { const d = later(); return run(async (l) => {
+    const t = rowEl(l, l.made.ids[0])._txt; t.focus(); l.caret.set(t, 0);
+    paste(t, '', ''); await l.drain(60);
+    typeIn(l, t, '大事な字');
+    if (saved) { await t._commit(l.made.id); await l.drain(60); }
+    d.give(); await l.drain(300);
+    assert.deepStrictEqual(shape(l), [['paragraph', '大事な字'], ['image', CLIP], ['paragraph', '下']]);
+  }, 'page', ['', '下'], { clip: () => d.wait }); });
+}
+test('D264: 空の行で続けて2回貼ると、画像が2つ入る', T, () => run(async (l) => {
+  const t = rowEl(l, l.made.ids[0])._txt; t.focus(); l.caret.set(t, 0);
+  paste(t, '', 'image/png'); paste(t, '', ''); await l.drain(400);
+  assert.deepStrictEqual(shape(l), [['image', PUT], ['image', CLIP]]);
+}, 'page', ['']));
+test('D264: 「/」が自動で保存された後に /画像 を選んでも、空の行が残らない', T, () => run(async (l) => {
+  const t = rowEl(l, l.made.ids[0])._txt; typeIn(l, t, '/'); await l.drain(120);
+  await t._commit(l.made.id); await l.drain(60);
+  assert.deepStrictEqual(shape(l), [['paragraph', '/']]);
+  l.key({ key: 'Enter', code: 'Enter' }, t); await l.drain(300);
+  assert.deepStrictEqual(shape(l), [['image', PICK]]);
+}, 'page', ['']));
+test('D264: 取り込みの間に別のページを開いたら、入れなかったことを知らせる。どちらのページも変わらない', T, () => { const d = later(); return run(async (l) => {
+  const t = rowEl(l, l.made.ids[0])._txt; t.focus(); l.caret.set(t, 0);
+  paste(t, '', ''); await l.drain(60);
+  const other = l.call('page.create', {}).id; l.fire('onPageOpen', other); await l.drain(200);
+  d.give(); await l.drain(300);
+  assert.deepStrictEqual([shape(l), shape(l, other)], [[['paragraph', '字']], []]);
+  assert.ok($(l, 'toast').textContent.includes('別のページを開いたので'));
+}, 'page', ['字'], { clip: () => d.wait }); });
+test('D264: 取り込みの間に行が消えたら、画像は最後に入る', T, () => { const d = later(); return run(async (l) => {
+  const [a] = l.made.ids; const t = rowEl(l, a)._txt; t.focus(); l.caret.set(t, 0);
+  paste(t, '', ''); await l.drain(60);
+  rowEl(l, a).querySelector('.grip').onclick(); await l.drain(120);
+  l.document.querySelectorAll('.blockmenu .mitem').find((b) => b.textContent === '削除').onclick(); await l.drain(200);
+  d.give(); await l.drain(300);
+  assert.deepStrictEqual(shape(l), [['paragraph', '下'], ['image', CLIP]]);
+}, 'page', ['', '下'], { clip: () => d.wait }); });

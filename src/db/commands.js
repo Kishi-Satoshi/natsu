@@ -3040,10 +3040,15 @@ function tplInfo(db, d) {
 function dropTaskMarks(list) { for (const b of BT.flattenBlocks(list)) delete b.task; }
 // 本文のブロックを写す操作（ブロックの ID は新しく作り、子ページの行・リンクドビューの行とその下は写さない。ToDo の［タスクにする］の印は外す）
 function copyBodyOps(db, ctx, fromId, toId) {
-  const rows = db.prepare(HOT_QUERIES.pageBlocks).all(fromId, fromId);
+  // 並びの印（ord）は同じ親の中だけのものなので、親から順にたどる（読んだ順のままだと、親より先に読んだ子の行が写らない）
+  const kids = new Map();
+  for (const r of db.prepare(HOT_QUERIES.pageBlocks).all(fromId, fromId)) { if (!kids.has(r.parent_id)) kids.set(r.parent_id, []); kids.get(r.parent_id).push(r); }
+  const rows = [...(kids.get(fromId) || [])];
   const map = new Map([[fromId, toId]]);
   const out = [];
-  for (const r of rows) {
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    rows.push(...(kids.get(r.id) || []));
     if (r.type === 'subpage' || r.type === 'dbview' || !map.has(r.parent_id)) continue;   // 親を写さなかったブロックの下も写さない
     const id = newBlockId(db, ctx.now);
     map.set(r.id, id);

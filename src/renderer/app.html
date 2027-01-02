@@ -12288,7 +12288,7 @@
     const el = s.el; const txt = el._txt;
     rowReplace(txt, s.start, s.start + 1 + s.query.length, '');
     setCaret(txt, s.start);
-    return imageInsertFrom(keyOfEl(el), imageSpotOf(el), () => window.koeApp.mediaPick(), el);
+    return imageInsertFrom(keyOfEl(el), null, () => window.koeApp.mediaPick(), el);
   }
   // /データベース: 打った文字を消して保存し、打った行にインラインのデータベース（dbCreate の inline）。本文の表が 10 なら知らせる（DQ10）
   async function slashDbPick(s) {
@@ -16451,7 +16451,7 @@
     // 0.20.0 IM-7（決めたこと 14-1・F314）: 画像の項目のファイルは出来事の中で取り（後では取れない: 計画 R20）、画面から mediaPut で渡す。
     // 字も HTML も画像の項目も無いときだけ main に読ませる（HTML だけなら今どおり HTML を貼る）
     if (!t.trim() && canImage(keyOfEl(el))) {
-      const where = line ? { afterId: el._b.id } : imageSpotOf(el);
+      const where = line ? { afterId: el._b.id } : null;
       if (clipHasImage(cd)) { imageFromPaste(el, where, clipImageFile(cd)); return; }
       if (!(cd && String(cd.getData('text/html') || '').trim())) { imageFromClip(el, where); return; }
     }
@@ -18051,6 +18051,7 @@
   const IMAGE_FORMAT = 'PNG か JPEG の画像（20 MB まで・縦横 8,000 画素まで）を貼ってください';
   const IMAGE_ONE = '1枚ずつ入れてください';
   const IMAGE_WRITE_FAILED = '画像を保存できませんでした';
+  const IMAGE_MOVED = '別のページを開いたので、画像を入れませんでした。元のページで、もう一度入れてください';
   const IMAGE_UNREADABLE = 'クリップボードの画像を読めませんでした。画像をファイルに保存して、/画像 で入れてください';   // 0.20.0 IM-7（決めたこと 14-3）
   const IMAGE_MISSING = '画像が見つかりません';
   const IMAGE_MAX_BYTES = 20 * 1024 * 1024;   // main の受け取りの上限（src/media.js の MAX_BYTES）。越えるファイルは読まずに断る
@@ -18201,15 +18202,30 @@
     return empty ? { replaceId: b.id } : { afterId: b.id };
   }
   // 取り込んで（take は main の口。{ ok, media, w, h } を返す）画像の行を入れ、入れた行を選ぶ。打った文の保存と入れるのを1歩に
+  // where が無ければ、入れる所は取り込んだ後の行で決める（取り込みの間に打った字を画像で消さない）。続けて貼ったら、前の画像を入れ終わってから次を入れる
+  let imageTurn = Promise.resolve();
   function imageInsertFrom(pid, where, take, el) {
     if (!canImage(pid) || revertingAt(pid)) return null;
+    const save = async (row) => { if (row && row._txt && typeof row._txt._commit === 'function') { try { await row._txt._commit(pid); } catch (_) { /* 保存の失敗は _commit の答えで知らせる */ } } };
     return stepGroup(async () => {
-      if (el && typeof el._txt._commit === 'function') { try { await el._txt._commit(pid); } catch (_) { /* 保存の失敗は _commit の答えで知らせる */ } }
-      let r = null;
-      try { r = await take(); } catch (_) { r = null; }
-      if (!r || r.ok !== true) { imageRefused(r); return null; }
-      if (!boxOfKey(pid)) return null;
-      return editAnswer(pid, () => imageApi(pid).imageInsert(pid, where, r.media, r.w, r.h), (x) => ({ select: [x.blockId] }));
+      await save(el);
+      const took = Promise.resolve().then(take).catch(() => null);
+      const before = imageTurn;
+      let done = null;
+      imageTurn = new Promise((ok) => { done = ok; });
+      try {
+        const r = await took;
+        await before;
+        if (!r || r.ok !== true) { imageRefused(r); return null; }
+        const box = boxOfKey(pid);
+        if (!box) { toast(IMAGE_MOVED); return null; }
+        const rowOf = (id) => [...box.querySelectorAll('.blk')].find((e) => e.dataset.id === id) || null;
+        const id = where ? where.afterId : el._b.id;
+        const row = rowOf(id);
+        await save(row);
+        const spot = id && !row ? {} : where || imageSpotOf(row);   // 取り込みの間に行が消えていたら、最後に入れる
+        return await editAnswer(pid, () => imageApi(pid).imageInsert(pid, spot, r.media, r.w, r.h), (x) => ({ select: [x.blockId] }));
+      } finally { done(); }
     });
   }
   // 貼り付けのクリップボードに画像の項目があるか（Chromium は画像を kind: 'file' の項目で持つ）
@@ -18218,7 +18234,7 @@
     const items = cd.items ? [...cd.items] : [];
     return items.some((it) => it && it.kind === 'file' && /^image\//.test(String(it.type || '')));
   }
-  const imageFromClip = (el, where = imageSpotOf(el)) => imageInsertFrom(keyOfEl(el), where, () => window.koeApp.mediaFromClipboard(), el);
+  const imageFromClip = (el, where) => imageInsertFrom(keyOfEl(el), where, () => window.koeApp.mediaFromClipboard(), el);
   // 0.20.0 IM-7（決めたこと 14-1・F314）: 貼り付けの出来事の画像の項目のファイル（出来事の中ですぐ呼ぶ。後では null になる）
   function clipImageFile(cd) {
     const it = (cd && cd.items ? [...cd.items] : []).find((x) => x && x.kind === 'file' && /^image\//.test(String(x.type || '')));
