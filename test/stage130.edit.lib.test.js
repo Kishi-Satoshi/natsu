@@ -104,41 +104,28 @@ test('ED-1・F43: shortcutFor の表（行頭だけ・1.5倍や空白なしは�
 });
 
 // ---------------------------------------------------------------- / メニュー（EQ7・EQ8）
-test('ED-1: slashQuery・slashFilter の表（半角の / だけ・日本語の名前で絞る・当たりなしで3文字なら閉じる・最近使ったものが頭）', () => {
+test('ED-1: slashQuery・slashFilter の表（半角の / だけ・日本語の名前で絞る）', () => {
   assert.deepStrictEqual(E.slashQuery('/'), { open: true, query: '' });
   assert.deepStrictEqual(E.slashQuery('/みだし'), { open: true, query: 'みだし' });
   assert.deepStrictEqual(E.slashQuery('予算 /todo'), { open: true, query: 'todo' });
   assert.deepStrictEqual(E.slashQuery('予算　/h2'), { open: true, query: 'h2' });
   for (const s of ['a/b', 'a/', '／', '／みだし', '・', '・みだし', '/a b', '', '予算']) assert.strictEqual(E.slashQuery(s).open, false, s);
-  const ids = (q, r) => { const x = E.slashFilter(q, r); return x === null ? null : x.map((i) => i.id); };
+  const ids = (q) => { const x = E.slashFilter(q); return x === null ? null : x.map((i) => i.id); };
   assert.deepStrictEqual(ids('みだし'), [], 'ひらがなの読みで当たった');   // 0.18.0 XN-4（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 64・65・AQ14 (a)・AQ32 (a)）で意図して直した: ひらがなの読みは当たらない（OC-17）。0.18.0 XN-3 で足したトグル見出し4も同じ   // 「とぐるみだし」にも当たる（0.13.1 NE-1 で意図して変えた: 計画 docs/plans/2026-10-27-131.md の「意図して変えるテスト」。版の型の表に従う意図は同じ）
   assert.deepStrictEqual(ids('todo'), ['todo']);
   assert.deepStrictEqual(ids('TODO'), ['todo']);
   assert.deepStrictEqual(ids('h2'), ['h2', 'th2']);   // 0.18.0 XN-3（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 63）で意図して直した: /h2 はトグル見出し2にも当たる（CR137）
   assert.deepStrictEqual(ids('見出し'), ['h1', 'h2', 'h3', 'h4', 'th1', 'th2', 'th3', 'th4']);
   assert.deepStrictEqual(ids('出し'), ['h1', 'h2', 'h3', 'h4', 'th1', 'th2', 'th3', 'th4'], '途中からでも当たる');   // 0.18.0 XN-4（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 64・65・AQ14 (a)・AQ32 (a)）で意図して直した: 名前の途中で
-  assert.deepStrictEqual(ids('トグル'), ['toggle', 'th1', 'th2', 'th3', 'th4'], '0.13.1 からトグルを出す（0.18.0 XN-4（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 64・65・AQ14 (a)・AQ32 (a)）で意図して直した: 名前で）（0.13.1 NE-1 で意図して変えた: 計画 docs/plans/2026-10-27-131.md の「意図して変えるテスト」。版の型の表に従う意図は同じ）');
+  assert.deepStrictEqual(ids('折りたたみ'), ['toggle', 'th1', 'th2', 'th3', 'th4'], '0.13.1 からトグルを出す（0.18.0 XN-4（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 64・65・AQ14 (a)・AQ32 (a)）で意図して直した: 名前で）（0.13.1 NE-1 で意図して変えた: 計画 docs/plans/2026-10-27-131.md の「意図して変えるテスト」。版の型の表に従う意図は同じ）');
   assert.deepStrictEqual(ids('zz'), [], '当たりなし（2文字はまだ開いている）');
   assert.deepStrictEqual(ids('zzz'), [], '当たりなしでも空の並び');   // 0.18.0 XN-4（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 64・65・AQ14 (a)・AQ32 (a)）で意図して直した: 閉じるかは slashMiss（5つ目）が決める（3文字で null を返さない）
-  assert.deepStrictEqual(ids(''), [...E.MENU_KEYS]);
-  assert.deepStrictEqual(E.slashFilter('', []).map((i) => i.group), E.MENU_KEYS.map(() => 'types'));
-  const all = E.slashFilter('', ['h2', 'todo']);
-  assert.deepStrictEqual(all.map((i) => `${i.group}:${i.id}`), ['recent:h2', 'recent:todo', ...E.MENU_KEYS.map((k) => `types:${k}`)]);
-  assert.deepStrictEqual(ids('見', ['h3']), ['h3', 'h1', 'h2', 'h4', 'th1', 'th2', 'th3', 'th4'], '語を打った後は当たったうちの最近使ったものを先に');   // 0.18.0 XN-4（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 64・65・AQ14 (a)・AQ32 (a)）で意図して直した: 名前で
-  assert.deepStrictEqual(E.slashFilter('見', ['h3']).map((i) => i.group), ['', '', '', '', '', '', '', ''], '語を打った後は見出しを出さない');   // 0.18.0 XN-4（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 64・65・AQ14 (a)・AQ32 (a)）で意図して直した: 名前で（見出し4・トグル見出し4も）
-  assert.deepStrictEqual(ids('', ['x', 1]), [...E.MENU_KEYS], '壊れた最近使ったものでも開く');
+  // D265 で意図して変えた: 並びは / メニューの組（SLASH_GROUPS）の順で、最近使ったものは出さない（test/stage242.slash.lib.test.js）
+  assert.deepStrictEqual(ids(''), E.SLASH_GROUPS.flatMap((g) => g.keys.filter((k) => E.MENU_KEYS.includes(k))));
+  assert.deepStrictEqual(E.slashFilter('見').map((i) => i.group), ['', '', '', '', '', '', '', ''], '語を打った後は見出しを出さない');
 });
 
-test('ED-1・F52: recentAdd・recentCheck の表（新しい順・3つまで・同じ鍵は1つ・鍵の表のものだけ）', () => {
-  assert.deepStrictEqual(E.recentAdd([], 'h2'), ['h2']);
-  assert.deepStrictEqual(E.recentAdd(['h2', 'todo', 'bullet'], 'quote'), ['quote', 'h2', 'todo']);
-  assert.deepStrictEqual(E.recentAdd(['h2', 'todo'], 'todo'), ['todo', 'h2']);
-  assert.deepStrictEqual(E.recentAdd(['h2'], 'toggle'), ['toggle', 'h2'], '0.13.1 の鍵（0.13.1 NE-1 で意図して変えた: 計画 docs/plans/2026-10-27-131.md の「意図して変えるテスト」。版の型の表に従う意図は同じ）');
-  assert.deepStrictEqual(E.recentAdd(['h2'], 'th'), ['h2'], '型の表の行 th は項目の鍵でない');
-  assert.deepStrictEqual(E.recentAdd('x', 'h1'), ['h1']);
-  const input = ['h2', 'todo'];
-  E.recentAdd(input, 'h1');
-  assert.deepStrictEqual(input, ['h2', 'todo'], '受けた物を変えた');
+test('ED-1・F52: recentCheck の表（3つまで・同じ鍵は1つ・鍵の表のものだけ）', () => {
   for (const [v, want] of [[undefined, []], [null, []], ['h2', []], [{ 0: 'h2' }, []], [['x'], []], [[1], []], [['h2', 'h2'], ['h2']],
     [['h1', 'h2', 'h3', 'todo', 'bullet'], ['h1', 'h2', 'h3']], [['__proto__', 'h1'], ['h1']], [['予算の相談（山田さん）を来週までに', 'todo'], ['todo']],
     [['toggle', 'th1', 'quote'], ['toggle', 'th1', 'quote']]]) assert.deepStrictEqual(E.recentCheck(v), want, JSON.stringify(v));   // 0.13.1 の鍵は残る（0.13.1 NE-1 で意図して変えた: 計画 docs/plans/2026-10-27-131.md の「意図して変えるテスト」。版の型の表に従う意図は同じ）

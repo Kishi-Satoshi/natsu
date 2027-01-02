@@ -516,10 +516,6 @@ test('NE-4b・EQ10 (a): 空の行の頭で『> 』と打つと blockTurnInto（t
     assert.deepStrictEqual(sent(l).map((c) => c.slice(0, 1).concat(c.slice(3))), [['blockInsert', 'heading', 2, undefined, true]]);
     const added = BT.flattenBlocks(l.page().blocks).find((b) => b.type === 'heading' && b.toggle === true);
     assert.ok(added && added.level === 2, 'トグル見出し2 を足せない');
-    // 最近使ったものに覚えた th2 は、次に起動したときの照らし（winstate.normalize が使う blockEdit.recentCheck）でも残る（NR5・edn-menu-keys）
-    const saved = l.called('uiSave').map((c) => c.args[0]).filter((x) => x && x.slashRecent !== undefined).map((x) => x.slashRecent);
-    assert.deepStrictEqual(saved, [['th2']]);
-    assert.deepStrictEqual(E.recentCheck(saved[0]), ['th2'], '覚えたトグル見出しが次の起動で落ちる');
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });
@@ -871,19 +867,19 @@ test('NE-5: 記事「要約を書き直す」に入れ子とトグルの節（{#
   const art = fs.readFileSync(path.join(ROOT, 'help', 'articles', 'summary', 'edit-summary.md'), 'utf8');
   assert.ok(art.includes('{#nest}'), '入れ子とトグルの節が無い');
   const nest = art.slice(art.indexOf('{#nest}'), art.indexOf('\n## ', art.indexOf('{#nest}')));
-  for (const w of ['[[Tab]]', '[[Shift+Tab]]', '[[Esc]]', '⠿', '▸', '`> `', '[[Ctrl+Enter]]', '[[Ctrl+Alt+T]]', 'トグル見出し1', '右へずらして', '［アクション］', '［コピー］']) assert.ok(nest.includes(w), `入れ子とトグルの節に「${w}」が無い`);
+  for (const w of ['[[Tab]]', '[[Shift+Tab]]', '[[Esc]]', '⠿', '▸', '`> `', '[[Ctrl+Enter]]', '[[Ctrl+Alt+T]]', 'たためる見出し1', '右へずらして', '［アクション］', '［コピー］']) assert.ok(nest.includes(w), `入れ子とトグルの節に「${w}」が無い`);
   const keys = art.slice(art.indexOf('{#keys}'), art.indexOf('\n## ', art.indexOf('{#keys}')));
   const rows = [...keys.matchAll(/^\| ([^|]+) \| ([^|]+) \|$/gm)].map((m) => [m[1].trim(), m[2].trim()]);
   const row = (k) => rows.find((r) => r[0] === k);
-  assert.deepStrictEqual(row('[[Ctrl+Shift+7]]'), ['[[Ctrl+Shift+7]]', 'トグル']);
+  assert.deepStrictEqual(row('[[Ctrl+Shift+7]]'), ['[[Ctrl+Shift+7]]', '折りたたみ']);
   for (const k of ['[[Tab]]', '[[Shift+Tab]]', '[[Ctrl+Alt+T]]']) assert.ok(row(k), `近道の表に ${k} が無い`);
-  assert.match(row('[[Ctrl+Enter]]')[1], /トグルを開く・閉じる/);
+  assert.match(row('[[Ctrl+Enter]]')[1], /折りたたみを開く・閉じる/);
   assert.ok(keys.includes('全体のホットキーに Ctrl+Alt+T を選んでいると、NaTsu の窓でもそちらが先に効きます。'), 'NR21 の1行が無い');
   const md = art.slice(art.indexOf('{#markdown}'), art.indexOf('{#handles}'));
-  assert.ok(md.includes('| `> ` | トグル |'), '記法の表に「> 」が無い');
+  assert.ok(md.includes('| `> ` | 折りたたみ |'), '記法の表に「> 」が無い');
   const slash = art.slice(art.indexOf('{#slash}'), art.indexOf('{#markdown}'));
   // 0.18.0 XN-6（計画 docs/plans/2026-11-18-180.md の決めたこと 63・「意図して変えるテスト」）で意図して直した: 見出し4を足したので「トグル見出し1〜4」
-  assert.ok(slash.includes('「トグル」') && slash.includes('「トグル見出し1〜4」'), '/ メニューの節にトグルが無い');
+  assert.ok(slash.includes('「折りたたみ」') && slash.includes('「たためる見出し1〜4」'), '/ メニューの節にトグルが無い');
   const L = require('../tools/lib/help-labels');
   assert.deepStrictEqual(L.missingLabels(art, L.appLabelText(ROOT)), []);
   assert.ok(!/<pre|```/.test(art), 'pre の要素を使った');

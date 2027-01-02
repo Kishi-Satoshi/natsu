@@ -957,9 +957,9 @@ test('EK-5（決めたこと 38・R70 (G4)）: keyAction と SHORTCUTS が同じ
   const has = (keys, re, where = '要約の行を直しているとき') => rows.some((r) => r.keys === keys && r.where === where && re.test(r.what));
   assert.ok(has('Tab', /字下げ/), 'Tab の行が無い');
   assert.ok(has('Shift+Tab', /字下げを1段戻す/), 'Shift+Tab の行が無い');
-  assert.ok(has('Ctrl+Enter', /トグルを開く・閉じる/) && rows.find((r) => r.keys === 'Ctrl+Enter').codes.includes('Ctrl+Enter'), 'Ctrl+Enter の行が無い');
+  assert.ok(has('Ctrl+Enter', /折りたたみを開く・閉じる/) && rows.find((r) => r.keys === 'Ctrl+Enter').codes.includes('Ctrl+Enter'), 'Ctrl+Enter の行が無い');
   assert.ok(has('Ctrl+Alt+T', /まとめて開く・閉じる/), 'Ctrl+Alt+T の行が無い');
-  assert.ok(has('Ctrl+Shift+7', /トグル/), 'Ctrl+Shift+7 の行が無い');
+  assert.ok(has('Ctrl+Shift+7', /折りたたみ/), 'Ctrl+Shift+7 の行が無い');
   assert.ok(has('Esc', /^行を選ぶ/), 'Esc（行を選ぶ）の行が無い');
   assert.ok(has('Ctrl+Shift+0〜7', /まとめて/, '要約の行を選んでいるとき'), '選んだ行の Ctrl+Shift+0〜7 の行が無い');
   assert.ok(has('Ctrl+W', /タブを閉じる/, '窓のどこでも'), 'Ctrl+W の行が無い');

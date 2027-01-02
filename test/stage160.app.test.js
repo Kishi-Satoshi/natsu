@@ -2932,9 +2932,9 @@ test('DL-1 (2b)・F141: 白紙のページの / メニューに［データベ�
     l.fire('onPageOpen', l.P); await l.drain(300);
     const t = bodyRow(l, l.b1).querySelector('.txt');
     await slashIn(l, t, '/');
-    assert.deepStrictEqual(slashOpts(l).slice(-3), ['ページ', 'データベース', 'リンクドビュー'], '語の無い / メニューの型の後ろに無い');
+    assert.deepStrictEqual(slashOpts(l).slice(0, 3), ['ページ', 'データベース', 'ほかの表を表示'], '語の無い / メニューの頭に無い');   // D265 で意図して変えた: 「入れる」の組が頭
     // 0.18.0 XN-4（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 65・AQ32 (a)）で意図して直した: よみ（でーたべーす・りんくどびゅー）を外したので、名前と英語で
-    for (const [q, want] of [['データベース', ['データベース']], ['database', ['データベース']], ['リンクドビュー', ['リンクドビュー']], ['linked', ['リンクドビュー']]]) {
+    for (const [q, want] of [['データベース', ['データベース']], ['database', ['データベース']], ['リンクドビュー', ['ほかの表を表示']], ['linked', ['ほかの表を表示']]]) {
       await slashIn(l, t, `/${q}`);
       assert.deepStrictEqual(slashOpts(l), want, `/${q}`);
     }
@@ -2949,7 +2949,7 @@ test('DL-1 (2b)・F141: 白紙のページの / メニューに［データベ�
     const rb = l.call('block.insert', { pageId: r0, afterBlockId: '', type: 'paragraph' }).blockId;
     l.fire('onOpenLink', { id: r0, anchor: '' }); await l.drain(200);
     await slashIn(l, bodyRow(l, rb).querySelector('.txt'), '/');
-    assert.ok(slashOpts(l).includes('ページ') && !slashOpts(l).includes('データベース') && !slashOpts(l).includes('リンクドビュー'), '行のページの本文に出る');
+    assert.ok(slashOpts(l).includes('ページ') && !slashOpts(l).includes('データベース') && !slashOpts(l).includes('ほかの表を表示'), '行のページの本文に出る');
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });
@@ -2991,7 +2991,7 @@ test('DL-1 (2b)・F141（R107）: /リンクドビュー の窓。1手目「つ�
     assert.ok(row && row.id === l.b1 && row.views.length === 1 && row.views[0].name === '担当別', '打った行が写したビューのリンクドビューでない');
     const h = hostOf(l, l.b1);
     assert.ok(h, 'リンクドビューを描かない');
-    assert.strictEqual(h.querySelector('.dbgrid').getAttribute('aria-label'), 'データベース『ケース台帳』のリンクドビュー');
+    assert.strictEqual(h.querySelector('.dbgrid').getAttribute('aria-label'), 'データベース『ケース台帳』を表示している所');
     assert.deepStrictEqual(h.querySelectorAll('.dbtab').map((x) => x.textContent), ['担当別']);
     assert.deepStrictEqual([h.querySelector('.dbtitle').value, h.querySelector('.dbexpand').title], ['ケース台帳', 'ページで開く']);
     // ［新しい表から始める］は from 無し（ビュー「表」）
@@ -3067,11 +3067,11 @@ test('DL-1 (2b)・F141（R113 (a)・DQ10・DQ11）: 行のメニュー［イン�
     // リンクドビューの行の複製（⠿ のメニューの［複製］・Ctrl+D）は写さず知らせる
     await menuOf(l.L);
     await clickEl(l, blockMenuItems(l).find((b) => b.textContent === '複製'), 200);
-    assert.strictEqual($(l, 'toast').textContent, 'リンクドビューは複製できません');
+    assert.strictEqual($(l, 'toast').textContent, 'ほかの表の表示は複製できません');
     $(l, 'toast').textContent = '';
     const lt = bodyRow(l, l.L).querySelector('.txt');
     l.key({ key: 'd', code: 'KeyD', ctrlKey: true }, lt); await l.drain(200);
-    assert.strictEqual($(l, 'toast').textContent, 'リンクドビューは複製できません', 'Ctrl+D で知らせない');
+    assert.strictEqual($(l, 'toast').textContent, 'ほかの表の表示は複製できません', 'Ctrl+D で知らせない');
     assert.deepStrictEqual(l.called('blockDuplicate'), [], 'リンクドビューの行を複製した');
     // 11 個目: 本文の表を 10 にしてから［インラインにする］・/データベース・/リンクドビュー
     for (let i = 0; i < 9; i += 1) l.call('db.create', { parentId: l.P, inline: l.b1 });   // リンクドビューと合わせて 10
@@ -3601,7 +3601,7 @@ test('R122・rv55 重要 2: インラインの表の題名を変えると、2つ
     assert.strictEqual((l.called('dbView')[n] || { args: [] }).args[0], l.D1, '題名を変えた後に、題名を変えた表でなく最後に押した表から読み直した');
     const h = hostOf(l, l.L);
     assert.strictEqual(h.querySelector('.dbtitle').value, 'あたらしい表', '同じデータベースのリンクドビューの題名の欄が古いまま');
-    assert.strictEqual(h.querySelector('.dbgrid').getAttribute('aria-label'), 'データベース『あたらしい表』のリンクドビュー', '同じデータベースのリンクドビューの表の名前が古いまま');
+    assert.strictEqual(h.querySelector('.dbgrid').getAttribute('aria-label'), 'データベース『あたらしい表』を表示している所', '同じデータベースのリンクドビューの表の名前が古いまま');
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });
@@ -3656,7 +3656,7 @@ test('R123: サイドバーの行のメニューの［名前を変える］で�
     assert.strictEqual(l.call('db.get', { id: l.id }).title, 'あたらしい台帳');
     const h = hostOf(l, l.L);
     assert.strictEqual(h.querySelector('.dbtitle').value, 'あたらしい台帳', 'リンクドビューの題名の欄が古いまま');
-    assert.strictEqual(h.querySelector('.dbgrid').getAttribute('aria-label'), 'データベース『あたらしい台帳』のリンクドビュー', 'リンクドビューの表の名前が古いまま');
+    assert.strictEqual(h.querySelector('.dbgrid').getAttribute('aria-label'), 'データベース『あたらしい台帳』を表示している所', 'リンクドビューの表の名前が古いまま');
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });

@@ -1189,12 +1189,20 @@
   .blk .plus:hover { opacity: 1; }
   /* 0.13.0 ED-5（E2・決めたこと 23）: / メニュー（行の下の浮いた箱。フォーカスは行に残す） */
   #pNote { position: relative; }
-  .slashmenu { position: absolute; z-index: 5; min-width: 220px; max-height: 320px; overflow-y: auto; padding: 4px;
+  .slashmenu { position: absolute; z-index: 5; box-sizing: border-box; display: flex; flex-direction: column; padding: 4px;
     background: var(--bg); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); }
-  .slashmenu .shead { color: var(--muted); font-size: 12px; padding: 6px 10px 2px; }
-  .slashmenu .sopt { display: flex; align-items: center; gap: 12px; padding: 5px 10px; border-radius: 4px; font-size: 14px; cursor: pointer; }
-  .slashmenu .sopt[aria-selected="true"] { background: var(--hover); }
-  .slashmenu .sopt .smd { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .slashmenu.grid { padding: 4px 10px 0; }
+  .slashmenu .slist { flex: 1; min-height: 0; overflow-y: auto; }
+  .slashmenu .sgrid { display: grid; gap: 2px; grid-template-columns: minmax(0, 1fr); }
+  .slashmenu .shead { color: var(--muted); font-size: 12px; font-weight: 600; padding: 8px 6px 3px; }
+  .slashmenu .sopt { display: flex; align-items: center; gap: 6px; padding: 6px 4px; border-radius: 4px; font-size: 14px; line-height: 20px; cursor: pointer; }
+  .slashmenu .sopt:hover { background: var(--hover); }
+  .slashmenu .sopt[aria-selected="true"] { background: var(--hover); outline: 1px solid var(--line); outline-offset: -1px; }
+  .slashmenu .slabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slashmenu .sic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 20px; color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .slashmenu .sic[data-h]::before { content: attr(data-h); }
+  .slashmenu .sic.colorlist .sw { margin-right: 0; }
+  .slashmenu .sfoot { flex: none; margin-top: 6px; padding: 8px 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 16px; }
   .slashmenu .snone { color: var(--muted); font-size: 13px; padding: 6px 10px; }
   /* 0.13.0 ED-6（E1・決めたこと 24）: ⠿ のメニュー（「···」のメニューと同じ見た目）。変換の中は右に並べる */
   .blockmenu { position: absolute; z-index: 6; min-width: 140px; padding: 4px; display: flex; flex-direction: column;
@@ -2769,9 +2777,9 @@
     // 0.13.1 の近道（字下げ・開け閉め・トグル: G4）
     { keys: 'Tab', what: '行を上の行の中に入れる（字下げ）', where: '要約の行を直しているとき', codes: [] },
     { keys: 'Shift+Tab', what: '字下げを1段戻す', where: '要約の行を直しているとき', codes: [] },
-    { keys: 'Ctrl+Enter', what: 'ToDo のチェックを付ける・外す。トグルを開く・閉じる', where: '要約の行を直しているとき', codes: ['Ctrl+Enter', 'Ctrl+NumpadEnter'] },
-    { keys: 'Ctrl+Alt+T', what: 'ページのトグルをまとめて開く・閉じる', where: '要約の行を直しているとき', codes: ['Ctrl+Alt+KeyT'] },
-    { keys: 'Ctrl+Shift+7', what: '行をトグルにする', where: '要約の行を直しているとき', codes: ['Ctrl+Shift+Digit7'] },
+    { keys: 'Ctrl+Enter', what: 'ToDo のチェックを付ける・外す。折りたたみを開く・閉じる', where: '要約の行を直しているとき', codes: ['Ctrl+Enter', 'Ctrl+NumpadEnter'] },
+    { keys: 'Ctrl+Alt+T', what: 'ページの折りたたみをまとめて開く・閉じる', where: '要約の行を直しているとき', codes: ['Ctrl+Alt+KeyT'] },
+    { keys: 'Ctrl+Shift+7', what: '行を折りたたみにする', where: '要約の行を直しているとき', codes: ['Ctrl+Shift+Digit7'] },
     // 0.14.0 の行の選び（E9）
     { keys: 'Esc', what: '行を選ぶ（もう一度押すと選びを外して ⠿ へ）', where: '要約の行を直しているとき', codes: [] },
     { keys: 'Ctrl+A', what: '行の文字を全部選ぶ（もう一度押すとページの行を全部選ぶ）', where: '要約の行を直しているとき', codes: [] },
@@ -3653,7 +3661,6 @@
       const tb = st && st.tabs;
       const restored = tb && Array.isArray(tb.open) && !tabsTouched ? restoreTabs(tb) : null;
       Promise.resolve(restored).catch(() => {}).then(() => { bootTabs = true; syncNoPage(); });
-      slashRecent = recentCheck(st && st.slashRecent);   // 0.13.0 ED-5（決めたこと 39）: 壊れていれば空（メニューは決まった並びだけ）
       // 0.15.0 PL-3（決めたこと 37）: アイコンの選びの最近使ったもの（main が照らした値。辞書に無い値はここでも落とす）
       // 色を外した絵の値で読む（絵文字・壊れた値・重なりは項目ごとに落とす。src/winstate.js の normEmojiRecent と同じ決まり）
       if (st && Array.isArray(st.emojiRecent)) iconRecent = [...new Set(st.emojiRecent.filter((e) => pageIconView.isPageIconValue(e)).map((e) => pageIconView.iconParts(e)).filter(Boolean).map((p) => p.base))].slice(0, ICON_RECENT_MAX);
@@ -5206,7 +5213,8 @@
     };
 
     // 画面の飾りだけに使う絵（選びの窓に出さない・ページのアイコンにできない: 決めたこと 23・26）。名前とよみは持たない（読み上げに出さない飾り）
-    const UI_ONLY = Object.freeze({ settings: 'settings', delete: 'trash-2', library_books: 'library' });
+    const UI_ONLY = Object.freeze({ settings: 'settings', delete: 'trash-2', library_books: 'library',
+      block_text: 'type', block_numbered: 'list-ordered', block_todo: 'square-check', block_toggle: 'list-collapse', block_quote: 'text-quote', block_divider: 'minus' });
 
     const rowsOf = (text) => String(text || '').trim().split('\n').filter(Boolean).map((line) => line.trim().split(/\s+/));
     // [{ id, src, file, cat, n, y, en, ui? }]（窓の並びの順。src は出どころ、file は元の絵の Lucide の名前）
@@ -5517,6 +5525,12 @@
       "settings": {"src":"lucide","s":[["path",{"d":"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"}],["circle",{"cx":"12","cy":"12","r":"3"}]],"sha":"baf1882142451c462eb61d858e355669a4e0e8cb22d5f6e02af0e23f85d4172e"},
       "delete": {"src":"lucide","s":[["path",{"d":"M10 11v6"}],["path",{"d":"M14 11v6"}],["path",{"d":"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"}],["path",{"d":"M3 6h18"}],["path",{"d":"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"}]],"sha":"078d6fb539a2cc0491438e13563bc83e27a778c52c4130832510535f8d73f940"},
       "library_books": {"src":"lucide","s":[["path",{"d":"m16 6 4 14"}],["path",{"d":"M12 6v14"}],["path",{"d":"M8 8v12"}],["path",{"d":"M4 4v16"}]],"sha":"5900eafcc5d895280e55574a9097f062377ca9e5dc2bd233af1348a489fa0b89"},
+      "block_text": {"src":"lucide","s":[["path",{"d":"M12 4v16"}],["path",{"d":"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"}],["path",{"d":"M9 20h6"}]],"sha":"44f9289badf2788aa703c7e2037ce3df0c0360e343fe6eb242e4e02e5c9d2ea7"},
+      "block_numbered": {"src":"lucide","s":[["path",{"d":"M11 5h10"}],["path",{"d":"M11 12h10"}],["path",{"d":"M11 19h10"}],["path",{"d":"M4 4h1v5"}],["path",{"d":"M4 9h2"}],["path",{"d":"M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"}]],"sha":"f6c58ae40eb5eca4df8b94e4f56f07a8dd64626d9f7e2e776b94964fcc943edb"},
+      "block_todo": {"src":"lucide","s":[["rect",{"width":"18","height":"18","x":"3","y":"3","rx":"2"}],["path",{"d":"m16 9-5.5 5.5L8 12"}]],"sha":"6b21c9e027a0593a882dd76e81a6448afd544a0f946eefa0a38f6bbec09ed8af"},
+      "block_toggle": {"src":"lucide","s":[["path",{"d":"M10 5h11"}],["path",{"d":"M10 12h11"}],["path",{"d":"M10 19h11"}],["path",{"d":"m3 10 3-3-3-3"}],["path",{"d":"m3 20 3-3-3-3"}]],"sha":"12e4968804eb7bd38f43efe6241d4c34e2542663428dc6e9512b61369a406d0a"},
+      "block_quote": {"src":"lucide","s":[["path",{"d":"M17 5H3"}],["path",{"d":"M21 12H8"}],["path",{"d":"M21 19H8"}],["path",{"d":"M3 12v7"}]],"sha":"7a7208cb0639fce7af6ce737f378a009b04373e826e02268ac4b00975ede7d8d"},
+      "block_divider": {"src":"lucide","s":[["path",{"d":"M5 12h14"}]],"sha":"c401d400f239979a14c2b8e3602e356e5d6d08518d487c4ac6107552d1fd38d6"},
     }) });
   })();
   // ---- pageIconPaths の写しはここまで
@@ -12244,34 +12258,25 @@
   // 0.15.0 PH-4（計画 docs/plans/2026-11-03-150.md の決めたこと 25）: / メニューの［ページ］（語: page。0.18.0 XN-4 でよみの「ぺーじ」を外した）。ページの本文の欄（議事録の［AI 要約］と
   // 白紙のページの本文）だけに出す（メモの欄には出さない）。型の表（SLASH_ROWS・blockEdit の MENU_ROWS）の外の項目で、「最近使ったもの」にも入れない
   const SLASH_PAGE = Object.freeze({ id: 'page', label: 'ページ', md: [], words: ['page'] });
-  function slashPageHits(q, el) {
+  // 型の表の外の項目のうち、この行で出せる物（並びと当たりは slashFilter）
+  function slashExtra(el) {
     const k = keyOfEl(el);
-    if (!k || isMemoKey(k) || k !== curId) return [];   // 0.16.0 R97（2026-11-09 の持ち主の答え・M14）: データベースの行の本文にも作れる（前は R92 で出さなかった）
-    if (!q) return [{ id: SLASH_PAGE.id, group: 'types' }];
-    return slashHit(SLASH_PAGE, q) ? [{ id: SLASH_PAGE.id, group: '' }] : [];
+    if (isMemoKey(k)) return [SLASH_IMAGE];
+    if (!k || k !== curId) return [];   // 0.16.0 R97（2026-11-09 の持ち主の答え・M14）: データベースの行の本文にも［ページ］を作れる（前は R92 で出さなかった）
+    return isBlankPage(curPage) ? [SLASH_PAGE, ...SLASH_DBS] : [SLASH_PAGE];
   }
   // 0.16.0 DL-1 (2b)（決めたこと 39・40・R107 の画面の文）: 白紙のページの本文だけの［データベース］［リンクドビュー］（型の表の外。「最近使ったもの」に入れない）
   const SLASH_DB = Object.freeze({ id: 'db:inline', label: 'データベース', md: [], words: ['database'] });   // 0.18.0 XN-4（AQ32 (a)）: よみを外した
-  const SLASH_LINKED = Object.freeze({ id: 'db:linked', label: 'リンクドビュー', md: [], words: ['linked'] });
+  const SLASH_LINKED = Object.freeze({ id: 'db:linked', label: 'ほかの表を表示', md: [], words: ['linked', 'リンクドビュー'] });
   const SLASH_DBS = [SLASH_DB, SLASH_LINKED];
   // 0.20.0 IM-3（決めたこと 4・AQ200-4）: メモの欄だけの［画像］（型の表の外。「最近使ったもの」に入れない）。選ぶと main がファイルを選ぶ窓を開いて取り込む
   const SLASH_IMAGE = Object.freeze({ id: 'image', label: '画像', md: [], words: ['image', 'picture', 'png', 'jpeg'] });
-  function slashImageHits(q, el) {
-    if (!isMemoKey(keyOfEl(el))) return [];
-    if (!q) return [{ id: SLASH_IMAGE.id, group: 'types' }];
-    return slashHit(SLASH_IMAGE, q) ? [{ id: SLASH_IMAGE.id, group: '' }] : [];
-  }
   // / と打った語を消し、打った文を保存してから、選ぶ窓で取り込んだ画像を入れる（空の行はその行が画像になり、文のある行は下へ）
   function slashImagePick(s) {
     const el = s.el; const txt = el._txt;
     rowReplace(txt, s.start, s.start + 1 + s.query.length, '');
     setCaret(txt, s.start);
     return imageInsertFrom(keyOfEl(el), imageSpotOf(el), () => window.koeApp.mediaPick(), el);
-  }
-  function slashDbHits(q, el) {
-    const k = keyOfEl(el);
-    if (!k || isMemoKey(k) || k !== curId || !isBlankPage(curPage)) return [];
-    return SLASH_DBS.filter((r) => !q || slashHit(r, q)).map((r) => ({ id: r.id, group: q ? '' : 'types' }));
   }
   // /データベース: 打った文字を消して保存し、打った行にインラインのデータベース（dbCreate の inline）。本文の表が 10 なら知らせる（DQ10）
   async function slashDbPick(s) {
@@ -12309,7 +12314,7 @@
   // 0.16.0 直し（rv53 軽い 1・R120）: too-big は本文の大きさ（2,000 行・1MB）でも来るので、DQ10 の知らせは本文にもう 10 の表（インラインの表・リンクドビュー）があるときだけ
   const DB_TABLES_MAX = 10;
   const dbTablesFull = (pid) => pid === curId && Boolean(curPage) && flattenBlocks(curPage.blocks).filter((b) => b && (b.type === 'dbview' || (b.type === 'subpage' && b.inline === true))).length >= DB_TABLES_MAX;
-  const DB_VIEW_NO_DUP = 'リンクドビューは複製できません';   // DQ11（R115）
+  const DB_VIEW_NO_DUP = 'ほかの表の表示は複製できません';   // DQ11（R115）
   let dbPick = null;   // 開いているとき { box, head, body, s, pid, rowId }
   function dbPickClose(back) {
     const p = dbPick;
@@ -12944,7 +12949,7 @@
   const dbGridLabel = (st) => {
     if (st.key === 'page') return oneLine(curPage && curPage.title) || dbUntitled();
     const t = oneLine(st.info && st.info.title) || dbUntitled();
-    return st.linked ? `データベース『${t}』のリンクドビュー` : `データベース『${t}』`;
+    return st.linked ? `データベース『${t}』を表示している所` : `データベース『${t}』`;
   };
   function dbInlineMount(el, b) {
     el.classList.add('dbinline');
@@ -16896,7 +16901,8 @@
       if (act) { ev.preventDefault(); slashClose(); rowShortcut(el, act); return; }
       // / メニューが開いている間: ↑↓ で選び、Enter で決め、Esc で閉じる（/ と語は残す。録音中でもメニューだけ: RF9・決めたこと 30）
       if (slash && slash.el === el) {
-        if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && !mod) { ev.preventDefault(); slashMove(ev.key === 'ArrowDown' ? 1 : -1); return; }
+        if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && !mod) { ev.preventDefault(); slashMove(ev.key); return; }
+        if ((ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && !mod && !ev.shiftKey && !slash.query) { ev.preventDefault(); slashMove(ev.key); return; }   // D265: 「/」だけの格子のとき。語を打った後はカーソルを動かす
         if (ev.key === 'Enter' && !mod && !ev.shiftKey && slash.items.length) { ev.preventDefault(); slashPick(slash.sel); return; }
         if (ev.key === 'Escape') { ev.preventDefault(); slashClose(true); return; }
         if (ev.key === 'Tab') slashClose(true);
@@ -16990,14 +16996,14 @@
     { id: 'todo', key: 'todo', label: 'ToDo', words: ['todo'], md: ['[] '] },
     { id: 'bullet', key: 'bullet', label: '箇条書き', words: ['bullet', 'リスト'], md: ['- ', '* ', '+ '] },
     { id: 'numbered', key: 'numbered', label: '番号付き', words: ['number', 'numbered', 'リスト'], md: ['1. '] },
-    { id: 'toggle', key: 'toggle', label: 'トグル', words: ['toggle', 'リスト'], md: ['> '] },
-    { id: 'th1', key: 'heading', level: 1, toggle: true, label: 'トグル見出し1', words: ['toggle heading', 'h1'], md: [] },
-    { id: 'th2', key: 'heading', level: 2, toggle: true, label: 'トグル見出し2', words: ['toggle heading', 'h2'], md: [] },
-    { id: 'th3', key: 'heading', level: 3, toggle: true, label: 'トグル見出し3', words: ['toggle heading', 'h3'], md: [] },
-    { id: 'th4', key: 'heading', level: 4, toggle: true, label: 'トグル見出し4', words: ['toggle heading', 'h4'], md: [] },
+    { id: 'toggle', key: 'toggle', label: '折りたたみ', words: ['toggle', 'トグル', 'リスト'], md: ['> '] },
+    { id: 'th1', key: 'heading', level: 1, toggle: true, label: 'たためる見出し1', words: ['toggle heading', 'トグル見出し', '折りたたみ', 'h1'], md: [] },
+    { id: 'th2', key: 'heading', level: 2, toggle: true, label: 'たためる見出し2', words: ['toggle heading', 'トグル見出し', '折りたたみ', 'h2'], md: [] },
+    { id: 'th3', key: 'heading', level: 3, toggle: true, label: 'たためる見出し3', words: ['toggle heading', 'トグル見出し', '折りたたみ', 'h3'], md: [] },
+    { id: 'th4', key: 'heading', level: 4, toggle: true, label: 'たためる見出し4', words: ['toggle heading', 'トグル見出し', '折りたたみ', 'h4'], md: [] },
     { id: 'quote', key: 'quote', label: '引用', words: ['quote'], md: ['" '] },
     { id: 'divider', key: 'divider', label: '区切り線', words: ['divider', '---'], md: ['---'] },
-    { id: 'callout', key: 'callout', label: 'コールアウト', words: ['callout'], md: [] },
+    { id: 'callout', key: 'callout', label: '囲み', words: ['callout', 'コールアウト'], md: [] },
   ];
   const MENU_KEYS_VIEW = SLASH_ROWS.map((r) => r.id);
   function slashQuery(before) {
@@ -17013,13 +17019,43 @@
     const f = q.toLowerCase();
     return [r.label, ...r.words].some((w) => w.toLowerCase().includes(f));
   }
-  function slashFilter(query, recent) {
+  // / メニューの組と並び（D265）。「/」だけのときは組ごとの格子、語を打ったときも同じ並びの一覧。型の表の並び（⠿ の［変換 ▸］の並び）とは別の表。
+  // 入れる の組は型の表の外の項目で、出せるかは画面が決めて slashFilter の extra に渡す（行の場所で違う）
+  const SLASH_GROUPS = Object.freeze([
+    ['insert', '入れる', ['image', 'page', 'db:inline', 'db:linked']],
+    ['words', '文字', ['text', 'quote', 'callout', 'divider']],
+    ['heads', '見出し', ['h1', 'h2', 'h3', 'h4']],
+    ['lists', '一覧', ['bullet', 'numbered', 'todo', 'toggle']],
+    ['folds', 'たためる見出し（押すと中が開く）', ['th1', 'th2', 'th3', 'th4']],
+  ].map(([id, label, keys]) => Object.freeze({ id, label, keys: Object.freeze(keys) })));
+  // 項目の並び → [{ id, group }]（group は「/」だけのとき組の id・語を打ったときは ''）。当たりが無ければ空の並び（閉じるかは slashMiss が決める）
+  function slashFilter(query, extra = []) {
     const q = String(query ?? '');
-    const rec = recentCheck(recent);
-    if (!q) return [...rec.map((id) => ({ id, group: 'recent' })), ...MENU_KEYS_VIEW.map((id) => ({ id, group: 'types' }))];
-    const found = SLASH_ROWS.filter((r) => slashHit(r, q)).map((r) => r.id);
-    if (!found.length) return [];
-    return [...rec.filter((id) => found.includes(id)), ...found.filter((id) => !rec.includes(id))].map((id) => ({ id, group: '' }));
+    const rows = new Map([...SLASH_ROWS, ...extra].map((r) => [r.id, r]));
+    return SLASH_GROUPS.flatMap((g) => g.keys.filter((id) => rows.has(id) && (!q || slashHit(rows.get(id), q))).map((id) => ({ id, group: q ? '' : g.id })));
+  }
+  // 開いたときに選んでおく項目の番号（D265）: 画像、無ければテキスト。Enter だけで子のページやデータベースを作らない
+  function slashStart(items) {
+    for (const id of ['image', 'text']) { const i = items.findIndex((x) => x.id === id && x.group); if (i >= 0) return i; }
+    return 0;
+  }
+  // 格子の列の数（1列は「ほかの表を表示」が入る 134 以上・間 2・箱の左右の余白と枠 22。4列まで）
+  const SLASH_COL = 134;
+  function slashCols(width) { return Math.max(1, Math.min(4, Math.floor((width - 22 + 2) / (SLASH_COL + 2)))); }
+  // 矢印の行き先 → { sel, col }（col は ↑↓ で保つ列。組ごとに段を折り返す。欠けた段では最後の項目・端では反対の端へ）
+  function slashStep(items, cols, sel, key, keep) {
+    const n = items.length;
+    if (!n) return { sel: 0, col: null };
+    if (key === 'ArrowLeft' || key === 'ArrowRight') return { sel: (sel + (key === 'ArrowRight' ? 1 : -1) + n) % n, col: null };
+    const lines = [];
+    items.forEach((it, i) => {
+      const last = lines[lines.length - 1];
+      if (!last || last.length >= cols || items[last[0]].group !== it.group) lines.push([i]); else last.push(i);
+    });
+    const at = lines.findIndex((l) => l.includes(sel));
+    const col = Number.isInteger(keep) ? keep : lines[at].indexOf(sel);
+    const line = lines[(at + (key === 'ArrowDown' ? 1 : -1) + lines.length) % lines.length];
+    return { sel: line[Math.min(col, line.length - 1)], col };
   }
   const SLASH_CLOSE_AT = 5;
   function slashMiss(prev, query, found) {
@@ -17029,21 +17065,27 @@
     const miss = Math.max(0, was + [...String(query ?? '')].length - before);
     return { miss, close: miss >= SLASH_CLOSE_AT };
   }
-  function recentAdd(recent, key) {
-    const rec = recentCheck(recent);
-    if (!MENU_KEYS_VIEW.includes(key)) return rec;
-    return [key, ...rec.filter((k) => k !== key)].slice(0, 3);
-  }
-  function recentCheck(v) {
-    if (!Array.isArray(v)) return [];
-    const out = [];
-    for (const k of v) if (typeof k === 'string' && MENU_KEYS_VIEW.includes(k) && !out.includes(k)) out.push(k);
-    return out.slice(0, 3);
-  }
-  let slashRecent = [];   // 最近使ったもの（uiState の slashRecent を照らした写し。/ メニューで選んだ鍵だけ・新しい順に3つまで）
   let slash = null;       // 開いているとき { el: 行, start: / の位置, query, items, sel: 選んでいる番号 }
   let slashBox = null;    // 浮いた箱（一度だけ作り、閉じたら外す）
-  const SLASH_HEADS = { recent: '最近使ったもの', types: 'ブロックの型', color: '文字の色', bg: '背景の色' };
+  const SLASH_HEADS = { color: '文字の色', bg: '背景の色' };
+  // 項目の絵と説明（D265）。見出しの絵は H1〜H4 の字（CSS の ::before。読み上げと textContent に入れない）
+  const SLASH_VIEW = Object.freeze({
+    image: ['ic:image', 'ファイルを選ぶ。Ctrl+V でも貼れます'], page: ['ic:certification_with_seal', 'この中に新しいページを作る'],
+    'db:inline': ['ic:table_chart', '表やリストを作る'], 'db:linked': ['ic:link', '今ある表をここにも出す'],
+    text: ['ic:block_text', 'ふつうの文章'], quote: ['ic:block_quote', 'ほかの文を引く'], callout: ['ic:lightbulb', '大事なことを目立たせる'], divider: ['ic:block_divider', '横の線で分ける'],
+    h1: ['H1', 'いちばん大きい見出し'], h2: ['H2', '大きい見出し'], h3: ['H3', '中くらいの見出し'], h4: ['H4', '小さい見出し'],
+    bullet: ['ic:format_list_bulleted', '点つきの一覧'], numbered: ['ic:block_numbered', '番号つきの一覧'], todo: ['ic:block_todo', 'チェックを付けられる行'], toggle: ['ic:block_toggle', '中身を隠したり開いたりできる行'],
+    th1: ['▸H1', '押すと中が開く見出し'], th2: ['▸H2', '押すと中が開く見出し'], th3: ['▸H3', '押すと中が開く見出し'], th4: ['▸H4', '押すと中が開く見出し'],
+  });
+  const slashRowOf = (id) => [...SLASH_ROWS, SLASH_PAGE, SLASH_IMAGE, ...SLASH_DBS, ...SLASH_COLORS].find((x) => x.id === id);
+  function slashIcon(row) {
+    const el = document.createElement('span'); el.className = 'sic'; el.setAttribute('aria-hidden', 'true');
+    const v = SLASH_VIEW[row.id];
+    if (!v) { el.classList.add('colorlist'); el.append(colorSwatch(row.kind, row.value.replace(/_bg$/, '') || null)); }
+    else if (v[0].startsWith('ic:')) el.append(iconEl(v[0], ICON_ROW));
+    else el.dataset.h = v[0];
+    return el;
+  }
   // 打つたびに見る: カーソルの前が行頭か空白の後の半角の / なら開く（EQ7）。Esc で閉じた / ではもう開かない
   function slashCheck(el) {
     const txt = el._txt;
@@ -17054,12 +17096,7 @@
     slashOpen(el, start, q.query);
   }
   function slashOpen(el, start, query) {
-    const types = slashFilter(query, slashRecent);
-    const colors = slashColorHits(query);   // 0.14.0 EB-5（決めたこと 21・S-03）: 語を打ったら色の項目も（型の後ろ）
-    const pageIt = slashPageHits(query, el);   // 0.15.0 PH-4（決めたこと 25）: ページの本文の［ページ］（型の後ろ・色の前）
-    const dbIt = slashDbHits(query, el);   // 0.16.0 DL-1 (2b): 白紙のページの本文の［データベース］［リンクドビュー］（［ページ］の後ろ）
-    const imageIt = slashImageHits(query, el);   // 0.20.0 IM-3: メモの欄の［画像］（型の後ろ・色の前）
-    const items = [...types, ...pageIt, ...dbIt, ...imageIt, ...colors];
+    const items = [...slashFilter(query, slashExtra(el)), ...slashColorHits(query)];   // 0.14.0 EB-5（決めたこと 21・S-03）: 語を打ったら色の項目も（型の後ろ）
     // 0.18.0 XN-4（決めたこと 64・AQ29 (a)）: 当たりの無い間に打った字を数え、5つ目で閉じる（打った字は残す。Esc と同じく、その / では開き直さない）
     const prev = el._slashMiss && el._slashMiss.start === start ? el._slashMiss : null;
     const m = slashMiss(prev, query, items.length > 0);
@@ -17070,9 +17107,10 @@
       return;
     }
     const keep = slash && slash.el === el && slash.start === start ? slash.items[slash.sel] : null;
-    const sel = Math.max(0, keep ? items.findIndex((x) => x.id === keep.id && x.group === keep.group) : 0);
+    const was = keep ? items.findIndex((x) => x.id === keep.id && x.group === keep.group) : -1;
+    const sel = was >= 0 ? was : query ? 0 : slashStart(items);
     if (slash && slash.el !== el) slashClose();
-    slash = { el, start, query, items, sel };
+    slash = { el, start, query, items, sel, col: null, cols: 1 };
     slashRender();
   }
   function slashRender() {
@@ -17084,42 +17122,85 @@
       slashBox.onmousedown = (ev) => ev.preventDefault();   // 押してもフォーカスは行に残す（blur で閉じない）
     }
     slashBox.textContent = '';
+    const list = document.createElement('div'); list.className = 'slist'; list.setAttribute('role', 'presentation');
+    slashBox.appendChild(list);
+    const grid = !s.query;   // 「/」だけなら組ごとの格子・語を打ったら1列
+    slashBox.classList.toggle('grid', grid);
     if (!s.items.length) {
       const n = document.createElement('div'); n.className = 'snone'; n.textContent = '当てはまる型がありません';
-      slashBox.appendChild(n);
+      list.appendChild(n);
     }
-    let group = '';
+    let group = ''; let into = list;
     s.items.forEach((it, i) => {
       if (it.group && it.group !== group) {
         group = it.group;
-        const h = document.createElement('div'); h.className = 'shead'; h.setAttribute('role', 'presentation'); h.textContent = SLASH_HEADS[group];
-        slashBox.appendChild(h);
+        const g = SLASH_GROUPS.find((x) => x.id === group);
+        const name = g ? g.label : SLASH_HEADS[group];
+        const sec = document.createElement('div'); sec.setAttribute('role', 'group'); sec.setAttribute('aria-label', name);
+        const h = document.createElement('div'); h.className = 'shead'; h.setAttribute('aria-hidden', 'true'); h.textContent = name;
+        into = document.createElement('div'); into.className = 'sgrid'; into.setAttribute('role', 'presentation');
+        sec.append(h, into); list.appendChild(sec);
       }
-      const row = SLASH_ROWS.find((x) => x.id === it.id) || (it.id === SLASH_PAGE.id ? SLASH_PAGE : null) || (it.id === SLASH_IMAGE.id ? SLASH_IMAGE : null) || SLASH_DBS.find((x) => x.id === it.id) || SLASH_COLORS.find((x) => x.id === it.id);
+      const row = slashRowOf(it.id);
+      const name = it.group === 'bg' && row.value ? `${row.label}の背景` : row.label;   // 見出しは読み上げないので、背景は名前で分かるように
       const o = document.createElement('div');
       o.className = 'sopt'; o.id = `slashOpt${i}`; o.setAttribute('role', 'option');
-      o.setAttribute('aria-selected', i === s.sel ? 'true' : 'false');
+      o.setAttribute('aria-label', name);
+      if (SLASH_VIEW[row.id]) o.setAttribute('aria-description', SLASH_VIEW[row.id][1]);
       o.dataset.key = it.id;
-      const lb = document.createElement('span'); lb.className = 'slabel'; lb.textContent = row.label;
-      o.appendChild(lb);
-      if (row.md.length) { const md = document.createElement('span'); md.className = 'smd'; md.textContent = row.md[0].trim(); o.appendChild(md); }
+      const lb = document.createElement('span'); lb.className = 'slabel'; lb.textContent = it.group === 'folds' ? `見出し${row.level}` : name;   // 組の見出しに「たためる見出し」がある
+      o.append(slashIcon(row), lb);
       o.onclick = () => slashPick(i);
-      slashBox.appendChild(o);
+      o.onmousemove = () => slashDesc(it.id);   // 載せた項目の説明（選んでいる項目は変えない）
+      into.appendChild(o);
     });
+    if (grid) { const f = document.createElement('div'); f.className = 'sfoot'; f.setAttribute('aria-hidden', 'true'); slashBox.appendChild(f); }
     const txt = s.el._txt;
-    if (s.items.length) txt.setAttribute('aria-activedescendant', `slashOpt${s.sel}`); else txt.removeAttribute('aria-activedescendant');
     txt.setAttribute('aria-expanded', 'true');
     const box = popHost(s.el);   // 0.14.0 MB-4: 行の欄の中
-    slashBox.style.top = `${(s.el.offsetTop || 0) + (s.el.offsetHeight || 0)}px`;
-    slashBox.style.left = `${(s.el.offsetLeft || 0) + (txt.offsetLeft || 0)}px`;
-    if (slashBox.parentNode !== box) {
+    slashPlace(box, grid);
+    const first = slashBox.parentNode !== box;
+    if (first) {
       box.appendChild(slashBox);
       // 0.17.1 OD-2（決めたこと 12）: 帳面に載せる。フォーカスは行に残るので、外の押しと Esc はどちらも行の Esc と同じ（その / では開き直さない）
       // 0.17.1 OD-5（決めたこと 23）: 通す窓（外の押しは閉じて、押した所にも届く）
       popPush(slashBox, { close: (why) => slashClose(why === 'esc' || why === 'outside'), name: 'slash', pass: true });
-      // 開いたときに箱の全部が見える所まで捲る（行が窓の下の端に近いと、項目が窓の外に出る: ED-5 の撮った画像の確かめ）
-      if (typeof slashBox.scrollIntoView === 'function') slashBox.scrollIntoView({ block: 'nearest' });
     }
+    // 開いたとき・格子と一覧が替わったときに箱の全部が見える所まで捲る（行が窓の下の端に近いと、項目が窓の外に出る: ED-5 の撮った画像の確かめ）
+    if ((first || s.grid !== grid) && typeof slashBox.scrollIntoView === 'function') slashBox.scrollIntoView({ block: 'nearest' });
+    s.grid = grid;
+    slashMark();
+  }
+  // 箱の左・幅・高さ（D265）。幅は行の欄の右の端（重なる「聞くこと」があればその左）まで・1列も入らなければ左へ寄せる。高さは見える所に / の行と一緒に入る分
+  const SLASH_MAX = { grid: 572, list: 280, min: 160, height: 440 };
+  function slashPlace(box, grid) {
+    const s = slash; const txt = s.el._txt;
+    let room = box.offsetWidth || SLASH_MAX.grid;
+    const asks = $('asks');
+    if (!asks.hidden && asks.classList.contains('over')) {
+      const a = asks.getBoundingClientRect(); const b = box.getBoundingClientRect();
+      if (a.left > b.left && a.left < b.left + room) room = a.left - b.left - 8;
+    }
+    let left = (s.el.offsetLeft || 0) + (txt.offsetLeft || 0);
+    if (room - left < SLASH_MAX.min) left = Math.max(0, room - SLASH_MAX.min);
+    const width = Math.max(SLASH_MAX.min, Math.min(grid ? SLASH_MAX.grid : SLASH_MAX.list, room - left));
+    s.cols = grid ? slashCols(width) : 1;
+    const seen = $('pageWrap').clientHeight;
+    const lit = s.el.offsetHeight || 0;
+    slashBox.style.top = `${(s.el.offsetTop || 0) + lit}px`;
+    slashBox.style.left = `${left}px`;
+    slashBox.style.width = `${width}px`;
+    slashBox.style.maxHeight = `${seen ? Math.max(120, Math.min(SLASH_MAX.height, seen - lit - 8)) : SLASH_MAX.height}px`;
+    if (grid) slashBox.querySelectorAll('.sgrid').forEach((g) => { g.style.gridTemplateColumns = `repeat(${s.cols}, 1fr)`; });
+  }
+  function slashDesc(id) { const f = slashBox && slashBox.querySelector('.sfoot'); if (f) f.textContent = `${slashRowOf(id).label}: ${SLASH_VIEW[id][1]}`; }
+  // 選んでいる項目だけを塗り直す（項目は作り直さない: 捲った所とマウスの下の項目を保つ）
+  function slashMark() {
+    const s = slash; const txt = s.el._txt;
+    slashBox.querySelectorAll('.sopt').forEach((o, i) => o.setAttribute('aria-selected', i === s.sel ? 'true' : 'false'));
+    if (!s.items.length) { txt.removeAttribute('aria-activedescendant'); return; }
+    txt.setAttribute('aria-activedescendant', `slashOpt${s.sel}`);
+    slashDesc(s.items[s.sel].id);
     const on = slashBox.querySelector('.sopt[aria-selected="true"]');
     if (on && typeof on.scrollIntoView === 'function') on.scrollIntoView({ block: 'nearest' });
   }
@@ -17132,13 +17213,12 @@
     if (slashBox) popDrop(slashBox);   // 0.17.1 OD-2
     if (slashBox && slashBox.parentNode) slashBox.parentNode.removeChild(slashBox);
   }
-  function slashMove(d) {
-    const n = slash.items.length;
-    if (!n) return;
-    slash.sel = (slash.sel + d + n) % n;
-    slashRender();
+  function slashMove(key) {
+    if (!slash.items.length) return;
+    Object.assign(slash, slashStep(slash.items, slash.cols, slash.sel, key, slash.col));
+    slashMark();
   }
-  // 選ぶと / と打った語を消し、空の行は型を変え（block.turnInto）、文のある行は下に足す（block.insert）。選んだ鍵だけを覚える（EQ8 (b)）
+  // 選ぶと / と打った語を消し、空の行は型を変え（block.turnInto）、文のある行は下に足す（block.insert）
   // EB-3 直し（R109・R98）: 1つの動作で送る命令（空の行の型の変換と区切り線の下の行・文のある行の打った文の保存と下に足す行）を1歩に
   function slashPick(i) { return stepGroup(() => slashPickRun(i)); }
   async function slashPickRun(i) {
@@ -17158,7 +17238,6 @@
     const rest = t.slice(0, s.start) + t.slice(s.start + 1 + s.query.length);
     rowReplace(txt, s.start, s.start + 1 + s.query.length, '');   // 0.14.0 EB-4: 飾りのある行は飾りを保つ
     setCaret(txt, s.start);
-    slashRecent = recentAdd(slashRecent, it.id); saveUi({ slashRecent });
     const pid = keyOfEl(el);
     // 0.13.1 NR22: 下に足す置き場は Enter と同じ（子が見えている行とコールアウトでは最初の子: TQ3・enterInside）。トグル見出しは toggle を送る
     const below = (after) => {

@@ -1013,8 +1013,8 @@ const IDS_130 = [
   'rdy-adopt-late', 'rdy-adopt-clear', 'rdy-memo-prep', 'rdy-type-prep', 'rdy-race', 'rdy-pane', 'rdy-replace-ready', 'rdy-write-behind', 'rdy-offline', 'rdy-offline-by', 'rdy-consent-route',
   'rdy-close-confirm', 'rdy-statelog', 'rdy-prep-always', 'rdy-help',
   // 第1部（ed-。ED-1〜ED-8 で作りながら足し、ED-8 で計画の ed- の表の行の順にそろえた）
-  'ed-split-surrogate', 'ed-md-midline', 'ed-md-number-text', 'ed-md-zenkaku', 'ed-slash-midword', 'ed-slash-kana', 'ed-slash-zenkaku', 'ed-recent-order',
-  'ed-recent-cap', 'ed-recent-check', 'ed-recent-save', 'ed-enter-type', 'ed-empty-enter', 'ed-bs-revert', 'ed-number-restart', 'ed-key-code',
+  'ed-split-surrogate', 'ed-md-midline', 'ed-md-number-text', 'ed-md-zenkaku', 'ed-slash-midword', 'ed-slash-kana', 'ed-slash-zenkaku',   // D265 で「最近使ったもの」を外したので ed-recent-order・ed-recent-save は無い
+  'ed-recent-cap', 'ed-recent-check', 'ed-enter-type', 'ed-empty-enter', 'ed-bs-revert', 'ed-number-restart', 'ed-key-code',
   'ed-md-copy', 'ed-row-redraw', 'ed-type-any', 'ed-level-range', 'ed-bad-offset', 'ed-split-text', 'ed-split-dup', 'ed-split-top', 'ed-split-view', 'ed-merge-caret',
   'ed-merge-divider', 'ed-turn-drop', 'ed-divider-text', 'ed-lock-new', 'ed-split-mark', 'ed-turn-manual', 'ed-head-back', 'ed-move-after', 'ed-old-heading',
   'ed-unknown-type', 'ed-md-level', 'ed-mcp-types', 'ed-view-manual-head', 'ed-split-client', 'ed-split-blur', 'ed-ime-enter', 'ed-ime-md', 'ed-shift-enter',
@@ -1046,7 +1046,7 @@ test('G3・0.13.0: 0.13.0 の変異が一覧にそろい、IDS_130 はどれも�
 // 2026-10-27 の持ち主の答え（【時計のずれ】「録音バーとページの両方を直す（おすすめ）」）で意図して変えた: CLK-1 の clk- 4 を足して 90、CLK-2 の clk-reopen-recheck を足して 91、CLK-3 の clk-page-paused を足して 92
 test('G3・0.13.0 ED-8: IDS_130 は計画の「変異確認」の 0.13.0 の表（ed- 61・rdy- 25・clk- 6）とちょうど同じ（ed- も rdy- も clk- も行の順・92）', { timeout: 5000 }, () => {
   // 0.15.1 ND-2 で意図して変えた: 表の行から GONE_151（ed-esc-meeting）を除いて比べる（前の版の計画の表は書き換えない）
-  assert.strictEqual(IDS_130.length, 92 - 1);
+  assert.strictEqual(IDS_130.length, 92 - 1 - 2);   // D265 で ed-recent-order・ed-recent-save を外した
 });
 // 0.13.0 CLK（2026-10-27 の持ち主の答え「録音バーとページの両方を直す（おすすめ）」）: 時計のずれの変異（clk-）は、計画の「変異確認」の clk- の表とちょうど同じ（行の順）
 

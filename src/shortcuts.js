@@ -38,9 +38,9 @@ const SHORTCUTS = Object.freeze([
   // 0.13.1 の近道（字下げ・開け閉め・トグル: G4）
   { keys: 'Tab', what: '行を上の行の中に入れる（字下げ）', where: '要約の行を直しているとき', codes: [] },
   { keys: 'Shift+Tab', what: '字下げを1段戻す', where: '要約の行を直しているとき', codes: [] },
-  { keys: 'Ctrl+Enter', what: 'ToDo のチェックを付ける・外す。トグルを開く・閉じる', where: '要約の行を直しているとき', codes: ['Ctrl+Enter', 'Ctrl+NumpadEnter'] },
-  { keys: 'Ctrl+Alt+T', what: 'ページのトグルをまとめて開く・閉じる', where: '要約の行を直しているとき', codes: ['Ctrl+Alt+KeyT'] },
-  { keys: 'Ctrl+Shift+7', what: '行をトグルにする', where: '要約の行を直しているとき', codes: ['Ctrl+Shift+Digit7'] },
+  { keys: 'Ctrl+Enter', what: 'ToDo のチェックを付ける・外す。折りたたみを開く・閉じる', where: '要約の行を直しているとき', codes: ['Ctrl+Enter', 'Ctrl+NumpadEnter'] },
+  { keys: 'Ctrl+Alt+T', what: 'ページの折りたたみをまとめて開く・閉じる', where: '要約の行を直しているとき', codes: ['Ctrl+Alt+KeyT'] },
+  { keys: 'Ctrl+Shift+7', what: '行を折りたたみにする', where: '要約の行を直しているとき', codes: ['Ctrl+Shift+Digit7'] },
   // 0.14.0 の行の選び（E9）
   { keys: 'Esc', what: '行を選ぶ（もう一度押すと選びを外して ⠿ へ）', where: '要約の行を直しているとき', codes: [] },
   { keys: 'Ctrl+A', what: '行の文字を全部選ぶ（もう一度押すとページの行を全部選ぶ）', where: '要約の行を直しているとき', codes: [] },

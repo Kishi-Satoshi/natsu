@@ -732,7 +732,7 @@ test('0.13.1: CHANGELOG の 0.13.1 の節（計画の下書きから移した）
   assert.ok(names.length >= 3, '引いた［…］が少ない');
   for (const n of names) assert.ok(src.includes(n), `0.13.1 の節の［${n}］が src/ に無い`);
   const help = read('help/articles/summary/edit-summary.md');
-  assert.ok(help.includes('## 入れ子とトグル {#nest}'), 'ヘルプの記事に「入れ子とトグル」の節が無い（CHANGELOG が引く節）');
+  assert.ok(help.includes('## 入れ子と折りたたみ {#nest}'), 'ヘルプの記事に入れ子の節が無い（CHANGELOG が引く節。D265 で名前を変えた）');
 });
 
 // 0.13.2（計画 docs/plans/2026-10-28-132.md の「CHANGELOG の 0.13.2 の節（下書き）」。Task G）: 版を 0.13.2 に上げる commit で、下書きを日付つきの見出し

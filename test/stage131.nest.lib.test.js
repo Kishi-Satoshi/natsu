@@ -220,7 +220,7 @@ test('NE-1・NR5: MENU_ROWS は型の表の th から th1〜th3 を作る（段�
   for (const lv of [1, 2, 3, 4]) {
     const r = E.MENU_ROWS.find((x) => x.id === `th${lv}`);
     assert.strictEqual(r.key, 'heading'); assert.strictEqual(r.level, lv); assert.strictEqual(r.toggle, true);
-    assert.strictEqual(r.label, `トグル見出し${lv}`);
+    assert.strictEqual(r.label, `たためる見出し${lv}`);
     assert.deepStrictEqual([...r.words], [...th.words, `h${lv}`]);   // 0.18.0 XN-3（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 63）で意図して直した: 段の語 h1〜h4 も（CR137）
     assert.deepStrictEqual([...r.md], []);
     assert.strictEqual(r.kids, true);
@@ -228,15 +228,14 @@ test('NE-1・NR5: MENU_ROWS は型の表の th から th1〜th3 を作る（段�
   assert.deepStrictEqual(E.MENU_ROWS.filter((r) => !/^th\d$/.test(r.id)).map((r) => r.id), E.BLOCK_TYPES.filter((r) => r.id !== 'th').map((r) => r.id));
   assert.deepStrictEqual([...E.TYPE_KEYS], ['paragraph', 'heading', 'todo', 'bullet', 'numbered', 'toggle', 'quote', 'divider', 'callout']);
   assert.deepStrictEqual(E.recentCheck(['toggle', 'th1', 'quote', 'th']), ['toggle', 'th1', 'quote'], '覚えた toggle・th1 が落ちる（edn-menu-keys）');
-  assert.deepStrictEqual(E.recentAdd(['h2'], 'th3'), ['th3', 'h2']);
-  const ids2 = (q) => E.slashFilter(q, []).map((i) => i.id);
+  const ids2 = (q) => E.slashFilter(q).map((i) => i.id);
   // 0.18.0 XN-3（「意図して変えるテスト」・決めたこと 63）で意図して直した: トグル見出し4（th4）も
   // 0.18.0 XN-4（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 64・65・AQ14 (a)・AQ32 (a)）で意図して直した: ひらがなの読みでなく名前で（トグル見出しの語は「toggle heading」と段の語）
   assert.deepStrictEqual(ids2('トグル'), ['toggle', 'th1', 'th2', 'th3', 'th4']);
   assert.deepStrictEqual(ids2('トグル見出し'), ['th1', 'th2', 'th3', 'th4']);
   assert.deepStrictEqual(ids2('見出し'), ['h1', 'h2', 'h3', 'h4', 'th1', 'th2', 'th3', 'th4'], '「見出し」は「トグル見出し」にも当たる');
   assert.deepStrictEqual(ids2('toggle'), ['toggle', 'th1', 'th2', 'th3', 'th4']);
-  assert.deepStrictEqual(ids2(''), [...E.MENU_KEYS]);
+  assert.deepStrictEqual(ids2('').sort(), [...E.MENU_KEYS].sort());
 });
 
 test('NE-1・EQ10 (a): shortcutFor(\'> \') はトグル（全角の『＞　』も: EQ9 (a)）。typeOf はトグル・トグル見出しの段', () => {

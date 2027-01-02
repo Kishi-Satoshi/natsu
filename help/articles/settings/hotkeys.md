@@ -1,7 +1,7 @@
 ---
 title: ホットキー
 description: 議事録のホットキーを変える。ほかのアプリと重なったとき。NaTsu の窓の中だけで効くキー（Ctrl+W・要約とメモの行の近道・データベースの表のキー）の一覧
-updated: 2026-11-24
+updated: 2027-01-02
 sources: README.md, src/renderer/app.html, src/main.js, src/mainlib.js, src/settings.js, src/shortcuts.js
 related: dictation/dictation, summary/edit-summary, record/start-stop
 ---
@@ -74,9 +74,9 @@ NaTsu の窓が前にあるときだけ効くキーです。同じ一覧は ［�
 | [[Ctrl+/]] | 行のメニューを開く |
 | [[Tab]] | 行を上の行の中に入れる（字下げ） |
 | [[Shift+Tab]] | 字下げを1段戻す |
-| [[Ctrl+Enter]] | ToDo のチェックを付ける・外す。トグルを開く・閉じる |
-| [[Ctrl+Alt+T]] | ページのトグルをまとめて開く・閉じる |
-| [[Ctrl+Shift+7]] | 行をトグルにする |
+| [[Ctrl+Enter]] | ToDo のチェックを付ける・外す。折りたたみを開く・閉じる |
+| [[Ctrl+Alt+T]] | ページの折りたたみをまとめて開く・閉じる |
+| [[Ctrl+Shift+7]] | 行を折りたたみにする |
 | [[Esc]] | 行を選ぶ（もう一度押すと選びを外して ⠿ へ） |
 | [[Ctrl+A]] | 行の文字を全部選ぶ（もう一度押すとページの行を全部選ぶ） |
 

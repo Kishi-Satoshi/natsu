@@ -23,18 +23,18 @@ const BLOCK_TYPES = Object.freeze([
   { id: 'todo', key: 'todo', label: 'ToDo', words: ['todo'], md: ['[] '], code: 'Digit4', kids: true, cite: true, since: 'now' },
   { id: 'bullet', key: 'bullet', label: '箇条書き', words: ['bullet', 'リスト'], md: ['- ', '* ', '+ '], code: 'Digit5', kids: true, cite: true, since: 'now' },
   { id: 'numbered', key: 'numbered', label: '番号付き', words: ['number', 'numbered', 'リスト'], md: ['1. '], code: 'Digit6', kids: true, cite: false, since: '0.13.0' },
-  { id: 'toggle', key: 'toggle', label: 'トグル', words: ['toggle', 'リスト'], md: ['> '], code: 'Digit7', kids: true, cite: false, since: '0.13.1' },
-  { id: 'th', key: 'heading', toggle: true, label: 'トグル見出し1〜4', words: ['toggle heading'], md: [], kids: true, cite: false, since: '0.13.1' },
+  { id: 'toggle', key: 'toggle', label: '折りたたみ', words: ['toggle', 'トグル', 'リスト'], md: ['> '], code: 'Digit7', kids: true, cite: false, since: '0.13.1' },
+  { id: 'th', key: 'heading', toggle: true, label: 'たためる見出し1〜4', words: ['toggle heading', 'トグル見出し', '折りたたみ'], md: [], kids: true, cite: false, since: '0.13.1' },
   { id: 'quote', key: 'quote', label: '引用', words: ['quote'], md: ['" '], kids: true, cite: false, since: '0.13.0' },
   { id: 'divider', key: 'divider', label: '区切り線', words: ['divider', '---'], md: ['---'], kids: false, cite: false, since: '0.13.0' },
-  { id: 'callout', key: 'callout', label: 'コールアウト', words: ['callout'], md: [], kids: true, cite: false, since: '0.13.0' },
+  { id: 'callout', key: 'callout', label: '囲み', words: ['callout', 'コールアウト'], md: [], kids: true, cite: false, since: '0.13.0' },
 ].map((r) => Object.freeze({ ...r, words: Object.freeze([...r.words]), md: Object.freeze([...r.md]) })));
 // この版で使える行（0.13.1 から型の表の全部。計画 docs/plans/2026-10-27-131.md の「受け渡す名前と形」）
 const VERSION_ROWS = Object.freeze([...BLOCK_TYPES]);
 // / メニューと ⠿ の［変換 ▸］の項目（0.13.1 NR5: 型の表の1行 th（段を持たない）から、トグル見出し1〜3 の3つの項目 th1〜th3 を作る。型の表は 12 行のまま）
 // 0.18.0 XN-3（決めたこと 63）: 見出し4の h4 を型の表に足し（13 行）、トグル見出し4 の th4 も作る
 const MENU_ROWS = Object.freeze(VERSION_ROWS.flatMap((r) => (r.id !== 'th' ? [r]
-  : [1, 2, 3, 4].map((level) => Object.freeze({ ...r, id: `th${level}`, level, label: `トグル見出し${level}`, words: Object.freeze([...r.words, `h${level}`]) })))));   // 0.18.0 XN-3（OC-15・CR137）: /h4 でトグル見出し4も
+  : [1, 2, 3, 4].map((level) => Object.freeze({ ...r, id: `th${level}`, level, label: `たためる見出し${level}`, words: Object.freeze([...r.words, `h${level}`]) })))));   // 0.18.0 XN-3（OC-15・CR137）: /h4 でトグル見出し4も
 // / メニューの鍵（「最近使ったもの」に覚える鍵。0.13.1 で toggle・th1〜th3 を足した 14）
 const MENU_KEYS = Object.freeze(MENU_ROWS.map((r) => r.id));
 const TYPE_KEYS = Object.freeze([...new Set(VERSION_ROWS.map((r) => r.key))]);   // 画面の役の命令が通す型（DB の validate も同じ表）
@@ -44,7 +44,7 @@ const RECENT_MAX = 3;
 const SUBPAGE_ROW = Object.freeze({ id: 'subpage', key: 'subpage', label: 'ページ', words: Object.freeze([]), md: Object.freeze([]), kids: false, cite: false, since: '0.15.0' });
 // 0.16.0 DL-1（計画 docs/plans/2026-11-04-160.md の決めたこと 40・R105）: リンクドビューの行（{ id, type: 'dbview', text: '', db, views }）。子ページの行と同じく
 // 子を持てず、文を持たず、型の表に入れない（作るのは block.insertDbView だけ）
-const DBVIEW_ROW = Object.freeze({ id: 'dbview', key: 'dbview', label: 'リンクドビュー', words: Object.freeze([]), md: Object.freeze([]), kids: false, cite: false, since: '0.16.0' });
+const DBVIEW_ROW = Object.freeze({ id: 'dbview', key: 'dbview', label: 'ほかの表の表示', words: Object.freeze([]), md: Object.freeze([]), kids: false, cite: false, since: '0.16.0' });
 // 0.20.0 IM-1（計画 docs/plans/2026-12-02-200.md の決めたこと 1・AQ200-4）: メモの画像の行（{ id, type: 'image', text: '', media, w, h, width? }）。
 // 子を持てず、文を持たず、型の表に入れない（要約と本文の block.* の命令は画像の行を作れない。作るのはメモの image.insert だけ）
 const IMAGE_ROW = Object.freeze({ id: 'image', key: 'image', label: '画像', words: Object.freeze([]), md: Object.freeze([]), kids: false, cite: false, since: '0.20.0' });
@@ -135,14 +135,43 @@ const hits = (r, q) => {
   const f = q.toLowerCase();
   return [r.label, ...r.words].some((w) => w.toLowerCase().includes(f));
 };
-// 項目の並び → [{ id, group }]（group は 'recent'・'types'・''）。当たりが無ければ空の並び（0.18.0 XN-4: 閉じるかは slashMiss が決める。前は3文字で null）
-function slashFilter(query, recent) {
+// / メニューの組と並び（D265）。「/」だけのときは組ごとの格子、語を打ったときも同じ並びの一覧。型の表の並び（⠿ の［変換 ▸］の並び）とは別の表。
+// 入れる の組は型の表の外の項目で、出せるかは画面が決めて slashFilter の extra に渡す（行の場所で違う）
+const SLASH_GROUPS = Object.freeze([
+  ['insert', '入れる', ['image', 'page', 'db:inline', 'db:linked']],
+  ['words', '文字', ['text', 'quote', 'callout', 'divider']],
+  ['heads', '見出し', ['h1', 'h2', 'h3', 'h4']],
+  ['lists', '一覧', ['bullet', 'numbered', 'todo', 'toggle']],
+  ['folds', 'たためる見出し（押すと中が開く）', ['th1', 'th2', 'th3', 'th4']],
+].map(([id, label, keys]) => Object.freeze({ id, label, keys: Object.freeze(keys) })));
+// 項目の並び → [{ id, group }]（group は「/」だけのとき組の id・語を打ったときは ''）。当たりが無ければ空の並び（閉じるかは slashMiss が決める）
+function slashFilter(query, extra = []) {
   const q = String(query ?? '');
-  const rec = recentCheck(recent);
-  if (!q) return [...rec.map((id) => ({ id, group: 'recent' })), ...MENU_KEYS.map((id) => ({ id, group: 'types' }))];
-  const found = MENU_ROWS.filter((r) => hits(r, q)).map((r) => r.id);
-  if (!found.length) return [];
-  return [...rec.filter((id) => found.includes(id)), ...found.filter((id) => !rec.includes(id))].map((id) => ({ id, group: '' }));
+  const rows = new Map([...MENU_ROWS, ...extra].map((r) => [r.id, r]));
+  return SLASH_GROUPS.flatMap((g) => g.keys.filter((id) => rows.has(id) && (!q || hits(rows.get(id), q))).map((id) => ({ id, group: q ? '' : g.id })));
+}
+// 開いたときに選んでおく項目の番号（D265）: 画像、無ければテキスト。Enter だけで子のページやデータベースを作らない
+function slashStart(items) {
+  for (const id of ['image', 'text']) { const i = items.findIndex((x) => x.id === id && x.group); if (i >= 0) return i; }
+  return 0;
+}
+// 格子の列の数（1列は「ほかの表を表示」が入る 134 以上・間 2・箱の左右の余白と枠 22。4列まで）
+const SLASH_COL = 134;
+function slashCols(width) { return Math.max(1, Math.min(4, Math.floor((width - 22 + 2) / (SLASH_COL + 2)))); }
+// 矢印の行き先 → { sel, col }（col は ↑↓ で保つ列。組ごとに段を折り返す。欠けた段では最後の項目・端では反対の端へ）
+function slashStep(items, cols, sel, key, keep) {
+  const n = items.length;
+  if (!n) return { sel: 0, col: null };
+  if (key === 'ArrowLeft' || key === 'ArrowRight') return { sel: (sel + (key === 'ArrowRight' ? 1 : -1) + n) % n, col: null };
+  const lines = [];
+  items.forEach((it, i) => {
+    const last = lines[lines.length - 1];
+    if (!last || last.length >= cols || items[last[0]].group !== it.group) lines.push([i]); else last.push(i);
+  });
+  const at = lines.findIndex((l) => l.includes(sel));
+  const col = Number.isInteger(keep) ? keep : lines[at].indexOf(sel);
+  const line = lines[(at + (key === 'ArrowDown' ? 1 : -1) + lines.length) % lines.length];
+  return { sel: line[Math.min(col, line.length - 1)], col };
 }
 // 0.18.0 XN-4（決めたこと 64・AQ13 (a)・AQ29 (a)・CR26）: 当たりの無い間に打った字の数 → { miss, close }。prev は前の { miss, query }（無ければ 0 と空）。
 // 当たりがあれば 0。当たらなければ、前の語からの字の数の増減（コードポイント）を足す（当たらないままの Backspace で1つ減る・何字かを1回で確定すると
@@ -155,13 +184,7 @@ function slashMiss(prev, query, found) {
   const miss = Math.max(0, was + [...String(query ?? '')].length - before);
   return { miss, close: miss >= SLASH_CLOSE_AT };
 }
-// 選んだ鍵を頭に足す（新しい順・同じ鍵は1つ・3つまで）→ 新しい配列
-function recentAdd(recent, key) {
-  const rec = recentCheck(recent);
-  if (!MENU_KEYS.includes(key)) return rec;
-  return [key, ...rec.filter((k) => k !== key)].slice(0, RECENT_MAX);
-}
-// 覚え書きの値を照らす → 鍵の表の文字だけ・重なり無し・3つまでの新しい配列（配列でなければ空）
+// 覚え書きの値を照らす（D265 でメニューから「最近使ったもの」を外した。前の版に戻したときのため、winstate が値を残す）→ 鍵の表の文字だけ・重なり無し・3つまでの新しい配列（配列でなければ空）
 function recentCheck(v) {
   if (!Array.isArray(v)) return [];
   const out = [];
@@ -306,6 +329,6 @@ function lisIndexes(seq) {
 module.exports = {
   BLOCK_TYPES, VERSION_ROWS, MENU_ROWS, MENU_KEYS, TYPE_KEYS, RECENT_MAX, CALLOUT_ICON, SUBPAGE_ROW, DBVIEW_ROW, IMAGE_ROW,
   typeOf, isTyped, headingLevel, safeOffset, splitText, splitRich, joinRich,
-  shortcutFor, slashQuery, slashFilter, SLASH_CLOSE_AT, slashMiss, recentAdd, recentCheck,
+  shortcutFor, slashQuery, SLASH_GROUPS, slashFilter, slashStart, slashCols, slashStep, SLASH_CLOSE_AT, slashMiss, recentCheck,
   nextTypeOnEnter, backspaceAtStart, numberLabels, keyAction, blocksMarkdown, patchPlan,
 };

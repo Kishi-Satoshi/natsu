@@ -741,7 +741,7 @@ test('XN-3・F250: 型の表に h4・th4（/ メニューと［変換 ▸］の�
   assert.deepStrictEqual([h4.key, h4.level, h4.label, [...h4.md], h4.kids, h4.code], ['heading', 4, '見出し4', ['#### '], false, undefined]);
   assert.strictEqual(BE.BLOCK_TYPES.indexOf(h4), BE.BLOCK_TYPES.findIndex((r) => r.id === 'h3') + 1, 'h4 が h3 の次に無い');
   assert.deepStrictEqual(BE.MENU_ROWS.filter((r) => r.key === 'heading').map((r) => [r.id, r.level, r.label]),
-    [['h1', 1, '見出し1'], ['h2', 2, '見出し2'], ['h3', 3, '見出し3'], ['h4', 4, '見出し4'], ['th1', 1, 'トグル見出し1'], ['th2', 2, 'トグル見出し2'], ['th3', 3, 'トグル見出し3'], ['th4', 4, 'トグル見出し4']]);
+    [['h1', 1, '見出し1'], ['h2', 2, '見出し2'], ['h3', 3, '見出し3'], ['h4', 4, '見出し4'], ['th1', 1, 'たためる見出し1'], ['th2', 2, 'たためる見出し2'], ['th3', 3, 'たためる見出し3'], ['th4', 4, 'たためる見出し4']]);
   const ids = (q) => (BE.slashFilter(q, []) || []).map((x) => x.id);
   assert.deepStrictEqual(ids('h4'), ['h4', 'th4'], '/h4 で見出し4とトグル見出し4が出ない（OC-15）');
   assert.ok(ids('####').includes('h4'), '/#### で見出し4が出ない');

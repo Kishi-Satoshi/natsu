@@ -1304,7 +1304,7 @@ test('EB-5（決めたこと 21・S-03）: ⠿ のメニューの［色 ▸］�
     const sm = $(l, 'pNote').querySelector('#slashMenu');
     assert.ok(sm, '「/赤」で / メニューが出ない');
     assert.deepStrictEqual(sm.querySelectorAll('.shead').map((h) => h.textContent), ['文字の色', '背景の色']);
-    assert.deepStrictEqual(sm.querySelectorAll('.sopt').map((o) => [o.dataset.key, o.textContent]), [['color:red', '赤'], ['bg:red', '赤']]);
+    assert.deepStrictEqual(sm.querySelectorAll('.sopt').map((o) => [o.dataset.key, o.textContent]), [['color:red', '赤'], ['bg:red', '赤の背景']]);
     l.key({ key: 'Enter' }, e);
     await l.drain();
     assert.deepStrictEqual(l.called('blocksSetColor').map((c) => c.args).slice(3), [['pa1', ['e1'], 'red']]);

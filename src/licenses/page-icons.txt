@@ -33,12 +33,13 @@ map, earth, globe, car, train-front, bus, person-walking, utensils, coffee,
 hospital, syringe, pill, leaf, tree-pine, flower, paw-print, sun, cloud,
 droplet, recycle, goal, dumbbell, plus, chevron-up, chevron-down, chevron-left,
 chevron-right, copy, download, menu, external-link, search, refresh-cw,
-settings, trash-2, library
+settings, trash-2, library, type, list-ordered, square-check, list-collapse,
+text-quote, minus
 
 [Feather から来た絵]
 calendar, chevron-down, chevron-left, chevron-right, chevron-up, circle-alert,
 circle-question-mark, clock, code, database, download, external-link, headphones,
-info, link, lock, monitor, music, percent, plus, search, smartphone, target, trash-2
+info, link, lock, minus, monitor, music, percent, plus, search, smartphone, target, trash-2, type
 
 ------------------------------------------------------------------------
 

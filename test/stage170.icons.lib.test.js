@@ -89,7 +89,7 @@ test('IG-1: 表の形（id と名前は重ならない・よみはひらがな�
     assert.ok(x.n && keys.has(x.cat), `${x.id}: 分類`);
     assert.strictEqual(x.en, x.id.replace(/_/g, ' '));
   }
-  assert.deepStrictEqual(ICON_LIST.filter((x) => x.ui).map((x) => x.id), ['settings', 'delete', 'library_books'], '飾りだけの絵');
+  assert.deepStrictEqual(ICON_LIST.filter((x) => x.ui).map((x) => x.id), ['settings', 'delete', 'library_books', 'block_text', 'block_numbered', 'block_todo', 'block_toggle', 'block_quote', 'block_divider'], '飾りだけの絵');
   assert.ok(ICON_LIST.every((x) => x.src === 'lucide'), '出どころは Lucide の1つ');
   assert.strictEqual(new Set(ICON_LIST.map((x) => x.file)).size, ids.length, '同じ絵を2つの名前で使った');
   // 元のファイルの置き場: 表の絵とちょうど同じ。前の素材集の絵は残っていない
@@ -105,7 +105,7 @@ test('IG-1: 表の形（id と名前は重ならない・よみはひらがな�
 test('IC-A: 今の名前と Lucide の名前の対応は、決めた対応表（test/fixtures/tables/icon-map.txt）と同じ', () => {
   const { ICON_LIST } = require('../src/pageIcons.js');
   const map = read('test/fixtures/tables/icon-map.txt').split('\n').map((x) => x.trim()).filter((x) => /^[a-z0-9_]+\s+[a-z0-9-]+$/.test(x)).map((x) => x.split(/\s+/));
-  assert.strictEqual(map.length, 190);
+  assert.strictEqual(map.length, 196);
   assert.deepStrictEqual(Object.fromEntries(ICON_LIST.map((x) => [x.id, x.file])), Object.fromEntries(map));
 });
 
@@ -131,8 +131,8 @@ test('IG-1・F184: 出典（配る物の src/licenses/page-icons.txt に、Lucid
   assert.ok(!/デジタル庁|Material Symbols/.test(txt), '使っていない素材集の出典が残っている');
   const names = (mark) => { const at = txt.indexOf(`\n${mark}\n`); assert.ok(at >= 0, `${mark} の節が無い`); return txt.slice(at + mark.length + 2, txt.indexOf('\n\n', at + 2)).split(/[\s,]+/).filter(Boolean); };
   assert.deepStrictEqual(names('[Lucide]').sort(), ICON_LIST.map((x) => x.file).sort());
-  // 使う絵のうち、Lucide の LICENSE が Feather から来たと書く 24（circle-alert と circle-question-mark は、LICENSE では古い名前 alert-circle・help-circle）
-  assert.deepStrictEqual(names('[Feather から来た絵]'), ['calendar', 'chevron-down', 'chevron-left', 'chevron-right', 'chevron-up', 'circle-alert', 'circle-question-mark', 'clock', 'code', 'database', 'download', 'external-link', 'headphones', 'info', 'link', 'lock', 'monitor', 'music', 'percent', 'plus', 'search', 'smartphone', 'target', 'trash-2']);
+  // 使う絵のうち、Lucide の LICENSE が Feather から来たと書く 26（circle-alert と circle-question-mark は、LICENSE では古い名前 alert-circle・help-circle）
+  assert.deepStrictEqual(names('[Feather から来た絵]'), ['calendar', 'chevron-down', 'chevron-left', 'chevron-right', 'chevron-up', 'circle-alert', 'circle-question-mark', 'clock', 'code', 'database', 'download', 'external-link', 'headphones', 'info', 'link', 'lock', 'minus', 'monitor', 'music', 'percent', 'plus', 'search', 'smartphone', 'target', 'trash-2', 'type']);
   const sources = read('assets/page-icons/SOURCES.txt');
   for (const s of ['55faf332b704730797ac13af8158324f35ac6e700076f9850c537d342a21ee58', '8365302', 'https://registry.npmjs.org/lucide-static/-/lucide-static-1.96.0.tgz']) assert.ok(sources.includes(s), `SOURCES.txt に無い: ${s}`);
 });

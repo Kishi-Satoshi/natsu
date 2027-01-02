@@ -536,31 +536,29 @@ function typeInput(l, id, text, at = text.length) {
 }
 const recentSaves = (l) => l.called('uiSave').map((c) => c.args[0]).filter((x) => x && x.slashRecent !== undefined);
 
-test('ED-5: / メニューの写し（app.html の SLASH_ROWS・slashQuery・slashFilter・recentAdd・recentCheck）は src/blockEdit.js の VERSION_ROWS と部品と同じ答え', () => {
+test('ED-5: / メニューの写し（app.html の SLASH_ROWS・slashQuery・slashFilter）は src/blockEdit.js の VERSION_ROWS と部品と同じ答え', () => {
   const at = HTML.indexOf('  const SLASH_ROWS = [');
   const rowsSrc = HTML.slice(at, HTML.indexOf('\n  ];\n', at) + 6) + HTML.slice(HTML.indexOf('  const MENU_KEYS_VIEW = '), HTML.indexOf('\n', HTML.indexOf('  const MENU_KEYS_VIEW = ')) + 1);
-  const src = ['slashQuery', 'slashHit', 'slashFilter', 'recentAdd', 'recentCheck'].map(fnFromApp).join('\n');
-  const app = new Function(`${rowsSrc}${src}\nreturn { SLASH_ROWS, MENU_KEYS_VIEW, slashQuery, slashFilter, recentAdd, recentCheck };`)();   // eslint-disable-line no-new-func
+  const src = ['slashQuery', 'slashHit', 'slashFilter'].map(fnFromApp).join('\n') + HTML.slice(HTML.indexOf('  const SLASH_GROUPS = '), HTML.indexOf(';\n', HTML.indexOf('  const SLASH_GROUPS = ')) + 2);
+  const app = new Function(`${rowsSrc}${src}\nreturn { SLASH_ROWS, MENU_KEYS_VIEW, slashQuery, slashFilter };`)();   // eslint-disable-line no-new-func
   // （0.13.1 NE-1 で意図して変えた: 写しは MENU_ROWS。トグル見出し1〜3 は型の表の1行 th から作る: 計画 docs/plans/2026-10-27-131.md の NR5）
   assert.deepStrictEqual(app.SLASH_ROWS, E.MENU_ROWS.map((r) => ({ id: r.id, key: r.key, ...(r.level ? { level: r.level } : {}), ...(r.toggle ? { toggle: true } : {}), label: r.label, words: [...r.words], md: [...r.md] })));
   assert.deepStrictEqual(app.MENU_KEYS_VIEW, [...E.MENU_KEYS]);
   for (const b of ['/', 'a /', 'a/b', '/みだし', '／', '・', 'x /h a', '/to', '', ' /', 'a  /x']) assert.deepStrictEqual(app.slashQuery(b), E.slashQuery(b), b);
   for (const q of ['', 'みだし', 'h', 'todo', 'とぐる', 'zz', 'zzz', 'リスト', '#', 'TEXT']) {
-    for (const rec of [[], ['h2'], ['bullet', 'h1', 'x'], 'x']) assert.deepStrictEqual(app.slashFilter(q, rec), E.slashFilter(q, rec), `${q}|${JSON.stringify(rec)}`);
+    for (const more of [[], [{ id: 'page', label: 'ページ', words: ['page', 'h'] }]]) assert.deepStrictEqual(app.slashFilter(q, more), E.slashFilter(q, more), `${q}|${more.length}`);
   }
-  for (const [r, k] of [[[], 'h2'], [['h2', 'todo', 'text'], 'quote'], [['h2'], 'h2'], [['h1'], 'toggle'], ['x', 'h1']]) assert.deepStrictEqual(app.recentAdd(r, k), E.recentAdd(r, k));
-  for (const v of [null, 'h2', ['x', 1], ['h2', 'h2', 'todo', 'bullet', 'text'], ['toggle', 'callout']]) assert.deepStrictEqual(app.recentCheck(v), E.recentCheck(v));
 });
 
-test('ED-5: 行頭で / を打つと listbox が出て項目は型の表の順（覚えたものが無ければ「最近使ったもの」の見出しは無い）。『みだし』で見出し1〜3、↓↓ Enter で / と語が消えて blockTurnInto の1回', T, async () => {
+test('ED-5: 行頭で / を打つと listbox が出て項目は組の並び。『見出し』で見出し1〜3、↓↓ Enter で / と語が消えて blockTurnInto の1回', T, async () => {
   const l = await openReal({ pa1: BASE() });
   try {
     let t = typeInput(l, 'e1', '/');
     assert.ok(slashBoxOf(l), '/ でメニューが出ない');
     assert.strictEqual(slashBoxOf(l).getAttribute('role'), 'listbox');
     assert.ok(optsOf(l).every((o) => o.getAttribute('role') === 'option'));
-    assert.deepStrictEqual(keysOf(l), [...E.MENU_KEYS, 'page']);   // 0.15.0 PH-4（計画 docs/plans/2026-11-03-150.md の決めたこと 25・R25）で意図して変えた: ページの本文の / メニューは型の後ろに［ページ］
-    assert.deepStrictEqual(headsOf(l), ['ブロックの型']);
+    assert.deepStrictEqual(keysOf(l), ['page', ...E.SLASH_GROUPS.flatMap((g) => g.keys.filter((k) => E.MENU_KEYS.includes(k)))]);   // D265 で意図して変えた: 組の並び   // 0.15.0 PH-4（計画 docs/plans/2026-11-03-150.md の決めたこと 25・R25）で意図して変えた: ページの本文の / メニューは型の後ろに［ページ］
+    assert.deepStrictEqual(headsOf(l), E.SLASH_GROUPS.map((g) => g.label));
     assert.strictEqual(l.document.activeElement, t, 'フォーカスが行から離れた');
     t = typeInput(l, 'e1', '/見出し');   // 0.18.0 XN-4（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 64・65・AQ14 (a)・AQ32 (a)）で意図して直した: ひらがなの読みでは当たらないので名前で
     assert.deepStrictEqual(keysOf(l), ['h1', 'h2', 'h3', 'h4', 'th1', 'th2', 'th3', 'th4']);   // 0.13.1 NE-1 で意図して変えた:「みだし」は「とぐるみだし」にも当たる（NR5）。0.18.0 XN-3（計画 docs/plans/2026-11-18-180.md の「意図して変えるテスト」・決めたこと 63）で意図して直した: トグル見出し4も
@@ -573,7 +571,7 @@ test('ED-5: 行頭で / を打つと listbox が出て項目は型の表の順�
     assert.deepStrictEqual(sent(l), [['blockTurnInto', 'pa1', 'e1', 'heading', 3]]);
     assert.strictEqual(txtOf(l, 'e1').textContent, '');
     assert.deepStrictEqual(l.page().blocks[3].type === 'heading' && l.page().blocks[3].level, 3);
-    assert.deepStrictEqual(recentSaves(l), [{ slashRecent: ['h3'] }]);
+    assert.deepStrictEqual(recentSaves(l), []);   // D265 で意図して変えた: 選んだ型を覚えない
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
 });
@@ -602,43 +600,6 @@ test('ED-5: a/b の / では出ない。全角の「／」と「・」でも出�
     assert.ok(slashBoxOf(l));
     assert.deepStrictEqual(l.errors.map(fmt), []);
   } finally { l.done(); }
-});
-
-test('ED-5・F52: 見出し2を選ぶと uiSave が { slashRecent: [\'h2\'] } の1回で、次に / を開くと頭に「最近使ったもの」と見出し2。行頭の記法では uiSave を呼ばない', T, async () => {
-  const l = await openReal({ pa1: BASE() });
-  try {
-    const t = typeInput(l, 'e1', '/');
-    l.key({ key: 'ArrowDown' }, t); l.key({ key: 'ArrowDown' }, t);
-    assert.strictEqual(optsOf(l).find((o) => o.getAttribute('aria-selected') === 'true').dataset.key, 'h2');
-    l.key({ key: 'Enter' }, t);
-    await l.drain();
-    assert.deepStrictEqual(recentSaves(l), [{ slashRecent: ['h2'] }]);
-    typeInput(l, 'p1', 'あいうえお /');
-    assert.deepStrictEqual(headsOf(l), ['最近使ったもの', 'ブロックの型']);
-    assert.deepStrictEqual(keysOf(l), ['h2', ...E.MENU_KEYS, 'page']);   // 0.15.0 PH-4（計画 docs/plans/2026-11-03-150.md の決めたこと 25・R25）で意図して変えた: ページの本文の / メニューは型の後ろに［ページ］
-    l.key({ key: 'Escape' }, txtOf(l, 'p1'));
-    // 行頭の記法で変えても覚えない
-    l.calls.length = 0;
-    const b1 = typeInput(l, 'b1', '- ', 2);
-    void b1;
-    typeInput(l, 'b1', '1. ', 3);
-    await l.drain();
-    assert.ok(sent(l).some((c) => c[0] === 'blockTurnInto'), '記法で変わらない');
-    assert.deepStrictEqual(recentSaves(l), []);
-    assert.deepStrictEqual(l.errors.map(fmt), []);
-  } finally { l.done(); }
-});
-
-test('ED-5・F52: uiState の slashRecent を頭に出す。壊れていても（[\'x\', 1]）メニューは開き、見出しは出ない', T, async () => {
-  for (const [rec, heads, first] of [[['h3', 'quote'], ['最近使ったもの', 'ブロックの型'], 'h3'], [['x', 1], ['ブロックの型'], 'text'], ['h2', ['ブロックの型'], 'text']]) {
-    const l = await openReal({ pa1: BASE() }, { returns: { uiState: () => ({ sidebar: { width: 260, collapsed: false }, tabs: { open: [], active: '' }, slashRecent: rec }) } });
-    try {
-      typeInput(l, 'e1', '/');
-      assert.deepStrictEqual(headsOf(l), heads, JSON.stringify(rec));
-      assert.strictEqual(keysOf(l)[0], first);
-      assert.deepStrictEqual(l.errors.map(fmt), []);
-    } finally { l.done(); }
-  }
 });
 
 test('ED-5・F42: メニューを開いて Esc → メニューが閉じ、ev.defaultPrevented が真、/ と語は残る、一覧の選択は外れない、録音の口は呼ばれない。続けて打っても開き直さない', T, async () => {
@@ -681,9 +642,9 @@ test('ED-5: ＋ を押すと下に行が足され（blockInsert の1回）、そ
     assert.strictEqual(l.document.activeElement, nt);
     assert.strictEqual(nt.textContent, '/');
     assert.ok(slashBoxOf(l), '＋ で / メニューが開かない');
-    assert.strictEqual(nt.getAttribute('aria-activedescendant'), optsOf(l)[0].id);
+    assert.strictEqual(nt.getAttribute('aria-activedescendant'), optsOf(l).find((o) => o.dataset.key === 'text').id);
     // そのまま選ぶと足した行の型が変わる
-    l.key({ key: 'ArrowDown' }, nt);
+    l.key({ key: 'ArrowDown' }, nt);   // D265 で意図して変えた: テキストの下の段は見出し1
     l.key({ key: 'Enter' }, nt);
     await l.drain();
     assert.strictEqual(l.page().blocks[3].type, 'heading');
@@ -705,7 +666,7 @@ test('ED-5: aria-activedescendant が選んでいる項目を指す・当たり�
     assert.strictEqual(sel().dataset.key, 'h1');
     assert.strictEqual(t.getAttribute('aria-activedescendant'), sel().id);
     l.key({ key: 'ArrowUp' }, t); l.key({ key: 'ArrowUp' }, t);
-    assert.strictEqual(sel().dataset.key, 'page', '↑ が頭から最後へ回らない');   // 0.15.0 PH-4（計画 docs/plans/2026-11-03-150.md の決めたこと 25・R25）で意図して変えた: ページの本文の / メニューは型の後ろに［ページ］
+    assert.strictEqual(sel().dataset.key, 'page', '↑ で上の組へ行かない');   // 0.15.0 PH-4（計画 docs/plans/2026-11-03-150.md の決めたこと 25・R25）で意図して変えた: ページの本文の / メニューは型の後ろに［ページ］
     t = typeInput(l, 'e1', '/zz');
     assert.strictEqual(slashBoxOf(l).querySelector('.snone').textContent, '当てはまる型がありません');
     assert.strictEqual(t.getAttribute('aria-activedescendant'), null);
@@ -1247,7 +1208,7 @@ test('ED-8: 記事「要約を書き直す」の近道の表の数字の行は�
   const rows = [...art.matchAll(/^\| \[\[Ctrl\+Shift\+(\d)\]\] \| ([^|]+) \|$/gm)].map((m) => [`Digit${m[1]}`, m[2].trim()]);
   assert.deepStrictEqual(rows, E.VERSION_ROWS.filter((r) => r.code).map((r) => [r.code, r.label]));
   for (const id of ['rows', 'slash', 'markdown', 'handles', 'keys', 'regenerate']) assert.ok(art.includes(`{#${id}}`), id);
-  for (const w of ['［要約を再生成］', '［削除］', '［複製］', '［変換 ▸］', '［作り直す］', '［やめる］', '最近使ったもの', '[[Shift+Enter]]', '[[Ctrl+/]]']) assert.ok(art.includes(w), w);
+  for (const w of ['［要約を再生成］', '［削除］', '［複製］', '［変換 ▸］', '［作り直す］', '［やめる］', '[[←]]', '[[Shift+Enter]]', '[[Ctrl+/]]']) assert.ok(art.includes(w), w);
   assert.ok(!/<pre|```/.test(art), 'pre の要素を使った（引き継いだ (c)）');
 });
 

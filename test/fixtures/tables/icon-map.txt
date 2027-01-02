@@ -188,3 +188,9 @@ apartment hotel
 settings settings
 delete trash-2
 library_books library
+block_text type
+block_numbered list-ordered
+block_todo square-check
+block_toggle list-collapse
+block_quote text-quote
+block_divider minus

@@ -235,7 +235,8 @@ update refresh-cw 更新 こうしん
 };
 
 // 画面の飾りだけに使う絵（選びの窓に出さない・ページのアイコンにできない: 決めたこと 23・26）。名前とよみは持たない（読み上げに出さない飾り）
-const UI_ONLY = Object.freeze({ settings: 'settings', delete: 'trash-2', library_books: 'library' });
+const UI_ONLY = Object.freeze({ settings: 'settings', delete: 'trash-2', library_books: 'library',
+  block_text: 'type', block_numbered: 'list-ordered', block_todo: 'square-check', block_toggle: 'list-collapse', block_quote: 'text-quote', block_divider: 'minus' });
 
 const rowsOf = (text) => String(text || '').trim().split('\n').filter(Boolean).map((line) => line.trim().split(/\s+/));
 // [{ id, src, file, cat, n, y, en, ui? }]（窓の並びの順。src は出どころ、file は元の絵の Lucide の名前）
