@@ -1217,8 +1217,10 @@ test('G2・F14・G-4・0.9.0 G-3・0.9.1・0.9.2・0.9.3・0.9.4・0.10.0・0.10
   // D254 で意図して変えた（取り直し待ちを空にする commit。できた画面を見て、見本にし、次の版の準備の枝へ入れるかの問いへの答え「見本にして枝へ入れる」（2026-12-28））: RETAKE_D254 の2枚を基準にし、取り直し待ちを空に戻した
   // D255 で意図して変えた（取り直し待ちを空にする commit。持ち主の答え「見本にして次の版に入れる」（2026-12-28））: RETAKE_D255 の 31 枚を基準にし、取り直し待ちを空に戻した
   // D256 で意図して変えた（取り直し待ちを空にする commit。持ち主の答え「見本にして枝へ入れる」（2026-12-29））: RETAKE_D256 の 69 枚を基準にし、取り直し待ちを空に戻した
-  // D264・D265 で意図して変えた: 足した 8 枚と変わる 4 枚が取り直し待ち
-  assert.deepStrictEqual([...SH.RETAKE], RETAKE_D264);
+  assert.deepStrictEqual([...SH.RETAKE], []);
+  // D264・D265 で意図して変えた: 足した 8 枚と変わる 4 枚の基準を置いた
+  assert.strictEqual(RETAKE_D264.length, 12);
+  for (const n of RETAKE_D264) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D264 で取り直した ${n} の基準が無い`);
   assert.strictEqual(RETAKE_D256.length, 69);
   for (const n of RETAKE_D256) assert.ok(fs.existsSync(path.join(ROOT, 'test', 'shots', 'win32', `${n}.png`)), `D256 で取り直した ${n} の基準が無い`);
   // D257 で意図して変えた（取り直し待ちを空にする commit。持ち主の答え「見本にして次の版に入れる」（2026-12-28））: RETAKE_D257 の 10 枚を基準にし（足した2枚も）、取り直し待ちを空に戻した

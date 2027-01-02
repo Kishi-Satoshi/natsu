@@ -1244,9 +1244,8 @@ const OVL_094 = (states) => PS.FORMS.flatMap((form) => Object.keys(PS.DESKS).fla
 // CI run 52389325117（00016894）の artifact `shots` の .after.png（10 枚。うち足した2枚は settings-mcp-waiting-light と settings-mcp-connected-light）をバイトのまま基準にし、空に戻した（.before.png はどれも今までの基準とバイトが同じ）
 // Claude の行と最後に送った報告の行に年を入れた（計画 docs/plans/2026-12-30-0.22.13.md・D259）: その字の写る3枚を、CI run 52656907837 の .after.png にバイトのまま替えた（ほかの画面は基準と同じ）
 // 議事録の「区間」の行を「文字起こし」の行にし、「出典」と「アクション」の行を外した（D263）: 項目の行か、その下の本文の写る 64 枚を、CI run 53101750962 の .after.png にバイトのまま替えた（ほかの画面は基準と同じ）
-// ノートの画像（D264）と / メニューの格子（D265）: 足した 8 枚（まだ基準が無い）と、/ メニューか［変換］の名前の写る 4 枚（今の基準がある）を取り直し待ちにする。基準にするのは持ち主の OK の後
-const RETAKE = new Set(['note-slash-light', 'note-slash-dark', 'note-slash-zoom140-light', 'note-slash-zoom200-light', 'db-row-slash-light', 'live-asks-slash-light', 'note-image-light', 'note-image-dark',
-  'edit-slash-light', 'edit-slash-dark', 'edit-slash-recent-light', 'edit-block-menu-light']);
+// ノートの画像（D264）と / メニューの格子（D265）: 足した 8 枚と、/ メニューか［変換］の名前の写る 4 枚を、CI run 53264336128 の .after.png のバイトのまま置いた（ほかの画面は基準と同じ）
+const RETAKE = new Set([]);
 const PERF = [{ name: 'open-2000-blocks', budgetMs: 500 }];   // 3回開いた中央値で見る
 // 長い一覧の捲り（計画 docs/plans/2026-12-27-list-jump.md・D251）: 本物のホイール（sendInputEvent）を1回ずつ送り、落ち着いてから位置と行の動きを読む。
 // at は送り始めの位置（px）、turns は [1回の量, 回数] の並び。wrap は折り返しのある列の表（行の高さが揃わない）
